@@ -1,0 +1,16 @@
+{
+  "name": "Rope Ninja",
+  "short_name": "Rope Ninja",
+  "description": "A one-button rope-swinging game over a night city, by EazyD Studio.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#08051a",
+  "theme_color": "#08051a",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
