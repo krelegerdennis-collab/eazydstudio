@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b1230">
+  <meta name="robots" content="noindex">
+  <title>Star Patience</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Star Patience">
+  <link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <div id="app">
+    <header id="top">
+      <div class="logo"><span class="spark">✦</span> <span id="logoText">Star Patience</span></div>
+      <button id="dustChip" class="chip"><span class="spark">✦</span> <b id="dust">0</b></button>
+      <div class="count"><span data-t="moves"></span> <b id="moves">0</b></div>
+    </header>
+    <main id="board"></main>
+    <nav id="bar">
+      <button id="btnNew" class="btn"><span class="ico">✦</span><span data-t="newGame"></span></button>
+      <button id="btnHint" class="btn"><span class="ico">?</span><span data-t="hint"></span></button>
+      <button id="btnFinish" class="btn hot" hidden><span class="ico">★</span><span data-t="finish"></span></button>
+      <button id="btnUndo" class="btn"><span class="ico">↶</span><span data-t="undo"></span></button>
+      <button id="btnSet" class="btn"><span class="ico">⚙&#xFE0E;</span><span data-t="settings"></span></button>
+    </nav>
+  </div>
+  <div id="toast" hidden></div>
+
+  <div id="dlgNew" class="overlay" hidden>
+    <div class="panel">
+      <h2 data-t="newTitle"></h2>
+      <button id="btnModeD" class="mode daily"><b><span class="spark">☀&#xFE0E;</span> <span data-t="modeD"></span></b><small id="modeDSub"></small></button>
+      <button id="btnModeK" class="mode"><b data-t="modeK"></b><small id="modeKSub"></small></button>
+      <button id="btnModeP" class="mode"><b data-t="modeP"></b><small data-t="modePSub"></small></button>
+      <p id="newWarn" class="soft" data-t="newWarn"></p>
+      <div class="row"><button id="btnNewCancel" class="btn wide" data-t="cancel"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgStuck" class="overlay" hidden>
+    <div class="panel">
+      <h2 data-t="stuckTitle"></h2>
+      <p id="stuckText"></p>
+      <div class="row">
+        <button id="btnStuckUndo" class="btn wide" data-t="undo"></button>
+        <button id="btnStuckNew" class="btn wide hot" data-t="again"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dlgStars" class="overlay" hidden>
+    <div class="panel stars">
+      <h2 data-t="starsTitle"></h2>
+      <div class="dustbig"><span class="spark">✦</span> <b id="starsDust">0</b> <span data-t="dustLabel"></span></div>
+      <svg id="constel" viewBox="-12 -12 124 124" aria-hidden="true"></svg>
+      <p id="cName" class="cname"></p>
+      <p id="cCount" class="soft"></p>
+      <div class="row"><button id="btnLight" class="btn wide hot"></button></div>
+      <p id="cNeed" class="soft small"></p>
+      <h3 data-t="backs"></h3>
+      <div id="backs" class="backs"></div>
+      <div class="row"><button id="btnStarsDone" class="btn wide" data-t="done"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgWin" class="overlay" hidden>
+    <div class="panel">
+      <h2 class="holo" data-t="won"></h2>
+      <p id="winMoves"></p>
+      <p id="winDust" class="gain"></p>
+      <p id="winDaily" class="daily-won" hidden></p>
+      <p id="winStats" class="soft"></p>
+      <div class="row">
+        <button id="btnToStars" class="btn wide" data-t="toStars"></button>
+        <button id="btnAgain" class="btn wide hot" data-t="again"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dlgTip" class="overlay" hidden>
+    <div class="panel">
+      <h2 data-t="tipTitle"></h2>
+      <p id="tipText"></p>
+      <div class="row"><button id="btnTip" class="btn wide hot" data-t="ok"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgSet" class="overlay" hidden>
+    <div class="panel settings">
+      <h2 data-t="setTitle"></h2>
+      <div class="opt">
+        <div class="lbl"><b data-t="draw"></b><small id="drawNote" data-t="drawNote" hidden></small></div>
+        <div class="seg" data-key="draw"><button data-v="1" data-t="draw1"></button><button data-v="3" data-t="draw3"></button></div>
+      </div>
+      <label class="opt"><div class="lbl"><b data-t="winnable"></b><small data-t="winnableSub"></small></div><input type="checkbox" data-key="winnable"></label>
+      <label class="opt"><div class="lbl"><b data-t="sound"></b><small data-t="soundSub"></small></div><input type="checkbox" data-key="sound"></label>
+      <label class="opt"><div class="lbl"><b data-t="big"></b><small data-t="bigSub"></small></div><input type="checkbox" data-key="big"></label>
+      <label class="opt"><div class="lbl"><b data-t="four"></b><small data-t="fourSub"></small></div><input type="checkbox" data-key="four"></label>
+      <label class="opt"><div class="lbl"><b data-t="lefty"></b><small data-t="leftySub"></small></div><input type="checkbox" data-key="lefty"></label>
+      <div class="opt">
+        <div class="lbl"><b data-t="language"></b></div>
+        <div class="seg" data-key="lang"><button data-v="nl">Nederlands</button><button data-v="en">English</button></div>
+      </div>
+      <div class="opt">
+        <div class="lbl"><b data-t="install"></b><small id="installSub"></small></div>
+        <button id="btnInstall" class="btn hot small-btn" data-t="installBtn" hidden></button>
+      </div>
+      <div class="row"><button id="btnSetDone" class="btn wide hot" data-t="done"></button></div>
+    </div>
+  </div>
+
+  <script type="module" src="game.js?v=4"></script>
+</body>
+</html>
