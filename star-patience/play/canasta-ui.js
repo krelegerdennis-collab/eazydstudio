@@ -76,9 +76,21 @@ function render() {
   if (!st) return;
   const T = D.T.cn;
   layoutSize();
-  $('cnMe').textContent = st.scores[0];
-  $('cnAi').textContent = st.scores[1];
-  $('cnRound').textContent = lvMode ? D.T.levelN(st.level) + ' · ' + T.goals[st.goal] : T.round(st.round) + ' · ' + T.to(st.target);
+  // Punten tijdens het spelen: wat ieder nu op tafel heeft deze ronde (combinaties, canasta-bonus, rode drieën).
+  const live = (p) => {
+    const r = C.roundScore(st, p);
+    return r.melded + r.bonus + r.red3;
+  };
+  const playing = st.phase === 'draw' || st.phase === 'play';
+  $('cnMe').textContent = playing ? live(0) : st.scores[0];
+  $('cnAi').textContent = playing ? live(1) : st.scores[1];
+  $('cnRound').textContent = lvMode
+    ? D.T.levelN(st.level) + ' · ' + T.goals[st.goal]
+    : (st.round > 1 ? T.total(st.scores[0], st.scores[1]) + ' · ' : '') + T.round(st.round) + ' · ' + T.to(st.target);
+  const handPts = C.sum(st.hands[0]);
+  $('cnHandPts').textContent = playing
+    ? T.handPts(handPts) + (C.hasMelded(st, 0) ? '' : ' · ' + T.firstNeed)
+    : '';
   // tegenstander
   const oh = st.hands[1].length;
   $('cnOppHand').innerHTML = Array.from({ length: Math.min(oh, 18) }, () => backHTML('mini')).join('') + `<span class="hcount">${oh}</span>`;

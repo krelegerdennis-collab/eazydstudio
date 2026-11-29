@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Patience">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -66,8 +66,8 @@
     <header class="cn-top">
       <button id="cnBack" class="chip">✧</button>
       <div class="cn-score">
-        <span><span data-tc="you"></span> <b id="cnMe">0</b></span>
-        <span><span data-tc="ai"></span> <b id="cnAi">0</b></span>
+        <span class="cn-pts"><span data-tc="you"></span> <b id="cnMe">0</b></span>
+        <span class="cn-pts"><span data-tc="ai"></span> <b id="cnAi">0</b></span>
         <small id="cnRound"></small>
       </div>
       <button id="cnMenu" class="chip">⚙&#xFE0E;</button>
@@ -85,6 +85,7 @@
       <div class="cn-row"><div id="cnMyRed3" class="cn-red3"></div><div id="cnMyMelds" class="cn-melds"></div></div>
       <button id="cnTakeBack" class="btn small-btn" hidden data-tc="takeBack"></button>
     </div>
+    <p id="cnHandPts" class="cn-handpts"></p>
     <div id="cnHand" class="cn-hand"></div>
     <nav class="cn-bar">
       <button id="cnHintBtn" class="btn" data-tc="hint"></button>
@@ -323,6 +324,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=13"></script>
+  <script type="module" src="game.js?v=14"></script>
 </body>
 </html>

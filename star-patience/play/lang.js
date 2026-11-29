@@ -155,6 +155,9 @@ const STR = {
     journey: { canasta: '♣ Canasta-reis', patience: '✦ Patience-reis' },
     cn: {
       levelFail: 'Niet gehaald',
+      total: (a, b) => `Totaal ${a} – ${b}`,
+      handPts: (n) => `In je hand: ${n} punten`,
+      firstNeed: 'eerste uitlegging minstens 50',
       goals: {
         win: 'Doel: win de ronde (meer punten dan de computer)',
         canasta: 'Doel: maak een canasta',
@@ -424,6 +427,9 @@ const STR = {
     journey: { canasta: '♣ Canasta journey', patience: '✦ Patience journey' },
     cn: {
       levelFail: 'Not completed',
+      total: (a, b) => `Total ${a} – ${b}`,
+      handPts: (n) => `In your hand: ${n} points`,
+      firstNeed: 'first meld at least 50',
       goals: {
         win: 'Goal: win the round (more points than the computer)',
         canasta: 'Goal: make a canasta',
