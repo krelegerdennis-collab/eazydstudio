@@ -6,7 +6,8 @@ import * as P from './peaks.js?v=2';
 import * as F from './freecell.js?v=1';
 import * as Lv from './levels.js?v=2';
 import * as X from './extras.js?v=2';
-import { initCanasta, openCanasta, _cn } from './canasta-ui.js?v=4';
+import { initCanasta, openCanasta, openCanastaLevel, levelInProgress, _cn } from './canasta-ui.js?v=6';
+import * as CN from './canasta.js?v=2';
 import * as M from './meta.js?v=3';
 import * as Sound from './sound.js?v=1';
 import { T, LANG, SETTINGS_KEY } from './lang.js?v=7';
@@ -48,7 +49,14 @@ let loc = {}; // kaart-id -> { ref, index }
 let busy = false; // tijdens afmaken en winst-animatie
 let autoCache = { st: null, ok: false };
 let meta = M.loadMeta(store_.get(META_KEY));
-let prog = Lv.loadProgress(store_.get(LEVEL_KEY));
+let prog = Lv.loadProgress(store_.get(LEVEL_KEY)); // Patience-reis
+const CLEVEL_KEY = 'starpatience.clevels.v1';
+let cprog = Lv.loadProgress(store_.get(CLEVEL_KEY)); // Canasta-reis (hoofdkaart)
+// Twee reizen op dezelfde kaart; Canasta is de hoofdreis.
+const isCJ = () => settings.journey !== 'patience';
+const JP = () => (isCJ() ? cprog : prog);
+// Voor stickers en mijlpalen telt de verste reis.
+const bestProg = () => (cprog.cur > prog.cur ? cprog : prog);
 const els = new Map();
 const slots = {};
 const isPeaks = () => st && st.mode === 'peaks';
@@ -77,7 +85,7 @@ function breakStreak() {
 }
 
 // ---------- opties ----------
-const DEFAULTS = { draw: 1, winnable: true, big: false, four: false, lefty: false, sound: true, lang: 'nl', mode: 'klondike', theme: 'night', seasons: true, dim: false, auto: false, pause: true, name: '' };
+const DEFAULTS = { journey: 'canasta', draw: 1, winnable: true, big: false, four: false, lefty: false, sound: true, lang: 'nl', mode: 'klondike', theme: 'night', seasons: true, dim: false, auto: false, pause: true, name: '' };
 let settings = { ...DEFAULTS, ...(store_.get(SETTINGS_KEY) || {}) };
 settings.lang = LANG;
 const saveSettings = () => store_.set(SETTINGS_KEY, settings);
@@ -113,7 +121,7 @@ function renderSeason() {
 const sfx = Sound.sfx;
 // Kaartruggen: kleuren als CSS-variabelen op body. Mijlpaal-ruggen komen uit de levelvoortgang.
 const allBacks = () => [...M.BACKS, ...X.MILESTONES.map((x) => x.back)];
-const openBacks = () => [...M.unlocked(meta), ...X.milestoneBacks(prog)];
+const openBacks = () => [...M.unlocked(meta), ...X.milestoneBacks(bestProg())];
 const backStyle = (b) => Object.entries(M.backVars(b)).map(([k, v]) => `${k}:${v}`).join(';');
 function applyBack() {
   M.BACKS.forEach((b) => document.body.classList.remove('bk-' + b));
@@ -121,6 +129,7 @@ function applyBack() {
 }
 const saveMeta = () => store_.set(META_KEY, meta);
 const saveProg = () => store_.set(LEVEL_KEY, prog);
+const saveCProg = () => store_.set(CLEVEL_KEY, cprog);
 
 // ---------- teksten ----------
 document.querySelectorAll('[data-t]').forEach((el) => {
@@ -553,7 +562,7 @@ async function win() {
   sk.streak++;
   sk.bestStreak = Math.max(sk.bestStreak, sk.streak);
   let gain = 0;
-  const milestonesBefore = X.milestoneBacks(prog);
+  const milestonesBefore = X.milestoneBacks(bestProg());
   if (st.level && !st.goalFailed) {
     const r = Lv.complete(prog, st.level, Lv.starsFor(st));
     prog = r.pr;
@@ -592,7 +601,7 @@ async function win() {
   if (!st.goalFailed) {
     goal({ win: true, kind: kindOf(st), level: st.level, stars: st.levelStars, daily: !!st.daily, noHint: !st.usedHint && !st.hintSeen });
   }
-  const fresh = X.milestoneBacks(prog).filter((b) => !milestonesBefore.includes(b));
+  const fresh = X.milestoneBacks(bestProg()).filter((b) => !milestonesBefore.includes(b));
   if (fresh.length) {
     meta = { ...meta, back: fresh[fresh.length - 1] };
     saveMeta();
@@ -914,7 +923,7 @@ function dropTarget(d) {
 // Level 1 onderaan, het pad loopt omhoog. Alleen de levels in beeld worden getekend,
 // zodat de kaart ook bij level 5000 vlot blijft.
 const STEP = 104;
-const mapMax = () => prog.cur + 20;
+const mapMax = () => JP().cur + 20;
 const mapTopPad = 90;
 const nodeY = (n) => (mapMax() - n) * STEP + mapTopPad;
 function nodeX(n, w) {
@@ -941,7 +950,7 @@ function renderMap() {
     for (let n = a + 1; n <= b; n++) d += ` L${pt(n)}`;
     return d;
   };
-  const doneTo = Math.min(nHi, prog.cur);
+  const doneTo = Math.min(nHi, JP().cur);
   h += `<svg class="path" style="top:${yTop}px;height:${yBot - yTop + 1}px">`;
   if (doneTo > nLo) h += `<path class="done" d="${seg(nLo, doneTo)}"/>`;
   if (nHi > Math.max(nLo, doneTo)) h += `<path class="todo" d="${seg(Math.max(nLo, doneTo), nHi)}"/>`;
@@ -951,34 +960,35 @@ function renderMap() {
     if (n === wd.first) {
       h += `<div class="world" style="top:${nodeY(n) + STEP / 2}px;--h:${wd.hue}">${T.worldName(wd.index, wd[LANG], wd.round)}</div>`;
     }
-    const open = Lv.isOpen(prog, n);
-    const cur = n === prog.cur;
-    const stars = Lv.starsOf(prog, n);
+    const open = Lv.isOpen(JP(), n);
+    const cur = n === JP().cur;
+    const stars = Lv.starsOf(JP(), n);
     const cls = (!open ? 'locked' : cur ? 'cur' : 'done') + (X.isBoss(n) ? ' boss' : '');
-    const badge = X.isBoss(n) ? '👑' : X.hasChest(n) && !Lv.starsOf(prog, n) ? '🎁' : X.goalOf(n) ? '🎯' : '';
+    const badge = X.isBoss(n) ? '👑' : X.hasChest(n) && !stars ? '🎁' : X.goalOf(n) ? '🎯' : '';
     h +=
       `<button class="node ${cls}" data-n="${n}" style="left:${nodeX(n, w).toFixed(1)}px;top:${nodeY(n)}px;--h:${wd.hue}">` +
-      `${n}${open ? `<span class="md">${MODE_ICON[Lv.modeOf(n)]}</span>` : ''}${badge ? `<span class="bd">${badge}</span>` : ''}` +
+      `${n}${open ? `<span class="md">${isCJ() ? '♣' : MODE_ICON[Lv.modeOf(n)]}</span>` : ''}${badge ? `<span class="bd">${badge}</span>` : ''}` +
       (open && !cur ? `<span class="st">${starRow(stars, false)}</span>` : '') +
       (cur ? '<span class="pawn">✦</span>' : '') +
       '</button>';
   }
   inner.innerHTML = h;
-  $('mapStars').textContent = Lv.totalStars(prog);
+  $('mapStars').textContent = Lv.totalStars(JP());
+  $('btnJourney').textContent = T.journey[isCJ() ? 'patience' : 'canasta'];
   $('mapGreet').textContent = T.greet[X.partOfDay()](settings.name.trim());
   const g = X.todayGoals(meta);
   $('btnGoals').textContent = T.goalsBtn(g.list.filter((x) => x.n >= x.target).length);
   $('btnGift').classList.toggle('ready', !X.rewardStatus(meta).claimed);
   $('mapShower').hidden = !X.isShower() || shotMode;
   $('mapDustN').textContent = meta.dust;
-  $('btnPlayLevel').textContent = T.playLevel(prog.cur);
-  const resumable = st && !st.done && st.moves > 0 && !(isPeaks() && P.isStuck(st));
+  $('btnPlayLevel').textContent = T.playLevel(JP().cur);
+  const resumable = !isCJ() && st && !st.done && st.moves > 0 && !(isPeaks() && P.isStuck(st));
   $('btnResume').hidden = !resumable;
 }
 function scheduleMap() {
   if (!mapRaf) mapRaf = requestAnimationFrame(renderMap);
 }
-function openMap(focus = prog.cur) {
+function openMap(focus = JP().cur) {
   clearHint();
   ['dlgWin', 'dlgStuck', 'dlgNew'].forEach((d) => ($(d).hidden = true));
   $('map').hidden = false;
@@ -999,7 +1009,7 @@ $('mapInner').addEventListener('click', (e) => {
   const b = e.target.closest('.node');
   if (!b) return;
   const n = Number(b.dataset.n);
-  if (!Lv.isOpen(prog, n)) {
+  if (!Lv.isOpen(JP(), n)) {
     sfx.bad();
     toast(T.levelLocked);
     return;
@@ -1014,6 +1024,22 @@ function openLevel(n) {
   const wd = Lv.world(n);
   $('lvTitle').textContent = T.levelN(n);
   $('lvWorld').textContent = T.worldName(wd.index, wd[LANG], wd.round);
+  if (isCJ()) {
+    // Canasta-level: één ronde tegen de computer, met een doel
+    $('lvMode').textContent = `${T.modeC} · ${T.cn.levelLabel}: ${T.cn.levels[CN.levelAi(n)]}`;
+    $('lvStars').innerHTML = starRow(Lv.starsOf(cprog, n), false);
+    const extra = [T.cn.goals[CN.levelGoal(n)]];
+    if (X.isBoss(n)) extra.push(T.bossLevel);
+    else if (X.hasChest(n) && !Lv.starsOf(cprog, n)) extra.push(T.chestLevel);
+    $('lvExtra').innerHTML = extra.map((t) => `<span>${t}</span>`).join('');
+    $('lvHow').textContent = T.cn.starsHow;
+    const going = levelInProgress(n);
+    $('btnLvPlay').textContent = going ? T.resume : T.play;
+    $('btnLvRestart').hidden = !going;
+    $('dlgLevel').hidden = false;
+    return;
+  }
+  $('lvHow').textContent = T.starsHow;
   $('lvMode').textContent = T.modeNames[Lv.modeOf(n)];
   $('lvStars').innerHTML = starRow(Lv.starsOf(prog, n), false);
   const extra = [];
@@ -1028,14 +1054,25 @@ function openLevel(n) {
 }
 $('btnLvPlay').onclick = () => {
   $('dlgLevel').hidden = true;
+  if (isCJ()) return startCanastaLevel(lvN, false);
   if (st && st.level === lvN && !st.done && st.moves > 0 && !(isPeaks() && P.isStuck(st))) {
     closeMap();
     relayout();
   } else startLevel(lvN);
 };
-$('btnLvRestart').onclick = () => startLevel(lvN);
+$('btnLvRestart').onclick = () => (isCJ() ? startCanastaLevel(lvN, true) : startLevel(lvN));
+function startCanastaLevel(n, restart) {
+  $('dlgLevel').hidden = true;
+  $('map').hidden = true;
+  openCanastaLevel(n, restart);
+}
+$('btnJourney').onclick = () => {
+  settings.journey = isCJ() ? 'patience' : 'canasta';
+  saveSettings();
+  openMap();
+};
 $('btnLvCancel').onclick = () => ($('dlgLevel').hidden = true);
-$('btnPlayLevel').onclick = () => openLevel(prog.cur);
+$('btnPlayLevel').onclick = () => openLevel(JP().cur);
 $('btnResume').onclick = () => {
   closeMap();
   relayout();
@@ -1121,7 +1158,7 @@ function openStats() {
     return `<tr><td>${T.statRows[k]}</td><td>${s.played}</td><td>${s.won}</td><td>${pct}</td><td>${s.best || '–'}</td><td>${s.streak} (${s.bestStreak})</td></tr>`;
   });
   $('statsTable').innerHTML = head + rows.join('');
-  $('statLevel').textContent = T.statLevel(Math.max(1, prog.cur), Lv.totalStars(prog));
+  $('statLevel').textContent = `${T.journey.canasta}: ${T.statLevel(Math.max(1, cprog.cur), Lv.totalStars(cprog))} · ${T.journey.patience}: ${T.statLevel(Math.max(1, prog.cur), Lv.totalStars(prog))}`;
   $('statDaily').textContent = T.statDaily((meta.daily && meta.daily.best) || 0);
   $('statDust').textContent = T.statDust(meta.earned || 0);
   $('dlgStats').hidden = false;
@@ -1279,7 +1316,7 @@ $('btnGoals').onclick = openGoals;
 $('btnGoalsDone').onclick = () => ($('dlgGoals').hidden = true);
 
 function stickers() {
-  const r = X.checkStickers(meta, { stats, prog, totalStars: Lv.totalStars(prog), bestPeaksStreak });
+  const r = X.checkStickers(meta, { stats, prog: bestProg(), totalStars: Lv.totalStars(prog) + Lv.totalStars(cprog), bestPeaksStreak });
   if (!r.fresh.length) return;
   meta = r.meta;
   saveMeta();
@@ -1446,7 +1483,46 @@ initCanasta({
     $('app').style.visibility = on ? 'hidden' : '';
     if (on) $('map').hidden = true;
   },
-  onBack: () => openMap(st.level || prog.cur),
+  onBack: () => openMap(),
+  // Een Canasta-level is afgelopen: voortgang, sterrenstof, schatkist, doelen en stickers.
+  onLevel(n, res) {
+    const sc = stats.c;
+    sc.played++;
+    if (!res.met) {
+      sc.streak = 0;
+      store();
+      return { gain: 0, extra: '' };
+    }
+    sc.won++;
+    sc.streak++;
+    sc.bestStreak = Math.max(sc.bestStreak, sc.streak);
+    const before = X.milestoneBacks(bestProg());
+    const r = Lv.complete(cprog, n, res.stars);
+    cprog = r.pr;
+    saveCProg();
+    let gain = r.gain;
+    let extra = '';
+    if (r.first && (X.hasChest(n) || X.isBoss(n))) {
+      const c = X.openChest(meta, n);
+      meta = c.meta;
+      extra = (X.isBoss(n) ? T.bossGot : T.chestGot)(rewardText(c.chest));
+    }
+    if (r.worldDone) extra += (extra ? ' · ' : '') + T.worldDone(Lv.world(n)[LANG]);
+    if (gain && X.isShower()) gain *= 2;
+    meta = M.addDust(meta, gain);
+    const fresh = X.milestoneBacks(bestProg()).filter((b) => !before.includes(b));
+    if (fresh.length) {
+      meta = { ...meta, back: fresh[fresh.length - 1] };
+      applyBack();
+      setTimeout(() => toast(T.milestone(M.MILESTONE_NAMES[fresh[fresh.length - 1]][LANG]), 4500), 2500);
+    }
+    saveMeta();
+    store();
+    goal({ win: true, kind: 'c', level: n, stars: res.stars, noHint: false });
+    stickers();
+    popDust();
+    return { gain, extra };
+  },
   // Na elke ronde: sterrenstof voor canasta's (25 per stuk) en 100 voor een gewonnen spel.
   onRound({ canastas, won, over }) {
     let gain = canastas * 25 + (won ? 100 : 0);
@@ -1517,7 +1593,8 @@ if (IS_DEV && q.get('seed')) {
   startLevel(Number(q.get('level')));
 } else if (hadGame) {
   relayout();
-  if (st.done || st.moves === 0) openMap(st.level || prog.cur);
+  // Canasta-reis is de hoofdkaart: dan begin je altijd op de kaart (een patience-pot blijft bewaard).
+  if (isCJ() || st.done || st.moves === 0) openMap(isCJ() ? cprog.cur : st.level || prog.cur);
   else if (isPeaks() && P.isStuck(st)) showStuck();
   else maybeTip();
 } else {
@@ -1533,6 +1610,8 @@ if (IS_DEV) {
     set st(v) { st = v; history = []; relayout(); },
     get meta() { return meta; },
     get prog() { return prog; },
+    get cprog() { return cprog; },
+    set cprog(v) { cprog = v; saveCProg(); if (mapOpen()) openMap(); },
     set prog(v) { prog = v; saveProg(); if (mapOpen()) openMap(); },
     get stats() { return stats; },
     cn: _cn,

@@ -152,7 +152,16 @@ const STR = {
     copied: 'Gekopieerd! Plak het in een berichtje.',
     modeC: 'Canasta',
     modeCSub: 'Met z\'n tweeën, tegen de computer',
+    journey: { canasta: '♣ Canasta-reis', patience: '✦ Patience-reis' },
     cn: {
+      levelFail: 'Niet gehaald',
+      goals: {
+        win: 'Doel: win de ronde (meer punten dan de computer)',
+        canasta: 'Doel: maak een canasta',
+        out: 'Doel: ga zelf uit',
+        points: 'Doel: haal minstens 1000 punten',
+      },
+      starsHow: '2 sterren vanaf 1200 punten, 3 sterren vanaf 2000 punten',
       you: 'Jij',
       ai: 'Computer',
       to: (n) => `tot ${n}`,
@@ -412,7 +421,16 @@ const STR = {
     copied: 'Copied! Paste it in a message.',
     modeC: 'Canasta',
     modeCSub: 'Two players, against the computer',
+    journey: { canasta: '♣ Canasta journey', patience: '✦ Patience journey' },
     cn: {
+      levelFail: 'Not completed',
+      goals: {
+        win: 'Goal: win the round (more points than the computer)',
+        canasta: 'Goal: make a canasta',
+        out: 'Goal: go out yourself',
+        points: 'Goal: score at least 1000 points',
+      },
+      starsHow: '2 stars from 1200 points, 3 stars from 2000 points',
       you: 'You',
       ai: 'Computer',
       to: (n) => `to ${n}`,

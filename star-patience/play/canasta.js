@@ -366,8 +366,9 @@ function endRound(s, outPlayer) {
   s.roundResult = r;
   s.scores = [s.scores[0] + r[0].total, s.scores[1] + r[1].total];
   s.history = [...(s.history || []), [r[0].total, r[1].total]];
-  s.phase = s.scores.some((x) => x >= s.target) ? 'gameover' : 'roundover';
-  if (s.phase === 'gameover') s.winner = s.scores[0] >= s.scores[1] ? 0 : 1;
+  // Een level is één ronde; een gewoon spel gaat door tot het doel (5000 of 2500).
+  s.phase = s.single || s.scores.some((x) => x >= s.target) ? 'gameover' : 'roundover';
+  if (s.phase === 'gameover') s.winner = s.scores[0] > s.scores[1] || (!s.single && s.scores[0] === s.scores[1]) ? 0 : 1;
   return s;
 }
 
@@ -535,4 +536,53 @@ export function hint(st) {
   if (step) return { ...step.a, ...(step.a.t === 'meld' && needsFirst(st, p) ? { first: true } : {}) };
   if (short) return { t: 'short', n: short };
   return { t: 'discard', id: aiDiscard(st, p, 'normal') };
+}
+
+// ---------- Canasta-reis: levels ----------
+// Elk level is één ronde met een vaste deling (zelfde level = zelfde kaarten) en een doel.
+// De computer begint makkelijk en wordt langzaam sterker; baaslevels (elk 15e) zijn een stap sterker.
+const hashN = (n, salt) => {
+  let h = 2166136261;
+  const s = salt + ':' + n;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+};
+const isBossN = (n) => n % 15 === 0;
+const isChestN = (n) => n % 10 === 0 && !isBossN(n);
+const STEP_UP = { easy: 'normal', normal: 'hard', hard: 'hard' };
+
+export function levelAi(n) {
+  let ai = n <= 30 ? 'easy' : n <= 150 ? (n % 3 === 0 ? 'normal' : 'easy') : n % 2 ? 'easy' : 'normal';
+  if (isBossN(n)) ai = STEP_UP[ai];
+  return ai;
+}
+// Doelen: 'win' (meer punten dan de computer), 'canasta' (maak een canasta), 'out' (ga zelf uit), 'points' (minstens 1000).
+export function levelGoal(n) {
+  if (n <= 3) return 'canasta';
+  if (isBossN(n) || isChestN(n) || n < 25 || n % 5 !== 0) return 'win';
+  return ((n - 5) / 10) % 2 ? 'out' : 'points'; // 25 punten, 35 uitgaan, 55 punten…
+}
+export const STAR2 = 1200;
+export const STAR3 = 2000;
+export const POINTS_GOAL = 1000;
+
+export function newLevel(n) {
+  const st = newGame(hashN(n, 'canasta-level'), { target: Infinity });
+  st.single = true;
+  st.level = n;
+  st.ai = levelAi(n);
+  st.goal = levelGoal(n);
+  return st;
+}
+
+// Na de ronde: is het doel gehaald, en hoeveel sterren?
+export function levelResult(st) {
+  const [me, ai] = st.roundResult.map((r) => r.total);
+  const met =
+    st.goal === 'canasta' ? st.melds[0].some(isCanasta) :
+    st.goal === 'out' ? st.wentOut === 0 :
+    st.goal === 'points' ? me >= POINTS_GOAL :
+    me > ai;
+  const stars = met ? 1 + (me >= STAR2 ? 1 : 0) + (me >= STAR3 ? 1 : 0) : 0;
+  return { met, stars, me, ai };
 }

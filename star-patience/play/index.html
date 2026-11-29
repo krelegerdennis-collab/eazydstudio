@@ -48,6 +48,7 @@
       <button id="btnGoals" class="chip"></button>
       <button id="btnAlbum" class="chip" data-t="albumBtn"></button>
       <button id="btnGift" class="chip">🎁</button>
+      <button id="btnJourney" class="chip"></button>
     </div>
     <p id="mapShower" class="shower" data-t="shower" hidden></p>
     <div id="mapScroll"><div id="mapInner"></div></div>
@@ -96,13 +97,17 @@
   <div id="cnDlgRound" class="overlay" hidden>
     <div class="panel">
       <h2 id="cnRoundTitle" class="holo"></h2>
+      <p id="cnLvStars" class="lvstars big" hidden></p>
       <p id="cnRoundWho"></p>
+      <p id="cnLvGoal" class="daily-won" hidden></p>
       <div class="tablewrap"><table id="cnRoundTable" class="cn-table"></table></div>
       <p id="cnRoundGain" class="gain"></p>
       <div class="row">
         <button id="cnToMap" class="btn wide" data-t="toMap"></button>
         <button id="cnNextRound" class="btn wide hot" data-tc="nextRound"></button>
         <button id="cnNewGame2" class="btn wide hot" data-tc="newGame" hidden></button>
+        <button id="cnLvRetry" class="btn wide" data-t="retry" hidden></button>
+        <button id="cnLvNext" class="btn wide hot" data-t="next" hidden></button>
       </div>
     </div>
   </div>
@@ -137,7 +142,7 @@
       <p id="lvMode" class="lvmode"></p>
       <p id="lvStars" class="lvstars"></p>
       <p id="lvExtra" class="lvextra"></p>
-      <p class="soft small" data-t="starsHow"></p>
+      <p id="lvHow" class="soft small" data-t="starsHow"></p>
       <div class="row">
         <button id="btnLvRestart" class="btn wide" data-t="restart" hidden></button>
         <button id="btnLvPlay" class="btn wide hot"></button>
@@ -318,6 +323,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=11"></script>
+  <script type="module" src="game.js?v=13"></script>
 </body>
 </html>

@@ -1,8 +1,9 @@
 // Canasta-tafel: een eigen scherm bovenop de rest. Regels en computer staan in canasta.js.
 // game.js roept initCanasta(...) één keer aan en openCanasta() om te spelen.
-import * as C from './canasta.js?v=1';
+import * as C from './canasta.js?v=2';
 
 const SAVE = 'starpatience.canasta.v1';
+const SAVE_LVL = 'starpatience.canasta.level.v1'; // lopend level van de Canasta-reis (los van vrij spelen)
 const RANK = [null, 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SYM = { S: '♠︎', H: '♥︎', D: '♦︎', C: '♣︎' };
 const WORD = {
@@ -21,11 +22,18 @@ let turnHist = []; // voor Terug binnen je eigen beurt
 let hintIds = new Set();
 let hintTarget = null;
 let msgT;
+let lvMode = false; // true = level van de Canasta-reis
 
 const word = (r) => WORD[D.LANG][r] || '';
 
 function save() {
-  D.store.set(SAVE, { st, opts });
+  if (lvMode) D.store.set(SAVE_LVL, { st });
+  else D.store.set(SAVE, { st, opts });
+}
+// Loopt er een level n? (voor het levelvenster op de kaart)
+export function levelInProgress(n) {
+  const d = D.store.get(SAVE_LVL);
+  return !!(d && d.st && d.st.level === n && d.st.started && (d.st.phase === 'draw' || d.st.phase === 'play'));
 }
 function load() {
   const d = D.store.get(SAVE);
@@ -70,7 +78,7 @@ function render() {
   layoutSize();
   $('cnMe').textContent = st.scores[0];
   $('cnAi').textContent = st.scores[1];
-  $('cnRound').textContent = T.round(st.round) + ' · ' + T.to(st.target);
+  $('cnRound').textContent = lvMode ? D.T.levelN(st.level) + ' · ' + T.goals[st.goal] : T.round(st.round) + ' · ' + T.to(st.target);
   // tegenstander
   const oh = st.hands[1].length;
   $('cnOppHand').innerHTML = Array.from({ length: Math.min(oh, 18) }, () => backHTML('mini')).join('') + `<span class="hcount">${oh}</span>`;
@@ -151,6 +159,7 @@ function pileWhy() {
 function onStock() {
   if (busy || st.turn !== 0 || st.phase !== 'draw') return;
   D.sfx.draw();
+  st.started = true;
   commit(C.drawStock(st), true);
   turnHist = [];
   if (st.phase === 'play') msg(D.T.cn.yourPlay, 0);
@@ -164,6 +173,7 @@ function onPile() {
     return;
   }
   D.sfx.up(5);
+  ns.started = true;
   commit(ns, true);
   turnHist = [];
   msg(D.T.cn.yourPlay, 0);
@@ -284,7 +294,7 @@ async function aiPlay() {
   render();
   msg(T.aiThinks, 0);
   await sleep(700);
-  const acts = C.aiTurn(st, opts.level);
+  const acts = C.aiTurn(st, lvMode ? st.ai : opts.level);
   for (const a of acts) {
     let ns = null;
     if (a.t === 'draw') {
@@ -341,9 +351,30 @@ function showRound() {
   $('cnRoundTable').innerHTML =
     `<tr><th></th><th>${T.you}</th><th>${T.ai}</th></tr>` +
     rows.map((r, i) => `<tr class="${i >= 5 ? 'tot' : ''}"><td>${T.rows[i]}</td><td>${i === 6 ? r[0] : cell(r[0])}</td><td>${i === 6 ? r[1] : cell(r[1])}</td></tr>`).join('');
-  $('cnNextRound').hidden = st.phase === 'gameover';
-  $('cnNewGame2').hidden = st.phase !== 'gameover';
+  $('cnNextRound').hidden = lvMode || st.phase === 'gameover';
+  $('cnNewGame2').hidden = lvMode || st.phase !== 'gameover';
   $('cnRoundGain').textContent = '';
+  for (const id of ['cnLvStars', 'cnLvGoal', 'cnLvNext', 'cnLvRetry']) $(id).hidden = !lvMode;
+  if (lvMode) {
+    const res = C.levelResult(st);
+    $('cnRoundTitle').textContent = res.met ? D.T.levelWon(st.level) : T.levelFail;
+    $('cnLvStars').innerHTML = [1, 2, 3].map((k) => (k <= res.stars ? '<span>★</span>' : '<span><i>★</i></span>')).join('');
+    $('cnLvStars').hidden = !res.met;
+    $('cnLvGoal').textContent = (res.met ? '✓ ' : '✗ ') + T.goals[st.goal];
+    $('cnLvNext').hidden = !res.met;
+    if (!st.rewarded) {
+      st.rewarded = true;
+      const out = D.onLevel(st.level, res);
+      st.gain = out.gain;
+      st.extra = out.extra;
+      save();
+    }
+    $('cnRoundGain').textContent = st.gain ? D.T.dustGain(st.gain) : '';
+    $('cnRoundWho').textContent = (st.wentOut >= 0 ? T.wentOut(st.wentOut === 0 ? T.you : T.ai) : T.stockEmpty) + (st.extra ? ' · ' + st.extra : '');
+    if (res.met) D.sfx.win();
+    $('cnDlgRound').hidden = false;
+    return;
+  }
   // beloningen (één keer per ronde)
   if (!st.rewarded) {
     st.rewarded = true;
@@ -373,6 +404,9 @@ function newGame() {
 // ---------- menu ----------
 function openMenu() {
   const T = D.T.cn;
+  // In een level kies je geen niveau of puntental: dat hoort bij het level.
+  document.querySelectorAll('#cnDlgMenu .opt').forEach((el) => (el.hidden = lvMode));
+  $('cnMenuNew').textContent = lvMode ? D.T.retry : T.newGame;
   document.querySelectorAll('#cnLevels button').forEach((b) => {
     b.textContent = T.levels[b.dataset.v];
     b.classList.toggle('on', b.dataset.v === opts.level);
@@ -387,7 +421,30 @@ function openRules() {
 }
 
 // ---------- openen en sluiten ----------
+// Level van de Canasta-reis spelen (restart = opnieuw beginnen).
+export function openCanastaLevel(n, restart = false) {
+  lvMode = true;
+  const d = D.store.get(SAVE_LVL);
+  st = !restart && d && d.st && d.st.level === n && d.st.phase !== 'gameover' ? d.st : C.newLevel(n);
+  sel = new Set();
+  turnHist = [];
+  clearHint();
+  save();
+  ['cnDlgRound', 'cnDlgMenu'].forEach((id) => ($(id).hidden = true));
+  $('canasta').hidden = false;
+  D.hideMain(true);
+  D.sfx.deal();
+  render();
+  if (st.phase === 'gameover') showRound();
+  else after();
+  if (!D.store.get('starpatience.tip.canasta.v1')) {
+    D.store.set('starpatience.tip.canasta.v1', '1');
+    openRules();
+  }
+}
+
 export function openCanasta() {
+  lvMode = false;
   load();
   $('canasta').hidden = false;
   D.hideMain(true);
@@ -454,8 +511,11 @@ export function initCanasta(deps) {
     closeCanasta();
   };
   $('cnMenuNew').onclick = () => {
+    if (lvMode) return openCanastaLevel(st.level, true);
     if (!st || st.phase === 'gameover' || confirm(T.newConfirm)) newGame();
   };
+  $('cnLvRetry').onclick = () => openCanastaLevel(st.level, true);
+  $('cnLvNext').onclick = () => openCanastaLevel(st.level + 1, true);
   $('cnMenuRules').onclick = openRules;
   $('cnMenuDone').onclick = () => ($('cnDlgMenu').hidden = true);
   $('cnRulesDone').onclick = () => ($('cnDlgRules').hidden = true);
@@ -477,4 +537,4 @@ export function initCanasta(deps) {
 }
 
 // voor tests in de browser (alleen localhost)
-export const _cn = { get st() { return st; }, set st(v) { st = v; save(); render(); }, C, render, aiPlay, newGame, get opts() { return opts; } };
+export const _cn = { get st() { return st; }, set st(v) { st = v; save(); render(); }, C, render, aiPlay, newGame, showRound, get opts() { return opts; } };
