@@ -1,0 +1,4 @@
+Duo Station web build
+repo: krelegerdennis-collab/eazydstudio-duo-station @ 13ed136
+Godot 4.3-stable, Web export (no threads)
+built: 2026-11-29 09:19

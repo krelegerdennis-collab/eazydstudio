@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#070b1f">
+<meta name="robots" content="noindex, nofollow">
+<link rel="canonical" href="https://eazydstudio.com/duo-station/">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="index.icon.png">
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<title>Duo Station</title>
+<style>
+:root { --bg: #070b1f; --fg: #e8ecff; --muted: #8f9ac8; --cyan: #35d6ff; --orange: #ff9a3c; --track: #141b45; color-scheme: dark; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--fg); font-family: "Trebuchet MS", system-ui, sans-serif; }
+body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; }
+#status { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg); text-align: center; padding: 16px; }
+#status h1 { margin: 0; font-size: clamp(30px, 9vw, 56px); letter-spacing: 0.06em; text-transform: uppercase; }
+#status h1 .a { color: var(--cyan); } #status h1 .b { color: var(--orange); }
+#status p { margin: 0; color: var(--muted); max-width: 34ch; line-height: 1.5; }
+.bots { display: flex; gap: 22px; }
+.bots i { width: 38px; height: 38px; border-radius: 50%; display: block; animation: hop 1s ease-in-out infinite; }
+.bots i:first-child { background: var(--cyan); } .bots i:last-child { background: var(--orange); animation-delay: .5s; }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .bots i { animation: none; } }
+.bar { width: min(320px, 80vw); height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
+.bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--orange)); transition: width .2s; }
+#fs { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: none; padding: 8px 16px; border-radius: 999px;
+  border: 2px solid rgba(53,214,255,.6); background: rgba(20,27,69,.7); color: var(--fg); font: 600 14px system-ui, sans-serif; z-index: 5; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Your browser does not support canvas.</canvas>
+<button id="fs" type="button">⛶ Full screen</button>
+<div id="status">
+  <div class="bots" aria-hidden="true"><i></i><i></i></div>
+  <h1><span class="a">Duo</span> <span class="b">Station</span></h1>
+  <div class="bar"><div id="fill"></div></div>
+  <p id="msg">Loading… (about 9 MB)</p>
+  <p id="turn" style="display:none">Tip: turn your phone or tablet sideways.</p>
+</div>
+<script>
+// De engine staat gzip-gecomprimeerd op de server (limiet per bestand); hier wordt hij uitgepakt.
+(function () {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : input.url;
+    if (/index\.wasm(\?|$)/.test(url)) {
+      return realFetch(url.replace('index.wasm', 'engine-gz.wasm'), init).then((res) => {
+        if (!res.ok) throw new Error('Could not load the game (' + res.status + ')');
+        const body = res.body.pipeThrough(new DecompressionStream('gzip'));
+        return new Response(body, { status: 200, headers: { 'Content-Type': 'application/wasm' } });
+      });
+    }
+    return realFetch(input, init);
+  };
+})();
+</script>
+<script>
+// Volledig scherm op telefoons en tablets (geen menubalk van de browser) en op Android meteen liggend.
+(function () {
+  const fs = document.getElementById('fs');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const can = document.fullscreenEnabled;
+  const sync = () => { fs.style.display = touch && can && !document.fullscreenElement ? 'block' : 'none'; };
+  fs.addEventListener('click', () => {
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape').catch(() => {}) : null)
+      .catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', sync);
+  sync();
+})();
+</script>
+<script src="index.js?v=20261129091937"></script>
+<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":987856,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
+const engine = new Engine(GODOT_CONFIG);
+const statusEl = document.getElementById('status');
+const fill = document.getElementById('fill');
+const msg = document.getElementById('msg');
+if (window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches) document.getElementById('turn').style.display = '';
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length) {
+  msg.textContent = 'This browser is missing: ' + missing.join(', ') + '. Try Chrome or Safari.';
+} else {
+  engine.startGame({
+    onProgress: (cur, total) => { if (total > 0) fill.style.width = Math.round(cur / total * 100) + '%'; },
+  }).then(() => { statusEl.remove(); document.title = 'Duo Station'; })
+    .catch((err) => { console.error(err); msg.textContent = 'Could not start: ' + (err && err.message ? err.message : err); });
+}
+</script>
+</body>
+</html>
