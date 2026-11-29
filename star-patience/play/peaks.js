@@ -54,12 +54,13 @@ export function fits(a, b) {
   return d === 1 || d === 12;
 }
 
-export const canPlay = (st, i) => isFree(st, i) && fits(st.peaks[i], st.waste[st.waste.length - 1]);
+// wild = Joker (hulpje): de kaart past altijd.
+export const canPlay = (st, i, wild = false) => isFree(st, i) && (wild || fits(st.peaks[i], st.waste[st.waste.length - 1]));
 
 // Sterrenstof per kaart: 1, en vanaf een reeks van 5 kaarten 2.
 // Een top die weg is geeft 5, alles leeg geeft 25.
-export function play(st, i) {
-  if (!canPlay(st, i)) return null;
+export function play(st, i, wild = false) {
+  if (!canPlay(st, i, wild)) return null;
   const s = clone(st);
   const c = s.peaks[i];
   s.peaks[i] = null;
@@ -81,7 +82,9 @@ export function draw(st) {
   const c = s.stock.pop();
   c.up = true;
   s.waste.push(c);
-  s.streak = 0;
+  // Reeksbewaker (hulpje): één keer pakken zonder dat de reeks stopt.
+  if (s.keepStreak) s.keepStreak = false;
+  else s.streak = 0;
   s.moves++;
   return s;
 }

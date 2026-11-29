@@ -513,3 +513,61 @@ body {
 #statsTable th, #statsTable td { padding: 7px 5px; text-align: right; border-bottom: 1px solid rgba(63, 224, 255, 0.15); white-space: nowrap; }
 #statsTable th:first-child, #statsTable td:first-child { text-align: left; }
 #statsTable th { color: var(--soft); font-weight: 600; white-space: normal; vertical-align: bottom; font-size: 12px; }
+
+/* Kaartrug-kleuren komen uit game.js (variabelen op body); bk-klassen blijven als reserve. */
+
+/* Levelkaart: hulpmiddelen */
+.map-tools { display: flex; gap: 8px; justify-content: center; padding: 0 12px 6px; flex-wrap: wrap; }
+.map-tools .chip { font-size: 15px; padding: 7px 12px; position: relative; }
+#btnGift.ready { animation: giftwiggle 1.2s ease-in-out infinite; border-color: rgba(255, 154, 60, 0.9); background: rgba(255, 154, 60, 0.3); }
+@keyframes giftwiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+.shower { text-align: center; margin: 0 12px 4px; font-weight: 700; color: #ffd98a; font-size: 15px; }
+.node.boss { border-color: #ffd700; box-shadow: 0 0 22px rgba(255, 215, 0, 0.75), 0 4px 10px rgba(0, 0, 0, 0.4); }
+.node .bd { position: absolute; top: -9px; left: -9px; font-size: 18px; line-height: 1; text-shadow: none; }
+.lvextra { font-weight: 700; color: #ffd2a3; }
+.lvextra span { display: block; }
+
+/* Dagelijks cadeau */
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 8px 0 12px; }
+.day { border-radius: 10px; border: 1px solid var(--line); background: var(--glass); padding: 6px 2px; font-size: 11px; line-height: 1.25; text-align: center; }
+.day b { display: block; font-size: 18px; }
+.day.past { opacity: 0.45; }
+.day.now { border-color: var(--orange); background: rgba(255, 154, 60, 0.25); box-shadow: 0 0 14px rgba(255, 154, 60, 0.5); }
+
+/* Dagdoelen */
+.goal { margin: 10px 0; }
+.goal .gt { display: flex; justify-content: space-between; gap: 8px; font-size: 16px; }
+.goal .bar { height: 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); margin-top: 6px; overflow: hidden; }
+.goal .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--orange)); border-radius: 6px; }
+.goal.done .gt { color: #ffd98a; }
+
+/* Verzamelboek */
+.album { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 8px 0; }
+.sticker { border-radius: 14px; border: 1px solid var(--line); background: var(--glass); padding: 10px 4px; text-align: center; font-size: 12px; line-height: 1.3; }
+.sticker b { display: block; font-size: 28px; margin-bottom: 4px; }
+.sticker.locked { opacity: 0.3; filter: grayscale(1); }
+
+/* Hulpjes */
+.boost { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(63, 224, 255, 0.15); }
+.boost .bi { font-size: 28px; width: 40px; text-align: center; }
+.boost .bt { flex: 1; }
+.boost .bt b { display: block; font-size: 17px; }
+.boost .bt small { color: var(--soft); font-size: 14px; }
+.boost .btn { min-height: 44px; min-width: 0; padding: 0 12px; font-size: 15px; flex: none; }
+#bar .btn { flex-basis: 76px; }
+
+/* Opties */
+.namein { width: 150px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.25); color: var(--text); font: inherit; font-size: 16px; }
+.seg4 button { padding: 10px 8px; font-size: 13px; }
+
+/* Nachtmodus en spiegeling van de knoppen */
+.dim { --face: #dcd9cf; }
+.dim .card .face { filter: brightness(0.92); }
+.dim #sky { filter: brightness(0.8); }
+.lefty #bar { flex-direction: row-reverse; }
+
+/* Seizoenen: vallende vlokjes, blaadjes of bloesem */
+#season { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; } /* achter de kaarten: leesbaarheid gaat voor */
+#season span { position: absolute; top: -40px; opacity: 0.75; animation: fall linear infinite; will-change: transform; }
+@keyframes fall { to { transform: translate(var(--dx), 110vh) rotate(var(--rot)); } }
+.kingsday .logo { background: linear-gradient(90deg, #ff8a00, #ffd2a3 50%, #ff8a00); -webkit-background-clip: text; background-clip: text; }

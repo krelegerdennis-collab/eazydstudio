@@ -13,10 +13,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Patience">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <canvas id="sky"></canvas>
+  <div id="season" aria-hidden="true"></div>
   <div id="app">
     <header id="top">
       <div class="logo"><span class="spark">✦</span> <span id="logoText">Star Patience</span></div>
@@ -29,6 +30,7 @@
       <button id="btnHint" class="btn"><span class="ico">?</span><span data-t="hint"></span></button>
       <button id="btnFinish" class="btn hot" hidden><span class="ico">★</span><span data-t="finish"></span></button>
       <button id="btnUndo" class="btn"><span class="ico">↶</span><span data-t="undo"></span></button>
+      <button id="btnBoost" class="btn"><span class="ico">✨</span><span data-t="boostBtn"></span></button>
       <button id="btnSet" class="btn"><span class="ico">⚙&#xFE0E;</span><span data-t="settings"></span></button>
     </nav>
   </div>
@@ -36,12 +38,18 @@
 
   <section id="map" hidden>
     <header class="map-top">
-      <div class="logo"><span class="spark">✦</span> <span data-t="mapTitle"></span></div>
+      <div class="logo"><span class="spark">✦</span> <span id="mapGreet" data-t="mapTitle"></span></div>
       <div class="map-chips">
         <span class="chip starchip">★ <b id="mapStars">0</b></span>
         <button id="mapDust" class="chip"><span class="spark">✦</span> <b id="mapDustN">0</b></button>
       </div>
     </header>
+    <div class="map-tools">
+      <button id="btnGoals" class="chip"></button>
+      <button id="btnAlbum" class="chip" data-t="albumBtn"></button>
+      <button id="btnGift" class="chip">🎁</button>
+    </div>
+    <p id="mapShower" class="shower" data-t="shower" hidden></p>
     <div id="mapScroll"><div id="mapInner"></div></div>
     <nav class="map-bar">
       <button id="btnPlayLevel" class="btn hot big-play"></button>
@@ -59,12 +67,57 @@
       <p id="lvWorld" class="soft"></p>
       <p id="lvMode" class="lvmode"></p>
       <p id="lvStars" class="lvstars"></p>
+      <p id="lvExtra" class="lvextra"></p>
       <p class="soft small" data-t="starsHow"></p>
       <div class="row">
         <button id="btnLvRestart" class="btn wide" data-t="restart" hidden></button>
         <button id="btnLvPlay" class="btn wide hot"></button>
       </div>
       <div class="row"><button id="btnLvCancel" class="btn wide" data-t="cancelBtn"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgReward" class="overlay" hidden>
+    <div class="panel">
+      <h2 class="holo" data-t="rewardTitle"></h2>
+      <div id="rewardDays" class="days"></div>
+      <p class="soft small" data-t="rewardSub"></p>
+      <div class="row"><button id="btnClaim" class="btn wide hot" data-t="rewardClaim"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgGoals" class="overlay" hidden>
+    <div class="panel rules">
+      <h2 data-t="goalsTitle"></h2>
+      <div id="goalsList"></div>
+      <p id="goalsBonus" class="soft"></p>
+      <div class="row"><button id="btnGoalsDone" class="btn wide hot" data-t="close"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgAlbum" class="overlay" hidden>
+    <div class="panel rules">
+      <h2 data-t="albumTitle"></h2>
+      <p id="albumCount" class="soft" style="text-align:center"></p>
+      <div id="albumGrid" class="album"></div>
+      <div class="row"><button id="btnAlbumDone" class="btn wide hot" data-t="close"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgBoost" class="overlay" hidden>
+    <div class="panel rules">
+      <h2 data-t="boostTitle"></h2>
+      <div id="boostList"></div>
+      <p class="soft small" data-t="boostNote"></p>
+      <div class="row"><button id="btnBoostDone" class="btn wide" data-t="close"></button></div>
+    </div>
+  </div>
+
+  <div id="dlgPause" class="overlay" hidden>
+    <div class="panel">
+      <h2 data-t="pauseTitle"></h2>
+      <p data-t="pauseText"></p>
+      <div class="row"><button id="btnPauseOk" class="btn wide hot" data-t="pauseOk"></button></div>
     </div>
   </div>
 
@@ -131,6 +184,7 @@
       <h2 id="winTitle" class="holo" data-t="won"></h2>
       <p id="winStars" class="lvstars big" hidden></p>
       <p id="winWorld" class="daily-won" hidden></p>
+      <p id="winExtra" class="daily-won" hidden></p>
       <p id="winMoves"></p>
       <p id="winDust" class="gain"></p>
       <p id="winDaily" class="daily-won" hidden></p>
@@ -140,6 +194,8 @@
         <button id="btnAgain" class="btn wide hot" data-t="again"></button>
         <button id="btnToMap" class="btn wide" data-t="toMap" hidden></button>
         <button id="btnNext" class="btn wide hot" data-t="next" hidden></button>
+        <button id="btnRetry" class="btn wide hot" data-t="retry" hidden></button>
+        <button id="btnShare" class="btn wide" data-t="share" hidden></button>
       </div>
     </div>
   </div>
@@ -161,6 +217,18 @@
       </div>
       <label class="opt"><div class="lbl"><b data-t="winnable"></b><small data-t="winnableSub"></small></div><input type="checkbox" data-key="winnable"></label>
       <label class="opt"><div class="lbl"><b data-t="sound"></b><small data-t="soundSub"></small></div><input type="checkbox" data-key="sound"></label>
+      <div class="opt">
+        <div class="lbl"><b data-t="nameLabel"></b><small data-t="nameSub"></small></div>
+        <input id="inName" class="namein" type="text" maxlength="24" autocomplete="off">
+      </div>
+      <div class="opt">
+        <div class="lbl"><b data-t="themeLabel"></b></div>
+        <div class="seg seg4" data-key="theme"><button data-v="night"></button><button data-v="dawn"></button><button data-v="ocean"></button><button data-v="garden"></button></div>
+      </div>
+      <label class="opt"><div class="lbl"><b data-t="seasonsLabel"></b><small data-t="seasonsSub"></small></div><input type="checkbox" data-key="seasons"></label>
+      <label class="opt"><div class="lbl"><b data-t="dimLabel"></b><small data-t="dimSub"></small></div><input type="checkbox" data-key="dim"></label>
+      <label class="opt"><div class="lbl"><b data-t="autoLabel"></b><small data-t="autoSub"></small></div><input type="checkbox" data-key="auto"></label>
+      <label class="opt"><div class="lbl"><b data-t="pauseOpt"></b><small data-t="pauseSub"></small></div><input type="checkbox" data-key="pause"></label>
       <label class="opt"><div class="lbl"><b data-t="big"></b><small data-t="bigSub"></small></div><input type="checkbox" data-key="big"></label>
       <label class="opt"><div class="lbl"><b data-t="four"></b><small data-t="fourSub"></small></div><input type="checkbox" data-key="four"></label>
       <label class="opt"><div class="lbl"><b data-t="lefty"></b><small data-t="leftySub"></small></div><input type="checkbox" data-key="lefty"></label>
@@ -180,6 +248,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=6"></script>
+  <script type="module" src="game.js?v=7"></script>
 </body>
 </html>

@@ -150,8 +150,8 @@ export const starsOf = (pr, n) => Number(pr.stars[n - 1] || 0);
 export const isOpen = (pr, n) => n >= 1 && n <= pr.cur;
 export const totalStars = (pr) => [...pr.stars].reduce((a, c) => a + Number(c), 0);
 
-// 3 sterren: zonder Tip en zonder Terug. 2: zonder Tip. 1: gewonnen.
-export const starsFor = (st) => (st.usedHint ? 1 : st.usedUndo ? 2 : 3);
+// 3 sterren: zonder Tip, Terug of hulpje. 2: zonder Tip. 1: gewonnen.
+export const starsFor = (st) => (st.usedHint ? 1 : st.usedUndo || st.usedBoost ? 2 : 3);
 
 // Sterrenstof: 10 voor de eerste keer winnen, 5 per ster (bij opnieuw spelen alleen voor nieuwe sterren),
 // en 50 extra als je met dit level voor het eerst een wereld uitspeelt.
