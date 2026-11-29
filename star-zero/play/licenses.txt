@@ -10,10 +10,11 @@ STAR ZERO
 Star Zero is made by EazyD Studio.
 
 Parts of this game were made with AI tools: the code and the scripts that
-build the models were written with an AI assistant, and the weapon models
-were built by script after AI-generated concept images. The hero is a
-placeholder model made from the built-in parts of VRoid Studio; some of its
-decorations (emblem and tattoo designs) were generated with AI image tools.
+build the models were written with an AI assistant, and the weapon models,
+the island and the Simulation were built by script after AI-generated
+concept images. The hero and the trainers are built from the built-in parts
+of VRoid Studio and finished by script; for the trainers, AI-generated
+sketches were used as a design reference.
 
 ========================================================================
 ANIMATIONS
