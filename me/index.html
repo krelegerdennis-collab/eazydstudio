@@ -266,7 +266,8 @@ body:not(.story) #scroller{display:none}
 html.story-on,html.story-on body{height:auto}
 html.story-on{overflow-anchor:none}
 body.story{position:static;overflow-x:hidden;overflow-y:auto;height:auto}
-body.story #stage{touch-action:pan-y}
+body.story #stage{touch-action:pan-y;pointer-events:none}
+body.story{pointer-events:auto} /* the body carries the class "story" too, so it must not inherit the panel's pointer-events:none below */
 body.story .back{display:none}
 body.travel .label{opacity:0;pointer-events:none}
 .label{transition:opacity .4s}
@@ -349,7 +350,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   <div class="eyebrow">For studios and teams</div>
   <h1 id="hire-h">I direct AI agents that build real products.</h1>
   <p class="lede">I don't write the code. I set the goal, run the team of agents, and check that it works.</p>
-  <p>In about a year and a half I went from my first prompt to my own game studio: six browser games, a 3D action RPG, a VRChat avatar, an anime short and shops with 200+ downloads. All of it built by AI agents that I plan, review and steer.</p>
+  <p>In about a year and a half I went from my first prompt to my own game studio: twelve browser games (among them a 3D action RPG), a VRChat avatar, an anime short and shops with 200+ downloads. All of it built by AI agents that I plan, review and steer.</p>
   <div class="hire-cta">
     <a class="pri" href="https://x.com/EazyDstudio" target="_blank" rel="noopener">Message me on X</a>
     <a href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener">Discord</a>
@@ -361,7 +362,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <div><b>11</b><span>days from empty folder to a live 3D game</span></div>
     <div><b>16</b><span>AI agents in my studio team</span></div>
     <div><b>786</b><span>merged pull requests on my GitHub</span></div>
-    <div><b>6</b><span>games playable in the browser</span></div>
+    <div><b>12</b><span>games playable in the browser</span></div>
   </div>
 
   <h2>What I bring</h2>
@@ -467,6 +468,10 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <li><b>Scrap Rider</b><span class="tag">physics trials</span><small>Lean, wheelie and jet-boost through a neon scrapyard. A new track every day.</small></li>
     <li><b>Pocket Drift</b><span class="tag">drift racer</span><small>Short, twisty night tracks: a rooftop, a harbor, a neon tunnel, a rainy city. Hold to drift, let go to boost.</small></li>
     <li><b>Farm House</b><span class="tag">EazyD Volumes · Vol. 1</span><small>A small farm of your own, with hens, Bo the dog, Mila next door and a mailman on a red scooter.</small></li>
+    <li><b>Neuropolis</b><span class="tag">3D city builder</span><small>Grow a campfire into an AI city through five ages, with an AI guide and a rival across the water.</small></li>
+    <li><b>Stardust Avenue</b><span class="tag">zombie shooter</span><small>Pick a fighter, draw star cards and take back a neon city.</small></li>
+    <li><b>Star Patience</b><span class="tag">card game</span><small>A calm path of Canasta levels, plus solitaire, Star Peaks and FreeCell.</small></li>
+    <li><b>Duo Station</b><span class="tag">two-player co-op</span><small>Two little robots keep a space station running, together on one tablet or phone.</small></li>
     <li><b>Last Light</b><span class="tag">anime short</span><small>Once there were countless stars. Now one goes out every night, and one boy still counts them. <a href="#lastlight" data-go="lastlight">Watch it</a></small></li>
   </ul>
   <a class="cta" href="https://eazydstudio.com" target="_blank" rel="noopener">Play the games in your browser <span>→</span></a>
@@ -642,7 +647,7 @@ En de jager vormt mij</p>
 <template id="t-games">
   <div class="eyebrow">Play</div>
   <h2>Games</h2>
-  <p>Six early versions you can play in your browser today, all built in Godot 4.3.</p>
+  <p>Twelve games you can play in your browser today.</p>
   <ul class="list">
     <li><b>Star Zero</b><span class="tag">3D action RPG</span><small>Newest. Five trainers, three weapons, three combat rounds and a boss. <a href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play</a></small></li>
     <li><b>SAPIENTIA</b><span class="tag">JRPG</span><small>The Forgotten Archives.</small></li>
@@ -650,6 +655,12 @@ En de jager vormt mij</p>
     <li><b>Scrap Rider</b><span class="tag">Physics trials</span><small>Motorbike trials with 15 levels and star times.</small></li>
     <li><b>Orbit Dash</b><span class="tag">Arcade</span><small>One button: let go of one orbit, catch the next.</small></li>
     <li><b>Farm House</b><span class="tag">Cozy</span><small>Six crops, day and night, fireflies.</small></li>
+    <li><b>SAPIENTIA Multiplayer</b><span class="tag">Co-op RPG</span><small>Host or join and fight side by side.</small></li>
+    <li><b>Pocket Drift</b><span class="tag">Racer</span><small>Hold to drift, let go to boost, race your own ghost.</small></li>
+    <li><b>Neuropolis</b><span class="tag">3D city builder</span><small>Grow a campfire into an AI city through five ages.</small></li>
+    <li><b>Stardust Avenue</b><span class="tag">Shooter</span><small>Cosmic zombies, star cards and a neon city.</small></li>
+    <li><b>Star Patience</b><span class="tag">Cards</span><small>Canasta levels, solitaire and FreeCell. Plays offline too.</small></li>
+    <li><b>Duo Station</b><span class="tag">Co-op</span><small>Two little robots keep a space station running, on one screen.</small></li>
   </ul>
   <a class="cta" href="https://eazydstudio.com" target="_blank" rel="noopener">Play in your browser <span>→</span></a>
 </template>
