@@ -1,7 +1,7 @@
 // Rope Ninja service worker: na het eerste bezoek start het spel uit de cache (sneller, ook offline).
 // Elke build krijgt een eigen cache (versie hieronder); een nieuwe build vervangt de oude in zijn geheel,
 // zodat pagina, engine en spel altijd bij elkaar horen. Het scorebord (andere server) gaat nooit via de cache.
-const VERSION = "20261129173950";
+const VERSION = "20261129191408";
 const CACHE = "rope-ninja-" + VERSION;
 const FILES = [
   "./",
