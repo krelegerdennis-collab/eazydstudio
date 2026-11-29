@@ -1,17 +1,21 @@
 // Star Patience: tafel, kaarten, slepen en tikken, tip, ongedaan maken, afmaken, winst, opties, bewaren.
-// Twee spelvormen op dezelfde tafel: Klassiek (rules.js) en Sterrenpieken (peaks.js).
-// Sterrenstof en sterrenbeelden staan in meta.js.
+// Drie spelvormen op dezelfde tafel: Klassiek (rules.js), Sterrenpieken (peaks.js) en FreeCell (freecell.js).
+// Sterrenreis (levels.js): eindeloos veel levels op een kaart. Sterrenstof en sterrenbeelden: meta.js.
 import * as R from './rules.js?v=3';
 import * as P from './peaks.js?v=1';
+import * as F from './freecell.js?v=1';
+import * as Lv from './levels.js?v=1';
 import * as M from './meta.js?v=2';
 import * as Sound from './sound.js?v=1';
-import { T, LANG, SETTINGS_KEY } from './lang.js?v=4';
+import { T, LANG, SETTINGS_KEY } from './lang.js?v=5';
 import { WINNABLE } from './winnable.js?v=1';
 import { WINNABLE_PEAKS } from './winnable_peaks.js?v=1';
+import { WINNABLE_FREECELL } from './winnable_freecell.js?v=1';
 
 const SAVE_KEY = 'starpatience.save.v1';
 const META_KEY = 'starpatience.meta.v1';
-const TIP_KEY = { klondike: 'starpatience.tip.v1', peaks: 'starpatience.tip.peaks.v1' };
+const LEVEL_KEY = 'starpatience.levels.v1';
+const TIP_KEY = { klondike: 'starpatience.tip.v1', peaks: 'starpatience.tip.peaks.v1', freecell: 'starpatience.tip.freecell.v1' };
 const IS_DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
 const RANKS = [null, 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SYM = { S: '♠︎', H: '♥︎', D: '♦︎', C: '♣︎' };
@@ -36,16 +40,39 @@ const store_ = {
 
 let st;
 let history = [];
-let stats = { played: 0, won: 0, pPlayed: 0, pWon: 0 };
-let recent = []; // laatst gespeelde winbare seeds, om herhaling te vermijden
+let recent = []; // laatst gespeelde potten bij vrij spelen, om herhaling te vermijden
 let L; // afmetingen van de tafel
 let loc = {}; // kaart-id -> { ref, index }
 let busy = false; // tijdens afmaken en winst-animatie
 let autoCache = { st: null, ok: false };
 let meta = M.loadMeta(store_.get(META_KEY));
+let prog = Lv.loadProgress(store_.get(LEVEL_KEY));
 const els = new Map();
 const slots = {};
 const isPeaks = () => st && st.mode === 'peaks';
+const isFree = () => st && st.mode === 'freecell';
+const RU = () => (isFree() ? F : R); // Klassiek en FreeCell hebben dezelfde soort functies
+const kindOf = (s) => (s.mode === 'peaks' ? 'p' : s.mode === 'freecell' ? 'f' : 'k');
+const modeKey = (s) => (s.mode === 'peaks' ? 'peaks' : s.mode === 'freecell' ? 'freecell' : 'klondike');
+
+// ---------- statistieken ----------
+const newStat = () => ({ played: 0, won: 0, best: 0, streak: 0, bestStreak: 0 });
+let stats = { k: newStat(), p: newStat(), f: newStat() };
+function loadStats(raw) {
+  const s = { k: newStat(), p: newStat(), f: newStat() };
+  if (!raw) return s;
+  for (const k of ['k', 'p', 'f']) if (raw[k]) Object.assign(s[k], raw[k]);
+  if (!raw.k && raw.played != null) Object.assign(s.k, { played: raw.played, won: raw.won || 0 }); // oude opslag (v0.1-v0.4)
+  if (!raw.p && raw.pPlayed != null) Object.assign(s.p, { played: raw.pPlayed, won: raw.pWon || 0 });
+  return s;
+}
+// Een begonnen pot die niet gewonnen wordt, breekt de reeks.
+function breakStreak() {
+  if (st && st.counted && !st.done && !st.lostCounted) {
+    st.lostCounted = true;
+    stats[kindOf(st)].streak = 0;
+  }
+}
 
 // ---------- opties ----------
 const DEFAULTS = { draw: 1, winnable: true, big: false, four: false, lefty: false, sound: true, lang: 'nl', mode: 'klondike' };
@@ -63,6 +90,7 @@ function applyBack() {
   M.BACKS.forEach((b) => document.body.classList.toggle('bk-' + b, meta.back === b));
 }
 const saveMeta = () => store_.set(META_KEY, meta);
+const saveProg = () => store_.set(LEVEL_KEY, prog);
 
 // ---------- teksten ----------
 document.querySelectorAll('[data-t]').forEach((el) => {
@@ -75,11 +103,11 @@ function store() {
 }
 function restore() {
   const d = store_.get(SAVE_KEY);
+  stats = loadStats(d && d.stats);
   if (d && d.st && (d.st.tableau || d.st.peaks)) {
     st = d.st;
     history = d.history || [];
-    stats = { ...stats, ...(d.stats || {}) };
-    recent = d.recent || [];
+    recent = (d.recent || []).filter((x) => typeof x === 'string');
     return true;
   }
   return false;
@@ -132,7 +160,8 @@ function makeCards() {
   makeSlot('stock', '↻');
   makeSlot('waste', '');
   R.SUITS.forEach((s, i) => makeSlot('found:' + i, SYM[s], ' suit-' + s));
-  for (let i = 0; i < 7; i++) makeSlot('tab:' + i, '');
+  for (let i = 0; i < 4; i++) makeSlot('cell:' + i, '');
+  for (let i = 0; i < 8; i++) makeSlot('tab:' + i, '', i === 7 ? ' tab7' : '');
   for (const s of R.SUITS) {
     for (let r = 1; r <= 13; r++) {
       const el = document.createElement('div');
@@ -153,21 +182,26 @@ function makeCards() {
 }
 
 // ---------- maten ----------
-// Bovenste rij (Klassiek): stapel, aflegstapel en eindstapels; met "stapel rechts" gespiegeld.
+// Bovenste rij: Klassiek = stapel, aflegstapel en eindstapels; FreeCell = vier cellen en eindstapels.
+// Met "stapel rechts" gespiegeld.
 const stockCol = () => (settings.lefty ? 6 : 0);
 const wasteCol = () => (settings.lefty ? 5 : 1);
-const foundCol = (i) => (settings.lefty ? i : 3 + i);
+const foundCol = (i) => (isFree() ? (settings.lefty ? i : 4 + i) : settings.lefty ? i : 3 + i);
+const cellCol = (i) => (settings.lefty ? 4 + i : i);
 
 function computeLayout() {
   const W = board.clientWidth, H = board.clientHeight;
+  const cols = isFree() ? 8 : 7;
   const gap = settings.big ? Math.max(3, Math.min(10, W * 0.008)) : Math.max(4, Math.min(16, W * 0.014));
   const side = settings.big ? 4 : 8;
-  let cw = (W - side * 2 - gap * 6) / 7;
+  let cw = (W - side * 2 - gap * (cols - 1)) / cols;
   // Pieken: tien kaarten naast elkaar, ze mogen elkaar overlappen (hoek blijft zichtbaar), dus iets groter.
   if (isPeaks()) cw = (W - side * 2) / (1 + 9 * 0.62);
+  // FreeCell: stapels van 7 open kaarten; op een laag scherm (laptop) kleinere kaarten, zodat elke waarde zichtbaar blijft.
+  if (isFree()) cw = Math.min(cw, (H - gap * 3) / (1.4 * 4.8));
   cw = Math.max(30, Math.min(cw, (H - gap * 3) / (1.4 * 3.3), settings.big ? 150 : 130));
   const ch = cw * 1.4;
-  const left = (W - (cw * 7 + gap * 6)) / 2;
+  const left = (W - (cw * cols + gap * (cols - 1))) / 2;
   const top = Math.min(gap, 10);
   L = { W, H, gap, cw, ch, left, top, tabTop: top + ch + gap * 1.8 };
 
@@ -179,16 +213,18 @@ function computeLayout() {
 
   board.style.setProperty('--cw', cw + 'px');
   board.classList.toggle('peaks', isPeaks());
+  board.classList.toggle('freecell', isFree());
   const place = (el, x, y) => (el.style.transform = `translate(${x}px, ${y}px)`);
   if (isPeaks()) place(slots.stock, L.pk.stockX, L.pk.pileY);
   else place(slots.stock, colX(stockCol()), top);
   place(slots.waste, colX(wasteCol()), top);
   for (let i = 0; i < 4; i++) place(slots['found:' + i], colX(foundCol(i)), top);
-  for (let i = 0; i < 7; i++) place(slots['tab:' + i], colX(i), L.tabTop);
+  for (let i = 0; i < 4; i++) place(slots['cell:' + i], colX(cellCol(i)), top);
+  for (let i = 0; i < 8; i++) place(slots['tab:' + i], colX(i), L.tabTop);
   slots.waste.style.visibility = 'hidden';
 }
 const colX = (i) => L.left + i * (L.cw + L.gap);
-const stockPos = () => (isPeaks() ? { x: L.pk.stockX, y: L.pk.pileY } : { x: colX(stockCol()), y: L.top });
+const stockPos = () => (isPeaks() ? { x: L.pk.stockX, y: L.pk.pileY } : isFree() ? { x: L.W / 2 - L.cw / 2, y: L.tabTop } : { x: colX(stockCol()), y: L.top });
 
 function peakPos(i) {
   const r = P.rowOf(i);
@@ -212,7 +248,9 @@ function positions(ref, p) {
     });
   }
   if (ref.t === 'found') return p.map(() => ({ x: colX(foundCol(ref.i)), y: L.top }));
-  let dDown = L.ch * 0.12, dUp = L.ch * (settings.big ? 0.36 : 0.3);
+  if (ref.t === 'cell') return p.map(() => ({ x: colX(cellCol(ref.i)), y: L.top }));
+  // FreeCell heeft geen dichte kaarten en meer ruimte nodig per open kaart.
+  let dDown = L.ch * 0.12, dUp = L.ch * (isFree() ? 0.38 : settings.big ? 0.36 : 0.3);
   let need = 0;
   for (let k = 0; k < p.length - 1; k++) need += p[k].up ? dUp : dDown;
   const avail = L.H - L.tabTop - L.ch - 6;
@@ -230,12 +268,10 @@ function positions(ref, p) {
   return out;
 }
 
-const REFS = () => [
-  { t: 'stock' },
-  { t: 'waste' },
-  ...[0, 1, 2, 3].map((i) => ({ t: 'found', i })),
-  ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ t: 'tab', i })),
-];
+const REFS = () =>
+  isFree()
+    ? [...[0, 1, 2, 3].map((i) => ({ t: 'cell', i })), ...[0, 1, 2, 3].map((i) => ({ t: 'found', i })), ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ t: 'tab', i }))]
+    : [{ t: 'stock' }, { t: 'waste' }, ...[0, 1, 2, 3].map((i) => ({ t: 'found', i })), ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ t: 'tab', i }))];
 
 // ---------- tekenen ----------
 function setCard(el, x, y, z, up) {
@@ -281,21 +317,21 @@ function render() {
       setCard(els.get(id), pos.x, pos.y, pos.z, c.up);
     });
   } else {
-    for (const ref of REFS()) put(ref, R.pile(st, ref), 10);
+    for (const ref of REFS()) put(ref, RU().pile(st, ref), 10);
   }
   updateBar();
 }
 
 function canFinish() {
   if (isPeaks()) return false;
-  if (autoCache.st !== st) autoCache = { st, ok: R.canAutoComplete(st) };
+  if (autoCache.st !== st) autoCache = { st, ok: RU().canAutoComplete(st) };
   return autoCache.ok;
 }
 
 function updateBar() {
   $('moves').textContent = st.moves;
   $('dust').textContent = meta.dust;
-  $('logoText').textContent = st.daily ? T.modeD : 'Star Patience';
+  $('logoText').textContent = st.level ? T.levelN(st.level) : st.daily ? T.modeD : 'Star Patience';
   $('btnUndo').disabled = busy || !history.length || !!st.done;
   const fin = !busy && canFinish();
   $('btnFinish').hidden = !fin;
@@ -312,10 +348,12 @@ function updateBar() {
 }
 
 function popDust() {
-  const c = $('dustChip');
-  c.classList.remove('pop');
-  void c.offsetWidth;
-  c.classList.add('pop');
+  for (const id of ['dustChip', 'mapDust']) {
+    const c = $(id);
+    c.classList.remove('pop');
+    void c.offsetWidth;
+    c.classList.add('pop');
+  }
 }
 
 // ---------- zetten ----------
@@ -324,8 +362,7 @@ function commit(ns) {
   history.push(JSON.stringify(st));
   if (!st.counted) {
     ns.counted = true;
-    if (ns.mode === 'peaks') stats.pPlayed++;
-    else stats.played++;
+    stats[kindOf(ns)].played++;
   }
   st = ns;
   store();
@@ -333,13 +370,13 @@ function commit(ns) {
   if (isPeaks()) {
     if (P.isWon(st)) win();
     else if (P.isStuck(st)) showStuck();
-  } else if (R.isWon(st)) win();
+  } else if (RU().isWon(st)) win();
 }
 
 function tryMove(from, index, to) {
-  const ns = R.move(st, from, index, to);
+  const ns = RU().move(st, from, index, to);
   if (!ns) return false;
-  const p = R.pile(st, from);
+  const p = RU().pile(st, from);
   const card = p[index];
   const flips = from.t === 'tab' && index > 0 && !p[index - 1].up;
   if (to.t === 'found') sfx.up(card.r);
@@ -350,7 +387,7 @@ function tryMove(from, index, to) {
 }
 
 function doDraw() {
-  const ns = isPeaks() ? P.draw(st) : R.draw(st);
+  const ns = isPeaks() ? P.draw(st) : RU().draw(st);
   if (!ns) return;
   sfx.draw();
   commit(ns);
@@ -361,7 +398,13 @@ function undo() {
   clearHint();
   $('dlgStuck').hidden = true;
   sfx.place();
+  const used = st.usedHint;
   st = JSON.parse(history.pop());
+  // Terug en Tip tellen voor de sterren van een level, ook als je ze daarna weer ongedaan maakt.
+  if (st.level) {
+    st.usedUndo = true;
+    if (used) st.usedHint = true;
+  }
   store();
   render();
 }
@@ -393,10 +436,14 @@ const topEl = (p) => els.get(R.cardId(p[p.length - 1]));
 function showHint() {
   if (busy || st.done) return;
   clearHint();
-  const h = isPeaks() ? P.findHint(st) : R.findHint(st);
+  const h = isPeaks() ? P.findHint(st) : RU().findHint(st);
   if (!h) {
     toast(T.noMoves);
     return;
+  }
+  if (st.level && !st.usedHint) {
+    st.usedHint = true;
+    store();
   }
   const mark = [];
   if (h.draw) {
@@ -405,8 +452,8 @@ function showHint() {
   } else if (isPeaks()) {
     mark.push(els.get(R.cardId(st.peaks[h.i])), topEl(st.waste));
   } else {
-    for (const c of R.pile(st, h.from).slice(h.index)) mark.push(els.get(R.cardId(c)));
-    const target = R.pile(st, h.to);
+    for (const c of RU().pile(st, h.from).slice(h.index)) mark.push(els.get(R.cardId(c)));
+    const target = RU().pile(st, h.to);
     mark.push(target.length ? topEl(target) : slots[h.to.t + ':' + h.to.i]);
   }
   mark.forEach((el) => el.classList.add('hint'));
@@ -414,7 +461,7 @@ function showHint() {
 }
 
 // ---------- sterrenstof ----------
-// Pieken: het stof van een pot telt bij winst of als je een nieuwe pot begint (zo kan Terug geen stof opleveren).
+// Pieken (vrij spelen): het stof telt bij winst of als je een nieuwe pot begint, zodat Terug geen stof oplevert.
 function creditPeaks() {
   if (!isPeaks() || st.credited || !st.dust) return 0;
   st.credited = true;
@@ -428,39 +475,51 @@ function creditPeaks() {
 // ---------- afmaken en winst ----------
 async function finish() {
   if (busy || isPeaks()) return;
-  const plan = R.autoPlan(st);
+  const plan = RU().autoPlan(st);
   if (!plan) return;
   busy = true;
   clearHint();
   history.push(JSON.stringify(st));
   if (!st.counted) {
     st.counted = true;
-    stats.played++;
+    stats[kindOf(st)].played++;
   }
   render();
   for (const step of plan) {
     if (step.draw) sfx.draw();
-    else sfx.up(R.pile(st, step.from)[step.index].r);
-    st = R.applyStep(st, step);
+    else sfx.up(RU().pile(st, step.from)[step.index].r);
+    st = RU().applyStep(st, step);
     render();
     await sleep(step.draw ? 70 : 120);
   }
   busy = false;
   store();
   render();
-  if (R.isWon(st)) win();
+  if (RU().isWon(st)) win();
 }
 
 async function win() {
   if (st.done) return;
   st.done = true;
-  let gain;
-  if (isPeaks()) {
-    stats.pWon++;
+  const sk = stats[kindOf(st)];
+  sk.won++;
+  sk.best = sk.best ? Math.min(sk.best, st.moves) : st.moves;
+  sk.streak++;
+  sk.bestStreak = Math.max(sk.bestStreak, sk.streak);
+  let gain = 0;
+  if (st.level) {
+    const r = Lv.complete(prog, st.level, Lv.starsFor(st));
+    prog = r.pr;
+    saveProg();
+    gain = r.gain;
+    st.levelStars = Lv.starsFor(st);
+    st.worldDone = r.worldDone;
+    meta = M.addDust(meta, gain);
+    saveMeta();
+  } else if (isPeaks()) {
     gain = creditPeaks();
   } else {
-    stats.won++;
-    gain = M.klondikeDust(st.drawCount);
+    gain = isFree() ? 50 : M.klondikeDust(st.drawCount);
     meta = M.addDust(meta, gain);
     if (st.daily) {
       const r = M.winDaily(meta, st.daily);
@@ -494,67 +553,106 @@ async function win() {
       const ty = L.H + L.ch * 2 + Math.random() * L.H * 0.4;
       el.style.transform = `translate(${tx}px, ${ty}px) rotate(${dir * (40 + Math.random() * 50)}deg)`;
       el._pos = 'gone';
-    }, n * 55);
+    }, n * 40);
   });
-  await sleep(order.length * 55 + 1100);
+  await sleep(order.length * 40 + 1100);
   popDust();
   showWin();
 }
 
+const starRow = (n, big) => (big ? [1, 2, 3].map((k) => (k <= n ? '<span>★</span>' : '<span><i>★</i></span>')).join('') : '★'.repeat(n) + `<i>${'★'.repeat(3 - n)}</i>`);
+
 function showWin() {
   busy = false;
+  const lvl = !!st.level;
+  $('winTitle').textContent = lvl ? T.levelWon(st.level) : T.won;
+  $('winStars').hidden = !lvl;
+  if (lvl) $('winStars').innerHTML = starRow(st.levelStars || 1, true);
+  $('winWorld').hidden = !(lvl && st.worldDone);
+  if (lvl && st.worldDone) {
+    const w = Lv.world(st.level);
+    $('winWorld').textContent = T.worldDone(w[LANG]);
+  }
   $('winMoves').textContent = T.wonMoves(st.moves);
   $('winDust').textContent = st.gain ? T.dustGain(st.gain) : '';
   $('winDaily').textContent = st.dailyStreak ? T.dailyWon(st.dailyStreak) : '';
   $('winDaily').hidden = !st.dailyStreak;
-  $('winStats').textContent = isPeaks() ? T.stats(stats.pWon, stats.pPlayed) : T.stats(stats.won, stats.played);
+  const sk = stats[kindOf(st)];
+  $('winStats').textContent = lvl ? '' : T.stats(sk.won, sk.played);
+  for (const id of ['btnToStars', 'btnAgain']) $(id).hidden = lvl;
+  for (const id of ['btnToMap', 'btnNext']) $(id).hidden = !lvl;
   $('dlgWin').hidden = false;
   updateBar(); // niet render(): dan vliegen de kaarten terug op tafel
 }
 
 function showStuck() {
-  $('stuckText').textContent = T.stuckText(st.dust);
+  breakStreak();
+  store();
+  $('stuckText').textContent = st.level ? T.noMoves : T.stuckText(st.dust);
+  $('btnStuckNew').hidden = !!st.level;
+  $('btnStuckRetry').hidden = !st.level;
   $('dlgStuck').hidden = false;
 }
 
 // ---------- nieuwe pot ----------
 function pickSeed(mode) {
   if (!settings.winnable) return (Math.random() * 2 ** 31) >>> 0;
-  const list = mode === 'peaks' ? WINNABLE_PEAKS.map((s) => -s) : WINNABLE[settings.draw] || WINNABLE[1];
-  // Pieken-seeds staan als negatief getal in `recent`, zodat ze niet botsen met Klassiek.
+  const tag = mode === 'peaks' ? 'p' : mode === 'freecell' ? 'f' : 'k' + settings.draw;
+  const list = mode === 'peaks' ? WINNABLE_PEAKS : mode === 'freecell' ? WINNABLE_FREECELL : WINNABLE[settings.draw] || WINNABLE[1];
   const avoid = new Set(recent);
-  const fresh = list.filter((s) => !avoid.has(s));
+  const fresh = list.filter((s) => !avoid.has(tag + ':' + s));
   const pool = fresh.length ? fresh : list;
   const seed = pool[Math.floor(Math.random() * pool.length)];
-  recent = [...recent, seed].slice(-1500);
-  return Math.abs(seed);
+  recent = [...recent, tag + ':' + seed].slice(-2000);
+  return seed;
+}
+
+function leaveGame() {
+  ['dlgWin', 'dlgNew', 'dlgStuck', 'dlgLevel'].forEach((d) => ($(d).hidden = true));
+  clearHint();
+  if (st) {
+    creditPeaks();
+    breakStreak();
+  }
+}
+
+function startGame(ns) {
+  st = ns;
+  history = [];
+  store();
+  closeMap();
+  computeLayout();
+  deal();
+  maybeTip();
 }
 
 function newGame(mode = settings.mode, seed) {
-  ['dlgWin', 'dlgNew', 'dlgStuck'].forEach((d) => ($(d).hidden = true));
-  clearHint();
-  if (st) creditPeaks();
+  leaveGame();
   const daily = mode === 'daily';
   if (daily) mode = 'klondike';
   settings.mode = mode;
   saveSettings();
+  let ns;
   if (daily) {
     // Pot van de dag: altijd Klassiek met 1 kaart, voor iedereen dezelfde winbare pot.
     const key = M.dayKey();
-    st = R.newDeal(seed ?? M.dailySeed(key, WINNABLE[1]), 1);
-    st.daily = key;
+    ns = R.newDeal(seed ?? M.dailySeed(key, WINNABLE[1]), 1);
+    ns.daily = key;
     const [y, m, d] = key.split('-').map(Number);
     const nice = new Date(y, m - 1, d).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'nl-NL', { day: 'numeric', month: 'long' });
     toast(T.dailyStart(nice));
   } else {
     const s = seed ?? pickSeed(mode);
-    st = mode === 'peaks' ? P.newPeaks(s) : R.newDeal(s, settings.draw);
+    ns = mode === 'peaks' ? P.newPeaks(s) : mode === 'freecell' ? F.newFreecell(s) : R.newDeal(s, settings.draw);
   }
-  history = [];
-  store();
-  computeLayout();
-  deal();
-  maybeTip();
+  startGame(ns);
+}
+
+function startLevel(n) {
+  leaveGame();
+  const ns = Lv.dealLevel(n);
+  if (ns.mode === 'peaks') ns.credited = true; // levels geven hun eigen sterrenstof
+  startGame(ns);
 }
 
 // Delen: alle kaarten beginnen dicht op de stapel en vliegen dan een voor een naar hun plek.
@@ -571,10 +669,12 @@ function deal() {
   void board.offsetWidth;
   board.classList.remove('noanim');
   let n = 0;
-  const delay = (c) => (els.get(R.cardId(c)).style.transitionDelay = `${n++ * 28}ms`);
+  const delay = (c) => (els.get(R.cardId(c)).style.transitionDelay = `${n++ * 24}ms`);
   if (isPeaks()) {
     st.peaks.forEach(delay);
     delay(st.waste[0]);
+  } else if (isFree()) {
+    for (let row = 0; row < 7; row++) for (let col = 0; col < 8; col++) if (st.tableau[col][row]) delay(st.tableau[col][row]);
   } else {
     for (let row = 0; row < 7; row++) for (let col = row; col < 7; col++) delay(st.tableau[col][row]);
   }
@@ -582,7 +682,7 @@ function deal() {
   sfx.deal();
   setTimeout(() => {
     for (const el of els.values()) el.style.transitionDelay = '';
-  }, n * 28 + 400);
+  }, n * 24 + 400);
 }
 
 function askNewGame() {
@@ -597,15 +697,16 @@ function askNewGame() {
       ? T.dailyStreak(ds.streak, M.klondikeDust(1) + M.dailyBonus(ds.streak + 1))
       : T.dailyNew(M.klondikeDust(1) + M.dailyBonus(1));
   $('btnModeD').classList.toggle('done', ds.wonToday);
-  $('btnModeK').classList.toggle('cur', !isPeaks());
-  $('btnModeP').classList.toggle('cur', isPeaks());
+  $('btnModeK').classList.toggle('cur', settings.mode === 'klondike');
+  $('btnModeP').classList.toggle('cur', settings.mode === 'peaks');
+  $('btnModeF').classList.toggle('cur', settings.mode === 'freecell');
   $('dlgNew').hidden = false;
 }
 
 function maybeTip() {
-  const mode = isPeaks() ? 'peaks' : 'klondike';
+  const mode = modeKey(st);
   if (store_.get(TIP_KEY[mode])) return;
-  $('tipText').textContent = mode === 'peaks' ? T.peaksTip : T.tip;
+  $('tipText').textContent = mode === 'peaks' ? T.peaksTip : mode === 'freecell' ? T.freecellTip : T.tip;
   $('dlgTip').hidden = false;
   $('btnTip').onclick = () => {
     $('dlgTip').hidden = true;
@@ -643,11 +744,11 @@ board.addEventListener('pointerdown', (e) => {
     if (l.ref.t === 'peak') drag = { peak: l.ref.i, id: cardEl.dataset.id };
     return;
   }
-  if (!R.canPick(st, l.ref, l.index)) {
+  if (!RU().canPick(st, l.ref, l.index)) {
     shake([cardEl.dataset.id]);
     return;
   }
-  const ids = R.pile(st, l.ref).slice(l.index).map(R.cardId);
+  const ids = RU().pile(st, l.ref).slice(l.index).map(R.cardId);
   drag = { ref: l.ref, index: l.index, ids, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, moved: false };
   try {
     board.setPointerCapture(e.pointerId);
@@ -676,7 +777,7 @@ board.addEventListener('pointermove', (e) => {
 function endDrag(cancel) {
   const d = drag;
   drag = null;
-  if (!d || cancel && !d.moved) return;
+  if (!d || (cancel && !d.moved)) return;
   if (d.stock) {
     doDraw();
     return;
@@ -699,14 +800,14 @@ function endDrag(cancel) {
     if (!(to && tryMove(d.ref, d.index, to))) render();
     return;
   }
-  const best = R.findBestMove(st, d.ref, d.index);
+  const best = RU().findBestMove(st, d.ref, d.index);
   if (!(best && tryMove(d.ref, d.index, best))) shake(d.ids);
 }
 
 board.addEventListener('pointerup', () => endDrag(false));
 board.addEventListener('pointercancel', () => endDrag(true));
 
-// Waar laat je de kaart los? De geldige stapel die het meest overlapt.
+// Waar laat je de kaart los? De geldige plek die het meest overlapt.
 function dropTarget(d) {
   const first = els.get(d.ids[0]);
   const ax = first._x + d.dx, ay = first._y + d.dy;
@@ -715,20 +816,142 @@ function dropTarget(d) {
   let best = null, bestA = 0;
   const consider = (to, x, y, w, h) => {
     const a = overlap(x, y, w, h);
-    if (a > bestA && R.canMove(st, d.ref, d.index, to)) {
+    if (a > bestA && RU().canMove(st, d.ref, d.index, to)) {
       best = to;
       bestA = a;
     }
   };
   for (let i = 0; i < 4; i++) consider({ t: 'found', i }, colX(foundCol(i)), L.top, L.cw, L.ch);
-  for (let i = 0; i < 7; i++) {
-    const p = st.tableau[i];
+  if (isFree()) for (let i = 0; i < 4; i++) consider({ t: 'cell', i }, colX(cellCol(i)), L.top, L.cw, L.ch);
+  st.tableau.forEach((p, i) => {
     const pos = positions({ t: 'tab', i }, p);
     const bottom = (p.length ? pos[pos.length - 1].y : L.tabTop) + L.ch;
     consider({ t: 'tab', i }, colX(i), L.tabTop, L.cw, bottom - L.tabTop);
-  }
+  });
   return best;
 }
+
+// ---------- Sterrenreis: de levelkaart ----------
+// Level 1 onderaan, het pad loopt omhoog. Alleen de levels in beeld worden getekend,
+// zodat de kaart ook bij level 5000 vlot blijft.
+const STEP = 104;
+const mapMax = () => prog.cur + 20;
+const mapTopPad = 90;
+const nodeY = (n) => (mapMax() - n) * STEP + mapTopPad;
+function nodeX(n, w) {
+  return w / 2 + Math.sin(n * 0.85) * w * 0.27 + Math.sin(n * 0.31) * w * 0.06;
+}
+const MODE_ICON = { k1: '1', k3: '3', peaks: '▲', freecell: '❖' };
+let mapRaf = 0;
+function renderMap() {
+  mapRaf = 0;
+  const sc = $('mapScroll');
+  const inner = $('mapInner');
+  const w = inner.clientWidth;
+  const max = mapMax();
+  inner.style.height = nodeY(1) + STEP + 'px';
+  const top = sc.scrollTop, bot = top + sc.clientHeight;
+  const nHi = Math.min(max, Math.ceil(max - (top - mapTopPad) / STEP) + 2);
+  const nLo = Math.max(1, Math.floor(max - (bot - mapTopPad) / STEP) - 2);
+  let h = '';
+  // pad
+  const yTop = nodeY(nHi), yBot = nodeY(nLo);
+  const pt = (n) => `${nodeX(n, w).toFixed(1)},${(nodeY(n) - yTop).toFixed(1)}`;
+  const seg = (a, b) => {
+    let d = `M${pt(a)}`;
+    for (let n = a + 1; n <= b; n++) d += ` L${pt(n)}`;
+    return d;
+  };
+  const doneTo = Math.min(nHi, prog.cur);
+  h += `<svg class="path" style="top:${yTop}px;height:${yBot - yTop + 1}px">`;
+  if (doneTo > nLo) h += `<path class="done" d="${seg(nLo, doneTo)}"/>`;
+  if (nHi > Math.max(nLo, doneTo)) h += `<path class="todo" d="${seg(Math.max(nLo, doneTo), nHi)}"/>`;
+  h += '</svg>';
+  for (let n = nLo; n <= nHi; n++) {
+    const wd = Lv.world(n);
+    if (n === wd.first) {
+      h += `<div class="world" style="top:${nodeY(n) + STEP / 2}px;--h:${wd.hue}">${T.worldName(wd.index, wd[LANG], wd.round)}</div>`;
+    }
+    const open = Lv.isOpen(prog, n);
+    const cur = n === prog.cur;
+    const stars = Lv.starsOf(prog, n);
+    const cls = !open ? 'locked' : cur ? 'cur' : 'done';
+    h +=
+      `<button class="node ${cls}" data-n="${n}" style="left:${nodeX(n, w).toFixed(1)}px;top:${nodeY(n)}px;--h:${wd.hue}">` +
+      `${n}${open ? `<span class="md">${MODE_ICON[Lv.modeOf(n)]}</span>` : ''}` +
+      (open && !cur ? `<span class="st">${starRow(stars, false)}</span>` : '') +
+      (cur ? '<span class="pawn">✦</span>' : '') +
+      '</button>';
+  }
+  inner.innerHTML = h;
+  $('mapStars').textContent = Lv.totalStars(prog);
+  $('mapDustN').textContent = meta.dust;
+  $('btnPlayLevel').textContent = T.playLevel(prog.cur);
+  const resumable = st && !st.done && st.moves > 0 && !(isPeaks() && P.isStuck(st));
+  $('btnResume').hidden = !resumable;
+}
+function scheduleMap() {
+  if (!mapRaf) mapRaf = requestAnimationFrame(renderMap);
+}
+function openMap(focus = prog.cur) {
+  clearHint();
+  ['dlgWin', 'dlgStuck', 'dlgNew'].forEach((d) => ($(d).hidden = true));
+  $('map').hidden = false;
+  $('app').style.visibility = 'hidden';
+  const sc = $('mapScroll');
+  $('mapInner').style.height = nodeY(1) + STEP + 'px'; // eerst de hoogte, dan kan er gescrold worden
+  sc.scrollTop = nodeY(focus) - sc.clientHeight * 0.55;
+  renderMap();
+}
+function closeMap() {
+  $('map').hidden = true;
+  $('app').style.visibility = '';
+}
+const mapOpen = () => !$('map').hidden;
+$('mapScroll').addEventListener('scroll', scheduleMap, { passive: true });
+$('mapInner').addEventListener('click', (e) => {
+  const b = e.target.closest('.node');
+  if (!b) return;
+  const n = Number(b.dataset.n);
+  if (!Lv.isOpen(prog, n)) {
+    sfx.bad();
+    toast(T.levelLocked);
+    return;
+  }
+  openLevel(n);
+});
+
+// Levelvenster: spelvorm, sterren, spelen of verder spelen.
+let lvN = 0;
+function openLevel(n) {
+  lvN = n;
+  const wd = Lv.world(n);
+  $('lvTitle').textContent = T.levelN(n);
+  $('lvWorld').textContent = T.worldName(wd.index, wd[LANG], wd.round);
+  $('lvMode').textContent = T.modeNames[Lv.modeOf(n)];
+  $('lvStars').innerHTML = starRow(Lv.starsOf(prog, n), false);
+  const going = st && st.level === n && !st.done && st.moves > 0 && !(isPeaks() && P.isStuck(st));
+  $('btnLvPlay').textContent = going ? T.resume : T.play;
+  $('btnLvRestart').hidden = !going;
+  $('dlgLevel').hidden = false;
+}
+$('btnLvPlay').onclick = () => {
+  $('dlgLevel').hidden = true;
+  if (st && st.level === lvN && !st.done && st.moves > 0 && !(isPeaks() && P.isStuck(st))) {
+    closeMap();
+    relayout();
+  } else startLevel(lvN);
+};
+$('btnLvRestart').onclick = () => startLevel(lvN);
+$('btnLvCancel').onclick = () => ($('dlgLevel').hidden = true);
+$('btnPlayLevel').onclick = () => openLevel(prog.cur);
+$('btnResume').onclick = () => {
+  closeMap();
+  relayout();
+};
+$('btnFree').onclick = () => askNewGame();
+$('mapDust').onclick = () => openStars();
+$('btnMapSet').onclick = () => openSettings();
 
 // ---------- sterrenscherm ----------
 function renderStars(newStar = -1) {
@@ -784,6 +1007,7 @@ $('btnLight').onclick = () => {
   saveMeta();
   renderStars(r.done ? -1 : M.litCount(meta, c) - 1);
   updateBar();
+  if (mapOpen()) renderMap();
 };
 function openStars() {
   if (busy) return;
@@ -791,14 +1015,43 @@ function openStars() {
   $('dlgStars').hidden = false;
 }
 
+// ---------- spelregels en statistieken ----------
+function openRules() {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  $('rulesBody').innerHTML = T.rulesText.map(([h, p]) => `<h3>${esc(h)}</h3><p>${esc(p)}</p>`).join('');
+  $('dlgRules').hidden = false;
+}
+function openStats() {
+  const head = `<tr><th></th>${T.statCols.map((c) => `<th>${c}</th>`).join('')}</tr>`;
+  const rows = ['k', 'p', 'f'].map((k) => {
+    const s = stats[k];
+    const pct = s.played ? Math.round((s.won / s.played) * 100) + '%' : '–';
+    return `<tr><td>${T.statRows[k]}</td><td>${s.played}</td><td>${s.won}</td><td>${pct}</td><td>${s.best || '–'}</td><td>${s.streak} (${s.bestStreak})</td></tr>`;
+  });
+  $('statsTable').innerHTML = head + rows.join('');
+  $('statLevel').textContent = T.statLevel(Math.max(1, prog.cur), Lv.totalStars(prog));
+  $('statDaily').textContent = T.statDaily((meta.daily && meta.daily.best) || 0);
+  $('statDust').textContent = T.statDust(meta.earned || 0);
+  $('dlgStats').hidden = false;
+}
+$('btnRules').onclick = openRules;
+$('btnStats').onclick = openStats;
+$('btnRulesDone').onclick = () => ($('dlgRules').hidden = true);
+$('btnStatsDone').onclick = () => ($('dlgStats').hidden = true);
+
 // ---------- optievenster ----------
 function syncSettingsUI() {
   document.querySelectorAll('#dlgSet input[data-key]').forEach((el) => (el.checked = !!settings[el.dataset.key]));
   document.querySelectorAll('#dlgSet .seg').forEach((seg) => {
     seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(settings[seg.dataset.key]) === b.dataset.v));
   });
-  $('drawNote').hidden = isPeaks() || settings.draw === st.drawCount;
+  $('drawNote').hidden = isPeaks() || isFree() || !!st.level || settings.draw === st.drawCount;
   syncInstall();
+}
+function openSettings() {
+  if (busy) return;
+  syncSettingsUI();
+  $('dlgSet').hidden = false;
 }
 
 // ---------- installeren en offline ----------
@@ -836,6 +1089,7 @@ document.querySelectorAll('#dlgSet input[data-key]').forEach((el) => {
     saveSettings();
     applySettings();
     relayout();
+    if (mapOpen()) renderMap();
   });
 });
 document.querySelectorAll('#dlgSet .seg button').forEach((b) => {
@@ -858,35 +1112,35 @@ document.querySelectorAll('#dlgSet .seg button').forEach((b) => {
 
 // ---------- knoppen ----------
 $('btnUndo').onclick = undo;
-$('btnNew').onclick = askNewGame;
+$('btnNew').onclick = () => openMap(st.level || prog.cur);
 $('btnFinish').onclick = finish;
 $('btnHint').onclick = showHint;
 $('dustChip').onclick = openStars;
-$('btnSet').onclick = () => {
-  if (busy) return;
-  syncSettingsUI();
-  $('dlgSet').hidden = false;
-};
+$('btnSet').onclick = openSettings;
 $('btnSetDone').onclick = () => {
   $('dlgSet').hidden = true;
-  // Nog niets gespeeld? Dan geldt een andere keuze voor omdraaien meteen.
-  if (!isPeaks() && settings.draw !== st.drawCount && st.moves === 0 && !st.done) newGame('klondike');
+  // Nog niets gespeeld? Dan geldt een andere keuze voor omdraaien meteen (bij vrij spelen).
+  if (!mapOpen() && !st.level && !st.daily && !isPeaks() && !isFree() && settings.draw !== st.drawCount && st.moves === 0 && !st.done) newGame('klondike');
 };
 $('btnModeK').onclick = () => newGame('klondike');
 $('btnModeD').onclick = () => newGame('daily');
 $('btnModeP').onclick = () => newGame('peaks');
+$('btnModeF').onclick = () => newGame('freecell');
 $('btnNewCancel').onclick = () => ($('dlgNew').hidden = true);
 $('btnAgain').onclick = () => newGame();
+$('btnNext').onclick = () => startLevel(st.level + 1);
+$('btnToMap').onclick = () => openMap(st.level || prog.cur);
 $('btnToStars').onclick = () => {
   $('dlgWin').hidden = true;
   openStars();
 };
 $('btnStarsDone').onclick = () => {
   $('dlgStars').hidden = true;
-  if (st.done) showWin();
+  if (st.done && !mapOpen()) showWin();
 };
 $('btnStuckUndo').onclick = undo;
 $('btnStuckNew').onclick = () => newGame('peaks');
+$('btnStuckRetry').onclick = () => startLevel(st.level);
 document.addEventListener('pointerdown', Sound.unlock, true);
 addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') undo();
@@ -898,53 +1152,71 @@ addEventListener('resize', () => {
   resizeT = setTimeout(() => {
     drawSky();
     relayout();
+    if (mapOpen()) renderMap();
   }, 80);
 });
 
 // ---------- start ----------
+// Zonder lopende pot begin je op de levelkaart.
 applySettings();
 applyBack();
 drawSky();
 makeCards();
 const q = new URLSearchParams(location.search);
+const hadGame = restore();
 if (IS_DEV && q.get('seed')) {
-  st = null;
-  newGame(q.get('mode') === 'peaks' ? 'peaks' : 'klondike', Number(q.get('seed')));
-} else if (restore()) {
+  const m = q.get('mode');
+  newGame(m === 'peaks' || m === 'freecell' ? m : 'klondike', Number(q.get('seed')));
+} else if (IS_DEV && q.get('level')) {
+  startLevel(Number(q.get('level')));
+} else if (hadGame) {
   relayout();
-  if (st.done) showWin();
+  if (st.done || st.moves === 0) openMap(st.level || prog.cur);
   else if (isPeaks() && P.isStuck(st)) showStuck();
-  maybeTip();
-} else newGame();
+  else maybeTip();
+} else {
+  st = Lv.dealLevel(prog.cur); // tafel klaarzetten achter de kaart
+  computeLayout();
+  render();
+  openMap();
+}
 
 if (IS_DEV) {
   window.__game = {
     get st() { return st; },
     set st(v) { st = v; history = []; relayout(); },
     get meta() { return meta; },
+    get prog() { return prog; },
+    set prog(v) { prog = v; saveProg(); if (mapOpen()) openMap(); },
+    get stats() { return stats; },
     settings,
     R,
     P,
+    F,
+    Lv,
     M,
     render,
     newGame,
+    startLevel,
+    openMap,
     addDust(n) {
       meta = M.addDust(meta, n);
       saveMeta();
       updateBar();
     },
-    // Speelt een Sterrenpieken-pot uit met de oplosser (om winst te testen).
-    async solvePeaks(ms = 120) {
-      const path = P.solve(st);
+    // Speelt de huidige pot uit met de oplosser (om winst te testen).
+    async solve(ms = 90) {
+      const path = isPeaks() ? P.solve(st) : isFree() ? F.solve(st) : null;
       if (!path) return false;
       for (const step of path) {
-        commit(P.applyStep(st, step));
+        commit((isPeaks() ? P : F).applyStep(st, step));
         await sleep(ms);
       }
       return true;
     },
-    // Bijna gewonnen klassieke pot om afmaken en de winst-animatie te testen.
+    // Bijna gewonnen klassieke pot om afmaken en de winst-animatie te testen (houdt het levelnummer).
     nearWin() {
+      const keep = { level: st.level, levelMode: st.levelMode, usedHint: st.usedHint, usedUndo: st.usedUndo };
       const s = R.newDeal(1, settings.draw);
       const all = [...s.tableau.flat(), ...s.stock];
       s.tableau = [[], [], [], [], [], [], []];
@@ -954,15 +1226,15 @@ if (IS_DEV) {
       for (const r of [13, 12, 11]) for (const c of rest.filter((c) => c.r === r)) s.tableau[i++ % 7].push({ ...c, up: true });
       s.stock = [];
       s.tableau = s.tableau.map((p) => {
-        const keep = [p[0]];
+        const keepRun = [p[0]];
         for (const c of p.slice(1)) {
-          const top = keep[keep.length - 1];
-          if (top.r === c.r + 1 && R.isRed(top.s) !== R.isRed(c.s)) keep.push(c);
+          const top = keepRun[keepRun.length - 1];
+          if (top.r === c.r + 1 && R.isRed(top.s) !== R.isRed(c.s)) keepRun.push(c);
           else s.stock.push({ ...c, up: false });
         }
-        return keep;
+        return keepRun;
       });
-      st = s;
+      st = Object.assign(s, keep.level ? keep : {});
       history = [];
       store();
       relayout();
@@ -970,15 +1242,18 @@ if (IS_DEV) {
   };
 }
 
-// Schermmodus voor de beelden op de site (alleen localhost): ?shot=klondike|peaks|stars|daily
+// Schermmodus voor de beelden op de site (alleen localhost): ?shot=klondike|peaks|stars|daily|map|freecell
 if (IS_DEV && q.get('shot')) {
   const shot = q.get('shot');
-  store_.set(TIP_KEY.klondike, '1');
-  store_.set(TIP_KEY.peaks, '1');
+  for (const k of Object.values(TIP_KEY)) store_.set(k, '1');
   ['dlgTip', 'dlgWin', 'dlgStuck', 'toast'].forEach((id) => ($(id).hidden = true));
+  closeMap();
   if (shot === 'peaks') {
     st = P.newPeaks(WINNABLE_PEAKS[3]);
     for (const step of P.solve(st).slice(0, 15)) st = P.applyStep(st, step);
+  } else if (shot === 'freecell') {
+    st = F.newFreecell(WINNABLE_FREECELL[5]);
+    for (const step of F.solve(st).slice(0, 6)) st = F.applyStep(st, step);
   } else {
     st = R.newDeal(WINNABLE[1][7], 1);
     for (let k = 0; k < 22; k++) {
@@ -987,7 +1262,7 @@ if (IS_DEV && q.get('shot')) {
       st = R.applyStep(st, h);
     }
   }
-  if (shot === 'stars' || shot === 'daily') {
+  if (shot === 'stars' || shot === 'daily' || shot === 'map') {
     meta = M.addDust(M.newMeta(), 380);
     for (let k = 0; k < 8; k++) meta = M.lightStar(meta).meta;
     meta = M.chooseBack(meta, 'lyra');
@@ -1000,4 +1275,10 @@ if (IS_DEV && q.get('shot')) {
     $('dlgStars').hidden = false;
   }
   if (shot === 'daily') askNewGame();
+  if (shot === 'map') {
+    let pr = Lv.newProgress();
+    for (let n = 1; n <= 23; n++) pr = Lv.complete(pr, n, [3, 3, 2, 3, 1, 3, 2][n % 7]).pr;
+    prog = pr;
+    openMap();
+  }
 }
