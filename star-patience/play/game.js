@@ -1697,7 +1697,7 @@ if (IS_DEV && q.get('shot')) {
       st = R.applyStep(st, h);
     }
   }
-  if (shot === 'stars' || shot === 'daily' || shot === 'map') {
+  if (shot === 'stars' || shot === 'daily' || shot === 'map' || shot === 'cmap' || shot === 'canasta') {
     meta = M.addDust(M.newMeta(), 380);
     for (let k = 0; k < 8; k++) meta = M.lightStar(meta).meta;
     meta = M.chooseBack(meta, 'lyra');
@@ -1710,10 +1710,29 @@ if (IS_DEV && q.get('shot')) {
     $('dlgStars').hidden = false;
   }
   if (shot === 'daily') askNewGame();
-  if (shot === 'map') {
+  if (shot === 'map' || shot === 'cmap') {
     let pr = Lv.newProgress();
     for (let n = 1; n <= 23; n++) pr = Lv.complete(pr, n, [3, 3, 2, 3, 1, 3, 2][n % 7]).pr;
-    prog = pr;
+    settings.journey = shot === 'cmap' ? 'canasta' : 'patience';
+    if (shot === 'cmap') cprog = pr;
+    else prog = pr;
     openMap();
+  }
+  if (shot === 'canasta') {
+    // Een Canasta-level halverwege: beide spelers hebben combinaties op tafel en jij bent aan de beurt.
+    store_.set('starpatience.tip.canasta.v1', '1');
+    let s = CN.newLevel(24);
+    for (let k = 0; k < 400; k++) {
+      const done = s.turn === 0 && s.phase === 'draw' && s.melds[0].length >= 3 && s.melds[1].length >= 2 && s.melds[0].some((m) => m.cards.length >= 5);
+      if (done || s.phase === 'gameover') break;
+      for (const x of CN.aiTurn(s, s.turn === 0 ? 'hard' : 'easy')) {
+        const ns = x.t === 'draw' ? CN.drawStock(s) : x.t === 'pile' ? CN.takePile(s) : x.t === 'meld' ? CN.meld(s, x.ids) : x.t === 'add' ? CN.addTo(s, x.r, x.ids) : CN.discard(s, x.id);
+        if (!ns) break;
+        s = ns;
+      }
+    }
+    s.started = true;
+    store_.set('starpatience.canasta.level.v1', { st: s });
+    openCanastaLevel(24, false);
   }
 }
