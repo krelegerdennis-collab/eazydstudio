@@ -97,6 +97,7 @@ export const GOAL_TYPES = {
   streak: { target: 8 }, // reeks van 8 in Sterrenpieken
   nohint: { target: 2 }, // win 2 potten zonder Tip
   daily: { target: 1 }, // win de pot van de dag
+  canasta: { target: 1 }, // maak een canasta
 };
 export const GOALS_BONUS = 60;
 
@@ -137,6 +138,7 @@ export function goalEvent(m, ev, key = dayKey()) {
     if (ev.daily) bump('daily');
   }
   if (ev.streak) bump('streak', ev.streak, true);
+  if (ev.canasta) bump('canasta', ev.canasta);
   let out = { ...m, goals: { key, list, bonus: g.bonus } };
   let bonus = false;
   if (!g.bonus && list.every((x) => x.n >= x.target)) {
@@ -173,6 +175,8 @@ export const STICKERS = [
   { id: 'dust10000', icon: '💫', test: (c) => (c.meta.earned || 0) >= 10000 },
   { id: 'goals', icon: '🎯', test: (c) => (c.meta.goalDays || 0) >= 1 },
   { id: 'goals30', icon: '🏆', test: (c) => (c.meta.goalDays || 0) >= 30 },
+  { id: 'canasta1', icon: '🂮', test: (c) => ((c.stats.c && c.stats.c.won) || 0) >= 1 },
+  { id: 'canasta10', icon: '👑', test: (c) => ((c.stats.c && c.stats.c.won) || 0) >= 10 },
 ];
 // Nieuwe stickers toevoegen aan meta.ach; geeft { meta, fresh: [stickers] }.
 export function checkStickers(m, ctx, key = dayKey()) {

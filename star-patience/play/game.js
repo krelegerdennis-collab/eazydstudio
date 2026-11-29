@@ -5,10 +5,11 @@ import * as R from './rules.js?v=3';
 import * as P from './peaks.js?v=2';
 import * as F from './freecell.js?v=1';
 import * as Lv from './levels.js?v=2';
-import * as X from './extras.js?v=1';
+import * as X from './extras.js?v=2';
+import { initCanasta, openCanasta, _cn } from './canasta-ui.js?v=4';
 import * as M from './meta.js?v=3';
 import * as Sound from './sound.js?v=1';
-import { T, LANG, SETTINGS_KEY } from './lang.js?v=6';
+import { T, LANG, SETTINGS_KEY } from './lang.js?v=7';
 import { WINNABLE } from './winnable.js?v=1';
 import { WINNABLE_PEAKS } from './winnable_peaks.js?v=1';
 import { WINNABLE_FREECELL } from './winnable_freecell.js?v=1';
@@ -58,11 +59,11 @@ const modeKey = (s) => (s.mode === 'peaks' ? 'peaks' : s.mode === 'freecell' ? '
 
 // ---------- statistieken ----------
 const newStat = () => ({ played: 0, won: 0, best: 0, streak: 0, bestStreak: 0 });
-let stats = { k: newStat(), p: newStat(), f: newStat() };
+let stats = { k: newStat(), p: newStat(), f: newStat(), c: newStat() };
 function loadStats(raw) {
-  const s = { k: newStat(), p: newStat(), f: newStat() };
+  const s = { k: newStat(), p: newStat(), f: newStat(), c: newStat() };
   if (!raw) return s;
-  for (const k of ['k', 'p', 'f']) if (raw[k]) Object.assign(s[k], raw[k]);
+  for (const k of ['k', 'p', 'f', 'c']) if (raw[k]) Object.assign(s[k], raw[k]);
   if (!raw.k && raw.played != null) Object.assign(s.k, { played: raw.played, won: raw.won || 0 }); // oude opslag (v0.1-v0.4)
   if (!raw.p && raw.pPlayed != null) Object.assign(s.p, { played: raw.pPlayed, won: raw.pWon || 0 });
   return s;
@@ -1114,7 +1115,7 @@ function openRules() {
 }
 function openStats() {
   const head = `<tr><th></th>${T.statCols.map((c) => `<th>${c}</th>`).join('')}</tr>`;
-  const rows = ['k', 'p', 'f'].map((k) => {
+  const rows = ['k', 'p', 'f', 'c'].map((k) => {
     const s = stats[k];
     const pct = s.played ? Math.round((s.won / s.played) * 100) + '%' : '–';
     return `<tr><td>${T.statRows[k]}</td><td>${s.played}</td><td>${s.won}</td><td>${pct}</td><td>${s.best || '–'}</td><td>${s.streak} (${s.bestStreak})</td></tr>`;
@@ -1429,6 +1430,46 @@ $('btnModeK').onclick = () => newGame('klondike');
 $('btnModeD').onclick = () => newGame('daily');
 $('btnModeP').onclick = () => newGame('peaks');
 $('btnModeF').onclick = () => newGame('freecell');
+$('btnModeC').onclick = () => {
+  $('dlgNew').hidden = true;
+  $('map').hidden = true;
+  openCanasta();
+};
+
+// ---------- Canasta (eigen scherm, zie canasta-ui.js) ----------
+initCanasta({
+  T,
+  LANG,
+  sfx,
+  store: store_,
+  hideMain(on) {
+    $('app').style.visibility = on ? 'hidden' : '';
+    if (on) $('map').hidden = true;
+  },
+  onBack: () => openMap(st.level || prog.cur),
+  // Na elke ronde: sterrenstof voor canasta's (25 per stuk) en 100 voor een gewonnen spel.
+  onRound({ canastas, won, over }) {
+    let gain = canastas * 25 + (won ? 100 : 0);
+    const sc = stats.c;
+    if (over) {
+      sc.played++;
+      if (won) {
+        sc.won++;
+        sc.streak++;
+        sc.bestStreak = Math.max(sc.bestStreak, sc.streak);
+      } else sc.streak = 0;
+    }
+    if (gain && X.isShower()) gain *= 2;
+    if (gain) meta = M.addDust(meta, gain);
+    saveMeta();
+    store();
+    if (canastas) goal({ canasta: canastas });
+    if (won) goal({ win: true, kind: 'c', noHint: false });
+    stickers();
+    popDust();
+    return gain;
+  },
+});
 $('btnNewCancel').onclick = () => ($('dlgNew').hidden = true);
 $('btnAgain').onclick = () => newGame();
 $('btnNext').onclick = () => startLevel(st.level + 1);
@@ -1494,6 +1535,7 @@ if (IS_DEV) {
     get prog() { return prog; },
     set prog(v) { prog = v; saveProg(); if (mapOpen()) openMap(); },
     get stats() { return stats; },
+    cn: _cn,
     X,
     useBoost,
     openGoals,

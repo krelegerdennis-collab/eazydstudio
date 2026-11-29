@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Patience">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -60,6 +60,75 @@
       </div>
     </nav>
   </section>
+
+  <section id="canasta" hidden>
+    <header class="cn-top">
+      <button id="cnBack" class="chip">✧</button>
+      <div class="cn-score">
+        <span><span data-tc="you"></span> <b id="cnMe">0</b></span>
+        <span><span data-tc="ai"></span> <b id="cnAi">0</b></span>
+        <small id="cnRound"></small>
+      </div>
+      <button id="cnMenu" class="chip">⚙&#xFE0E;</button>
+    </header>
+    <div class="cn-opp">
+      <div id="cnOppHand" class="cn-backs"></div>
+      <div class="cn-row"><div id="cnOppRed3" class="cn-red3"></div><div id="cnOppMelds" class="cn-melds"></div></div>
+    </div>
+    <div class="cn-mid">
+      <button id="cnStock" class="cn-pile"></button>
+      <button id="cnPile" class="cn-pile"></button>
+    </div>
+    <p id="cnMsg" class="cn-msg"></p>
+    <div class="cn-mine">
+      <div class="cn-row"><div id="cnMyRed3" class="cn-red3"></div><div id="cnMyMelds" class="cn-melds"></div></div>
+      <button id="cnTakeBack" class="btn small-btn" hidden data-tc="takeBack"></button>
+    </div>
+    <div id="cnHand" class="cn-hand"></div>
+    <nav class="cn-bar">
+      <button id="cnHintBtn" class="btn" data-tc="hint"></button>
+      <button id="cnUndoBtn" class="btn" data-tc="undo"></button>
+      <button id="cnMeldBtn" class="btn hot" data-tc="meld"></button>
+      <button id="cnDiscardBtn" class="btn hot" data-tc="discard"></button>
+    </nav>
+  </section>
+
+  <div id="cnDlgRound" class="overlay" hidden>
+    <div class="panel">
+      <h2 id="cnRoundTitle" class="holo"></h2>
+      <p id="cnRoundWho"></p>
+      <div class="tablewrap"><table id="cnRoundTable" class="cn-table"></table></div>
+      <p id="cnRoundGain" class="gain"></p>
+      <div class="row">
+        <button id="cnToMap" class="btn wide" data-t="toMap"></button>
+        <button id="cnNextRound" class="btn wide hot" data-tc="nextRound"></button>
+        <button id="cnNewGame2" class="btn wide hot" data-tc="newGame" hidden></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="cnDlgMenu" class="overlay" hidden>
+    <div class="panel settings">
+      <h2 data-tc="settings"></h2>
+      <div class="opt"><div class="lbl"><b data-tc="levelLabel"></b></div>
+        <div id="cnLevels" class="seg"><button data-v="easy"></button><button data-v="normal"></button><button data-v="hard"></button></div></div>
+      <div class="opt"><div class="lbl"><b data-tc="targetLabel"></b></div>
+        <div id="cnTargets" class="seg"><button data-v="2500">2500</button><button data-v="5000">5000</button></div></div>
+      <div class="row">
+        <button id="cnMenuRules" class="btn wide" data-tc="rules"></button>
+        <button id="cnMenuNew" class="btn wide" data-tc="newGame"></button>
+      </div>
+      <div class="row"><button id="cnMenuDone" class="btn wide hot" data-t="done"></button></div>
+    </div>
+  </div>
+
+  <div id="cnDlgRules" class="overlay" hidden>
+    <div class="panel rules">
+      <h2 data-tc="rules"></h2>
+      <div id="cnRulesBody"></div>
+      <div class="row"><button id="cnRulesDone" class="btn wide hot" data-t="close"></button></div>
+    </div>
+  </div>
 
   <div id="dlgLevel" class="overlay" hidden>
     <div class="panel">
@@ -147,6 +216,7 @@
       <button id="btnModeK" class="mode"><b data-t="modeK"></b><small id="modeKSub"></small></button>
       <button id="btnModeP" class="mode"><b data-t="modeP"></b><small data-t="modePSub"></small></button>
       <button id="btnModeF" class="mode"><b data-t="modeF"></b><small data-t="modeFSub"></small></button>
+      <button id="btnModeC" class="mode"><b data-t="modeC"></b><small data-t="modeCSub"></small></button>
       <p id="newWarn" class="soft" data-t="newWarn"></p>
       <div class="row"><button id="btnNewCancel" class="btn wide" data-t="cancel"></button></div>
     </div>
@@ -248,6 +318,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=7"></script>
+  <script type="module" src="game.js?v=11"></script>
 </body>
 </html>

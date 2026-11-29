@@ -1,7 +1,7 @@
 // Service worker: laat het spel ook zonder internet werken.
 // Eerst het netwerk (zo krijg je altijd de nieuwste versie), anders de bewaarde kopie.
 // Nieuwe bestanden? Zet ze in FILES en hoog VERSION op.
-const VERSION = 'starpatience-v6';
+const VERSION = 'starpatience-v7';
 const FILES = [
   './',
   'index.html',
@@ -19,6 +19,8 @@ const FILES = [
   'levels.js',
   'levels_data.js',
   'extras.js',
+  'canasta.js',
+  'canasta-ui.js',
   'manifest.webmanifest',
   'favicon.svg',
   'icon-192.png',
