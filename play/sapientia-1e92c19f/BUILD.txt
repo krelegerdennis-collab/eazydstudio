@@ -1,0 +1,11 @@
+Sapientia-RPG web export (local Godot 4.3-stable release export)
+Repository: https://github.com/krelegerdennis-collab/Sapientia-RPG
+Branch: finish/wm1
+Commit: 3805aee9f6df287fc4a2ff11f27699c64198286c
+Godot: 4.3.stable.official (preset Web, thread_support=false)
+Built: local Godot 4.3-stable import + --export-release Web (same steps as CI build-web)
+Content hash prefix: 1e92c19f (sha256 of index.pck+index.wasm+index.js+index.html)
+index.pck: 74116976 bytes
+index.wasm: 35376909 bytes
+index.js: 331495 bytes
+index.html: 7181 bytes
