@@ -1,6 +1,6 @@
-# Pixel Fighter: art-bible (v0.1)
+# Pixel Fighter: art-bible (v0.3)
 
-Werktitel. Een 1-tegen-1 pixel-art fighter met Tekken-gevoel: vier knoppen (één per ledemaat), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
+Werktitel. Een 1-tegen-1 pixel-art wapenfighter met Tekken-gevoel: vier knoppen (snelle wapenstoot, zware slag, twee trappen), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
 
 De stijlreferentie is *Last Ditch Effort* van Moonwell Games. We nemen de principes over (silhouet, beperkt palet, handgetekende frames, impact-frames), niet hun personages, animaties of beeldmerken.
 
@@ -18,7 +18,7 @@ De getallen hieronder zijn mijn aanbevelingen als startpunt, geen vaste wet. Het
 | Onderdeel | Waarde | Waarom |
 |---|---|---|
 | Interne resolutie | 480 × 270 | Schaalt exact ×4 naar 1080p en ×8 naar 4K |
-| Sprite-canvas per vechter | 192 × 160 | Ruimte voor een gestrekte trap en een liggende pose |
+| Sprite-canvas per vechter | 240 × 172 | Ruimte voor een volledig gestrekt wapen en een liggende pose |
 | Staande hoogte | 80 px | Ruim 30% van de schermhoogte, zoals in een 3D-fighter |
 | Arena-breedte | 760 px | Ruim anderhalf scherm; camera volgt het midden |
 | Vloerlijn | y = 230 | Voeten staan op de vloer, niet op de horizon |
@@ -39,24 +39,85 @@ Zeven neutralen met een lichte paarse zweem, plus één accent per vechter.
 | Light | `#6b6584` | Horizonlijn, stof |
 | Pale | `#a9a4bd` | Rim-light, lampen |
 | White | `#f2eff7` | UI, hit-flash, kern van effecten |
-| Accent ASH | `#35e0ff` | Hoofdband, oog, smears, UI van speler 1 |
-| Accent NOX | `#ff2a55` | Vuisten, kam, oog, smears, UI van speler 2 |
+| Staal | `#a9a4bd` | Steel, stootplaat (dezelfde tint als Pale) |
+| Accent REN | `#35e0ff` | Kling, hoofdband, oog, smears |
+| Accent VOLK | `#ff2a55` | Hamerkop, kam, oog, smears |
 
 Regels:
-- Een vechter bestaat uit 4 tinten: vulling, achterste ledematen (donkerder), rim-light en accent. Niet meer.
+- Een vechter bestaat uit 4 tinten: vulling, achterste ledematen (donkerder), rim-light en accent. Het wapen voegt alleen staal toe voor de steel.
 - Accent beslaat hooguit zo'n 5% van de sprite in rust. Tijdens een aanval mag het scherm ervan vollopen.
 - Achtergronden gebruiken nooit een accentkleur. Zo blijft kleur informatie.
 - Overgangen maak je met dithering (schaakbord, 2 tot 4 pixels hoog), niet met extra tinten.
 
-## 4. Personages
+## 4. Personages en wapens
 
-- **Verhouding:** ongeveer 6 hoofden hoog, iets langere benen en grotere handen/voeten dan realistisch, zodat stoten en trappen op kleine schaal leesbaar blijven.
+Algemene regels:
+
+- **Verhouding:** ongeveer 6 hoofden hoog, iets langere benen en grotere handen/voeten dan realistisch, zodat houdingen op kleine schaal leesbaar blijven.
 - **Rim-light van voor-boven:** elke pixel met lucht erboven of ervoor krijgt de lichte rand. De achterste arm en het achterste been krijgen een donkerdere rand, zodat diepte ontstaat zonder extra kleuren.
-- **Eén herkenningsvorm per vechter** die ook in silhouet werkt: ASH heeft een hoofdband met wapperende linten, NOX een kam en zware gekleurde vuisten.
-- **Accent op het aanvallende lichaamsdeel.** NOX stoot vooral, dus de vuisten dragen kleur. Een trapper krijgt kleur op de schenen.
-- **Secundaire beweging** (linten, jaspanden, haar) loopt 2 tot 4 frames achter op het lichaam. Dat geeft leven aan poses die lang stilstaan.
+- **Het wapen is de herkenningsvorm.** Het moet in elke pose buiten het lichaam uitsteken. Een wapen dat voor de romp langs valt, verdwijnt in het silhouet.
+- **Accent op het deel dat raakt.** Bij REN is dat de hele kling, bij VOLK alleen de hamerkop. Zo zie je in één oogopslag waar het gevaar zit en hoe ver het reikt.
+- **Twee handen aan het wapen**, behalve als de vechter geraakt wordt, valt of juicht. Loslaten is zelf een signaal: deze vechter heeft de controle kwijt.
+- **Secundaire beweging** (linten, jaspanden, haar) loopt 2 tot 4 frames achter op het lichaam.
 
 Voor elke nieuwe vechter eerst: silhouet-sheet met idle, guard, de drie kenmerkende aanvallen en de KO-pose. Pas als die zes als zwarte vormen uit elkaar te houden zijn, ga je detailleren.
+
+### Wapens tekenen
+
+| | Katana (REN) | Oorlogshamer (VOLK) |
+|---|---|---|
+| Lengte vanaf de hand | 36 px | 40 px |
+| Dikte | 3 px bij de stootplaat, 1 px aan de punt | steel 3 px, kop 9 × 12 px |
+| Kleur | greep donker, stootplaat staal, kling accent | steel staal, kop accent |
+| Rusthoek | 124° (schuin vooruit-omhoog) | 142° (kop boven de schouder) |
+| Handen | 4 px uit elkaar op de greep | 13 px uit elkaar op de steel |
+| Smear | lang en dun, leeft 8 tot 11 frames | korter en dik, zelfde levensduur |
+
+Hoeken: 0° wijst omlaag, 90° vooruit, 180° omhoog. Een slag is leesbaar als het wapen tussen aanloop en klap minstens 120° draait; de smear vult dat gat.
+
+Wapens zijn star: ze buigen of rekken niet. De indruk van snelheid komt alleen uit de smear.
+
+### REN
+
+| | |
+|---|---|
+| Rol | Snelle zwaardvechter. Wint op afstand en met tempo, verliest een slagenwissel. |
+| Wapen | Katana |
+| Accent | Cyaan `#35e0ff` |
+| Silhouet | Smal en rechtop, wijde broekspijpen, paardenstaart, hoofdband met wapperende linten, kling schuin voor het lichaam |
+| Stance | Rechtop, beide handen aan de greep op buikhoogte, punt naar de keel van de tegenstander |
+| Teken | Ruit |
+| Leven | 160 |
+| Loopsnelheid | 1,7 px/frame vooruit, 1,3 achteruit; dash 12% verder dan standaard |
+| Rage Art | Duizend Sneden: zeven snelle sneden van links en rechts, lange dunne smears |
+
+Tekenaanwijzingen: houd de romp smal zodat kling en benen het beeld domineren. De linten zijn de enige plek waar REN in rust beweegt. De kling is altijd de felste lijn op het scherm.
+
+### VOLK
+
+| | |
+|---|---|
+| Rol | Zware hamervechter. Traag in de aanloop, maar elke treffer telt en de Bull Rush loopt door één klap heen. |
+| Wapen | Tweehandige oorlogshamer |
+| Accent | Rood `#ff2a55` |
+| Silhouet | Breed en voorovergebogen, hoge schouders, kam op het hoofd, jaspand achter, hamerkop boven de schouder |
+| Stance | Romp 16 graden voorover, hamer diagonaal voor de borst met de kop omhoog |
+| Teken | Omgekeerde driehoek |
+| Leven | 190 |
+| Loopsnelheid | 1,2 px/frame vooruit, 0,95 achteruit; dash 12% korter dan standaard |
+| Rage Art | Sloophamer: drie zware klappen met elk eigen hitstop, dikke korte smears |
+
+Tekenaanwijzingen: de hamerkop is het grootste kleurvlak in het spel. Laat hem bij de aanloop ver achter het lichaam komen, zodat de tegenstander de klap ziet aankomen. Het hoofd zit laag tussen de schouders. Het jaspand geeft gewicht aan draaiende bewegingen.
+
+### Verschil in één oogopslag
+
+| | REN | VOLK |
+|---|---|---|
+| Snelste aanval | Thrust, 11 frames | Hammer Poke, 13 frames |
+| Launcher | Rising Cut, 16 frames, −14 | Skybreaker, 18 frames, −16 |
+| Langste bereik | 60 px | 60 px |
+| Zwaarste losse klap | 20 schade | 28 schade |
+| Bijzonder | String van drie (LP, RP, RP), Dash Cut overbrugt 46 px | Armor op de Bull Rush, Earthshaker laat het scherm schudden |
 
 ## 5. Animatie
 
@@ -86,33 +147,57 @@ Voor elke nieuwe vechter eerst: silhouet-sheet met idle, guard, de drie kenmerke
 | Win-pose | 6 tot 10 | eenmalig |
 | Rage Art | 20 tot 30 plus cut-in | circa 115 |
 
-Een vechter met 12 aanvallen komt zo op ongeveer 130 tot 160 tekeningen. Reken per vechter op enkele weken werk voor één animator; begin daarom met twee vechters en dezelfde moveset.
+Een vechter met 13 tot 15 aanvallen komt zo op ongeveer 140 tot 180 tekeningen. Reken per vechter op enkele weken werk voor één animator; daarom beginnen we met twee.
 
 ### Frame data (zoals in het prototype)
 
-| Move | Input | Hoogte | Startup | Op block | Schade |
-|---|---|---|---|---|---|
-| Jab | LP | hoog | 10 | +1 | 7 |
-| Jab, Straight | LP, RP | hoog | 10 | −1 | 9 |
-| Jab, Straight, Roundhouse | LP, RP, RK | mid | 16 | −11 | 16 |
-| Straight | RP | hoog | 12 | −2 | 11 |
-| Mid Kick | LK | mid | 14 | −8 | 14 |
-| High Kick | RK | hoog | 15 | −5 | 20 |
-| Crouch Jab | ↓ + LP | speciaal mid | 10 | −5 | 5 |
-| Launcher | ↓ + RP | mid | 15 | −13 | 13 |
-| Low Kick | ↓ + LK | laag | 16 | −13 | 8 |
-| Sweep | ↓ + RK | laag | 22 | −26 | 15 |
-| Lunge Punch | → + RP | mid | 17 | −9 | 21 |
-| Axe Kick | → + RK | mid | 20 | −6 | 22 |
-| Rage Art | RAGE | mid | 18 | −22 | 50 |
+LP is een snelle wapenstoot, RP een zware slag, LK en RK zijn trappen.
 
-Leven is 170. Combo-schaling per hit: 100, 80, 70, 60, 50, 40, 30%. Counter-hit geeft 20% extra schade en 4 frames extra hitstun.
+**REN** (160 leven)
+
+| Move | Input | Hoogte | Startup | Op block | Schade | Effect |
+|---|---|---|---|---|---|---|
+| Thrust | LP | hoog | 11 | −1 | 7 | |
+| Thrust, Wide Cut | LP, RP | hoog | 12 | −5 | 10 | |
+| Thrust, Wide Cut, Overhead | LP, RP, RP | mid | 17 | −11 | 15 | knockdown |
+| Wide Cut | RP | hoog | 13 | −5 | 13 | knockdown op counter |
+| Snap Kick | LK | mid | 13 | −7 | 11 | |
+| Roundhouse | RK | hoog | 15 | −5 | 16 | knockdown op counter |
+| Low Thrust | ↓ + LP | speciaal mid | 11 | −6 | 6 | |
+| Rising Cut | ↓ + RP | mid | 16 | −14 | 13 | launcher |
+| Low Kick | ↓ + LK | laag | 15 | −12 | 7 | |
+| Ankle Cut | ↓ + RK | laag | 21 | −22 | 14 | knockdown |
+| Hilt Check | → + LP | mid | 13 | −3 | 10 | kort bereik, +6 bij hit |
+| Overhead Cut | → + RP | mid | 18 | −9 | 20 | knockdown |
+| Axe Kick | → + LK | mid | 19 | −6 | 18 | spike in juggle |
+| Dash Cut | → + RK | mid | 19 | −13 | 18 | knockdown, overbrugt 46 px |
+| Rage Art: Duizend Sneden | RAGE | mid | 18 | −22 | 53 | armor |
+
+**VOLK** (190 leven)
+
+| Move | Input | Hoogte | Startup | Op block | Schade | Effect |
+|---|---|---|---|---|---|---|
+| Hammer Poke | LP | hoog | 13 | −2 | 9 | |
+| Poke, Swing | LP, RP | hoog | 15 | −8 | 17 | knockdown op counter |
+| Wide Swing | RP | hoog | 17 | −8 | 20 | knockdown |
+| Push Kick | LK of → + LK | mid | 16 | −8 | 14 | duwt ver weg |
+| Heavy Roundhouse | RK | mid | 18 | −9 | 22 | knockdown |
+| Low Poke | ↓ + LP | speciaal mid | 12 | −6 | 7 | |
+| Skybreaker | ↓ + RP | mid | 18 | −16 | 18 | launcher |
+| Shin Kick | ↓ + LK | laag | 18 | −13 | 10 | |
+| Ground Sweep | ↓ + RK | laag | 25 | −26 | 18 | knockdown |
+| Shaft Check | → + LP | mid | 15 | −4 | 12 | kort bereik, +6 bij hit |
+| Earthshaker | → + RP | mid | 24 | −10 | 28 | knockdown, schermschok |
+| Bull Rush | → + RK | mid | 20 | −11 | 24 | armor, knockdown |
+| Rage Art: Sloophamer | RAGE | mid | 18 | −22 | 56 | armor |
+
+Combo-schaling per hit: 100, 80, 70, 60, 50, 40, 30%. Counter-hit geeft 20% extra schade en 4 frames extra hitstun. In Rage doet alles 10% meer schade.
 
 ## 6. Effecten
 
 Effecten zijn een losse laag boven de vechters, altijd in de accentkleur van de aanvaller met een witte kern.
 
-- **Smear:** een sikkel van aanloop-positie naar klap-positie van het aanvallende ledemaat. Breed bij de punt, dun bij de staart. Leeft 6 frames (zware moves 9) en krimpt vanaf de staart.
+- **Smear:** een sikkel van aanloop-positie naar klap-positie van de wapenpunt (bij trappen: de voet). Breed bij de punt, dun bij de staart. Leeft 6 frames (zware moves 9, wapens 2 frames langer) en krimpt vanaf de staart.
 - **Hit-burst:** 6 stralen (zware hit 10), om en om wit en accent, 5 frames. De eerste 2 frames een witte kern.
 - **Vonken:** 8 losse pixels (zware hit 16) met zwaartekracht.
 - **Hit-flash:** het slachtoffer is 3 frames volledig wit.
@@ -123,7 +208,7 @@ Effecten zijn een losse laag boven de vechters, altijd in de accentkleur van de 
 
 ## 7. Cinematische momenten
 
-- **Rage Art:** achtergrond valt weg naar Ink. Achter de vechters staat één groot geometrisch teken in de accentkleur (in het prototype een ruit; kies per vechter een eigen teken). Een horizontale band schuift in met een close-up van de ogen: gezicht in grijstinten, alleen de iris en een lichtstreep in accent. Daarna snelle slagen met lange smears en een afsluitend impact-frame.
+- **Rage Art:** achtergrond valt weg naar Ink. Achter de vechters staat het teken van de aanvaller in zijn accentkleur (REN een ruit, VOLK een omgekeerde driehoek). Een horizontale band schuift in met een close-up van de ogen: gezicht in grijstinten, alleen de iris en een lichtstreep in accent. Daarna de slagen zelf, in het ritme van de vechter (REN zeven snelle, VOLK drie zware), en een afsluitend impact-frame.
 - **KO:** impact-frame, daarna ruim een seconde slow motion (elke derde frame) tegen dezelfde zwarte achtergrond met het teken van de winnaar.
 - **Rage-staat** (onder 25% leven): de rim-light van de vechter wordt accentkleur en er stijgen accentpixels op. Geen extra UI nodig om het te lezen.
 
@@ -147,15 +232,16 @@ Eerste arena in het prototype: een dak onder een viaduct, met een skyline op de 
 
 ## 10. Wat placeholder is in het prototype
 
-- Alle sprites zijn procedureel: een skelet van hoeken per pose, gerasterd als silhouet met rim-light. Ze laten proporties, timing en leesbaarheid zien, niet het uiteindelijke tekenwerk.
+- Alle sprites zijn procedureel: een skelet van hoeken per pose plus een star wapen met een hoek, gerasterd als silhouet met rim-light. De voorste hand volgt het wapen automatisch. Ze laten proporties, timing en leesbaarheid zien, niet het uiteindelijke tekenwerk.
 - De close-up in de Rage Art is procedureel en bedoeld als plekhouder voor een echte tekening.
-- Beide vechters delen dezelfde moveset en frame data.
+- REN en VOLK hebben een eigen stance, eigen moves en eigen frame data, maar delen nog hun reactieposes (geraakt worden, vallen, opstaan) en de basisvorm van de wapenslagen.
 - Geluid is gesynthetiseerd.
 
 ## 11. Volgende stappen
 
-1. Spelen en afstemmen: loopsnelheid, bereik en frame data voelen eerst goed met de placeholders.
-2. Echte sprites voor ASH: begin met idle, jab, launcher en hit-reacties. Vervang per animatie.
-3. Daarna pas NOX een eigen moveset geven.
-4. Nog niet in het prototype: worpen, sidestep, wall-splat, lokaal tegen elkaar spelen en een trainingsmodus.
-5. Overzetten naar Godot 4 zodra de regels vaststaan, met sprites uit Aseprite als spritesheets.
+1. Spelen en afstemmen: bereik, loopsnelheid en frame data van REN en VOLK tegen elkaar uitbalanceren met de placeholders.
+2. Echte sprites tekenen. Begin per vechter met idle, guard, de snelle stoot, de launcher en de hit-reacties, en vervang per animatie.
+3. Eigen slagvormen en reactieposes per vechter (VOLK valt zwaarder, REN rolt door).
+4. Meer wapens: een speer of dubbele dolken passen in hetzelfde systeem (lengte, greep, rusthoek en een eigen moveset).
+5. Nog niet in het prototype: worpen, sidestep, wall-splat, wapens die op elkaar ketsen, lokaal tegen elkaar spelen en een trainingsmodus.
+6. Overzetten naar Godot 4 zodra de regels vaststaan, met sprites uit Aseprite als spritesheets.
