@@ -15,6 +15,8 @@ Open `index.html` in een browser, of serveer de repo en ga naar `/dev-ab61133ab2
 | Lopen | A / D of pijltjes | stick | d-pad of stick |
 | Bukken | S of ↓ | stick omlaag | omlaag |
 | Blokken | achteruit vasthouden | idem | idem |
+| Sidestep | W of ↑ | stick omhoog | omhoog |
+| Guard Break | U + I tegelijk, of L | LP + RP tegelijk | X + Y, of LB |
 | Dash | 2× snel voor- of achteruit | idem | idem |
 | LP / RP (wapen: snel / zwaar) | U / I | LP / RP | X / Y |
 | LK / RK | J / K | LK / RK | A / B |

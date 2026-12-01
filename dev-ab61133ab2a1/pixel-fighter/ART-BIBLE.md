@@ -1,4 +1,4 @@
-# Pixel Fighter: art-bible (v0.6)
+# Pixel Fighter: art-bible (v0.7)
 
 Werktitel. Een 1-tegen-1 pixel-art wapenfighter met Tekken-gevoel: vier knoppen (snelle wapenstoot, zware slag, twee trappen), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
 
@@ -194,13 +194,17 @@ LP is een snelle wapenstoot, RP een zware slag, LK en RK zijn trappen.
 | Bull Rush | → + RK | mid | 20 | −11 | 24 | armor, knockdown |
 | Rage Art: Sloophamer | RAGE | mid | 18 | −22 | 56 | armor |
 
+Beide vechters hebben daarnaast een **Guard Break** (LP en RP tegelijk): hoog, niet te blokken, mist op een bukkende tegenstander. REN: 16 frames, 18 schade. VOLK: 18 frames, 22 schade.
+
+Een **sidestep** (omhoog) duurt 18 frames en ontwijkt in frame 2 tot en met 13 alle lineaire aanvallen: stoten, rechte trappen, de Dash Cut, de Bull Rush en de Guard Break. Zwaaien, vegen en slagen van boven raken wel.
+
 Combo-schaling per hit: 100, 80, 70, 60, 50, 40, 30%. Counter-hit geeft 20% extra schade en 4 frames extra hitstun. In Rage doet alles 10% meer schade.
 
 ## 6. Effecten
 
 Effecten zijn een losse laag boven de vechters, altijd in de accentkleur van de aanvaller met een witte kern.
 
-- **Smear:** een sikkel van aanloop-positie naar klap-positie van de wapenpunt (bij trappen: de voet). Breed bij de punt, dun bij de staart. Leeft 6 frames (zware moves 9, wapens 2 frames langer) en krimpt vanaf de staart.
+- **Smear:** een sikkel die het echte pad van de wapenpunt volgt. Tussen aanloop en klap wordt de pose tien keer bemonsterd; de punt trekt de buitenrand en de sikkel loopt naar binnen richting de hand. Dun aan het begin en eind, het breedst in het midden (bij REN tot 62% van de kling, bij VOLK tot 40% van de steel). De eerste 3 frames loopt er een witte rand langs de punt. Leeft 8 frames (zware slagen 11) en verdwijnt vanaf de staart. Trappen krijgen een dunne staart vanaf de voet.
 - **Hit-burst:** 6 stralen (zware hit 10), om en om wit en accent, 5 frames. De eerste 2 frames een witte kern.
 - **Vonken:** 8 losse pixels (zware hit 16) met zwaartekracht.
 - **Hit-flash:** het slachtoffer is 3 frames volledig wit.
@@ -211,6 +215,9 @@ Effecten zijn een losse laag boven de vechters, altijd in de accentkleur van de 
 - **Nabeeld:** bij een dash, een Rage Art en aanvallen die ver instappen blijft om de 3 frames een geditherd silhouet in de accentkleur achter. Het leeft 9 frames en vervaagt in drie stappen.
 - **Snijlijn (katana):** bij een treffer een rechte witte lijn door het raakpunt, in de richting van de slag, 7 frames.
 - **Schokring (hamer):** bij een treffer een uitdijende ring van losse pixels, afgeplat tot een ellips, 7 frames.
+- **Ketsen:** slaan twee wapens binnen 3 frames van elkaar toe, dan volgt een witte flits van 2 frames, een witte schokring, 10 frames hitstop en het woord CLASH. Geen schade; beide vechters worden teruggeslagen.
+- **Sidestep:** de vechter stapt 8 pixels het beeld in en laat nabeelden achter; ontwijkt hij een aanval, dan verschijnt EVADE in zijn accentkleur.
+- **Guard break:** nabeelden tijdens de aanloop als waarschuwing; raakt hij een blokkende vechter, dan verschijnt GUARD BREAK.
 - **Filmbalken:** tijdens een Rage Art en de slow motion na een KO schuiven zwarte balken in beeld.
 
 ## 7. Cinematische momenten
@@ -290,8 +297,8 @@ Dezelfde aanpak werkt in Godot 4: een 3D-scene in een SubViewport op lage resolu
 
 1. Spelen en afstemmen. In 30 potjes CPU tegen CPU won VOLK er 17 en REN 13 (rondes 42 tegen 36), dus de basis is redelijk gelijk; hoe het tegen een mens voelt is nog niet getest.
 2. De hakama laten meebewegen en de sleutelposes verfijnen (heup- en schouderdraaiing).
-3. Per aanval een eigen getekende smear in plaats van één sikkelvorm.
+3. Smears per aanval met de hand bijwerken; de vorm volgt nu al het pad van het wapen.
 4. De arena en de close-ups op hetzelfde niveau brengen.
 5. Meer wapens: een speer of dubbele dolken passen in hetzelfde systeem.
-6. Nog niet in het prototype: worpen, sidestep, wall-splat, wapens die op elkaar ketsen, lokaal tegen elkaar spelen en een trainingsmodus.
+6. Nog niet in het prototype: wall-splat, lokaal tegen elkaar spelen en een trainingsmodus.
 7. Overzetten naar Godot 4 zodra de regels vaststaan.
