@@ -1,4 +1,4 @@
-# Pixel Fighter: art-bible (v0.3)
+# Pixel Fighter: art-bible (v0.4)
 
 Werktitel. Een 1-tegen-1 pixel-art wapenfighter met Tekken-gevoel: vier knoppen (snelle wapenstoot, zware slag, twee trappen), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
 
@@ -10,7 +10,7 @@ De getallen hieronder zijn mijn aanbevelingen als startpunt, geen vaste wet. Het
 
 1. **Silhouet eerst.** Elke pose moet leesbaar zijn als effen zwarte vorm. Test: vul de sprite zwart; herken je de move nog?
 2. **Eén signaalkleur per vechter.** De wereld is grijs-paars. Kleur betekent altijd: aanval, gevaar of identiteit.
-3. **Harde poses, geen tweening.** Elke frame is een bewuste tekening. Gewicht komt uit timing (lang vasthouden, snel wisselen), niet uit vloeiende interpolatie.
+3. **De klap springt, de rest vloeit.** Aanloop en herstel bewegen vloeiend op tweeën; van aanloop naar klap zit geen enkel tussenbeeld. Gewicht komt uit dat contrast.
 4. **De klap is het spektakel.** Hitstop, schermschok, smear en impact-frame doen meer dan extra tussenframes.
 
 ## 2. Resolutie en formaten
@@ -18,8 +18,9 @@ De getallen hieronder zijn mijn aanbevelingen als startpunt, geen vaste wet. Het
 | Onderdeel | Waarde | Waarom |
 |---|---|---|
 | Interne resolutie | 480 × 270 | Schaalt exact ×4 naar 1080p en ×8 naar 4K |
-| Sprite-canvas per vechter | 240 × 172 | Ruimte voor een volledig gestrekt wapen en een liggende pose |
-| Staande hoogte | 80 px | Ruim 30% van de schermhoogte, zoals in een 3D-fighter |
+| Sprite-canvas per vechter | 320 × 232 | Ruimte voor een volledig gestrekt wapen en een liggende pose |
+| Staande hoogte | 104 px | Bijna 40% van de schermhoogte, zoals in een 3D-fighter |
+| Modelschaal | 1,3 | Alle maten van vechters en wapens in dit document zijn modelmaten; op het scherm zijn ze 1,3× zo groot |
 | Arena-breedte | 760 px | Ruim anderhalf scherm; camera volgt het midden |
 | Vloerlijn | y = 230 | Voeten staan op de vloer, niet op de horizon |
 | Framerate logica | 60 fps vast | Frame data in hele frames |
@@ -44,7 +45,7 @@ Zeven neutralen met een lichte paarse zweem, plus één accent per vechter.
 | Accent VOLK | `#ff2a55` | Hamerkop, kam, oog, smears |
 
 Regels:
-- Een vechter bestaat uit 4 tinten: vulling, achterste ledematen (donkerder), rim-light en accent. Het wapen voegt alleen staal toe voor de steel.
+- Elk materiaal heeft vier lichttinten plus een randkleur, een lijnkleur en een schaduwkleur (zie de pijplijn in hoofdstuk 10). Een vechter gebruikt hooguit vijf materialen: stof, tweede stof, huid, haar en staal. Accent is altijd één vlakke kleur.
 - Accent beslaat hooguit zo'n 5% van de sprite in rust. Tijdens een aanval mag het scherm ervan vollopen.
 - Achtergronden gebruiken nooit een accentkleur. Zo blijft kleur informatie.
 - Overgangen maak je met dithering (schaakbord, 2 tot 4 pixels hoog), niet met extra tinten.
@@ -120,6 +121,8 @@ Tekenaanwijzingen: de hamerkop is het grootste kleurvlak in het spel. Laat hem b
 | Bijzonder | String van drie (LP, RP, RP), Dash Cut overbrugt 46 px | Armor op de Bull Rush, Earthshaker laat het scherm schudden |
 
 ## 5. Animatie
+
+Met de 3D-pijplijn maak je geen losse tekeningen maar sleutelposes. De tabel met aantallen hieronder geldt nog als je later toch sprites met de hand tekent of bijwerkt.
 
 ### Timing
 
@@ -230,18 +233,54 @@ Eerste arena in het prototype: een dak onder een viaduct, met een skyline op de 
 - Rondes als ruitjes in de accentkleur van de vechter.
 - Eén pixelfont (3 × 5 raster) in hele schaalfactoren: 1× voor labels, 2× voor de timer, 5× tot 10× voor ROUND, FIGHT en K.O.
 
-## 10. Wat placeholder is in het prototype
+## 10. De 3D-naar-pixel-pijplijn
 
-- Alle sprites zijn procedureel: een skelet van hoeken per pose plus een star wapen met een hoek, gerasterd als silhouet met rim-light. De voorste hand volgt het wapen automatisch. Ze laten proporties, timing en leesbaarheid zien, niet het uiteindelijke tekenwerk.
-- De close-up in de Rage Art is procedureel en bedoeld als plekhouder voor een echte tekening.
-- REN en VOLK hebben een eigen stance, eigen moves en eigen frame data, maar delen nog hun reactieposes (geraakt worden, vallen, opstaan) en de basisvorm van de wapenslagen.
+De vechters zijn 3D-modellen die elke frame op spriteresolutie worden gerenderd en daarna naar pixel art worden omgezet. Zo blijven volumes kloppen in elke pose en kost een extra animatie alleen een paar sleutelposes.
+
+**Stap 1: model.** Elk lichaamsdeel is een draailichaam met een elliptische doorsnede (dij, scheen, romp, onderarm) of een blok (hamerkop, kam). De vormen hangen aan hetzelfde skelet als de spelregels, dus hitboxen, wapenpunt en smear kloppen altijd met het beeld. De romp en het hoofd zijn ongeveer 30 graden naar de camera gedraaid, zodat je borst en gezicht ziet in plaats van een plat profiel.
+
+**Stap 2: render zonder kleur.** Per vechter rendert WebGL een klein beeld (320 × 232, geen anti-aliasing) waarin elke pixel drie getallen bevat: welk materiaal, welke lichtband (0 tot 3) en hoe diep. Het licht komt van voor-boven.
+
+**Stap 3: palet en lijnwerk.** Per pixel, in deze volgorde:
+
+1. Accentmateriaal wordt de vlakke accentkleur.
+2. Lucht erboven of ervoor: lichte randkleur van het materiaal (in Rage of tijdens een Rage Art: de accentkleur).
+3. De pixel ligt duidelijk vóór zijn buur: lichte lijn. Dit tekent een arm die voor de romp langs gaat.
+4. De buur ligt duidelijk vóór de pixel: schaduwlijn.
+5. Lucht eronder of erachter: schaduwkleur, als donkere contour aan de onbelichte kant.
+6. Anders: de tint van het materiaal voor die lichtband.
+
+| Materiaal | Tinten (donker naar licht) | Rand | Lijn | Schaduw |
+|---|---|---|---|---|
+| Stof | `#0b0a10` `#15131c` `#262233` `#2f2a40` | `#8c87a3` | `#3a3550` | `#07060b` |
+| Tweede stof | `#15131c` `#221f2e` `#3a3550` `#4a4563` | `#a9a4bd` | `#6b6584` | `#0b0a10` |
+| Huid | `#3a3550` `#6b6584` `#a9a4bd` `#d6d2e4` | `#f2eff7` | `#d6d2e4` | `#221f2e` |
+| Haar | `#07060b` `#0e0c15` `#1f1c2a` `#2a2638` | `#6b6584` | `#3a3550` | `#07060b` |
+| Staal | `#3a3550` `#7d7896` `#d6d2e4` `#f2eff7` | `#f2eff7` | `#f2eff7` | `#221f2e` |
+
+**Stap 4: animatie.** Elke aanval heeft twee sleutelposes (aanloop en klap). Het spel beweegt op tweeën vloeiend naar de aanloop, springt in één frame naar de klap, en vloeit daarna terug naar de stance.
+
+Wat de modellen nu hebben:
+
+- **REN:** mouwloos jak met revers, knoop en accentkleurige sjerp, wijde hakama, onderarmwindsels, stekelhaar met paardenstaart, hoofdband, katana met stootplaat.
+- **VOLK:** kraag over de schouders, schouderplaten, borstriem met gesp, pantserhandschoenen, knieplaten, laarzen, jaspand, helm met kam, baard, hamer met kop, band, punt en knop.
+
+Dezelfde aanpak werkt in Godot 4: een 3D-scene in een SubViewport op lage resolutie, met dit lijnwerk als shader. In Blender kun je de vormen vervangen door echte gemodelleerde meshes zonder dat de rest verandert.
+
+## 11. Wat nog niet af is
+
+- De modellen zijn opgebouwd uit eenvoudige vormen in code. Echt gemodelleerde meshes (gezicht, handen, plooien in stof) geven de volgende sprong in kwaliteit.
+- Stof beweegt nog niet: hakama, jaspand en sjerp zijn star. Alleen de linten van REN wapperen.
+- REN en VOLK delen nog hun reactieposes en de basisvorm van de wapenslagen.
+- De close-up in de Rage Art en de arena zijn nog met code getekend.
 - Geluid is gesynthetiseerd.
 
-## 11. Volgende stappen
+## 12. Volgende stappen
 
-1. Spelen en afstemmen: bereik, loopsnelheid en frame data van REN en VOLK tegen elkaar uitbalanceren met de placeholders.
-2. Echte sprites tekenen. Begin per vechter met idle, guard, de snelle stoot, de launcher en de hit-reacties, en vervang per animatie.
-3. Eigen slagvormen en reactieposes per vechter (VOLK valt zwaarder, REN rolt door).
-4. Meer wapens: een speer of dubbele dolken passen in hetzelfde systeem (lengte, greep, rusthoek en een eigen moveset).
-5. Nog niet in het prototype: worpen, sidestep, wall-splat, wapens die op elkaar ketsen, lokaal tegen elkaar spelen en een trainingsmodus.
-6. Overzetten naar Godot 4 zodra de regels vaststaan, met sprites uit Aseprite als spritesheets.
+1. Spelen en afstemmen: bereik, loopsnelheid en frame data van REN en VOLK tegen elkaar uitbalanceren.
+2. Stof laten bewegen (hakama, jaspand, sjerp) en eigen slag- en reactieposes per vechter.
+3. Per aanval een eigen getekende smear in plaats van één sikkelvorm.
+4. De arena en de close-ups op hetzelfde niveau brengen.
+5. Meer wapens: een speer of dubbele dolken passen in hetzelfde systeem.
+6. Nog niet in het prototype: worpen, sidestep, wall-splat, wapens die op elkaar ketsen, lokaal tegen elkaar spelen en een trainingsmodus.
+7. Overzetten naar Godot 4 zodra de regels vaststaan.

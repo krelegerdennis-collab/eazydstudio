@@ -1,6 +1,6 @@
 # Pixel Fighter (prototype)
 
-Niet-gelinkte dev-build. Eén bestand, geen build-stap, geen afhankelijkheden behalve twee Google Fonts.
+Niet-gelinkte dev-build. Eén bestand, geen build-stap, geen afhankelijkheden behalve twee Google Fonts. De vechters zijn 3D-modellen die met WebGL op spriteresolutie worden gerenderd en daarna naar palet en lijnwerk worden omgezet; zonder WebGL valt het spel terug op 2D-placeholders.
 
 - `index.html`: het spel (HTML5 canvas, 480 × 270, 60 fps vaste tijdstap). Twee wapenvechters: REN (katana) en VOLK (oorlogshamer). Je kiest er één, de CPU speelt de ander.
 - `ART-BIBLE.md`: stijlregels, formaten, palet, karakter- en wapenbladen, framecounts en frame data per vechter.
