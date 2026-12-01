@@ -432,35 +432,55 @@ if(gl){try{
     shaft:lathe(50,[[0,1.3,1.3],[1,1.3,1.3]]),hhead:box(13,10,9),hband:box(14.5,3,10.5)}};
   for(const k in CHARS)for(const q of ['sw','zl','wz'])CHARS[k].k3[q]*=SC;
 }catch(e){console.warn('3D uit, terug naar 2D-placeholders:',e);gl=null;}}
-function model(f){const J=f.J,K=f.ch.k3,m=K.m,big=f.id==='volk',zl=K.zl,wz=K.wz;
+/* Blender-modellen: models/<vechter>.json vervangt de vormen uit code, per onderdeel. Zie HANDOFF-BLENDER.md.
+   Onderdelen: thigh shin foot pelvis torso neck head upper_arm forearm hand weapon, plus tail en sash (REN) en coat (VOLK). */
+const MATN={cloth:CLOTH,cloth2:CLOTH2,skin:SKIN,hair:HAIR,steel:STEEL,accent:ACC};
+const PLEN={thigh:'th',shin:'sh',upper_arm:'ua',forearm:'fa',torso:'torso',neck:'neck'},CLEN={tail:11,sash:12};
+function loadModel(id,data){if(!gl||!CHARS[id]||!CHARS[id].k3||!data||!data.parts)return false;const K=CHARS[id].k3,B=CHARS[id].B,C={};
+  for(const name in data.parts){const subs=[];for(const mn in data.parts[name]){const sm=data.parts[name][mn];if(!sm.pos||!sm.nor||!sm.idx||sm.pos.length/3>65535)continue;
+      const m=mkMesh(sm.pos.map(q=>q*SC),sm.nor,sm.idx,PLEN[name]?B[PLEN[name]]:(CLEN[name]||1)*SC);m.cy=0;subs.push({m,mat:MATN[mn]!==undefined?MATN[mn]:CLOTH});}
+    if(subs.length)C[name]=subs;}
+  K.custom=C;for(const f of[P1,P2,...SEL])f.key='';return Object.keys(C);}
+function model(f){const J=f.J,K=f.ch.k3,m=K.m,C=K.custom||{},big=f.id==='volk',zl=K.zl,wz=K.wz;
   const v=(j,z)=>[j[0],j[1],z];
+  const cseg=(n,a,b,roll)=>{const d=dir3(a,b),F=frame(d,roll||0);for(const q of C[n])drawMesh(q.m,a,F,d[3]/q.m.len,q.mat);};
+  const cat=(n,O,F)=>{for(const q of C[n])drawMesh(q.m,O,F,1,q.mat);};
   const hip=v(J.hip,0),sh=v(J.sh,0),hd=v(J.head,0),TF=frame(dir3(hip,sh),K.yaw),HF=frame(dir3(sh,hd),K.hyaw),Zt=TF[2];
   // benen: voorste been ligt aan de camerakant
-  for(const [kn,ft,toe,z] of [[J.knF,J.footF,J.toeF,zl],[J.knB,J.footB,J.toeB,-zl]]){const a=v(J.hip,z),b=v(kn,z),c=v(ft,z);
-    seg(m.thigh,a,b,CLOTH);seg(m.shin,b,c,big?CLOTH2:CLOTH);const d=dir3(c,v(toe,z));drawMesh(m.foot,c,frame(d,0),1,CLOTH2);
-    if(big)at(m.knee,b,frame(dir3(b,c),0),[-3.4,-1,0],STEEL);}
-  at(m.pelvis,hip,TF,[0,0,0],CLOTH);at(m.belt,hip,TF,[0,3,0],big?STEEL:CLOTH2);
-  if(big)drawMesh(m.coat,hip,frame(dir3(hip,v(J.dct||J.ct,0)),K.yaw),1,CLOTH2);
-  seg(m.torso,hip,sh,CLOTH,K.yaw);
+  for(const [kn,ft,toe,z] of [[J.knF,J.footF,J.toeF,zl],[J.knB,J.footB,J.toeB,-zl]]){const a=v(J.hip,z),b=v(kn,z),c=v(ft,z),FF=frame(dir3(c,v(toe,z)),0);
+    if(C.thigh)cseg('thigh',a,b);else seg(m.thigh,a,b,CLOTH);
+    if(C.shin)cseg('shin',b,c);else{seg(m.shin,b,c,big?CLOTH2:CLOTH);if(big&&!C.thigh)at(m.knee,b,frame(dir3(b,c),0),[-3.4,-1,0],STEEL);}
+    if(C.foot)cat('foot',c,FF);else drawMesh(m.foot,c,FF,1,CLOTH2);}
+  if(C.pelvis)cat('pelvis',hip,TF);else at(m.pelvis,hip,TF,[0,0,0],CLOTH);
+  const CF=frame(dir3(hip,v(J.dct||J.ct,0)),K.yaw);if(C.coat)cat('coat',hip,CF);else if(big)drawMesh(m.coat,hip,CF,1,CLOTH2);
   const tp=(x,y,z)=>[hip[0]+(TF[0][0]*x+TF[1][0]*y+TF[2][0]*z)*SC,hip[1]+(TF[0][1]*x+TF[1][1]*y+TF[2][1]*z)*SC,(TF[0][2]*x+TF[1][2]*y+TF[2][2]*z)*SC];
   const hp=(x,y,z)=>[hd[0]+(HF[0][0]*x+HF[1][0]*y+HF[2][0]*z)*SC,hd[1]+(HF[0][1]*x+HF[1][1]*y+HF[2][1]*z)*SC,(HF[0][2]*x+HF[1][2]*y+HF[2][2]*z)*SC];
-  if(big){at(m.mantle,sh,TF,[-.5,-1.5,0],CLOTH2);seg(m.strap,tp(8.4,26,-7.5),tp(7.8,2,7),CLOTH2);at(m.buckle,hip,TF,[9.9,14,.5],STEEL);at(m.beard,hd,HF,[3.2,-4.8,0],HAIR);}
-  else{seg(m.strip,tp(5.9,22,4.6),tp(5.7,5,.9),CLOTH2);seg(m.strip,tp(5.7,22,-4.6),tp(5.7,5,-.9),CLOTH2);at(m.knot,hip,TF,[6.5,3.6,1.5],CLOTH2);
-    const sa=tp(6.8,3,2.2),se=J.dsa?[J.dsa[0],J.dsa[1],sa[2]]:[sa[0]+1.5*SC,sa[1]-11*SC,sa[2]];seg(m.sash,sa,se,ACC);
-    seg(m.spike,hp(-4,5,0),hp(-10,9.5,0),HAIR);seg(m.spike,hp(-5,2,2.5),hp(-11.5,3,3.5),HAIR);seg(m.spike,hp(-1,6,-1),hp(-5,12,-1),HAIR);}
   // schouders: de romp is naar de camera gedraaid, dus de voorste schouder ligt iets naar achteren
   const shN=[sh[0]+Zt[0]*K.sw,sh[1]+Zt[1]*K.sw-1.5*SC,Zt[2]*K.sw],shF=[sh[0]-Zt[0]*K.sw,sh[1]-Zt[1]*K.sw-1.5*SC,-Zt[2]*K.sw];
-  at(m.cap,shN,TF,[0,big?1.5:0,0],big?STEEL:CLOTH);at(m.cap,shF,TF,[0,big?1.5:0,0],big?STEEL:CLOTH);
+  if(C.torso)cseg('torso',hip,sh,K.yaw);
+  else{at(m.belt,hip,TF,[0,3,0],big?STEEL:CLOTH2);seg(m.torso,hip,sh,CLOTH,K.yaw);
+    if(big){at(m.mantle,sh,TF,[-.5,-1.5,0],CLOTH2);seg(m.strap,tp(8.4,26,-7.5),tp(7.8,2,7),CLOTH2);at(m.buckle,hip,TF,[9.9,14,.5],STEEL);}
+    else{seg(m.strip,tp(5.9,22,4.6),tp(5.7,5,.9),CLOTH2);seg(m.strip,tp(5.7,22,-4.6),tp(5.7,5,-.9),CLOTH2);at(m.knot,hip,TF,[6.5,3.6,1.5],CLOTH2);}
+    at(m.cap,shN,TF,[0,big?1.5:0,0],big?STEEL:CLOTH);at(m.cap,shF,TF,[0,big?1.5:0,0],big?STEEL:CLOTH);}
+  if(!big||C.sash){const sa=tp(6.8,3,2.2),se=J.dsa?[J.dsa[0],J.dsa[1],sa[2]]:[sa[0]+1.5*SC,sa[1]-11*SC,sa[2]];if(C.sash)cseg('sash',sa,se);else seg(m.sash,sa,se,ACC);}
   const elN=v(J.elF,shN[2]*.9+(J.fr?0:wz*.25)),hN=v(J.handF,J.fr?shN[2]:wz+1.2),elF=v(J.elB,shF[2]*.35+wz*.2),hF=v(J.handB,wz-1.2);
-  seg(m.upper,shN,elN,SKIN);seg(m.fore,elN,hN,big?STEEL:CLOTH2);at(m.hand,hN,frame(dir3(elN,hN),0),[0,0,0],big?CLOTH2:SKIN);
-  seg(m.upper,shF,elF,SKIN);seg(m.fore,elF,hF,big?STEEL:CLOTH2);at(m.hand,hF,frame(dir3(elF,hF),0),[0,0,0],big?CLOTH2:SKIN);
-  seg(m.neck,sh,hd,SKIN);at(m.head,hd,HF,[0,0,0],SKIN);at(m.eye,hd,HF,[5.1,big?.8:0,2.4],ACC);at(m.nose,hd,HF,[5.5,-1.4,.6],SKIN);if(!big)at(m.jaw,hd,HF,[2.2,-4.2,0],SKIN);
-  if(big){at(m.hair,hd,HF,[-1.3,2.2,0],CLOTH2);at(m.crest,hd,HF,[-2,8,0],ACC);}
-  else{at(m.hair,hd,HF,[-1.9,1.7,0],HAIR);at(m.fringe,hd,HF,[3.4,4.6,0],HAIR);at(m.band,hd,HF,[-.5,2.4,0],ACC);seg(m.tail,v(J.po0,0),v(J.dpo||J.po1,0),HAIR);}
+  for(const [a,b,c] of [[shN,elN,hN],[shF,elF,hF]]){
+    if(C.upper_arm)cseg('upper_arm',a,b);else seg(m.upper,a,b,SKIN);
+    if(C.forearm)cseg('forearm',b,c);else seg(m.fore,b,c,big?STEEL:CLOTH2);
+    if(C.hand)cat('hand',c,frame(dir3(b,c),0));else at(m.hand,c,frame(dir3(b,c),0),[0,0,0],big?CLOTH2:SKIN);}
+  if(C.neck)cseg('neck',sh,hd);else seg(m.neck,sh,hd,SKIN);
+  const t0=v(J.po0,0),t1=v(J.dpo||J.po1,0);
+  if(C.head)cat('head',hd,HF);
+  else{at(m.head,hd,HF,[0,0,0],SKIN);at(m.eye,hd,HF,[5.1,big?.8:0,2.4],ACC);at(m.nose,hd,HF,[5.5,-1.4,.6],SKIN);
+    if(big){at(m.hair,hd,HF,[-1.3,2.2,0],CLOTH2);at(m.crest,hd,HF,[-2,8,0],ACC);at(m.beard,hd,HF,[3.2,-4.8,0],HAIR);}
+    else{at(m.jaw,hd,HF,[2.2,-4.2,0],SKIN);at(m.hair,hd,HF,[-1.9,1.7,0],HAIR);at(m.fringe,hd,HF,[3.4,4.6,0],HAIR);at(m.band,hd,HF,[-.5,2.4,0],ACC);
+      seg(m.spike,hp(-4,5,0),hp(-10,9.5,0),HAIR);seg(m.spike,hp(-5,2,2.5),hp(-11.5,3,3.5),HAIR);seg(m.spike,hp(-1,6,-1),hp(-5,12,-1),HAIR);if(!C.tail)seg(m.tail,t0,t1,HAIR);}}
+  if(C.tail)cseg('tail',t0,t1);
   // wapen
-  const wb=v(J.wb,wz),wt=v(J.wt,wz);
-  if(big){seg(m.shaft,wb,wt,STEEL);const WF=frame(dir3(wb,wt),0);at(m.hhead,wt,WF,[0,0,0],ACC);at(m.hband,wt,WF,[0,0,0],STEEL);at(m.hspike,wt,WF,[0,5,0],STEEL);at(m.pommel,wb,WF,[0,0,0],STEEL);}
-  else{const wg=v(J.wg,wz);seg(m.grip,wb,wg,CLOTH2);at(m.guard,wg,frame(dir3(wb,wt),0),[0,-.7,0],STEEL);seg(m.blade,wg,wt,ACC);}
+  const wb=v(J.wb,wz),wt=v(J.wt,wz),WF=frame(dir3(wb,wt),0);
+  if(C.weapon)cat('weapon',v(J.handB,wz),WF);
+  else if(big){seg(m.shaft,wb,wt,STEEL);at(m.hhead,wt,WF,[0,0,0],ACC);at(m.hband,wt,WF,[0,0,0],STEEL);at(m.hspike,wt,WF,[0,5,0],STEEL);at(m.pommel,wb,WF,[0,0,0],STEEL);}
+  else{const wg=v(J.wg,wz);seg(m.grip,wb,wg,CLOTH2);at(m.guard,wg,WF,[0,-.7,0],STEEL);seg(m.blade,wg,wt,ACC);}
 }
 function raster(f,mode,rimCol){if(!gl||!f.ch.k3)return raster2d(f,mode,rimCol);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);model(f);gl.readPixels(0,0,BW,BH,gl.RGBA,gl.UNSIGNED_BYTE,gbuf);
@@ -891,10 +911,11 @@ document.getElementById('tSnd').onclick=e=>{audioInit();muted=!muted;e.currentTa
     for(const k of c.moves){const m=MOVES[k];const fx=[m.rage&&'Armor, filmische finisher',m.unblock&&'Niet te blokken (buk eronderdoor)',m.launch&&'Launcher',m.armor&&!m.rage&&'Armor',m.kd&&'Knockdown',m.spike&&'Spike in juggle',m.chKd&&'Knockdown op counter',m.push&&'Duwt ver weg',m.lin&&'Lineair'].filter(Boolean).join(', ');
       h+=`<tr><td>${m.nm}</td><td>${m.cmd}</td><td>${LV[m.lvl]}</td><td>${m.i}f</td><td class="${m.oB<0?'neg':'pos'}">${m.oB>0?'+':''}${m.oB}</td><td>${m.rage?m.dmg+c.cine.n*c.cine.tick+c.cine.final:m.dmg}</td><td>${fx}</td></tr>`;}}
   document.getElementById('mt').innerHTML=h;})();
-window.__game={ai,G,get P1(){return P1},get P2(){return P2},MOVES,CHARS,step,render,pressQ,held,startMove,startMatch};
+window.__game={loadModel,ai,G,get P1(){return P1},get P2(){return P2},MOVES,CHARS,step,render,pressQ,held,startMove,startMatch};
 if(location.hash==='#sheet'){ // pose-overzicht voor ontwikkeling
   const names=[];for(const cid in CHARS){const c=CHARS[cid],f=SEL.find(q=>q.id===cid);for(const k in c.po)names.push([f,k,c.po[k]]);for(const k of c.moves){names.push([f,k+' w',MOVES[k].wind]);names.push([f,k+' HIT',MOVES[k].hit]);if(MOVES[k].thru)names.push([f,k+' t',MOVES[k].thru]);}}
   cv.width=960;cv.height=Math.ceil(names.length/5)*170;cv.style.aspectRatio='auto';g.fillStyle=PAL.mid;g.fillRect(0,0,cv.width,cv.height);
   names.forEach(([f,n,p],i)=>{f.J=solve(p,f.B,20);raster(f,'n');const x=(i%5)*190+90,y=((i/5)|0)*170+150;g.fillStyle=PAL.dark;g.fillRect(x-90,y,190,1);g.drawImage(fc,x-OX,y-OY);text(n,x-86,y-144,PAL.white,1);});
 }else requestAnimationFrame(loop);
+for(const id in CHARS)fetch('models/'+id+'.json').then(r=>r.ok?r.json():null).then(d=>{if(d)loadModel(id,d);}).catch(()=>{});
 </script>
