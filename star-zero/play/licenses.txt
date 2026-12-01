@@ -14,7 +14,16 @@ build the models were written with an AI assistant, and the weapon models,
 the island and the Simulation were built by script after AI-generated
 concept images. The hero and the trainers are built from the built-in parts
 of VRoid Studio and finished by script; for the trainers, AI-generated
-sketches were used as a design reference.
+sketches were used as a design reference. The opponents are also built
+from the built-in parts of VRoid Studio, and the rest was built by
+script.
+
+========================================================================
+SOUND AND MUSIC
+========================================================================
+
+The music and most of the sound effects were generated with AI (Suno);
+the other sound effects were made with code.
 
 ========================================================================
 ANIMATIONS
@@ -23,6 +32,8 @@ ANIMATIONS
 Universal Animation Library (Standard) by Quaternius
 https://quaternius.itch.io/universal-animation-library
 License: CC0 1.0 Universal (public domain dedication)
+
+The trainers' talking animation was made by script.
 
 ========================================================================
 TEXT
