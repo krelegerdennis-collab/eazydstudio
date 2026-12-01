@@ -1,4 +1,4 @@
-# Pixel Fighter: art-bible (v0.4)
+# Pixel Fighter: art-bible (v0.5)
 
 Werktitel. Een 1-tegen-1 pixel-art wapenfighter met Tekken-gevoel: vier knoppen (snelle wapenstoot, zware slag, twee trappen), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
 
@@ -208,6 +208,10 @@ Effecten zijn een losse laag boven de vechters, altijd in de accentkleur van de 
 - **Schermschok:** 3 px normaal, 7 px zwaar, uitdempend.
 - **Impact-frame:** 3 tot 5 frames. Hele scherm in de accentkleur (bij KO afgewisseld met wit), beide vechters als zwart silhouet, witte krassen vanuit het raakpunt. Alleen bij launcher, knockdown op counter, Rage Art en KO. Zuinig gebruiken, anders verliest het zijn kracht.
 - **Stof:** grijze pixels bij dash en landing. Nooit accentkleur.
+- **Nabeeld:** bij een dash, een Rage Art en aanvallen die ver instappen blijft om de 3 frames een geditherd silhouet in de accentkleur achter. Het leeft 9 frames en vervaagt in drie stappen.
+- **Snijlijn (katana):** bij een treffer een rechte witte lijn door het raakpunt, in de richting van de slag, 7 frames.
+- **Schokring (hamer):** bij een treffer een uitdijende ring van losse pixels, afgeplat tot een ellips, 7 frames.
+- **Filmbalken:** tijdens een Rage Art en de slow motion na een KO schuiven zwarte balken in beeld.
 
 ## 7. Cinematische momenten
 
@@ -217,13 +221,15 @@ Effecten zijn een losse laag boven de vechters, altijd in de accentkleur van de 
 
 ## 8. Arena's
 
-- Drie parallaxlagen: ver (factor 0,3), midden (0,65), vloer (1,0).
+- Vier parallaxlagen: ver (factor 0,3), midden (0,65), vloer (1,0) en een voorgrond (1,3) met een reling vlak voor de camera.
+- Boven de horizon hangt een geditherde mistband, zodat de verre laag wegzakt en de vechters loskomen van de achtergrond.
+- Over het hele beeld ligt een licht geditherd vignet in de hoeken, en er zweeft langzaam as door het beeld: de helft achter de vechters, de helft ervoor.
 - Alles achter de vechters blijft donkerder dan de rim-light en lichter dan de lichaamsvulling. De vloer is het lichtste vlak, zodat voeten en schaduwen goed lezen.
 - De vloer heeft perspectieflijnen naar één verdwijnpunt en een lichte horizonlijn.
 - Details zijn klein en spaarzaam: ramen van 1 pixel, kabels, lampen met een geditherde lichtkegel.
-- Geen bewegende elementen achter de vechters die de aandacht trekken. Hooguit trage lussen op de verre laag.
+- Geen bewegende elementen achter de vechters die de aandacht trekken. Zwevende as van 1 pixel is het maximum.
 
-Eerste arena in het prototype: een dak onder een viaduct, met een skyline op de verre laag.
+Eerste arena in het prototype: een dak onder een viaduct met vaandels en lampen, een skyline met watertorens en een kraan op de verre laag, en plassen op de vloer.
 
 ## 9. UI
 
@@ -270,15 +276,15 @@ Dezelfde aanpak werkt in Godot 4: een 3D-scene in een SubViewport op lage resolu
 ## 11. Wat nog niet af is
 
 - De modellen zijn opgebouwd uit eenvoudige vormen in code. Echt gemodelleerde meshes (gezicht, handen, plooien in stof) geven de volgende sprong in kwaliteit.
-- Stof beweegt nog niet: hakama, jaspand en sjerp zijn star. Alleen de linten van REN wapperen.
+- Jaspand, sjerp, paardenstaart en linten volgen het lichaam met vertraging. De hakama zelf is nog star.
 - REN en VOLK delen nog hun reactieposes en de basisvorm van de wapenslagen.
 - De close-up in de Rage Art en de arena zijn nog met code getekend.
 - Geluid is gesynthetiseerd.
 
 ## 12. Volgende stappen
 
-1. Spelen en afstemmen: bereik, loopsnelheid en frame data van REN en VOLK tegen elkaar uitbalanceren.
-2. Stof laten bewegen (hakama, jaspand, sjerp) en eigen slag- en reactieposes per vechter.
+1. Spelen en afstemmen. In 30 potjes CPU tegen CPU won VOLK er 17 en REN 13 (rondes 42 tegen 36), dus de basis is redelijk gelijk; hoe het tegen een mens voelt is nog niet getest.
+2. De hakama laten meebewegen en eigen slag- en reactieposes per vechter.
 3. Per aanval een eigen getekende smear in plaats van één sikkelvorm.
 4. De arena en de close-ups op hetzelfde niveau brengen.
 5. Meer wapens: een speer of dubbele dolken passen in hetzelfde systeem.
