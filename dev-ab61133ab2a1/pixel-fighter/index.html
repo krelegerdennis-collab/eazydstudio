@@ -173,37 +173,68 @@ AP.rgW.w=-120;AP.lgH.w=92;
 // i = frame waarop de klap raakt, act = actieve frames, rec = herstel; oH/oB = frame-voordeel bij hit/block.
 const MOVES={};
 function mv(id,nm,cmd,lvl,dmg,i,act,rec,oH,oB,reach,step,limb,w,h,x){x=x||{};
-  MOVES[id]=Object.assign({id,nm,cmd,lvl,dmg,i,act,rec,oH,oB,reach:reach*SC,step:step*SC,limb,total:i+act-1+rec,wind:Object.assign({},AP[w],{low:x.low}),hit:Object.assign({},AP[h],{low:x.low})},x);}
+  MOVES[id]=Object.assign({id,nm,cmd,lvl,dmg,i,act,rec,oH,oB,reach:reach*SC,step:step*SC,limb,total:i+act-1+rec,wind:Object.assign({},AP[w],{low:x.low}),hit:Object.assign({},AP[h],{low:x.low}),thru:x.t?Object.assign({},AP[x.t],{low:x.low}):null,tl:Math.min(10,Math.round(rec*.42))},x);}
+// Eigen slagen per vechter. W = aanloop, H = klap, T = doorzwaai. De voorste arm volgt het wapen vanzelf.
+const _=[40,100];
+Object.assign(AP,{
+  // REN: rechtop, precies, lange uitval op het voorste been, eindigt in een beheerste houding
+  R_thW:P(2,0,_,[-25,70],[20,-8],[-22,-44],{w:94}),R_thH:P(22,-4,_,[84,90],[40,-8],[-34,-52],{w:91}),R_thT:P(14,-2,_,[60,95],[32,-10],[-28,-48],{w:100}),
+  R_hsW:P(-8,4,_,[-60,-120],[18,-6],[-20,-42],{w:-150}),R_hsH:P(20,-6,_,[88,98],[34,-12],[-28,-48],{w:70}),R_hsT:P(26,-8,_,[60,60],[36,-14],[-28,-48],{w:20}),
+  R_ovW:P(-6,-4,_,[165,178],[16,-4],[-20,-40],{w:-160}),R_ovH:P(30,-12,_,[62,80],[46,-10],[-36,-54],{w:72}),R_ovT:P(36,-14,_,[48,58],[50,-10],[-38,-56],{w:48}),
+  R_riW:P(34,-12,_,[-10,10],[60,-16],[12,-64],{w:-40}),R_riH:P(-12,-12,_,[150,172],[18,-4],[-16,-34],{w:-175}),R_riT:P(-16,-8,_,[160,150],[14,-2],[-14,-30],{w:-140}),
+  R_lsW:P(30,-18,_,[-30,-60],[84,-28],[30,-80],{w:-105}),R_lsH:P(40,-22,_,[62,74],[88,-8],[44,-82],{w:86}),R_lsT:P(36,-20,_,[70,40],[86,-10],[42,-80],{w:40}),
+  R_dtW:P(30,-20,_,[10,78],[85,-10],[40,-80],{w:94}),R_dtH:P(34,-20,_,[78,90],[86,-8],[42,-82],{w:91}),
+  R_ckW:P(6,0,_,[20,110],[22,-8],[-18,-40],{w:150}),R_ckH:P(22,-6,_,[70,150],[36,-12],[-28,-48],{w:-150}),
+  R_iaW:P(30,-14,_,[-30,-70],[50,-24],[-50,-78],{w:-98}),R_iaH:P(38,-16,_,[94,100],[52,-10],[-48,-60],{w:110}),R_iaT:P(30,-10,_,[100,140],[48,-12],[-44,-58],{w:170}),
+  R_rgW:P(20,-10,_,[-34,-66],[36,-16],[-30,-52],{w:-125}),R_rgH:P(36,-16,_,[86,90],[48,-10],[-44,-58],{w:91}),
+  R_mkW:P(-4,0,_,[30,100],[84,-34],[-8,-20],{w:140}),R_mkH:P(-16,0,_,[30,100],[88,90],[-6,-12],{w:150}),R_mkT:P(-6,0,_,[30,100],[70,-20],[-8,-18],{w:140}),
+  R_hkW:P(-10,0,_,[30,100],[10,-5],[72,-46],{w:150}),R_hkH:P(-32,2,_,[20,90],[4,-6],[138,141],{w:160}),R_hkT:P(-14,0,_,[30,100],[8,-6],[60,-60],{w:150}),
+  R_lkW:P(20,-15,_,[30,100],[80,-25],[35,-75],{w:130}),R_lkH:P(4,-10,_,[30,100],[72,74],[30,-76],{w:140}),
+  R_axW:P(-18,0,_,[30,100],[8,-4],[150,156],{w:150}),R_axH:P(8,0,_,[40,100],[10,-6],[84,66],{w:130}),
+  // VOLK: het hele lichaam draait mee, diepe aanloop, zware doorzwaai, hamer eindigt laag of op de grond
+  V_thW:P(14,-8,_,[-20,60],[26,-10],[-18,-38],{w:100}),V_thH:P(30,-10,_,[72,88],[38,-10],[-30,-48],{w:93}),V_thT:P(22,-8,_,[40,90],[32,-10],[-24,-44],{w:110}),
+  V_hsW:P(-14,6,_,[-70,-100],[14,-4],[-26,-44],{w:-120}),V_hsH:P(34,-10,_,[84,96],[40,-12],[-32,-50],{w:60}),V_hsT:P(46,-16,_,[40,30],[44,-14],[-30,-50],{w:-10}),
+  V_riW:P(30,-10,_,[-50,-30],[50,-16],[4,-56],{w:-70}),V_riH:P(-14,-12,_,[140,168],[22,-4],[-18,-36],{w:172}),V_riT:P(-22,-8,_,[170,190],[18,-2],[-16,-32],{w:-140}),
+  V_ovW:P(-18,-6,_,[168,178],[18,-4],[-22,-40],{w:-168}),V_ovH:P(44,-18,_,[52,62],[50,-12],[-38,-54],{w:62}),V_ovT:P(52,-24,_,[40,44],[54,-12],[-40,-56],{w:44}),
+  V_lsW:P(30,-16,_,[-40,-70],[80,-30],[26,-78],{w:-100}),V_lsH:P(40,-20,_,[60,70],[86,-10],[42,-80],{w:82}),V_lsT:P(44,-22,_,[70,30],[86,-10],[42,-80],{w:30}),
+  V_dtW:P(30,-20,_,[6,74],[85,-10],[40,-80],{w:96}),V_dtH:P(34,-20,_,[76,88],[86,-8],[42,-82],{w:92}),
+  V_ckW:P(12,-8,_,[20,100],[26,-10],[-18,-38],{w:170}),V_ckH:P(26,-10,_,[72,104],[36,-12],[-26,-46],{w:178}),
+  V_chW:P(28,-10,_,[0,70],[40,-16],[-30,-56],{w:150}),V_chH:P(50,-26,_,[-10,60],[52,-12],[-46,-62],{w:160}),V_chT:P(40,-18,_,[10,70],[46,-12],[-38,-56],{w:150}),
+  V_rgW:P(24,-10,_,[-60,-90],[36,-15],[-30,-52],{w:-110}),V_rgH:P(40,-16,_,[80,90],[48,-10],[-44,-58],{w:80}),
+  V_pkW:P(6,-6,_,[30,90],[86,-40],[-10,-22],{w:150}),V_pkH:P(-10,-4,_,[30,90],[84,86],[-8,-14],{w:160}),V_pkT:P(4,-6,_,[30,90],[60,-20],[-10,-20],{w:150}),
+  V_rhW:P(-4,-4,_,[30,90],[14,-6],[66,-44],{w:150}),V_rhH:P(-22,-2,_,[20,80],[6,-6],[98,101],{w:165}),V_rhT:P(-8,-4,_,[30,90],[10,-6],[50,-60],{w:150}),
+  V_lkW:P(22,-14,_,[30,90],[80,-25],[35,-75],{w:150}),V_lkH:P(6,-10,_,[30,90],[72,74],[30,-76],{w:160}),
+});
 // REN: katana. Snel, ver bereik, weinig schade per klap.
-mv('r_th','Thrust','LP','h',7,11,2,15,7,-1,56,4,'wt','thW','thH',{next:{2:'r_th2'}});
-mv('r_th2','Thrust, Wide Cut','LP, RP','h',10,12,3,18,6,-5,58,5,'wt','hsW','hsH',{next:{2:'r_th3'}});
-mv('r_th3','Thrust, Wide Cut, Overhead','LP, RP, RP','m',15,17,3,22,5,-11,58,8,'wt','ovW','ovH',{kd:1,heavy:1});
-mv('r_hs','Wide Cut','RP','h',13,13,3,19,6,-5,58,5,'wt','hsW','hsH',{chKd:1});
-mv('r_mk','Snap Kick','LK','m',11,13,3,17,5,-7,42,4,'footF','mkW','mkH');
-mv('r_hk','Roundhouse','RK','h',16,15,3,21,9,-5,44,6,'footB','hkW','hkH',{chKd:1,heavy:1});
-mv('r_dj','Low Thrust','↓ + LP','s',6,11,2,16,5,-6,52,0,'wt','dtW','dtH',{low:1});
-mv('r_ri','Rising Cut','↓ + RP','m',13,16,3,24,0,-14,46,6,'wt','riW','riH',{launch:1,heavy:1});
-mv('r_low','Low Kick','↓ + LK','l',7,15,2,17,2,-12,42,2,'footF','lkW','lkH',{low:1});
-mv('r_ls','Ankle Cut','↓ + RK','l',14,21,3,27,0,-22,60,4,'wt','lsW','lsH',{low:1,kd:1,heavy:1});
-mv('r_ck','Hilt Check','→ + LP','m',10,13,2,17,6,-3,30,10,'handB','thW','ckH');
-mv('r_ov','Overhead Cut','→ + RP','m',20,18,3,23,5,-9,60,10,'wt','ovW','ovH',{kd:1,heavy:1,spike:1});
-mv('r_axe','Axe Kick','→ + LK','m',18,19,3,21,5,-6,43,10,'footB','axW','axH',{chKd:1,heavy:1,spike:1});
-mv('r_ia','Dash Cut','→ + RK','m',18,19,3,26,3,-13,50,46,'wt','iaW','iaH',{kd:1,heavy:1});
-mv('r_rage','Rage Art: Duizend Sneden','RAGE','m',10,18,4,34,0,-22,58,30,'wt','rgW','lgH',{armor:1,heavy:1,rage:1});
+mv('r_th','Thrust','LP','h',7,11,2,15,7,-1,56,4,'wt','R_thW','R_thH',{next:{2:'r_th2'},t:'R_thT'});
+mv('r_th2','Thrust, Wide Cut','LP, RP','h',10,12,3,18,6,-5,58,5,'wt','R_hsW','R_hsH',{next:{2:'r_th3'},t:'R_hsT'});
+mv('r_th3','Thrust, Wide Cut, Overhead','LP, RP, RP','m',15,17,3,22,5,-11,58,8,'wt','R_ovW','R_ovH',{kd:1,heavy:1,t:'R_ovT'});
+mv('r_hs','Wide Cut','RP','h',13,13,3,19,6,-5,58,5,'wt','R_hsW','R_hsH',{chKd:1,t:'R_hsT'});
+mv('r_mk','Snap Kick','LK','m',11,13,3,17,5,-7,42,4,'footF','R_mkW','R_mkH',{t:'R_mkT'});
+mv('r_hk','Roundhouse','RK','h',16,15,3,21,9,-5,44,6,'footB','R_hkW','R_hkH',{chKd:1,heavy:1,t:'R_hkT'});
+mv('r_dj','Low Thrust','↓ + LP','s',6,11,2,16,5,-6,52,0,'wt','R_dtW','R_dtH',{low:1});
+mv('r_ri','Rising Cut','↓ + RP','m',13,16,3,24,0,-14,46,6,'wt','R_riW','R_riH',{launch:1,heavy:1,t:'R_riT'});
+mv('r_low','Low Kick','↓ + LK','l',7,15,2,17,2,-12,42,2,'footF','R_lkW','R_lkH',{low:1});
+mv('r_ls','Ankle Cut','↓ + RK','l',14,21,3,27,0,-22,60,4,'wt','R_lsW','R_lsH',{low:1,kd:1,heavy:1,t:'R_lsT'});
+mv('r_ck','Hilt Check','→ + LP','m',10,13,2,17,6,-3,30,10,'handB','R_ckW','R_ckH');
+mv('r_ov','Overhead Cut','→ + RP','m',20,18,3,23,5,-9,60,10,'wt','R_ovW','R_ovH',{kd:1,heavy:1,spike:1,t:'R_ovT'});
+mv('r_axe','Axe Kick','→ + LK','m',18,19,3,21,5,-6,43,10,'footB','R_axW','R_axH',{chKd:1,heavy:1,spike:1});
+mv('r_ia','Dash Cut','→ + RK','m',18,19,3,26,3,-13,50,46,'wt','R_iaW','R_iaH',{kd:1,heavy:1,t:'R_iaT'});
+mv('r_rage','Rage Art: Duizend Sneden','RAGE','m',10,18,4,34,0,-22,58,30,'wt','R_rgW','R_rgH',{armor:1,heavy:1,rage:1});
 // VOLK: oorlogshamer. Traag, zwaar, armor op de Bull Rush.
-mv('v_th','Hammer Poke','LP','h',9,13,2,16,7,-2,54,4,'wt','thW','thH',{next:{2:'v_th2'}});
-mv('v_th2','Poke, Swing','LP, RP','h',17,15,3,22,7,-8,56,6,'wt','hsW','hsH',{chKd:1,heavy:1});
-mv('v_hs','Wide Swing','RP','h',20,17,3,23,7,-8,56,6,'wt','hsW','hsH',{kd:1,heavy:1});
-mv('v_push','Push Kick','LK','m',14,16,3,21,4,-8,42,4,'footF','mkW','mkH',{push:3.6});
-mv('v_rh','Heavy Roundhouse','RK','m',22,18,3,24,6,-9,44,8,'footB','rhW','rhH',{kd:1,heavy:1});
-mv('v_dj','Low Poke','↓ + LP','s',7,12,2,16,5,-6,50,0,'wt','dtW','dtH',{low:1});
-mv('v_ri','Skybreaker','↓ + RP','m',18,18,3,27,0,-16,46,6,'wt','riW','riH',{launch:1,heavy:1});
-mv('v_low','Shin Kick','↓ + LK','l',10,18,2,19,3,-13,41,2,'footF','lkW','lkH',{low:1});
-mv('v_ls','Ground Sweep','↓ + RK','l',18,25,3,31,0,-26,60,4,'wt','lsW','lsH',{low:1,kd:1,heavy:1});
-mv('v_ck','Shaft Check','→ + LP','m',12,15,2,18,6,-4,32,10,'handB','thW','ckH');
-mv('v_ov','Earthshaker','→ + RP','m',28,24,3,26,5,-10,60,10,'wt','ovW','ovH',{kd:1,heavy:1,spike:1,quake:1});
-mv('v_charge','Bull Rush','→ + RK','m',24,20,4,26,0,-11,30,38,'sh','chW','chH',{kd:1,heavy:1,armor:1});
-mv('v_rage','Rage Art: Sloophamer','RAGE','m',10,18,4,34,0,-22,56,30,'wt','rgW','lgH',{armor:1,heavy:1,rage:1});
+mv('v_th','Hammer Poke','LP','h',9,13,2,16,7,-2,54,4,'wt','V_thW','V_thH',{next:{2:'v_th2'},t:'V_thT'});
+mv('v_th2','Poke, Swing','LP, RP','h',17,15,3,22,7,-8,56,6,'wt','V_hsW','V_hsH',{chKd:1,heavy:1,t:'V_hsT'});
+mv('v_hs','Wide Swing','RP','h',20,17,3,23,7,-8,56,6,'wt','V_hsW','V_hsH',{kd:1,heavy:1,t:'V_hsT'});
+mv('v_push','Push Kick','LK','m',14,16,3,21,4,-8,42,4,'footF','V_pkW','V_pkH',{push:3.6,t:'V_pkT'});
+mv('v_rh','Heavy Roundhouse','RK','m',22,18,3,24,6,-9,44,8,'footB','V_rhW','V_rhH',{kd:1,heavy:1,t:'V_rhT'});
+mv('v_dj','Low Poke','↓ + LP','s',7,12,2,16,5,-6,50,0,'wt','V_dtW','V_dtH',{low:1});
+mv('v_ri','Skybreaker','↓ + RP','m',18,18,3,27,0,-16,46,6,'wt','V_riW','V_riH',{launch:1,heavy:1,t:'V_riT'});
+mv('v_low','Shin Kick','↓ + LK','l',10,18,2,19,3,-13,41,2,'footF','V_lkW','V_lkH',{low:1});
+mv('v_ls','Ground Sweep','↓ + RK','l',18,25,3,31,0,-26,60,4,'wt','V_lsW','V_lsH',{low:1,kd:1,heavy:1,t:'V_lsT'});
+mv('v_ck','Shaft Check','→ + LP','m',12,15,2,18,6,-4,32,10,'handB','V_ckW','V_ckH');
+mv('v_ov','Earthshaker','→ + RP','m',28,24,3,26,5,-10,60,10,'wt','V_ovW','V_ovH',{kd:1,heavy:1,spike:1,quake:1,t:'V_ovT'});
+mv('v_charge','Bull Rush','→ + RK','m',24,20,4,26,0,-11,30,38,'sh','V_chW','V_chH',{kd:1,heavy:1,armor:1,t:'V_chT'});
+mv('v_rage','Rage Art: Sloophamer','RAGE','m',10,18,4,34,0,-22,56,30,'wt','V_rgW','V_rgH',{armor:1,heavy:1,rage:1});
 /* ---------- vechters: ontwerp, wapen, stance, moveset ---------- */
 const LOWG=[[85,-10],[40,-80]];
 const CHARS={
@@ -230,6 +261,19 @@ const CHARS={
     ai:{range:52,poke:['v_th','v_th','v_hs','v_ck','v_push'],low:['v_low','v_ls'],launch:'v_ri',far:['v_charge','v_ov','v_rh'],jug:'v_th',jugEnd:'v_hs'},
     cine:{n:3,every:18,tick:8,final:22}},
 };
+// Eigen reacties per vechter. REN is licht: grote terugslag, laat met één hand los. VOLK vangt de klap op en houdt de hamer vast.
+Object.assign(CHARS.ren.po,{
+  hitHigh:P(-28,-22,[-20,50],[-40,20],[12,-2],[-30,-56],{free:1,w:40}),hitMid:P(40,26,[40,90],[30,70],[28,-24],[-12,-48],{free:1,w:120}),
+  chit:P(10,-32,[0,80],[-20,50],[85,-10],[40,-80],{low:1,free:1,w:60}),
+  airUp:P(-14,-20,[-60,-90],[-80,-110],[60,25],[30,-25],{rot:-58,air:1,free:1,w:-60}),airDn:P(-6,-10,[-40,-60],[-70,-100],[70,40],[40,0],{rot:-108,air:1,free:1,w:-80}),
+  down:P(-4,-6,[-50,-70],[-90,-100],[24,-20],[4,-4],{rot:-90,free:1,w:-90}),getup:P(30,-18,_,[20,90],[88,-14],[36,-84],{w:150,low:1}),
+  dashB:P(-14,6,_,[30,100],[8,4],[-36,-22],{w:140})});
+Object.assign(CHARS.volk.po,{
+  hitHigh:P(-12,-12,_,[30,90],[18,-6],[-22,-46],{w:120}),hitMid:P(30,14,_,[30,80],[30,-20],[-16,-46],{w:150}),
+  chit:P(22,-24,_,[30,90],[85,-10],[40,-80],{low:1,w:140}),
+  airUp:P(-4,-6,[-20,-40],[-30,-50],[40,10],[20,-20],{rot:-50,air:1,free:1,w:-40}),airDn:P(0,-4,[-30,-50],[-40,-60],[50,20],[30,-10],{rot:-98,air:1,free:1,w:-60}),
+  down:P(0,-4,[-30,-40],[-60,-70],[50,-40],[36,-50],{rot:-90,free:1,w:-80}),getup:P(30,-14,_,[60,110],[80,-12],[36,-78],{w:178,low:1}),
+  dashF:P(30,-14,_,[10,70],[44,-20],[-40,-66],{w:150}),dashB:P(4,-4,_,[20,80],[10,2],[-30,-24],{w:150})});
 for(const cid in CHARS){const c=CHARS[cid],B=c.B;for(const k in B){if(typeof B[k]==='number')B[k]*=SC;else if(Array.isArray(B[k]))B[k]=B[k].map(v=>v*SC);}
   for(const k of ['len','back','guard','g2','head'])B.wp[k]*=SC;c.ai.range*=SC;c.po=Object.assign({},PO,c.po);c.moves=Object.keys(MOVES).filter(k=>k[0]===cid[0]);
   for(const k of c.moves){const m=MOVES[k],base=m.low?c.po.crouch:c.po.idleA;m.pre=lerpPose(base,m.wind,.5);m.post=lerpPose(m.hit,base,.55);}}
@@ -584,17 +628,17 @@ function pushApart(){const a=P1,b=P2;if(a.y>30*SC||b.y>30*SC)return;const dx=b.x
 function poseOf(f){const t=f.t;switch(f.state){
   case 'idle':return (t>>4)&1?f.po.idleB:f.po.idleA;
   case 'walkF':case 'walkB':return (t>>3)&1?f.po.walk2:f.po.walk1;
-  case 'crouch':case 'getup':return f.po.crouch;
+  case 'crouch':return f.po.crouch;case 'getup':return f.po.getup||f.po.crouch;
   case 'dashF':return f.po.dashF;case 'dashB':return f.po.dashB;
   case 'block':return f.po.block;case 'cblock':return f.po.cblock;
   case 'hit':return f.hitPose==='h'?f.po.hitHigh:f.po.hitMid;case 'chit':return f.po.chit;
   case 'air':return f.vy>0?f.po.airUp:f.po.airDn;
   case 'down':case 'ko':return f.po.down;case 'win':return f.po.win;
-  case 'attack':{const m=f.move;return t<3?m.pre:t<m.i?m.wind:t<m.i+m.act+3?m.hit:m.post;}}
+  case 'attack':{const m=f.move;const e=m.i+m.act+1;return t<3?m.pre:t<m.i?m.wind:t<e?m.hit:m.thru?(t<e+m.tl?m.thru:m.post):(t<e+2?m.hit:m.post);}}
   return f.po.idleA;}
 // Vloeiende overgang naar de doelpose, getekend op tweeën. De klap zelf springt in één frame; de smear vult dat gat.
 function showPose(f){const tgt=poseOf(f);let k=.5;
-  if(f.state==='attack'){const m=f.move,t=f.t;k=t<m.i?.42:t<m.i+m.act+2?1:.3;}
+  if(f.state==='attack'){const m=f.move,t=f.t;const e=m.i+m.act+1;k=t<m.i?.42:t<e?1:m.thru&&t<e+m.tl?.7:.3;}
   else if(f.state==='hit'||f.state==='chit'||f.state==='block'||f.state==='cblock')k=f.t<2?1:.4;
   else if(f.state==='idle')k=.22;
   if(!f.sp||k>=1){f.sp=tgt;return tgt;}
@@ -793,7 +837,7 @@ function render(){
   if(G.phase==='select'){renderSelect();return;}
   if(!G.attract)hud();
   const big=(s,y,sc,col,sh)=>{text(s,242,y+2,sh,sc,1);text(s,240,y,col,sc,1);};
-  if(G.attract){g.fillStyle='rgba(11,10,16,.5)';g.fillRect(0,0,W,H);big('PIXEL FIGHTER',52,6,PAL.white,P2.accent);text('PROTOTYPE 0.5',240,96,P1.accent,2,1);
+  if(G.attract){g.fillStyle='rgba(11,10,16,.5)';g.fillRect(0,0,W,H);big('PIXEL FIGHTER',52,6,PAL.white,P2.accent);text('PROTOTYPE 0.6',240,96,P1.accent,2,1);
     if((G.frame>>5)&1)text('DRUK OP EEN KNOP OF TIK',240,150,PAL.white,2,1);text('REN  VS  VOLK     BEST OF 3',240,240,PAL.light,1,1);}
   else if(G.phase==='intro'){const lw=Math.round(Math.min(1,(G.pt<60?G.pt:G.pt-60)/9)*170);g.fillStyle=PAL.white;g.fillRect(240-lw,90,lw*2,1);g.fillRect(240-lw,150,lw*2,1);g.fillStyle=G.pt<60?P1.accent:P2.accent;g.fillRect(240-lw,152,lw,1);g.fillRect(240,88,lw,1);
     if(G.pt<60)big('ROUND '+G.round,104,6,PAL.white,PAL.ink);else big('FIGHT!',98,8,PAL.white,P2.accent);}
@@ -817,7 +861,7 @@ document.getElementById('tSnd').onclick=e=>{audioInit();muted=!muted;e.currentTa
   document.getElementById('mt').innerHTML=h;})();
 window.__game={ai,G,get P1(){return P1},get P2(){return P2},MOVES,CHARS,step,render,pressQ,held,startMove,startMatch};
 if(location.hash==='#sheet'){ // pose-overzicht voor ontwikkeling
-  const names=[];for(const cid in CHARS){const c=CHARS[cid],f=SEL.find(q=>q.id===cid);for(const k in c.po)names.push([f,k,c.po[k]]);for(const k of c.moves){names.push([f,k+' w',MOVES[k].wind]);names.push([f,k+' HIT',MOVES[k].hit]);}}
+  const names=[];for(const cid in CHARS){const c=CHARS[cid],f=SEL.find(q=>q.id===cid);for(const k in c.po)names.push([f,k,c.po[k]]);for(const k of c.moves){names.push([f,k+' w',MOVES[k].wind]);names.push([f,k+' HIT',MOVES[k].hit]);if(MOVES[k].thru)names.push([f,k+' t',MOVES[k].thru]);}}
   cv.width=960;cv.height=Math.ceil(names.length/5)*170;cv.style.aspectRatio='auto';g.fillStyle=PAL.mid;g.fillRect(0,0,cv.width,cv.height);
   names.forEach(([f,n,p],i)=>{f.J=solve(p,f.B,20);raster(f,'n');const x=(i%5)*190+90,y=((i/5)|0)*170+150;g.fillStyle=PAL.dark;g.fillRect(x-90,y,190,1);g.drawImage(fc,x-OX,y-OY);text(n,x-86,y-144,PAL.white,1);});
 }else requestAnimationFrame(loop);

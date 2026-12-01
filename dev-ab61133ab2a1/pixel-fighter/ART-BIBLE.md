@@ -1,4 +1,4 @@
-# Pixel Fighter: art-bible (v0.5)
+# Pixel Fighter: art-bible (v0.6)
 
 Werktitel. Een 1-tegen-1 pixel-art wapenfighter met Tekken-gevoel: vier knoppen (snelle wapenstoot, zware slag, twee trappen), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
 
@@ -264,7 +264,12 @@ De vechters zijn 3D-modellen die elke frame op spriteresolutie worden gerenderd 
 | Haar | `#07060b` `#0e0c15` `#1f1c2a` `#2a2638` | `#6b6584` | `#3a3550` | `#07060b` |
 | Staal | `#3a3550` `#7d7896` `#d6d2e4` `#f2eff7` | `#f2eff7` | `#f2eff7` | `#221f2e` |
 
-**Stap 4: animatie.** Elke aanval heeft twee sleutelposes (aanloop en klap). Het spel beweegt op tweeën vloeiend naar de aanloop, springt in één frame naar de klap, en vloeit daarna terug naar de stance.
+**Stap 4: animatie.** Elke aanval heeft drie sleutelposes: aanloop, klap en doorzwaai. Het spel beweegt op tweeën vloeiend naar de aanloop, springt in één frame naar de klap, gaat snel door naar de doorzwaai (ongeveer 40% van het herstel, hooguit 10 frames) en vloeit daarna terug naar de stance.
+
+Elke vechter heeft zijn eigen poses voor alle slagen, trappen en reacties:
+
+- **REN** blijft rechtop en precies: lange uitval op het voorste been, de kling eindigt in een beheerste houding. Wordt REN geraakt, dan is de terugslag groot en laat de voorste hand het zwaard los.
+- **VOLK** draait het hele lichaam mee: diepe aanloop met de hamer ver achter zich, een zware doorzwaai waarbij de kop laag of op de grond eindigt. Wordt VOLK geraakt, dan vangt hij de klap op en houdt hij de hamer met twee handen vast. Opstaan doet hij leunend op de steel.
 
 Wat de modellen nu hebben:
 
@@ -277,14 +282,14 @@ Dezelfde aanpak werkt in Godot 4: een 3D-scene in een SubViewport op lage resolu
 
 - De modellen zijn opgebouwd uit eenvoudige vormen in code. Echt gemodelleerde meshes (gezicht, handen, plooien in stof) geven de volgende sprong in kwaliteit.
 - Jaspand, sjerp, paardenstaart en linten volgen het lichaam met vertraging. De hakama zelf is nog star.
-- REN en VOLK delen nog hun reactieposes en de basisvorm van de wapenslagen.
+- Poses zijn met hoeken in code gezet, niet door een animator. Ze zijn leesbaar, maar missen de finesse van handwerk (gewichtsverplaatsing, draaiing van heupen en schouders).
 - De close-up in de Rage Art en de arena zijn nog met code getekend.
 - Geluid is gesynthetiseerd.
 
 ## 12. Volgende stappen
 
 1. Spelen en afstemmen. In 30 potjes CPU tegen CPU won VOLK er 17 en REN 13 (rondes 42 tegen 36), dus de basis is redelijk gelijk; hoe het tegen een mens voelt is nog niet getest.
-2. De hakama laten meebewegen en eigen slag- en reactieposes per vechter.
+2. De hakama laten meebewegen en de sleutelposes verfijnen (heup- en schouderdraaiing).
 3. Per aanval een eigen getekende smear in plaats van één sikkelvorm.
 4. De arena en de close-ups op hetzelfde niveau brengen.
 5. Meer wapens: een speer of dubbele dolken passen in hetzelfde systeem.
