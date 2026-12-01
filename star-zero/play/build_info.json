@@ -1,8 +1,8 @@
 {
   "naam": "Star Zero",
-  "commit": "8ac2e27beb00a53ee260f65a64b871473aca2c17",
-  "commit_datum": "2026-11-29T19:50:46+01:00",
-  "gebouwd_op": "2026-11-29T18:56:36Z",
+  "commit": "594b1c4fdc4e8ad4229c249812f67ba7c0873fa7",
+  "commit_datum": "2026-12-01T18:33:16+01:00",
+  "gebouwd_op": "2026-12-01T17:34:00Z",
   "werkboom_schoon": true,
   "preset": "Web publiek",
   "engine": "versie 4.3-stable (official) onderdelen 83 licenties 15",
@@ -10,8 +10,8 @@
     "noindex": false,
     "gz": false
   },
-  "notitievelden_weggehaald": 25,
-  "bestanden_in_pck": 254,
+  "notitievelden_weggehaald": 28,
+  "bestanden_in_pck": 312,
   "afspeelcontrole": [
     "PUBLIEK_HASH start eiland kamers 3 wapens 5",
     "PUBLIEK_HASH eiland tick 1200 hash 3804046602 opslag 4225919471",
@@ -19,7 +19,7 @@
     "PUBLIEK_HASH proefkamer tick 1200 hash 3254546132 opslag 1154000949",
     "PUBLIEK_HASH klaar"
   ],
-  "totaal_bytes": 41007164,
+  "totaal_bytes": 45415585,
   "bestanden": [
     {
       "naam": "index.apple-touch-icon.png",
@@ -34,7 +34,7 @@
     {
       "naam": "index.html",
       "bytes": 4073,
-      "sha256": "37f3751cca79e2ac9243ca765036750ac5ad9350b850aab49c93589c1566ab55"
+      "sha256": "360bd1cd9f3a5b403c65a100a3043934e695353f4f186c1b118294f9530396ba"
     },
     {
       "naam": "index.icon.png",
@@ -48,8 +48,8 @@
     },
     {
       "naam": "index.pck",
-      "bytes": 5184448,
-      "sha256": "f98eef4193ec96259e1146b4e45b35ff694d8292b92dee499ca6aa51e3fb723c"
+      "bytes": 9592432,
+      "sha256": "61c3f48e9f6976f8857f0f2e0b3d7017152871a10afc3f2bb9d4542d8b2f5f6c"
     },
     {
       "naam": "index.wasm",
@@ -58,8 +58,8 @@
     },
     {
       "naam": "licenses.txt",
-      "bytes": 89708,
-      "sha256": "52232cf7f269a14e91603080dfc13aa77b5e8c4754f4c2ab1c74d68ae2261769"
+      "bytes": 90145,
+      "sha256": "eac0766e27853a6ff3e6c1f14b9b0eec5dab2c300186d3554d09b2f3c5373220"
     }
   ]
 }
