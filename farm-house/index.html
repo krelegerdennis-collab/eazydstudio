@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Farm House — cozy pixel farm game | EazyD Studio</title>
-    <meta name="description" content="Farm House is a cozy pixel farm game by EazyD Studio. Till the soil, grow six crops, sell your harvest and buy new seeds. Free to play in your browser." />
+    <title>Farm House — a cozy farm game, free in your browser | EazyD Studio</title>
+    <meta name="description" content="Farm House is a cozy pixel farm game you can play free in your browser, on desktop or phone. Grow six crops, keep hens, pat the dog and sell to your neighbour. No download, no way to lose." />
     <link rel="canonical" href="https://eazydstudio.com/farm-house/" />
     <meta name="theme-color" content="#05050f" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="EazyD Studio" />
-    <meta property="og:title" content="Farm House — cozy pixel farm game" />
-    <meta property="og:description" content="Till, plant, water, harvest and sell. A small cozy farm to play in your browser." />
+    <meta property="og:title" content="Farm House — a cozy farm game in your browser" />
+    <meta property="og:description" content="A small, slow, cozy pixel farm. Grow crops, keep hens, pat the dog. Free in your browser, no way to lose." />
     <meta property="og:url" content="https://eazydstudio.com/farm-house/" />
     <meta property="og:image" content="https://eazydstudio.com/farm-house/img/og.jpg" />
     <meta property="og:image:width" content="1200" />
@@ -18,8 +18,8 @@
     <meta property="og:image:alt" content="A pixel art farm with a wooden farmhouse, a sandy path and a fenced field full of crops" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@EazyDstudio" />
-    <meta name="twitter:title" content="Farm House — cozy pixel farm game" />
-    <meta name="twitter:description" content="Till, plant, water, harvest and sell. A small cozy farm to play in your browser." />
+    <meta name="twitter:title" content="Farm House — a cozy farm game in your browser" />
+    <meta name="twitter:description" content="A small, slow, cozy pixel farm. Grow crops, keep hens, pat the dog. Free in your browser, no way to lose." />
     <meta name="twitter:image" content="https://eazydstudio.com/farm-house/img/og.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,7 +31,10 @@
     <link rel="manifest" href="../site.webmanifest" />
     <link rel="apple-touch-icon" href="../apple-touch-icon-v2.png" />
     <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"VideoGame","name":"Farm House","url":"https://eazydstudio.com/farm-house/","description":"A cozy pixel farm game: till the soil, grow six crops, sell your harvest and buy new seeds.","genre":["Farming","Casual","Simulation"],"gamePlatform":"Web browser","inLanguage":["en","nl"],"image":"https://eazydstudio.com/farm-house/img/og.jpg","author":{"@type":"Organization","name":"EazyD Studio","url":"https://eazydstudio.com/"}}
+    {"@context":"https://schema.org","@type":"VideoGame","name":"Farm House","url":"https://eazydstudio.com/farm-house/","description":"A cozy pixel farm game you play free in your browser: till the soil, grow six crops, keep hens, sell your harvest and buy new seeds. No way to lose.","genre":["Cozy","Farming","Casual","Simulation"],"keywords":"cozy farm game, browser farming game, pixel art farm, relaxing game","gamePlatform":["Web browser","Desktop","Mobile"],"playMode":"SinglePlayer","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"inLanguage":["en","nl"],"image":"https://eazydstudio.com/farm-house/img/og.jpg","author":{"@type":"Organization","name":"EazyD Studio","url":"https://eazydstudio.com/"}}
+    </script>
+    <script type="application/ld+json">
+    {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Farm House free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Farm House is free to play in your browser."}}, {"@type": "Question", "name": "Do I need to download anything?", "acceptedAnswer": {"@type": "Answer", "text": "No. It runs in your browser on desktop and phone. On a phone, turn it sideways."}}, {"@type": "Question", "name": "Can I lose?", "acceptedAnswer": {"@type": "Answer", "text": "No. There is no way to lose. If you stay up too late you just start the next day tired."}}, {"@type": "Question", "name": "Is my farm saved?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Your farm is saved in your own browser and nothing is sent to a server."}}, {"@type": "Question", "name": "What language is it in?", "acceptedAnswer": {"@type": "Answer", "text": "English, with a Dutch option on the title screen."}}]}
     </script>
     <style>
       .od { max-width: 68rem; margin: 0 auto; padding: var(--s4) var(--s3) var(--s5); }
@@ -61,6 +64,11 @@
       .od__table tr:last-child td { border-bottom: 0; }
       .od__table th { color: var(--orange-hi); font-weight: 600; }
       .od__table td:nth-child(2), .od__table td:nth-child(3), .od__table th:nth-child(2), .od__table th:nth-child(3) { color: var(--text-muted); }
+      .od__faq { max-width: 44rem; margin: var(--s3) auto var(--s5); display: grid; gap: var(--s2); }
+      .od__faq details { border-radius: 14px; background: rgba(10,30,74,.75); border: 1px solid rgba(62,230,255,.25); }
+      .od__faq summary { cursor: pointer; padding: var(--s2) var(--s3); font-weight: 600; color: var(--orange-hi); }
+      .od__faq summary:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 14px; }
+      .od__faq p { margin: 0; padding: 0 var(--s3) var(--s2); }
       .od__cta { text-align: center; padding: var(--s4) var(--s3); border-radius: 18px; border: 1px solid rgba(255,140,26,.55); background: rgba(10,30,74,.8); }
       .od__cta h2 { font-family: var(--font-head); color: var(--orange); margin: 0 0 var(--s1); }
       .od__cta p { max-width: 34rem; margin: 0 auto var(--s3); }
@@ -100,14 +108,14 @@
         <figure class="od__art">
           <img src="img/hero-1344.webp" srcset="img/hero-640.webp 640w, img/hero-1344.webp 1344w" sizes="(min-width: 1100px) 1040px, 94vw" alt="A pixel art farm with a wooden farmhouse, a chicken coop, a dog, a sandy path and a fenced field full of crops" width="1344" height="689" fetchpriority="high" decoding="async" />
         </figure>
-        <p class="od__kicker">Early version · EazyD Volumes Vol. 1</p>
+        <p class="od__kicker">Cozy farm game · Early version</p>
         <h1 id="od-title">Farm House</h1>
-        <p class="od__lead">A small, cozy farm of your own. Till the soil, plant seeds, water them and sleep. Sell what you grow, buy better seeds and watch the field fill up. Keep hens for eggs, and a dog who follows you around.</p>
+        <p class="od__lead">A small, slow farm of your own. Till the soil, plant seeds, water them and go to bed. Wake up to a field that grew overnight, hens with fresh eggs and a dog who wants a pat. No deadlines, no way to lose. Just you, the crops and the evening light.</p>
         <div class="hero__actions">
           <a class="btn btn--primary btn--lg" href="play/">▶ Play now</a>
           <a class="btn btn--secondary" href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener noreferrer">Join the Discord</a>
         </div>
-        <p class="od__note">Free in your browser, on desktop and phone. On a phone, turn it sideways. The game is in English, with a Dutch option on the title screen. Your farm is saved in your browser.</p>
+        <p class="od__note">Part of EazyD Volumes Vol. 1. Free in your browser, on desktop and phone. On a phone, turn it sideways. The game is in English, with a Dutch option on the title screen. Your farm is saved in your browser.</p>
       </section>
 
       <ul class="od__features" aria-label="Highlights">
@@ -145,6 +153,17 @@
             <tr><td>Sound on / off</td><td>Use your device volume</td><td>M</td></tr>
           </tbody>
         </table>
+      </section>
+
+      <section aria-labelledby="faq-title">
+        <h2 id="faq-title" class="section__title">Questions</h2>
+        <div class="od__faq">
+          <details><summary>Is Farm House free?</summary><p>Yes. Farm House is free to play in your browser.</p></details>
+          <details><summary>Do I need to download anything?</summary><p>No. It runs in your browser on desktop and phone. On a phone, turn it sideways.</p></details>
+          <details><summary>Can I lose?</summary><p>No. There is no way to lose. If you stay up too late you just start the next day tired.</p></details>
+          <details><summary>Is my farm saved?</summary><p>Yes. Your farm is saved in your own browser and nothing is sent to a server.</p></details>
+          <details><summary>What language is it in?</summary><p>English, with a Dutch option on the title screen.</p></details>
+        </div>
       </section>
 
       <section class="od__cta" aria-labelledby="cta-title">
