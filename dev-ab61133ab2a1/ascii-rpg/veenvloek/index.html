@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="robots" content="noindex,nofollow" />
+<title>VEENVLOEK (prototype)</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<script>
+window.THEME = {
+  title: 'VEENVLOEK',
+  subtitle: 'The bog remembers every name.',
+  intro: "The peat-cutters dug too deep. Now the Veenkoning, the Bog King, walks again, and the moor swallows the villages one by one. Take your spade and your lantern. Don't follow the lights.",
+  floors: 3,
+  gen: 'cave',
+  wallStyle: 'organic',
+  organicWalls: ['♣','♠','♣','♠','"','▒','▓','τ'],
+  colors: { bg: '#050604', wall: '#3f6a33', wall2: '#6a5233', floor: '#8a805c' },
+  floorGlyphs: ['.','.','.',',',',',"'",'`','"'],
+  torch: { col: [1.2, 0.82, 0.45], r: 7, flicker: 0.14 },
+  ambient: [0, 0, 0],
+  liquid: { ch: ['≈','~','≈'], col: '#3f8f86', pools: 10, slow: 1.7 },
+  lights: { count: 7, mount: 'floor', glyphs: ['♠','†','¥'], cols: ['#7dffb0','#c9a7ff','#ffb35c'], r: 3.5, int: 0.9, flickerChance: 0 },
+  wisps: { count: 7, ch: '°', col: '#a8ffcf', r: 4.5, int: 1.0, lure: true },
+  ambientFx: { motion: 'drift', ch: ['~','-','~','≈'], col: '#5f7a66', rate: 9 },
+  stairs: { ch: '○', col: '#ffcf7a' },
+  gold: { ch: '$', col: '#e8c15a' },
+  player: { ch: '@', col: '#ffe2b0', cls: 'Turfsteker' },
+  manaName: 'spirit',
+  champCol: '#e8d36a',
+  champPrefix: ['Old','Bloated','Moon-Mad','Hollow'],
+  hitGlyphs: ['·',',',"'",'*'],
+  deathGlyphs: ['%',',',"'",'~','*','.'],
+  enemies: [
+    { id:'rat', ch:'r', name:'Veenrat', col:'#b08a5a', hp:8, dmg:[2,4], moveMs:230, atkMs:650, xp:4, minFloor:1, w:5, pack:2 },
+    { id:'drowned', ch:'z', name:'Drowned One', col:'#8fb89a', hp:22, dmg:[3,7], moveMs:540, atkMs:950, xp:8, minFloor:1, w:4 },
+    { id:'wief', ch:'W', name:'Witte Wief', col:'#e6efff', hp:15, dmg:[4,7], moveMs:480, atkMs:1600, xp:10, minFloor:1, w:2, ranged:{ ch:'*', col:'#bfe0ff', speed:8, range:7 } },
+    { id:'kobold', ch:'k', name:'Moss Kobold', col:'#7fd14f', hp:12, dmg:[3,6], moveMs:290, atkMs:750, xp:8, minFloor:2, w:3, pack:1 },
+    { id:'giant', ch:'H', name:'Hunebed Giant', col:'#b4b09a', hp:60, dmg:[8,13], moveMs:760, atkMs:1400, xp:22, minFloor:2, w:2 },
+  ],
+  boss: { ch:'Ψ', name:'De Veenkoning', col:'#c6ff6a', hp:650, dmg:[10,16], moveMs:640, atkMs:1150, xp:250, boss:true, summon:'drowned', ringCh:'*' },
+  skills: {
+    nova: { name:'Spade Sweep', cost:12, cd:2500, ch:['/','—','\\','|'], col:'#ffcf7a' },
+    bolt: { name:'Dwaallicht', cost:6, cd:550, ch:'°', col:'#a8ffcf' },
+    potion: { name:'Jenever', ch:'!' },
+  },
+  items: {
+    weapon: { ch:')', label:'weapon', bases:['Turf Spade','Rusty Scythe','Pitchfork','Dyke Pike',"Ferryman's Oar"] },
+    armor:  { ch:'[', label:'armor',  bases:['Wool Smock','Peat-Leather Coat','Oilskin','Bog-Iron Mail'] },
+    charm:  { ch:'"', label:'amulet', bases:['Amber Charm','Bone Amulet','Witch Knot','Holed Stone'] },
+  },
+  rarity: [
+    { name:'Common', col:'#d9d4c3' }, { name:'Magic', col:'#6f9dff' },
+    { name:'Rare', col:'#f2d24a' }, { name:'Legendary', col:'#ff8a2a' },
+  ],
+  affixNames: {
+    dmg:['Sharpened','of the Cut'], maxHp:['Stout','of the Polder'], crit:['Cruel','of the Heron'],
+    atkSpd:['Quick','of the Ferry'], lifesteal:['Drinking','of the Leech'], maxMp:['Whispering','of the Wisp'], armor:['Tarred','of the Dyke'],
+  },
+  rareWords: [['Grief','Mire','Ash','Hollow','Drowned','Grey','Moor'],['Mark','Bite','Song','Root','Moon','Thorn','Wake']],
+  legendaries: ['The Last Dyke',"Tollund's Smile",'Lantern of Nine Wives','Klompenkrijger',"Grandmother's Spade"],
+  floorNames: ['The Drowned Moor','Hunebed Fields','The Black Peat','Throne of the Veenkoning'],
+  text: {
+    bossIntro: 'The water here is warm. Something is breathing under it.',
+    summon: 'The Veenkoning calls up the drowned.',
+    bossDeath: 'De Veenkoning sinks back into the peat, and the moor exhales.',
+    victory: 'The Moor Sleeps', victorySub: 'Until someone digs too deep again.',
+  },
+  ui: { accent:'#ffcf7a', accent2:'#6fd6a0' },
+};
+</script>
+<script src="../engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>ASCII RPG concepts</title>
+<style>
+  :root{--bg:#07070a;--fg:#d8d8d8;--mut:#8a8a8a;--line:#22222a}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font:15px/1.55 "DejaVu Sans Mono",Menlo,Consolas,monospace;padding:40px 16px 60px}
+  main{max-width:880px;margin:0 auto}
+  h1{font-size:22px;letter-spacing:.12em}
+  .lead{color:var(--mut);margin:8px 0 28px;max-width:640px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  .c{border:1px solid var(--line);padding:18px;background:#0c0c11;display:flex;flex-direction:column;gap:8px}
+  .c h2{font-size:18px;letter-spacing:.14em}
+  .c .tag{font-size:12px;color:var(--mut)}
+  .c p{font-size:13px;color:#b5b5b5}
+  .c ul{font-size:12px;color:var(--mut);padding-left:16px}
+  .c pre{font-size:13px;line-height:1.15;margin:4px 0}
+  .play{margin-top:auto;display:inline-block;align-self:flex-start;padding:8px 18px;border:1px solid currentColor;text-decoration:none;letter-spacing:.1em}
+  .play:hover{background:currentColor}.play:hover span{color:#000}
+  .g h2,.g .play{color:#00f0ff}.g pre{color:#3346ff}
+  .v h2,.v .play{color:#ffcf7a}.v pre{color:#3f6a33}
+  .idea h2{color:#aaa}.idea{opacity:.85}
+  h3{margin:36px 0 12px;font-size:14px;letter-spacing:.1em;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+  <h1>ASCII ACTION RPG · CONCEPTS</h1>
+  <p class="lead">Two playable prototypes on the same engine: real-time combat, procedural floors, dynamic lighting, randomized loot and a boss. Only the theme file differs. Three more directions below.</p>
+
+  <div class="grid">
+    <section class="c g">
+      <h2>GLYPHFALL</h2>
+      <div class="tag">cyber-dungeon · rooms &amp; corridors · neon lighting</div>
+<pre>╔═══Ж═══╗   ·  1 0
+║ · @ · ═══ b · w
+║ · ◆ » ║   ¥ S •
+╚═══════╝  ▼</pre>
+      <p>Dive the layers of a crashed city network as a Runner. Enemies are rogue processes, loot is code, and neon signs light the dark rooms. It fits next to Neuropolis.</p>
+      <ul><li>Box-drawn walls, digital rain, coloured neon light pools</li><li>Bitmites, Sentinel Daemons, Golem.exe → The Root Process</li></ul>
+      <a class="play" href="glyphfall/"><span>PLAY ▶</span></a>
+    </section>
+
+    <section class="c v">
+      <h2>VEENVLOEK</h2>
+      <div class="tag">Dutch folk-horror · organic caves · lantern light</div>
+<pre>♣♠▒♣♣  °   ♠♣
+♣ . , @ ≈≈~ z ♠
+▒ ' ° . ≈ W *  ♣
+♣♠♣  ○   ♠▓♣</pre>
+      <p>The Bog King wakes when peat-cutters dig too deep. Light comes only from a flickering lantern and from will-o'-wisps that drift closer. It is darker and scarier, and its folklore makes it unlike other games in the genre.</p>
+      <ul><li>Cellular-automata moors, bog water slows you, near-black ambient</li><li>Veenrats, Witte Wieven, Hunebed Giants → De Veenkoning</li></ul>
+      <a class="play" href="veenvloek/"><span>PLAY ▶</span></a>
+    </section>
+  </div>
+
+  <h3>OTHER DIRECTIONS (not built)</h3>
+  <div class="grid">
+    <section class="c idea"><h2>ASHEN LITANY</h2><div class="tag">gothic cathedral descent</div>
+      <p>Monochrome bone-white ASCII with only blood red as colour. You descend a cathedral that grows downward. Prayers act as mana and relics as loot. It's the closest to the classic genre mood, so it stands out the least.</p></section>
+    <section class="c idea"><h2>TIDEWRECK</h2><div class="tag">sunken city · oxygen as mana</div>
+      <p>A drowned harbour city. Bioluminescence is the only light, oxygen drains while you fight, and air pockets act as safe rooms. It has a strong hook, but it needs extra survival systems.</p></section>
+    <section class="c idea"><h2>STAR ZERO: DERELICT</h2><div class="tag">spin-off of your own IP</div>
+      <p>An ASCII boarding-action side game in the Star Zero universe, set on derelict ships. It can cross-promote the main game, and items could unlock cosmetics there.</p></section>
+  </div>
+</main>
+</body>
+</html>
