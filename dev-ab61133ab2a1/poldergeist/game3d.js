@@ -1744,10 +1744,24 @@ function fireArrow(t, ang) {
   if (!ang) player.face = Math.atan2(dx, dz);
   bolts.push({ arrow: true, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null });
 }
+// Poacher's free basic shot, aimed with the mouse (right button held, or click a monster); weaker than Crossbow Shot.
+let aimPt = null, aimXY = null, rightHeld = false;
+function cursorDir() {
+  if (aimEnemy && !aimEnemy.dead) { const dx = aimEnemy.x - player.x, dz = aimEnemy.z - player.z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; }
+  if (aimXY) { const p = pick(aimXY); if (p && p.e) aimPt = { x: p.e.x, z: p.e.z }; else if (p && p.p) aimPt = p.p; }
+  if (!aimPt) return null;
+  const dx = aimPt.x - player.x, dz = aimPt.z - player.z, l = Math.hypot(dx, dz); return l > .3 ? [dx / l, dz / l] : null;
+}
+function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }); }
+function basicShot(dir) {
+  if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
+  player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
+}
 function shot() {
   if (player.dead || now < (player.cd.shot || 0) || player.mp < 4) return;
   player.cd.shot = now + .35; player.mp -= 4; channel = null;
-  const t = aimEnemy || nearestEnemy(18); fireArrow(t); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1);
+  const t = aimEnemy || (aimXY ? null : nearestEnemy(18)), cd = t ? null : cursorDir();
+  if (cd) arrowDir(cd[0], cd[1]); else fireArrow(t); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1);
   if (R() < rank('twin') * .12) setTimeout(() => fireArrow(nearestEnemy(18, t) || t), 120);
 }
 function volley() {
@@ -2067,7 +2081,7 @@ function toggleSet(force) {
 const TUT = [
   { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : 'Walk with WASD, or click the ground.', done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
   { t: () => 'Talk to Veldwachter Jelte (the ! on the plaza): tap him or press E.', done: () => quest.state !== 'none' || lvl >= 5 },
-  { t: () => `Leave the village and fight. Click a monster or press Space; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`, done: () => kills > 0 },
+  { t: () => cls === 'poach' ? (matchMedia('(pointer:coarse)').matches ? `Leave the village and fight. Tap a monster to shoot it; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.` : `Leave the village and fight. Click a monster to shoot it, or hold the right mouse button to shoot where you aim. ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`) : `Leave the village and fight. Click a monster or press Space; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`, done: () => kills > 0 },
   { t: () => 'Monsters drop gear. Open your bag (I or ▣) to wear it; red ! potions heal (Q).', done: () => $('#inv').style.display === 'block' || kills > 4 },
   { t: () => 'Every level gives a talent point (T or ✦). Oude Trijntje has a story when you reach level 4.', done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
 ];
@@ -2140,12 +2154,15 @@ function pick(ev) {
 const cv = renderer.domElement;
 cv.addEventListener('pointerdown', ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (ev.pointerType === 'mouse') aimXY = { clientX: ev.clientX, clientY: ev.clientY };
+  if (ev.button === 2 && cls === 'poach') { rightHeld = true; cv.setPointerCapture(ev.pointerId); $('#pinv').style.display = 'none'; basicShot(cursorDir()); return; }
   mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; $('#pinv').style.display = 'none';
   if (p.peer) { mouseDown = false; peerMenu(p.peer); return; }
   if (p.e) { chase = p.e; moveTarget = null; walkTo = null; } else if (p.n) { walkTo = p.n; chase = null; moveTarget = null; } else { chase = null; walkTo = null; moveTarget = p.p; }
 });
-cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse' && !mouseDown && (hud.pk = (hud.pk || 0) + 1) % 2) return; const p = pick(ev); aimEnemy = p && p.e ? p.e : null; cv.style.cursor = p && p.n ? 'pointer' : 'crosshair'; if (mouseDown && p && p.p && !chase && !walkTo) moveTarget = p.p; });
-const up = () => { mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') aimXY = { clientX: ev.clientX, clientY: ev.clientY }; if (ev.pointerType === 'mouse' && !mouseDown && !rightHeld && (hud.pk = (hud.pk || 0) + 1) % 2) return; const p = pick(ev); aimEnemy = p && p.e ? p.e : null; cv.style.cursor = p && p.n ? 'pointer' : 'crosshair'; if (mouseDown && p && p.p && !chase && !walkTo) moveTarget = p.p; });
+const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = false; if (ev.type === 'pointercancel') rightHeld = mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
@@ -2207,7 +2224,8 @@ function update(dt) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) mz--; if (keys.has('KeyS') || keys.has('ArrowDown')) mz++;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx--; if (keys.has('KeyD') || keys.has('ArrowRight')) mx++;
     if (mx || mz) { moveTarget = null; chase = null; walkTo = null; channel = null; }
-    if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
+    if (rightHeld && cls === 'poach') basicShot(cursorDir());
+    if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
     else if (walkTo) { const dx = walkTo.x - player.x, dz = walkTo.z - player.z, d = Math.hypot(dx, dz); if (d > 2.4) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); openNpc(walkTo); walkTo = null; } }
     else if (moveTarget) { const dx = moveTarget.x - player.x, dz = moveTarget.z - player.z, d = Math.hypot(dx, dz); if (d < .2) moveTarget = null; else { mx = dx / d; mz = dz / d; } }
   }
@@ -2343,7 +2361,7 @@ function update(dt) {
     if (b.arrow) {
       emit(b.x, b.y, b.z, { n: 2, color: [.9, .88, .75], size: 9, life: .12, speed: .1 });
       let hit = b.t > .85 || wall;
-      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, dmgRoll(14, 20), { x: b.vx * .04, z: b.vz * .04 }, 'Crossbow'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
+      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : dmgRoll(14, 20), { x: b.vx * .04, z: b.vz * .04 }, 'Crossbow'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
       if (hit) { emit(b.x, b.y, b.z, { n: 14, color: [.9, .85, .7], size: 10, life: .3, speed: 2.5 }); bolts.splice(i, 1); }
       continue;
     }
