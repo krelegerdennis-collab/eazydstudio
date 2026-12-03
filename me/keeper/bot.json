@@ -1,16 +1,20 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-03T14:27:28Z",
+ "updated_utc": "2026-12-03T16:31:02Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 988.38,
- "value_at_last_round_usd": 986.67,
- "cash_pct": 66.7,
+ "value_usd": 964.14,
+ "value_at_last_round_usd": 953.78,
+ "cash_pct": 49.9,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
    986.67
+  ],
+  [
+   "2026-12-03T16:00:00Z",
+   953.78
   ]
  ],
  "save_only": [
@@ -19,25 +23,74 @@
    1000.0
   ],
   [
-   "2026-12-03T14:27:28Z",
+   "2026-12-03T16:31:02Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "POTATCHI",
-   "weight_pct": 33.3,
-   "since_utc": "2026-12-03T12:00:00Z",
-   "entry_usd": 0.00041174559955732196,
-   "price_usd": 0.000413889396543626,
-   "pnl_pct": 0.52
+   "coin": "ASTEROID",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-03T16:00:00Z",
+   "entry_usd": 0.00034011540899783396,
+   "price_usd": 0.00034803063244850897,
+   "pnl_pct": 2.33
+  },
+  {
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-03T16:00:00Z",
+   "entry_usd": 0.0007796278573084709,
+   "price_usd": 0.0007905514703617819,
+   "pnl_pct": 1.4
+  },
+  {
+   "coin": "MOW",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-03T16:00:00Z",
+   "entry_usd": 0.29840021952103596,
+   "price_usd": 0.30672108635664597,
+   "pnl_pct": 2.79
   }
  ],
  "trades": [
   {
+   "time_utc": "2026-12-03T16:00:00Z",
+   "coin": "POTATCHI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": null,
+   "pnl_pct": null
+  },
+  {
+   "time_utc": "2026-12-03T16:00:00Z",
+   "coin": "MOW",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.29840021952103596
+  },
+  {
+   "time_utc": "2026-12-03T16:00:00Z",
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0007796278573084709
+  },
+  {
+   "time_utc": "2026-12-03T16:00:00Z",
+   "coin": "ASTEROID",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00034011540899783396
+  },
+  {
    "time_utc": "2026-12-03T12:00:00Z",
    "coin": "POTATCHI",
+   "bucket": "pons",
    "side": "buy",
    "price_usd": 0.00041174559955732196
   }
@@ -45,12 +98,57 @@
  "rule": {
   "candle_hours": 4,
   "lookback_hours": 24,
-  "max_coins": 3,
+  "max_coins": 6,
   "cost_pct_per_side": 4.0,
   "min_age_days": 4,
   "min_liq_usd": 10000.0,
   "chain": "Robinhood Chain",
-  "venue": "Pons"
+  "venue": "Pons + Long.xyz + Uniswap",
+  "buckets": {
+   "pons": {
+    "name": "Pons",
+    "coins": 2,
+    "weight_pct_each": 16.67
+   },
+   "long": {
+    "name": "Long.xyz",
+    "coins": 2,
+    "weight_pct_each": 16.67
+   },
+   "uniswap": {
+    "name": "Uniswap",
+    "coins": 2,
+    "weight_pct_each": 16.67
+   }
+  },
+  "empty_bucket": "cash",
+  "since_utc": "2026-12-03T16:00:00Z"
  },
+ "buckets": {
+  "pons": {
+   "name": "Pons",
+   "held": [],
+   "cash_pct": 33.3
+  },
+  "long": {
+   "name": "Long.xyz",
+   "held": [
+    "ASTEROID",
+    "WELOVECATS"
+   ],
+   "cash_pct": 0.0
+  },
+  "uniswap": {
+   "name": "Uniswap",
+   "held": [
+    "MOW"
+   ],
+   "cash_pct": 16.7
+  }
+ },
+ "notes": [
+  "Long.xyz-munten zijn gekoppeld aan stock tokens; echte uitvoering daarvan is mogelijk niet toegestaan voor Nederlandse gebruikers."
+ ],
+ "pnl_note": "pnl_pct bij verkopen = resultaat van de hele trade na 4% kosten per kant (null als de verkoopprijs ontbrak).",
  "disclaimer": "Alleen op papier, geen echte trades, niet getest, geen advies."
 }

@@ -5,9 +5,43 @@
  "totals": {
   "fees_usd": 74.28,
   "pot_usd": 59.42,
+  "usdg_usd": 59.42,
   "bot_value_usd": 14.86,
   "allocated_total_usd": 14.86,
   "vs_saving_usd": 0.0
+ },
+ "den": {
+  "targets_pct": {
+   "USDG": 50,
+   "WETH": 25,
+   "CBBTC": 25
+  },
+  "split_pct": {
+   "USDG": 100.0,
+   "WETH": 0.0,
+   "CBBTC": 0.0
+  },
+  "parts": {
+   "USDG": {
+    "label": "USDG",
+    "value_usd": 59.42
+   },
+   "WETH": {
+    "label": "WETH",
+    "value_usd": 0.0,
+    "put_in_usd": 0.0,
+    "price_usd": null
+   },
+   "CBBTC": {
+    "label": "cbBTC",
+    "value_usd": 0.0,
+    "put_in_usd": 0.0,
+    "price_usd": null
+   }
+  },
+  "vs_dollars_usd": 0.0,
+  "swap_costs_usd": 0.0,
+  "rule": "SAVE keeps the den at 50% USDG / 25% WETH / 25% cbBTC (fixed code, not the AI); rebalances when a part drifts more than 10 points; 0.3% cost per swap; the bot is only paid from USDG."
  },
  "cub_stage": 2,
  "cub_stages_usd": [
@@ -32,6 +66,35 @@
   "daily_max_allocate_usd": 200,
   "bot_journal_max_age_hours": 6,
   "reason_max_chars": 400
+ },
+ "round_hours": 4,
+ "health": null,
+ "ghosts": {},
+ "history": [],
+ "attacks": [],
+ "changelog": [
+  {
+   "date": "2026-12-03",
+   "change": "Start on paper. The Keeper chooses SAVE, ALLOCATE or REST every 4 hours; a fixed rule proposes until Claude is switched on."
+  },
+  {
+   "date": "2026-12-03",
+   "change": "SAVE now keeps a split den: 50% USDG / 25% WETH / 25% cbBTC, rebalanced by plain code past a 10-point drift. The bot is only paid from USDG; the 25%-per-round and $50 floor rules now apply to the USDG part."
+  },
+  {
+   "date": "2026-12-03",
+   "change": "The momentum bot now hunts in 3 buckets: 2 coins each from Pons, Long.xyz and Uniswap (1/6 each, an empty bucket stays cash)."
+  },
+  {
+   "date": "2026-12-03",
+   "change": "Four ghost cubs (dollar, saver, lion's fan, dice) run alongside with the same fees and rules, as a yardstick."
+  }
+ ],
+ "letters": [],
+ "letter_now": {
+  "week": "2026-W49",
+  "so_far": true,
+  "text": "This week so far: 1 round, $74.28 in simulated fees. I saved 0 times, fed the lion 1 time ($14.86) and rested 0 times. The rules never had to say no. The den is 100% USDG, 0% WETH and 0% cbBTC; the coins are up $0.00 against plain dollars. All of this is on paper. Not advice."
  },
  "rounds": [
   {
