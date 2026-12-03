@@ -5,7 +5,7 @@ import { RenderPass } from './lib/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/addons/postprocessing/OutputPass.js';
 import { CARD, LINES, drawCards, lineCount } from './cards.js?v=3';
-import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=6';
+import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=7';
 import { today, seedOf, seeded, dailyChar, scoreOf, nameOf, me, newName, submitRun, fetchBoard, boardHtml } from './board.js?v=1';
 
 // ---------------------------------------------------------------- run config (character, map, loadout)
@@ -45,12 +45,13 @@ const angLerp = (a, b, t) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - M
 
 // ---------------------------------------------------------------- constants
 const Z_START = 14, Z_END = MAP.zEnd, ROAD = 7, CURB = 12.5;
+const XW = MOON ? 40 : CURB;   // half width of the playfield: a street, or the open moon crater
 const MISSION_TIME = MAP.time;
 const GEAR_SPOTS = MODE === 'mission' && !MOON ? [[-9.5, -38], [4.5, -84], [-3, -128], [10, -170], [-8.5, -213]] : [];
-const EVAC = { x: 0, z: Z_END + 18 };
+const EVAC = { x: 0, z: Z_END + (MOON ? 14 : 18) };
 const SHIP = { x: EVAC.x + 4.6, z: EVAC.z - 3.5 };   // the starship on its launch pad (mission finale)
-const BEACONS = MOON ? [[-7.5, -44], [7, -96], [-6.5, -139], [7.5, -186]] : [];
-const LANDED = { x: -5.2, z: 7.5 };   // on the moon: the starship you arrived in, behind the start
+const BEACONS = MOON ? [[-25, -16], [28, -34], [-28, -68], [27, -74]] : [];
+const LANDED = { x: -6, z: 6 };   // on the moon: the starship you arrived in, behind the start
 const WEAPONS = {
   pistol:  { name: 'PULSE PISTOL', short: 'PULSE', dmg: 38, rate: 0.24, mag: 12, reserve: Infinity, pellets: 1, spread: 0.025, reload: 1.0, shake: 0.12, knock: 0.15, col: 0x9ff4ff, rune3: 'Pulses pierce +1 Hollow' },
   smg:     { name: 'COMET SMG', short: 'COMET', dmg: 21, rate: 0.075, mag: 32, reserve: 96, pellets: 1, spread: 0.075, reload: 1.4, shake: 0.07, knock: 0.07, col: 0xffb347, rune3: 'Comet rounds ignite Hollows' },
@@ -92,7 +93,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const hemi = new THREE.HemisphereLight(TH.hemi, 0x0a0c18, 0.85); scene.add(hemi);
-const moon = new THREE.DirectionalLight(0xa9b8ff, 0.5);
+const moon = new THREE.DirectionalLight(MOON ? 0xfff2dc : 0xa9b8ff, MOON ? 1.9 : 0.5);   // on the moon: a harsh white sun
 moon.castShadow = true;
 moon.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 90 });
@@ -135,17 +136,15 @@ const walkTex = canvasTex(256, 256, (g, w, h) => {
   for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 64); g.lineTo(w, i * 64); g.stroke(); }
 }, { repeat: true });
 // moon: grey regolith with small craters and rover tracks, metal deck plates instead of pavement
-const moonGroundTex = MOON && canvasTex(256, 512, (g, w, h) => {
+const moonGroundTex = MOON && canvasTex(512, 512, (g, w, h) => {
   g.fillStyle = '#55575d'; g.fillRect(0, 0, w, h);
   speckle(g, w, h, 6000, ['#44464b', '#64666c', '#6e7076', '#3a3c40'], 1, 3);
-  for (let i = 0; i < 16; i++) {
-    const x = rand(0, w), y = rand(0, h), r = rand(4, 18);
+  for (let i = 0; i < 40; i++) {
+    const x = rand(0, w), y = rand(0, h), r = rand(3, 20);
     g.fillStyle = 'rgba(30,31,36,.55)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
     g.strokeStyle = 'rgba(150,152,160,.45)'; g.lineWidth = 2; g.beginPath(); g.arc(x - 1, y - 1, r, Math.PI * 0.9, Math.PI * 1.9); g.stroke();
   }
-  g.strokeStyle = 'rgba(28,29,33,.5)'; g.lineWidth = 5; g.setLineDash([3, 3]);
-  for (const x0 of [w * 0.3, w * 0.3 + 26, w * 0.68, w * 0.68 + 26]) { g.beginPath(); g.moveTo(x0, 0); for (let y = 0; y <= h; y += 32) g.lineTo(x0 + Math.sin(y * 0.0123) * 6, y); g.stroke(); }
-  g.setLineDash([]);
+  for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(${pick(['40,42,48', '110,112,120'])},${rand(0.05, 0.14)})`; g.beginPath(); g.ellipse(rand(0, w), rand(0, h), rand(20, 90), rand(15, 60), rand(0, 3), 0, TAU); g.fill(); }
 }, { repeat: true });
 const moonDeckTex = MOON && canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#7a7e86'; g.fillRect(0, 0, w, h);
@@ -334,7 +333,7 @@ function addBox(cx, cz, w, d, rot = 0) {
   obstacles.push(o); return o;
 }
 function blocked(x, z, m = 0.6) {
-  if (x < -CURB + m || x > CURB - m || z > Z_START - 2 || z < Z_END + 3) return true;
+  if (x < -XW + m || x > XW - m || z > Z_START - 2 || z < Z_END + 3) return true;
   for (const o of obstacles) if (x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m) return true;
   return false;
 }
@@ -553,9 +552,142 @@ function buildProps() {
   scatter(new THREE.ConeGeometry(0.18, 0.55, 8), mat(0xff6a1a, { roughness: 0.6 }), 40, d => { const [x, z] = spot(); d.position.set(x, 0.28, z); d.rotation.set(0, 0, Math.random() < 0.4 ? Math.PI / 2 : 0); if (d.rotation.z) d.position.y = 0.18; });
 }
 
+// ---------------------------------------------------------------- level 2: the open moon crater
+const mareTex = canvasTex(128, 128, (g, w, h) => {
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(18,19,24,0.55)'); gr.addColorStop(0.7, 'rgba(18,19,24,0.3)'); gr.addColorStop(1, 'rgba(18,19,24,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+const solarTex = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#0c1a3a'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#5a7ab8'; g.lineWidth = 2;
+  for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 16); g.lineTo(w, i * 16); g.stroke(); }
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, 'rgba(160,200,255,.35)'); gr.addColorStop(0.5, 'rgba(160,200,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+});
+function buildMoon() {
+  const midZ = (Z_START + Z_END) / 2, RX = XW + 4, RZ = (Z_START - Z_END) / 2 + 4;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 280), mat(0xffffff, { map: moonGroundTex, roughness: 1 }));
+  moonGroundTex.repeat.set(260 / 24, 280 / 24);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, midZ); ground.receiveShadow = true; scene.add(ground);
+  const mareMat = new THREE.MeshBasicMaterial({ map: mareTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  for (let i = 0; i < 22; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mareMat); m.scale.set(rand(12, 34), 1, rand(10, 30)); m.rotation.y = rand(0, 3); m.position.set(rand(-60, 60), 0.02, rand(Z_END - 20, Z_START + 20)); scene.add(m); }
+  const rockMat = mat(0x6a6c74, { roughness: 1, flatShading: true }), darkRock = mat(0x4a4c54, { roughness: 1, flatShading: true });
+  // crater rim all around the playfield: you are inside a big impact crater
+  for (let a = 0; a < TAU; a += 0.045) {
+    for (let row = 0; row < 3; row++) {
+      const s = rand(2.5, 5) + row * 2.5, k = 1 + row * 0.09 + rand(0, 0.04);
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), row ? darkRock : rockMat);
+      m.position.set(Math.cos(a) * RX * k + rand(-1.5, 1.5), s * rand(0.1, 0.35) + row * 1.5, midZ + Math.sin(a) * RZ * k + rand(-1.5, 1.5));
+      m.scale.y = rand(0.45, 0.8) + row * 0.15; m.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); m.castShadow = row === 0; m.receiveShadow = true; scene.add(m);
+    }
+  }
+  // far mountains
+  const mtn = mat(0x3c3e46, { roughness: 1, flatShading: true });
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * TAU + rand(-0.1, 0.1), d = rand(105, 150), h = rand(14, 38);
+    const m = new THREE.Mesh(new THREE.ConeGeometry(rand(20, 40), h, 7), mtn); m.position.set(Math.cos(a) * d, h / 2 - 1, midZ + Math.sin(a) * d * 1.05); m.rotation.y = rand(0, 3); scene.add(m);
+  }
+  for (const [x, z, s] of CRATERS) buildCrater(x, z, s);
+  buildShip(LANDED, false);
+  const keepClear = [[0, 0, 8], [EVAC.x, EVAC.z, 9], [SHIP.x, SHIP.z, 7], [LANDED.x, LANDED.z, 5], ...BEACONS.map(([x, z]) => [x, z, 6]), ...CRATERS.map(([x, z]) => [x, z, 6])];
+  const clear = (x, z, r = 3) => keepClear.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + r) && !blocked(x, z, r * 0.5);
+  const spotIn = () => [rand(-XW + 3, XW - 3), rand(Z_END + 6, Z_START - 4)];
+  // the base: white domes with a lit window band, joined by tubes
+  const shell = mat(0x9ea4ae, { roughness: 0.7, metalness: 0.25 }), tube = mat(0xbfc5cf, { roughness: 0.5, metalness: 0.3 });
+  const bandMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
+  const DOMES = [[-16, -32, 5.5], [-6, -38, 3.6], [-22, -44, 4], [18, -6, 4.2], [24, -14, 3], [20, -54, 4.6], [-30, -88, 4], [26, -92, 3.4]];
+  const SIGNS_AT = MOON_SIGNS.slice();
+  DOMES.forEach(([x, z, r], i) => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 12, 0, TAU, 0, Math.PI / 2), shell); d.position.set(x, 0, z); d.castShadow = d.receiveShadow = true; scene.add(d);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.97, 0.12, 6, 48), bandMat); ring.rotation.x = Math.PI / 2; ring.position.set(x, r * 0.25, z); scene.add(ring);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 0.35, 16, 6, 0, TAU, 0, Math.PI / 2), domeMat); cap.position.set(x, r * 0.93, z); scene.add(cap);
+    const [txt, col] = SIGNS_AT[i % SIGNS_AT.length];
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: neonTex(txt, col), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    sign.position.set(x, r * 0.55 + 0.6, z + r * 0.88); sign.rotation.x = -0.35; scene.add(sign);
+    holoSigns.push({ sign, sg: addGlow(col, 6, sign.position.x, sign.position.y, sign.position.z + 0.2, 0.3), t: rand(0, 100), glitch: Math.random() < 0.3 });
+    lampPools.push(addPool(col, r * 2.6, x, z + r + 1.2, 0.3));
+    lightSpots.push({ pos: new THREE.Vector3(x, 2.5, z + r + 1.5), color: new THREE.Color(col), intensity: 30, dist: 12, sign: true });
+    addBox(x, z, r * 1.55, r * 1.55);
+    keepClear.push([x, z, r + 2]);
+  });
+  for (const [a, b] of [[0, 1], [0, 2], [3, 4]]) {
+    const [x0, z0, r0] = DOMES[a], [x1, z1, r1] = DOMES[b], dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, len, 14), tube); t.rotation.z = Math.PI / 2; t.rotation.y = -Math.atan2(dz, dx);
+    t.position.set((x0 + x1) / 2, 0.9, (z0 + z1) / 2); t.castShadow = true; scene.add(t);
+    addBox((x0 + x1) / 2, (z0 + z1) / 2, len - r0 - r1 + 1, 1.8, -Math.atan2(dz, dx));
+  }
+  // solar panel fields
+  const panelMat = mat(0xffffff, { map: solarTex, roughness: 0.25, metalness: 0.6, emissive: 0x0a1630 }), postMat = mat(0x8a8f99, { metalness: 0.6, roughness: 0.4 });
+  for (const [px, pz] of [[2, -24], [-34, -30], [36, -100], [-6, -70]]) {
+    for (let row = 0; row < 3; row++) {
+      const z = pz - row * 3.6;
+      for (let i = 0; i < 4; i++) {
+        const x = px - 3.6 + i * 2.4;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 1.5), panelMat); p.position.set(x, 1.3, z); p.rotation.x = -0.55; p.castShadow = true; scene.add(p);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.3, 6), postMat); post.position.set(x, 0.65, z); scene.add(post);
+      }
+      addBox(px, z, 9.6, 1.2);
+    }
+    keepClear.push([px, pz - 3.6, 7]);
+  }
+  // floodlight masts (the main light pools at night side of the base)
+  const poleMat = mat(0x5a5e66, { metalness: 0.6, roughness: 0.5 });
+  for (const [x, z] of [[-10, -12], [12, -36], [-24, -58], [10, -62], [-14, -100], [16, -102], [34, -30], [-36, -72], [0, -28], [24, 6]]) {
+    if (!clear(x, z, 1)) continue;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.5, 8), poleMat); pole.position.set(x, 3.25, z); pole.castShadow = true; scene.add(pole);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 0.5), new THREE.MeshBasicMaterial({ color: 0xe8f4ff })); head.position.set(x, 6.5, z); scene.add(head);
+    const lc = Math.random() < 0.3 ? TH.lampB : TH.lampA;
+    addGlow(lc, 2.4, x, 6.4, z, 0.55);
+    lampPools.push(addPool(lc, 13, x, z, 0.3));
+    lightSpots.push({ pos: new THREE.Vector3(x, 6, z), color: new THREE.Color(lc), intensity: 120, dist: 20, lamp: true });
+    addBox(x, z, 0.4, 0.4);
+  }
+  // rovers, hover shuttles, antennas, oxygen tanks
+  let placed = 0;
+  for (let k = 0; k < 80 && placed < 7; k++) { const [x, z] = spotIn(); if (!clear(x, z, 3.5)) continue; placed++; makeCar(x, z, rand(0, TAU), { van: Math.random() < 0.5, color: pick([0xe8ecf2, 0xd8dde6, 0xf0c060]) }); keepClear.push([x, z, 3]); }
+  placed = 0;
+  for (let k = 0; k < 80 && placed < 4; k++) { const [x, z] = spotIn(); if (!clear(x, z, 3.5)) continue; placed++; makeHoverCar(x, z, rand(0, TAU), { glow: pick([0x3fd0ff, 0x38ffc8]) }); keepClear.push([x, z, 3]); }
+  placed = 0;
+  for (let k = 0; k < 80 && placed < 8; k++) { const [x, z] = spotIn(); if (!clear(x, z, 1.5)) continue; placed++; buildAntenna(x, z, Math.random() < 0.5 ? -1 : 1); }
+  const tankMat = mat(0xe8ecf2, { metalness: 0.3, roughness: 0.4 }), capMat = new THREE.MeshBasicMaterial({ color: 0x3fd0ff });
+  placed = 0;
+  for (let k = 0; k < 120 && placed < 14; k++) {
+    const [x, z] = spotIn(); if (!clear(x, z, 1.2)) continue; placed++;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.4, 12), tankMat); b.position.set(x, 0.7, z); b.castShadow = true; scene.add(b);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 10), capMat); c.position.set(x, 1.45, z); scene.add(c);
+    addBox(x, z, 0.65, 0.65);
+  }
+  // boulders as cover, and small rock craters (a ring of rocks you can fight inside)
+  placed = 0;
+  for (let k = 0; k < 200 && placed < 34; k++) {
+    const [x, z] = spotIn(), s = rand(0.6, 1.7); if (!clear(x, z, s + 1)) continue; placed++;
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), Math.random() < 0.5 ? rockMat : darkRock);
+    m.position.set(x, s * 0.35, z); m.scale.y = rand(0.55, 0.9); m.rotation.set(rand(0, 3), rand(0, 3), 0); m.castShadow = m.receiveShadow = true; scene.add(m);
+    addBox(x, z, s * 1.5, s * 1.5);
+  }
+  placed = 0;
+  for (let k = 0; k < 120 && placed < 6; k++) {
+    const [x, z] = spotIn(), R = rand(3.5, 5); if (!clear(x, z, R + 1.5)) continue; placed++;
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mareMat); sc.scale.set(R * 2.4, 1, R * 2.4); sc.position.set(x, 0.03, z); scene.add(sc);
+    for (let i = 0; i < 14; i++) {
+      if (i % 5 === 2) continue;   // gaps to walk through
+      const a = i / 14 * TAU, s = rand(0.5, 0.9), rx = x + Math.cos(a) * R, rz = z + Math.sin(a) * R;
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat); m.position.set(rx, s * 0.3, rz); m.scale.y = 0.6; m.rotation.set(rand(0, 3), rand(0, 3), 0); m.castShadow = true; scene.add(m);
+      addBox(rx, rz, s * 1.3, s * 1.3);
+    }
+    keepClear.push([x, z, R + 1]);
+  }
+  // footprints of the landing: a lit path of pad lights from the landed ship
+  for (let i = 0; i < 6; i++) addGlow(0x3fd0ff, 0.9, LANDED.x + 3 + i * 0.2, 0.2, LANDED.z - 4 - i * 2.2, 0.7);
+  // small rocks everywhere
+  const dummy = new THREE.Object3D();
+  const im = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.22, 0), mat(0x6a6c72, { flatShading: true }), 1400);
+  for (let i = 0; i < 1400; i++) { dummy.position.set(rand(-XW - 6, XW + 6), 0.05, rand(Z_END - 6, Z_START + 6)); dummy.rotation.set(rand(0, 3), rand(0, 3), 0); dummy.scale.set(rand(0.4, 1.6), rand(0.3, 0.7), rand(0.4, 1.6)); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); }
+  im.receiveShadow = true; scene.add(im);
+}
+
 // ---------------------------------------------------------------- cosmic world dressing
 const hovers = [], skyCars = [], crystals = [], streaks = [];
-const CRATERS = (MOON ? [[2.5, -28, 1.15], [-3, -70, 0.9], [3, -122, 1.05], [-2.5, -166, 0.95], [2, -205, 0.8]] : [[2.5, -32, 1.15], [-2, -150, 1]]).filter(c => c[1] > Z_END + 24);
+const CRATERS = (MOON ? [[9, -16, 1.1], [-8, -50, 1], [12, -82, 1.05], [-34, -8, 0.9], [36, -50, 0.9]] : [[2.5, -32, 1.15], [-2, -150, 1]]).filter(c => c[1] > Z_END + 24);
 const antMat = mat(0xc8ccd4, { metalness: 0.6, roughness: 0.4 }), blinkMat = new THREE.MeshBasicMaterial({ color: 0xff3d4a });
 function buildAntenna(x, z, side) {   // moon: comms antennas instead of trees
   const g = new THREE.Group();
@@ -1751,11 +1883,12 @@ function closeRift(rf, reward) {
 }
 function supplyDrop() {
   let x = 0, z = P.z - 11;
-  for (let k = 0; k < 12 && blocked(x, z, 1); k++) { x = rand(-8, 8); z = P.z - rand(8, 14); }
+  if (MOON) x = P.x;
+  for (let k = 0; k < 12 && blocked(x, z, 1); k++) { x = MOON ? clamp(P.x + rand(-8, 8), -XW + 3, XW - 3) : rand(-8, 8); z = P.z - rand(8, 14); }
   const ship = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 6), mat(0x2a2f40, { metalness: 0.7, roughness: 0.3 })); ship.add(hull);
   for (const sx of [-1, 1]) { const e = addGlow(0x3fd0ff, 2.2, 0, 0, 0, 0.9); scene.remove(e); e.position.set(sx * 1.2, 0, -3.1); ship.add(e); }
-  ship.position.set(-30, 13, z); ship.rotation.y = Math.PI / 2; scene.add(ship);
+  ship.position.set(x - 30, 13, z); ship.rotation.y = Math.PI / 2; scene.add(ship);
   popup('SUPPLY DROP INCOMING', '#3fd0ff'); Sfx.ready();
   G.supply = { ship, x, z, t: 0, dropped: false };
 }
@@ -2221,7 +2354,7 @@ function resolveCircle(p, r) {
       if (m === l) p.x = o.x0 - r; else if (m === rr) p.x = o.x1 + r; else if (m === t) p.z = o.z0 - r; else p.z = o.z1 + r;
     }
   }
-  p.x = clamp(p.x, -CURB + r, CURB - r); p.z = clamp(p.z, Z_END + 3, Z_START - 2);
+  p.x = clamp(p.x, -XW + r, XW - r); p.z = clamp(p.z, Z_END + 3, Z_START - 2);
 }
 function animLegs(h, ph, amt) {
   h.legL.rotation.x = Math.sin(ph) * 0.6 * amt; h.legR.rotation.x = -Math.sin(ph) * 0.6 * amt;
@@ -2395,9 +2528,9 @@ function pickType() {
 function spawnGroup(n, ahead = 0.75) {
   for (let tries = 0; tries < 12; tries++) {
     let cz = Math.random() < ahead ? P.z - rand(26, 40) : P.z + rand(20, 27), cx = rand(-11, 11);
-    if (MODE !== 'mission' || G.finale) { // arenas: from any direction
+    if (MODE !== 'mission' || G.finale || MOON) { // arenas: from any direction
       const a = rand(0, TAU), R = rand(15, 25);
-      cx = clamp(P.x + Math.cos(a) * R, -11, 11); cz = P.z + Math.sin(a) * R;
+      cx = clamp(P.x + Math.cos(a) * R, -XW + 1, XW - 1); cz = P.z + Math.sin(a) * R;
       if (Math.hypot(cx - P.x, cz - P.z) < 12) continue;
     }
     if (cz > Z_START - 3 || cz < Z_END + 4 || blocked(cx, cz, 0.8)) continue;
@@ -2476,7 +2609,7 @@ function updateFx(dt) {
 const camPos = new THREE.Vector3(0, 24, 15), camLook = new THREE.Vector3();
 function updateCamera(dt, snap = false) {
   const lead = touch.on ? 1.5 : 3;
-  const tx = P.x * 0.75 + Math.sin(P.aim) * lead, tz = P.z + Math.cos(P.aim) * lead - 2;
+  const tx = P.x * (MOON ? 1 : 0.75) + Math.sin(P.aim) * lead, tz = P.z + Math.cos(P.aim) * lead - 2;
   const k = snap ? 1 : 1 - Math.pow(0.02, dt);
   const portrait = camera.aspect < 0.8;
   const lift = G.launch && G.launch.phase === 'lift' && evac.ship ? evac.ship.position.y : 0;
@@ -2562,10 +2695,12 @@ function updateHUD() {
 }
 
 // ---------------------------------------------------------------- init + loop
-buildStreet(); buildProps(); if (MODE === 'mission') buildEvac(); buildSkyTraffic();
+if (MOON) buildMoon(); else { buildStreet(); buildProps(); } if (MODE === 'mission') buildEvac(); if (!MOON) buildSkyTraffic();
 GEAR_SPOTS.forEach(([x, z]) => { const p = addPickup('gear', x, z); });
 BEACONS.forEach(([x, z]) => buildBeacon(x, z));
-for (const [t, x, z, extra] of [['weapon', 9.5, -58, { weapon: 'smg' }], ['weapon', -10, -150, { weapon: 'shotgun' }], ['weapon', 9, -198, { weapon: 'rail' }],
+for (const [t, x, z, extra] of MOON ? [['weapon', -4, -18, { weapon: 'smg' }], ['weapon', 10, -48, { weapon: 'shotgun' }], ['weapon', -10, -86, { weapon: 'rail' }],
+  ['nade', 12, -20], ['nade', -34, -44], ['med', 2, -48], ['med', 33, -12], ['med', -22, -92], ['med', 14, -92]]
+  : [['weapon', 9.5, -58, { weapon: 'smg' }], ['weapon', -10, -150, { weapon: 'shotgun' }], ['weapon', 9, -198, { weapon: 'rail' }],
   ['nade', -9, -70], ['nade', 8.5, -160], ['med', 9, -105], ['med', -9.5, -190], ['med', -9.5, -30]]) {
   if (z > Z_END + 6) addPickup(t, x, z, extra || {});
 }
@@ -2578,9 +2713,9 @@ if (CARRY) { // arriving from Neon Avenue: same level, cards and weapons, full h
 }
 document.querySelector('#bossBar span').textContent = BOSS_NAME;
 resetEvents();
-for (let i = 0; i < Math.round(34 * (Z_START - Z_END) / 276); i++) {
-  const z = rand(-22, Z_END + 15), x = rand(-11, 11);
-  if (!blocked(x, z, 0.6)) spawnZombie(x, z, 'walker', false);
+for (let i = 0; i < (MOON ? 44 : Math.round(34 * (Z_START - Z_END) / 276)); i++) {
+  const z = rand(MOON ? -6 : -22, Z_END + 15), x = rand(-XW + 2, XW - 2);
+  if (!blocked(x, z, 0.6) && Math.hypot(x, z) > 16) spawnZombie(x, z, 'walker', false);
 }
 saveCheckpoint();
 updateCamera(0, true);
