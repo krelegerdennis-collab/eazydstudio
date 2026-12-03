@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-03T18:25:25Z",
+ "updated_utc": "2026-12-03T22:21:46Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 960.44,
- "value_at_last_round_usd": 953.78,
- "cash_pct": 49.9,
+ "value_usd": 959.22,
+ "value_at_last_round_usd": 943.81,
+ "cash_pct": 66.6,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -15,6 +15,10 @@
   [
    "2026-12-03T16:00:00Z",
    953.78
+  ],
+  [
+   "2026-12-03T20:00:00Z",
+   943.81
   ]
  ],
  "save_only": [
@@ -23,7 +27,7 @@
    1000.0
   ],
   [
-   "2026-12-03T18:25:25Z",
+   "2026-12-03T22:21:46Z",
    1000.0
   ]
  ],
@@ -35,17 +39,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.00034011540899783396,
-   "price_usd": 0.00035748369401797494,
-   "pnl_pct": 5.11
-  },
-  {
-   "coin": "WELOVECATS",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-03T16:00:00Z",
-   "entry_usd": 0.0007796278573084709,
-   "price_usd": 0.000786591059115408,
-   "pnl_pct": 0.89
+   "price_usd": 0.000366679356514895,
+   "pnl_pct": 7.81
   },
   {
    "coin": "MOW",
@@ -53,11 +48,19 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.29840021952103596,
-   "price_usd": 0.293003316900113,
-   "pnl_pct": -1.81
+   "price_usd": 0.304339468582759,
+   "pnl_pct": 1.99
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-03T20:00:00Z",
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0007273176255304539,
+   "pnl_pct": -13.89
+  },
   {
    "time_utc": "2026-12-03T16:00:00Z",
    "coin": "POTATCHI",
@@ -133,10 +136,9 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "ASTEROID",
-    "WELOVECATS"
+    "ASTEROID"
    ],
-   "cash_pct": 0.0
+   "cash_pct": 16.7
   },
   "uniswap": {
    "name": "Uniswap",
