@@ -1,0 +1,56 @@
+{
+ "bot": "pons",
+ "mode": "paper",
+ "updated_utc": "2026-12-03T14:27:28Z",
+ "start_utc": "2026-12-03T12:00:00Z",
+ "start_value_usd": 1000.0,
+ "value_usd": 988.38,
+ "value_at_last_round_usd": 986.67,
+ "cash_pct": 66.7,
+ "equity": [
+  [
+   "2026-12-03T12:00:00Z",
+   986.67
+  ]
+ ],
+ "save_only": [
+  [
+   "2026-12-03T12:00:00Z",
+   1000.0
+  ],
+  [
+   "2026-12-03T14:27:28Z",
+   1000.0
+  ]
+ ],
+ "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
+ "positions": [
+  {
+   "coin": "POTATCHI",
+   "weight_pct": 33.3,
+   "since_utc": "2026-12-03T12:00:00Z",
+   "entry_usd": 0.00041174559955732196,
+   "price_usd": 0.000413889396543626,
+   "pnl_pct": 0.52
+  }
+ ],
+ "trades": [
+  {
+   "time_utc": "2026-12-03T12:00:00Z",
+   "coin": "POTATCHI",
+   "side": "buy",
+   "price_usd": 0.00041174559955732196
+  }
+ ],
+ "rule": {
+  "candle_hours": 4,
+  "lookback_hours": 24,
+  "max_coins": 3,
+  "cost_pct_per_side": 4.0,
+  "min_age_days": 4,
+  "min_liq_usd": 10000.0,
+  "chain": "Robinhood Chain",
+  "venue": "Pons"
+ },
+ "disclaimer": "Alleen op papier, geen echte trades, niet getest, geen advies."
+}
