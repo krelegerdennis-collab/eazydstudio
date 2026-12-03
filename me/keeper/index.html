@@ -72,7 +72,7 @@ svg{display:block;width:100%;height:auto}
 
   <div class="kicker">Chapter 10 · Experiment</div>
   <h1>The <em>Keeper</em></h1>
-  <p class="lede">An AI that looks after the creator fees of a token and has to decide, in public, what to do with every dollar. It can only save, hand a slice to my momentum bot, or rest. Plain code checks every decision. <span style="color:var(--muted)">Right now this runs on paper: no token exists yet, the fees are simulated from the trading volume of a real Pons coin, and the decisions come from a fixed rule until I switch on Claude.</span></p>
+  <p class="lede">An AI that looks after the creator fees of a token and has to decide, in public, what to do with every dollar. It can only save, hand a slice to my momentum bot, or rest. Plain code checks every decision, and plain code splits whatever it saves into USDG, WETH and cbBTC. <span style="color:var(--muted)">Right now this runs on paper: no token exists yet, the fees are simulated from the trading volume of a real Pons coin, and the decisions come from a fixed rule until I switch on Claude.</span></p>
 
   <div class="blocks">
     <div class="block"><b>THE CHALLENGE</b>Can an AI hold money in public without being able to do anything stupid?</div>
@@ -109,12 +109,13 @@ svg{display:block;width:100%;height:auto}
 
     <div class="stats">
       <div class="stat"><span>Fees earned</span><div id="sFees"></div></div>
-      <div class="stat"><span>Saved (USDG)</span><div id="sSaved" style="color:var(--amber-hi)"></div></div>
+      <div class="stat"><span>In the den</span><div id="sSaved" style="color:var(--amber-hi)"></div></div>
       <div class="stat"><span>With the bot</span><div id="sBot" style="color:var(--teal)"></div></div>
       <div class="stat"><span>Bot vs. saving</span><div id="sVs"></div></div>
     </div>
 
-    <div class="grid2">
+    <div class="card" style="margin-top:16px"><h3>The den · what SAVE keeps</h3><svg id="den" viewBox="0 0 560 118"></svg><div class="legend" id="denrule"></div></div>
+    <div class="grid2" style="margin-top:16px">
       <div class="card">
         <h3>The Keeper's constellation</h3>
         <svg id="sky" viewBox="0 0 560 300"></svg>
@@ -158,6 +159,7 @@ svg{display:block;width:100%;height:auto}
 // ---- echte dagboeken laden: ./keeper.json (The Keeper) en ./bot.json (Pons-papierbot) ----
 const $=id=>document.getElementById(id), usd=v=>"$"+(+v||0).toFixed(0), NS="http://www.w3.org/2000/svg";
 const col={SAVE:"#e8a04a",ALLOCATE:"#5fd4d6",REST:"#6b7078"};
+const denCol={USDG:"#e8a04a",WETH:"#8fa3ff",CBBTC:"#f2d45c"}, denLab=k=>k==="CBBTC"?"cbBTC":k;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ago=t=>{if(!t)return "NO DATA YET";const h=(Date.now()-Date.parse(t))/36e5;return h<1?"UPDATED "+Math.max(1,Math.round(h*60))+" MIN AGO":"UPDATED "+Math.round(h)+"H AGO";};
 async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-store"});return r.ok?await r.json():null;}catch(e){return null;}}
@@ -170,6 +172,20 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
   $("sFees").textContent=usd(T.fees_usd); $("sSaved").textContent=usd(T.pot_usd); $("sBot").textContent=usd(T.bot_value_usd);
   const vs=+T.vs_saving_usd||0; $("sVs").textContent=(vs>=0?"+":"−")+"$"+Math.abs(vs).toFixed(2); $("sVs").style.color=vs>=0?"var(--teal)":"var(--red)";
 
+  // het hol: USDG / WETH / cbBTC, nu tegenover de vaste verdeling
+  const D=K&&K.den, dv=$("den");
+  if(!D){const t=document.createElementNS(NS,"text");t.setAttribute("x",280);t.setAttribute("y",60);t.setAttribute("text-anchor","middle");t.setAttribute("fill","#8f939c");t.setAttribute("font-family","JetBrains Mono, monospace");t.setAttribute("font-size","12");t.textContent="The split den starts with the next round.";dv.appendChild(t);}
+  else{["USDG","WETH","CBBTC"].forEach((k,i)=>{const p=D.parts[k]||{}, pct=+(D.split_pct||{})[k]||0, tg=+(D.targets_pct||{})[k]||0, y=12+i*36, c=denCol[k];
+      const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const q in a)e.setAttribute(q,a[q]);dv.appendChild(e);return e;};
+      el("text",{x:0,y:y+13,fill:c,"font-family":"JetBrains Mono, monospace","font-size":"12"}).textContent=denLab(k);
+      el("rect",{x:70,y:y,width:340,height:18,rx:3,fill:"rgba(236,231,223,.06)"});
+      el("rect",{x:70,y:y,width:Math.max(0,Math.min(100,pct))*3.4,height:18,rx:3,fill:c,opacity:.85});
+      el("line",{x1:70+tg*3.4,x2:70+tg*3.4,y1:y-3,y2:y+21,stroke:"#ece7df","stroke-width":"1.5","stroke-dasharray":"2 2"});
+      const d=(+p.value_usd||0)-(+p.put_in_usd||0), pnl=k==="USDG"?"":(" · "+(d>=0?"+":"−")+"$"+Math.abs(d).toFixed(2));
+      el("text",{x:420,y:y+13,fill:"#b9b3a9","font-family":"JetBrains Mono, monospace","font-size":"11"}).textContent=`${usd(p.value_usd)} · ${pct.toFixed(0)}%${pnl}`;});
+    const vd=+D.vs_dollars_usd||0;
+    $("denrule").innerHTML=`<span>Dashed line = target. WETH + cbBTC vs. just holding dollars: <b style="color:${vd>=0?"var(--teal)":"var(--red)"}">${vd>=0?"+":"−"}$${Math.abs(vd).toFixed(2)}</b> · swap costs so far $${(+D.swap_costs_usd||0).toFixed(2)}</span><span>${esc(D.rule)}</span>`;}
+
   // sterrenbeeld: elke ronde een ster
   const sky=$("sky"), tip=$("tip"); let s=11; const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
   for(let k=0;k<70;k++){const c=document.createElementNS(NS,"circle");c.setAttribute("cx",rnd()*560);c.setAttribute("cy",rnd()*300);c.setAttribute("r",rnd()*.9+.2);c.setAttribute("fill","rgba(236,231,223,.25)");sky.appendChild(c);}
@@ -180,7 +196,7 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
   pts.forEach(p=>{const r=p.r, rej=!r.approved, c=document.createElementNS(NS,"circle"), clr=rej?"#e0705a":(col[r.applied]||"#6b7078");
     c.setAttribute("cx",p.x);c.setAttribute("cy",p.y);c.setAttribute("r",rej?4:3+Math.min(+r.fee_in_usd||0,80)/20);
     c.setAttribute("fill",rej?"none":clr);c.setAttribute("stroke",rej?clr:"none");c.setAttribute("stroke-width","1.5");c.style.cursor="pointer";c.style.filter="drop-shadow(0 0 4px "+clr+")";
-    c.addEventListener("mousemove",e=>{tip.innerHTML=`<b style="color:${clr}">ROUND ${+r.round} · ${esc(rej?r.proposal.action+" · REJECTED":r.applied)}</b><br>Fees in: $${(+r.fee_in_usd).toFixed(2)}${r.amount_usd?` · amount: $${(+r.amount_usd).toFixed(2)}`:""}<br><span style="color:#b9b3a9">${esc(r.proposal.reason)}</span>`;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-300)+"px";tip.style.top=e.clientY+14+"px";});
+    c.addEventListener("mousemove",e=>{tip.innerHTML=`<b style="color:${clr}">ROUND ${+r.round} · ${esc(rej?r.proposal.action+" · REJECTED":r.applied)}</b><br>Fees in: $${(+r.fee_in_usd).toFixed(2)}${r.amount_usd?` · amount: $${(+r.amount_usd).toFixed(2)}`:""}${(r.stash_trades||[]).length?"<br>Den: "+r.stash_trades.map(x=>esc(x.side+" "+denLab(x.asset)+" $"+(+x.usd).toFixed(2))).join(", "):""}<br><span style="color:#b9b3a9">${esc(r.proposal.reason)}</span>`;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-300)+"px";tip.style.top=e.clientY+14+"px";});
     c.addEventListener("mouseleave",()=>tip.style.opacity=0); sky.appendChild(c);});
 
   // dagboek: laatste besluiten + afgewezen voorstellen
@@ -191,7 +207,7 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
     const amt=isRej?(r.proposal.amount_usd?" $"+(+r.proposal.amount_usd).toFixed(2):""):(r.amount_usd?" $"+(+r.amount_usd).toFixed(2):"");
     const d=document.createElement("div"); d.className="entry"+(isRej?" rejected":"");
     d.innerHTML=`<div class="top"><span class="act" style="color:${c}">${esc(isRej?r.proposal.action:r.applied)}${esc(amt)}${isRej?" · REJECTED":""}</span><span>round ${+r.round} · ${esc(r.proposer)}</span></div>
-      <p>${esc(r.proposal.reason)}</p><div class="chips">${show.map(x=>`<span class="chip ${x.ok?"ok":"no"}">${x.ok?"✓":"✗"} ${esc(x.rule)}</span>`).join("")}</div>`;
+      <p>${esc(r.proposal.reason)}</p>${(r.stash_trades||[]).length?`<p style="color:var(--muted);font-size:12px">Den: ${r.stash_trades.map(x=>esc(x.side+" "+denLab(x.asset)+" $"+(+x.usd).toFixed(2))).join(" · ")}</p>`:""}<div class="chips">${show.map(x=>`<span class="chip ${x.ok?"ok":"no"}">${x.ok?"✓":"✗"} ${esc(x.rule)}</span>`).join("")}</div>`;
     j.appendChild(d);});
 
   // bot: papieren boek vs. gewoon USDG houden
@@ -211,6 +227,7 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
   // hunt-scène met de echte stand voeden
   const go=()=>{const H=window.HUNT; if(!H){return setTimeout(go,50);}
     H.S.live=true; H.S.pot=+T.pot_usd||0; H.stageBadge();
+    if(D) H.S.den=["USDG","WETH","CBBTC"].map(k=>[k==="CBBTC"?"BTC":k==="WETH"?"ETH":"USD",+(D.parts[k]||{}).value_usd||0,denCol[k]]);
     P.forEach((p,i)=>H.S.preys.push({name:String(p.coin).slice(0,12),pnl:+p.pnl_pct||0,x:960+20+i*30,y:170+i*45,a:1,gone:0}));
     const seq=[]; R.slice(-8).forEach(r=>seq.push(r.approved?r.applied:"REJECT")); if(!seq.length) seq.push("REST");
     window.HUNT_SET_AUTO(seq);
@@ -326,6 +343,7 @@ function frame(now){
   const dg=ctx.createRadialGradient(denX,GROUND,2,denX,GROUND,denR*1.6); dg.addColorStop(0,"rgba(255,194,122,.55)"); dg.addColorStop(1,"rgba(255,194,122,0)");
   ctx.fillStyle=dg; ctx.beginPath(); ctx.arc(denX,GROUND,denR*1.6,Math.PI,0); ctx.fill();
   ctx.font="10px JetBrains Mono, monospace"; ctx.fillStyle="#8f939c"; ctx.fillText("DEN · $"+Math.round(S.pot),denX-30,GROUND+18);
+  if(S.den){let x=denX-24; S.den.forEach(([lab,v,c])=>{const h=Math.min(72,4+Math.sqrt(Math.max(0,v))*3.2);ctx.fillStyle=c; ctx.globalAlpha=.9; for(let y=0;y<h;y+=5) ctx.fillRect(x,GROUND-y-4,13,3); ctx.globalAlpha=1;ctx.fillStyle="#8f939c"; ctx.font="8px JetBrains Mono, monospace"; ctx.fillText(lab,x-2,GROUND+30); x+=17;});ctx.font="10px JetBrains Mono, monospace";}
 
   // prooi (top 3 van de bot)
   S.preys.forEach((p,i)=>{
