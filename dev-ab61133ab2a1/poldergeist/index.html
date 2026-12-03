@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
 <meta name="robots" content="noindex,nofollow" />
-<title>POLDERGEIST (ASCII look test)</title>
+<title>POLDERGEIST</title>
 <style>
   :root{--amber:#ffcf7a;--ink:#d8d4c8;--mut:#8a8678;--line:#5a5a5a;--mono:"DejaVu Sans Mono",Menlo,Consolas,"Courier New",monospace;--sans:"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   *{box-sizing:border-box;margin:0;padding:0}
@@ -81,7 +81,7 @@
   body.paper #mm canvas{border-color:#b8b4a8}
   body.paper .slot .ic{filter:brightness(.55) saturate(1.4)}
   /* inventory */
-  #inv{position:fixed;right:8px;top:150px;display:none;grid-template-columns:200px 236px;gap:10px;padding:8px 10px 10px;z-index:5;font-size:10px}
+  #inv{position:fixed;right:8px;top:208px;display:none;grid-template-columns:200px 236px;gap:10px;padding:8px 10px 10px;z-index:5;font-size:10px}
   #inv .ih{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#e8dcc0;letter-spacing:.08em}
   #inv .ih button{background:none;border:1px solid var(--line);color:#bbb;width:22px;height:20px;cursor:pointer;font:11px var(--mono)}
   #inv .sec{color:#8a8678;margin:4px 0 3px;letter-spacing:.1em}#inv .hint{letter-spacing:0;color:#5a5850}
@@ -98,11 +98,49 @@
   #tip{position:fixed;display:none;z-index:9;pointer-events:none;padding:6px 9px;max-width:260px;font-size:11px;line-height:1.45}
   #tip .tn{font-weight:bold;font-size:12px}#tip .tt{color:#8a8678;margin-bottom:3px}#tip .st{color:#9ab8ff}#tip .tv{color:#a08a50;margin-top:3px}#tip .tc{color:#888;border-top:1px solid #333;margin-top:4px;padding-top:3px}#tip .th{color:#5a5850;margin-top:3px}
   #invbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
+  .lbl .lv{margin-left:3px}
+  .lbl.npc{color:#ffe7a8;font-size:11px}.lbl.npc .role{color:#c8b890;font-size:9px}.lbl.npc .mk{display:block;font:bold 22px var(--mono);color:#ffd84a;text-shadow:0 0 8px #a06000,0 0 3px #000;line-height:1}
+  #quest{position:fixed;right:8px;top:146px;width:158px;padding:4px 6px;font-size:10px;display:none;pointer-events:none}
+  #quest .qh{color:#ffd84a;letter-spacing:.06em;margin-bottom:2px}#quest b{color:#fff;font-weight:normal}#quest .qw{color:#8a8678;font-size:9px}#quest .qd{color:#8fe07a}
+  #zone{position:fixed;left:50%;top:13%;transform:translateX(-50%);text-align:center;font:bold 26px var(--mono);letter-spacing:.18em;color:#e8dcc0;text-shadow:0 0 12px #000,0 0 4px #000;pointer-events:none;opacity:0;white-space:nowrap}
+  #zone small{display:block;font:12px var(--mono);letter-spacing:.1em;color:#a8a090}
+  #zone.pop{animation:zpop 4s ease-out}@keyframes zpop{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
+  #prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);padding:4px 10px;font-size:12px;color:#ffe7a8;display:none;pointer-events:none}
+  #cast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);width:200px;height:8px;border:1px solid #7ab8ff;display:none;pointer-events:none}#cast i{display:block;height:100%;background:#7ab8ff}
+  .slot .n{position:absolute;right:2px;bottom:0;font-size:9px;color:#ddd}
+  #npc{position:fixed;left:8px;top:112px;width:330px;max-height:calc(100% - 270px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:11px}
+  #npc .ih,#tal .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.04em}
+  #npc .ih span{color:#a89870;font-size:10px}
+  #npc button,#tal button,#inv .ih button{background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);cursor:pointer;padding:2px 8px;touch-action:manipulation}
+  #npc button:disabled,#tal button:disabled{color:#555;cursor:default}
+  #npc .ih button,#tal .ih button{padding:1px 6px}
+  #npctxt{color:#cfc8b4;margin:6px 0 8px;line-height:1.45}#npctxt i{color:#8a8678}
+  #npc .row{display:flex;align-items:center;gap:7px;padding:4px 2px;border-bottom:1px dotted #2a2a2a}
+  #npc .row .g{font:bold 17px var(--mono);width:16px;text-align:center}#npc .row .nm{flex:1;color:#ddd}#npc .row small{display:block;color:#7a766a;font-size:9px}
+  #npc .row .pr{font-weight:normal;color:#e8c060}#npc .up{color:#6ad04a;font-style:normal}
+  #npc .qbox{border:1px solid #5a4a20;background:rgba(60,45,10,.35);padding:6px 8px;color:#eee;margin-bottom:6px;line-height:1.5}#npc .qbox b{color:#ffd84a;font-weight:normal;letter-spacing:.06em;margin-right:4px}#npc .qbox span{color:#b8a880;font-size:10px}#npc .qbox.done{border-color:#3a6a2a;background:rgba(20,60,10,.35)}
+  #npc .wide{width:100%;padding:6px;color:#ffe7a8;border-color:#8a7430;margin-top:6px}#npc .wide.dim{color:#aaa;border-color:var(--line)}
+  #npc .gold{margin-top:7px;color:#8a8678;text-align:right}#npc .gold b{color:#e8c060;font-weight:normal}
+  #tal{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:640px;max-width:calc(100% - 16px);max-height:calc(100% - 160px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:10px}
+  #talpts{color:#ffd84a;font-size:10px;letter-spacing:0}
+  #taltrees{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+  #tal .sec{color:#8a8678;letter-spacing:.1em;margin-bottom:4px}
+  .talent{position:relative;border:1px solid #2e2e2e;padding:5px 32px 5px 6px;margin-bottom:5px;background:#0a0a0a}.talent.has{border-color:#6a5a2a}
+  .talent .tn{color:#e8dcc0}.talent .tn span{color:#ffd84a;margin-left:4px}.talent .td{color:#8a8678;margin-top:2px}
+  .talent button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;padding:0!important}
+  #talbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
+  #wmap{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
+  #wmap canvas{width:min(92vw,92vh);height:min(92vw,92vh);border:1px solid #555;image-rendering:pixelated}
+  #wmap .wh{position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#aaa;font-size:10px}
+  body.paper #mm canvas,body.paper #wmap canvas{filter:invert(.92) hue-rotate(180deg) brightness(1.1)}
   @media (max-width:760px){
     #inv{left:4px;right:4px;top:60px;grid-template-columns:1fr;max-height:calc(100% - 120px);overflow:auto}#inv .ih{grid-column:1}
     #gear{grid-template-columns:repeat(7,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
     #chat{width:200px}#log{height:58px}#chat .tabs b{padding:1px 4px}
     #mm canvas{width:96px;height:72px}#stats{display:none}#mm .mmi span:last-child{display:none}
+    #quest{top:100px;width:104px;font-size:9px}#quest .qw{display:none}
+    #npc{left:4px;right:4px;width:auto;top:104px;max-height:52%}#inv{z-index:7}#tal{top:56px}#taltrees{grid-template-columns:1fr}
+    #prompt{bottom:auto;top:46%}#zone{font-size:17px}#cast{bottom:auto;top:52%}
     .pf{min-width:132px}.pf .row b{min-width:48px}
     #hotbar{bottom:auto;top:auto;left:auto;right:8px;transform:none;bottom:46px}
     .slots{display:grid;grid-template-columns:repeat(3,48px)}.slot{width:48px;height:48px}.slot.empty{display:none}
@@ -114,7 +152,11 @@
 <body>
 <div id="party"></div>
 <div id="stats"></div>
-<div id="mm" class="box"><canvas width="300" height="220"></canvas><div class="mmi"><span id="coords">X: 0 Y: 0</span><span>Players: 1</span></div></div>
+<div id="mm" class="box"><canvas width="300" height="220"></canvas><div class="mmi"><span id="coords">Zwartveen</span><span>M: map</span></div></div>
+<div id="quest" class="box"></div>
+<div id="zone"></div>
+<div id="prompt" class="box"></div>
+<div id="cast"><i></i></div>
 <div id="labels"></div>
 <div id="toast"></div>
 <div id="vign"></div>
@@ -123,31 +165,31 @@
 <div id="inv" class="box">
   <div class="ih"><b>GEERT · TURFSTEKER</b><button data-a="close">✕</button></div>
   <div class="ic1"><div class="sec">EQUIPPED</div><div id="gear"></div><div class="sec">CHARACTER</div><div id="cstats"></div></div>
-  <div class="ic2"><div class="sec">BAG <span class="hint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="junk">Salvage all common</button></div>
+  <div class="ic2"><div class="sec">BAG <span class="hint" id="baghint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="junk">Sell all common</button></div>
 </div>
 <div id="tip" class="box"></div>
+<div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
+<div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
+<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">THE POLDER · click to close</div></div>
 <div id="chat" class="box">
   <div class="tabs"><b class="on">General</b><b>Party</b><b>Trade</b><b>System</b></div>
   <div id="log"></div>
   <div class="say">Say: <i>_</i></div>
 </div>
 <div id="hotbar" class="box">
-  <div id="xpt">LV 11 · 0 / 1,000 XP</div>
+  <div id="xpt">LV 1</div>
   <div class="xpbar"><i></i></div>
   <div class="slots">
     <div class="slot" data-a="bolt"><span class="k">1</span><span class="ic" style="color:#ffb040">*</span><i class="cd"></i></div>
     <div class="slot" data-a="sweep"><span class="k">2</span><span class="ic" style="color:#e8d090">@</span><i class="cd"></i></div>
+    <div class="slot" data-a="hp"><span class="k">3</span><span class="ic" style="color:#ff5a4a">!</span><b class="n" id="php">0</b><i class="cd"></i></div>
+    <div class="slot" data-a="mp"><span class="k">4</span><span class="ic" style="color:#5a8aff">!</span><b class="n" id="pmp">0</b><i class="cd"></i></div>
+    <div class="slot" data-a="ret"><span class="k">5</span><span class="ic" style="color:#9fd0ff">§</span><b class="n" id="pret">0</b></div>
     <div class="slot" data-a="swing"><span class="k">␣</span><span class="ic" style="color:#d8d8d8">/</span></div>
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
-    <div class="slot empty"><span class="k">5</span><span class="ic">·</span></div>
-    <div class="slot empty"><span class="k">6</span><span class="ic">·</span></div>
-    <div class="slot empty"><span class="k">7</span><span class="ic">·</span></div>
-    <div class="slot empty"><span class="k">8</span><span class="ic">·</span></div>
-    <div class="slot empty"><span class="k">9</span><span class="ic">·</span></div>
-    <div class="slot empty"><span class="k">0</span><span class="ic">·</span></div>
   </div>
 </div>
-<div id="menu"><button class="box" id="invbtn" data-a="inv" title="Bag (I)">▣</button><button class="box" data-a="mute" title="Sound (M)">♪</button><button class="box" data-a="paper" title="Paper / night (P)">◐</button><button class="box" data-a="ascii" title="Toggle ASCII (Tab)">A</button><button class="box" title="Menu">☰</button></div>
+<div id="menu"><button class="box" id="invbtn" data-a="inv" title="Bag (I)">▣</button><button class="box" id="talbtn" data-a="tal" title="Talents (T)">✦</button><button class="box" data-a="map" title="World map (M)">◎</button><button class="box" data-a="mute" title="Sound (K)">♪</button><button class="box" data-a="paper" title="Paper / night (P)">◐</button><button class="box" data-a="ascii" title="Toggle ASCII (Tab)">A</button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>
