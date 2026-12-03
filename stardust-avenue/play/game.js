@@ -6,6 +6,7 @@ import { UnrealBloomPass } from './lib/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from './lib/addons/postprocessing/OutputPass.js';
 import { CARD, LINES, drawCards, lineCount } from './cards.js?v=3';
 import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=5';
+import { today, seedOf, seeded, dailyChar, scoreOf, nameOf, me, newName, submitRun, fetchBoard, boardHtml } from './board.js?v=1';
 
 // ---------------------------------------------------------------- run config (character, map, loadout)
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), QS = new URLSearchParams(location.search), DEV = LOCAL && QS.has('dev');
@@ -17,7 +18,12 @@ const SAVE = loadSave();
 }
 const selKey = () => JSON.stringify([SAVE.sel, SAVE.cos.jacket]);
 const LOADED_SEL = selKey();
-const MAP = MAPS[SAVE.sel.map], CHAR = CHARS[SAVE.sel.char], TH = MAP.theme, MODE = MAP.mode;
+// daily run (#daily): Crimson Docks survival, the day's fighter, base pistol, no upgrades; the world and the
+// card draws use a seed from the date, so everyone plays the same city today (board: board.js)
+const DAY = today(), DAILY = location.hash === '#daily';
+if (DAILY) Math.random = seeded(seedOf('stardust-' + DAY));
+const MAP = DAILY ? MAPS.docks : MAPS[SAVE.sel.map], CHAR = CHARS[DAILY ? dailyChar(DAY) : SAVE.sel.char], TH = MAP.theme, MODE = MAP.mode;
+const ULV = k => (DAILY ? 0 : SAVE.weapons[k].lvl);
 const RIFT_GOAL = 6;
 const JACKET = (DEV && JACKETS[QS.get('jacket')]) || JACKETS[SAVE.cos.jacket] || JACKETS.standard, LOOK = { ...CHAR.look, ...(JACKET.look || {}) };
 document.body.classList.add('mode-' + MODE);
@@ -37,6 +43,7 @@ const Z_START = 14, Z_END = MAP.zEnd, ROAD = 7, CURB = 12.5;
 const MISSION_TIME = MAP.time;
 const GEAR_SPOTS = MODE === 'mission' ? [[-9.5, -38], [4.5, -84], [-3, -128], [10, -170], [-8.5, -213]] : [];
 const EVAC = { x: 0, z: Z_END + 18 };
+const SHIP = { x: EVAC.x + 4.6, z: EVAC.z - 3.5 };   // the starship on its launch pad (mission finale)
 const WEAPONS = {
   pistol:  { name: 'PULSE PISTOL', short: 'PULSE', dmg: 38, rate: 0.24, mag: 12, reserve: Infinity, pellets: 1, spread: 0.025, reload: 1.0, shake: 0.12, knock: 0.15, col: 0x9ff4ff, rune3: 'Pulses pierce +1 Hollow' },
   smg:     { name: 'COMET SMG', short: 'COMET', dmg: 21, rate: 0.075, mag: 32, reserve: 96, pellets: 1, spread: 0.075, reload: 1.4, shake: 0.07, knock: 0.07, col: 0xffb347, rune3: 'Comet rounds ignite Hollows' },
@@ -400,7 +407,7 @@ function buildProps() {
   makeHoverCar(5.4, -6, -0.08, { glow: 0x3fd0ff });
   makeCar(-5.8, -44, 0.05, { burning: true });
   for (const [x, z, s] of CRATERS) buildCrater(x, z, s);
-  const keepClear = [[0, 0, 7], [EVAC.x, EVAC.z, 7], ...GEAR_SPOTS.map(([x, z]) => [x, z, 3]), ...CRATERS.map(([x, z]) => [x, z, 5])];
+  const keepClear = [[0, 0, 7], [EVAC.x, EVAC.z, 7], [SHIP.x, SHIP.z, 6], ...GEAR_SPOTS.map(([x, z]) => [x, z, 3]), ...CRATERS.map(([x, z]) => [x, z, 5])];
   const clear = (x, z, r = 3.5) => keepClear.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + r);
   for (let z = -40; z > Z_END + 22; z -= rand(8, 14)) {
     if (Math.random() < 0.25) continue;
@@ -800,9 +807,65 @@ function addPickup(type, x, z, extra = {}) {
 function setTaken(p, v) { p.taken = v; p.g.visible = !v; if (p.spot) p.spot.off = v; }
 
 // evac
-const evac = { van: null, ring: null, flare: null, spot: null };
+const evac = { ship: null, flame: null, engine: null, ring: null, flare: null, spot: null };
+function buildShip() {
+  const pad = new THREE.Group(); pad.position.set(SHIP.x, 0, SHIP.z); scene.add(pad);
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.5, 0.22, 40), mat(0x1a1d2a, { metalness: 0.6, roughness: 0.4 }));
+  deck.position.y = 0.11; deck.receiveShadow = true; pad.add(deck);
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+  for (const [r, w] of [[3.05, 0.07], [1.9, 0.04]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r, w, 6, 64), gold); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.24; pad.add(ring); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, l = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9ff4ff })); l.position.set(Math.sin(a) * 3.05, 0.32, Math.cos(a) * 3.05); pad.add(l); }
+  addBox(SHIP.x, SHIP.z, 2.6, 2.6);
+  // the ship: white hull, cyan nose, the EazyD gold ring around its middle
+  const sh = new THREE.Group(); sh.position.y = 0.22; pad.add(sh); evac.ship = sh;
+  const hull = mat(0xdfe6f2, { metalness: 0.5, roughness: 0.35 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.15, 4.2, 20), hull); body.position.y = 3.0; sh.add(body);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.0, 20), mat(0x2bb5d8, { emissive: 0x0a4a60, emissiveIntensity: 1, metalness: 0.4, roughness: 0.3 })); nose.position.y = 6.1; sh.add(nose);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.12, 10, 48), mat(0xffb347, { emissive: 0xffb347, emissiveIntensity: 0.8 })); band.position.y = 3.7; band.rotation.x = Math.PI / 2 - 0.28; sh.add(band);
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * TAU + 0.5;
+    const w = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9ff4ff })); w.position.set(Math.sin(a) * 0.86, 4.5, Math.cos(a) * 0.86); sh.add(w);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.7, 1.2), mat(0x2a1460, { emissive: 0x5a2ad0, emissiveIntensity: 0.5 }));
+    fin.position.set(Math.sin(a + 1) * 1.2, 1.5, Math.cos(a + 1) * 1.2); fin.rotation.y = a + 1; sh.add(fin);
+  }
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.85, 0.6, 16), mat(0x2a2d38, { metalness: 0.7, roughness: 0.4 })); bell.position.y = 0.6; sh.add(bell);
+  sh.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  evac.flame = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.6, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  evac.flame.rotation.x = Math.PI; evac.flame.position.y = -0.9; evac.flame.visible = false; sh.add(evac.flame);
+  evac.engine = addGlow(0xffb347, 3, SHIP.x, 0.5, SHIP.z, 0);
+}
+function resetShip() {
+  if (!evac.ship) return;
+  evac.ship.position.y = 0.22; evac.flame.visible = false; evac.engine.material.opacity = 0; evac.engine.position.y = 0.5; evac.engine.scale.setScalar(3);
+  pm.root.visible = true;
+}
+function readyLaunch() {
+  G.launch = { phase: 'ready', t: 0 };
+  popup('BOARD THE STARSHIP', '#38ffc8'); Sfx.level();
+}
+function updateLaunch(dt) {
+  const L = G.launch; if (!L || !evac.ship) return;
+  L.t += dt;
+  if (L.phase === 'ready') {
+    evac.engine.material.opacity = 0.35 + Math.sin(G.t * 6) * 0.2;
+    if (Math.hypot(P.x - SHIP.x, P.z - SHIP.z) < 4.2) {
+      L.phase = 'lift'; L.t = 0; P.invT = 99; P.dashT = 0; pm.root.visible = false;
+      popup('LIFT OFF', '#ffb347'); Sfx.roar(); G.shake = 0.5; buzz(150);
+      shockwave(14, 9999); stardust(SHIP.x, 1, SHIP.z, 80, 3, 3);
+    }
+    return;
+  }
+  const y = 0.22 + Math.max(0, L.t - 0.7) ** 2 * 3.4;
+  evac.ship.position.y = y;
+  evac.flame.visible = true; evac.flame.scale.set(1, 1 + Math.random() * 0.4 + Math.min(L.t, 2), 1);
+  evac.engine.material.opacity = 1; evac.engine.position.y = y + 0.3; evac.engine.scale.setScalar(4 + L.t * 2.5);
+  G.shake = Math.max(G.shake, L.t < 0.7 ? 0.3 : 0.12);
+  if (Math.random() < dt * 40) stardust(SHIP.x + rand(-0.8, 0.8), y + 0.2, SHIP.z + rand(-0.8, 0.8), 3, 1, 3);
+  P.x = SHIP.x; P.z = SHIP.z + 2;
+  if (L.t > 3.4 && G.winT <= 0) G.winT = 0.05;
+}
 function buildEvac() {
-  evac.van = makeCar(EVAC.x + 2.5, EVAC.z - 3, Math.PI / 2, { van: true, color: 0x2c3a2c });
+  buildShip();
   evac.ring = addPool(0x3dff8a, 8, EVAC.x, EVAC.z, 0.0);
   evac.flare = addGlow(0x3dff8a, 2.5, EVAC.x - 1.5, 0.4, EVAC.z + 1, 0);
   evac.spot = { pos: new THREE.Vector3(EVAC.x, 2, EVAC.z), color: new THREE.Color(0x3dff8a), intensity: 80, dist: 16, off: true, flicker: true };
@@ -1073,8 +1136,8 @@ const cross = $('cross');
 
 // ---------------------------------------------------------------- game state
 const G = { state: 'title', time: MISSION_TIME, gears: 0, kills: 0, spawnT: 4, shake: 0, hurt: 0, cp: null, t: 0, popupT: 0, deadT: 0,
-  pendingCards: 0, slowT: 0, rerolls: 1 + (SAVE.supporter ? 1 : 0), novaKills: 0, blasts: [], shockCd: 0, hand: [], roar: 0, roarSlow: 0, flash: 0,
-  finale: false, sealed: 0, boss: null, winT: 0, riftT: 3, wave: 1, banked: false, nadeT: 0, bossSpawned: false };
+  pendingCards: 0, slowT: 0, rerolls: 1 + (SAVE.supporter && !DAILY ? 1 : 0), novaKills: 0, blasts: [], shockCd: 0, hand: [], roar: 0, roarSlow: 0, flash: 0,
+  finale: false, launch: null, sealed: 0, boss: null, winT: 0, riftT: 3, wave: 1, banked: false, nadeT: 0, bossSpawned: false };
 const ROAR_NEED = 220;
 function resetPlayer() {
   Object.assign(P, { x: 0, z: 2, hp: CHAR.hp, maxHp: CHAR.hp, stamina: 100, lvl: 1, xp: 0, aim: Math.PI, owned: ['pistol'], cur: 'pistol',
@@ -1082,9 +1145,9 @@ function resetPlayer() {
     wkills: { pistol: 0, smg: 0, shotgun: 0, rail: 0 }, nades: CHAR.nades, aimX: 0, aimZ: -10,
     fireT: 0, reloadT: 0, walk: 0, dead: false, perks: {}, bonus: [], secondUsed: false, invT: 0, dashT: 0, dashCharges: 1, dashCd: 0, dashDir: [0, -1] });
   pm.body.rotation.set(0, 0, 0); pm.body.position.y = 0;
-  P.ammo.pistol.mag = Math.round(WEAPONS.pistol.mag * upMag(SAVE.weapons.pistol.lvl));
-  const sec = SAVE.sel.secondary;
-  if (sec && WEAPONS[sec]) { P.owned.push(sec); P.ammo[sec] = { mag: Math.round(WEAPONS[sec].mag * upMag(SAVE.weapons[sec].lvl)), reserve: WEAPONS[sec].reserve }; }
+  P.ammo.pistol.mag = Math.round(WEAPONS.pistol.mag * upMag(ULV('pistol')));
+  const sec = DAILY ? null : SAVE.sel.secondary;
+  if (sec && WEAPONS[sec]) { P.owned.push(sec); P.ammo[sec] = { mag: Math.round(WEAPONS[sec].mag * upMag(ULV(sec))), reserve: WEAPONS[sec].reserve }; }
 }
 const xpNeed = () => 150 + (P.lvl - 1) * 110;
 const elapsed = () => MISSION_TIME - G.time;
@@ -1095,10 +1158,10 @@ const kb = zb => (zb.type === 'boss' ? 0 : zb.type === 'brute' ? 0.3 : 1);
 const pk = id => P.perks[id] || 0;
 const hasBonus = line => P.bonus.includes(line);
 const stat = {
-  dmg: () => (1 + 0.15 * pk('hollow')) * (1 + 0.2 * (runeLvl(P.cur) - 1)) * upDmg(SAVE.weapons[P.cur].lvl),
+  dmg: () => (1 + 0.15 * pk('hollow')) * (1 + 0.2 * (runeLvl(P.cur) - 1)) * upDmg(ULV(P.cur)),
   rate: w => w.rate / ((1 + 0.12 * pk('trigger')) * (1 + 0.15 * (runeLvl(P.cur) - 1))),
   reload: w => w.reload * Math.pow(0.75, pk('hands')),
-  mag: w => Math.round(w.mag * (1 + 0.3 * pk('pockets')) * upMag(SAVE.weapons[w.key].lvl)),
+  mag: w => Math.round(w.mag * (1 + 0.3 * pk('pockets')) * upMag(ULV(w.key))),
   speed: () => (1 + 0.1 * pk('fleet')) * CHAR.speed,
   pellets: (key, w) => w.pellets + (key === 'shotgun' ? 3 * pk('buckshot') + (runeLvl('shotgun') >= 3 ? 3 : 0) : 0),
   crit: () => 0.1 * pk('headhunt'),
@@ -1121,7 +1184,7 @@ function loadCheckpoint() {
   G.roar = c.roar || 0; P.wkills = c.wkills; P.nades = c.nades; clearNades();
   clearMotes();
   G.gears = c.gears; G.time = c.time; G.kills = c.kills; G.rerolls = c.rerolls; G.novaKills = c.novaKills; G.pendingCards = 0; G.slowT = 0;
-  G.finale = !!c.finale; G.sealed = c.sealed || 0; G.boss = null; G.winT = 0; G.bossSpawned = false;
+  G.finale = !!c.finale; G.sealed = c.sealed || 0; G.boss = null; G.winT = 0; G.bossSpawned = false; G.launch = null; resetShip();
   for (let i = pickups.length - 1; i >= 0; i--) {
     if (i >= G.cpTaken.length) { scene.remove(pickups[i].g); pickups.splice(i, 1); }
     else setTaken(pickups[i], G.cpTaken[i]);
@@ -1234,7 +1297,7 @@ function killZombie(zb, dx, dz) {
     G.boss = null; if (zb.warn) { scene.remove(zb.warn); zb.warn = null; }
     dropMotes(zb.x, zb.z, 60, 4, 5); G.roarSlow = 1; G.flash = 1; G.shake = 1; Sfx.roar();
     ringFx(zb.x, zb.z, 12, 0xff3d6a); stardust(zb.x, 2, zb.z, 160, 7, 8);
-    if (MODE === 'mission') G.winT = 2.2; else popup('STARGAZER DOWN', '#ffb347');
+    if (MODE === 'mission') readyLaunch(); else popup('STARGAZER DOWN', '#ffb347');
   }
   if (zb.type === 'bomber' && !zb.blown) { zb.blown = true; G.blasts.push({ x: zb.x, z: zb.z, r: 3, dmg: 90, col: 0xff5ad0, t: 0.1, hurtsPlayer: 28 }); }
   if (Math.random() < (zb.type === 'brute' ? 0.5 : 0.03)) addPickup('nade', zb.x + rand(-0.5, 0.5), zb.z + rand(-0.5, 0.5));
@@ -1786,7 +1849,7 @@ function showConstellation(line) {
 $('rerollBtn').addEventListener('click', rerollCards);
 function start() {
   Sfx.init(); if ((G.state === 'title' || G.state === 'hub')) G.blend = 1; G.state = 'play'; show(null); $('hud').classList.remove('hidden');
-  popup(MODE === 'mission' ? 'FIND 5 STAR CORES' : MODE === 'rifts' ? `SEAL ${RIFT_GOAL} RIFTS` : 'SURVIVE', '#3fd0ff');
+  popup(DAILY ? 'DAILY RUN · SURVIVE' : MODE === 'mission' ? 'FIND 5 STAR CORES' : MODE === 'rifts' ? `SEAL ${RIFT_GOAL} RIFTS` : 'SURVIVE', '#3fd0ff');
   if (SAVE.music) Sfx.startMusic();
 }
 function bankDust(won) {
@@ -1795,7 +1858,7 @@ function bankDust(won) {
   let d = G.kills + tier() * 20 + (won ? 150 : 0) + (MODE === 'survival' ? Math.floor(elapsed() / 6) : 0);
   d = Math.round(d * SUP_DUST());
   SAVE.dust += d; SAVE.runs++;
-  if (won) { SAVE.wins[SAVE.sel.map] = (SAVE.wins[SAVE.sel.map] || 0) + 1; const t = Math.floor(elapsed()); if (MODE !== 'survival' && (!SAVE.best[SAVE.sel.map] || t < SAVE.best[SAVE.sel.map])) SAVE.best[SAVE.sel.map] = t; }
+  if (won && !DAILY) { SAVE.wins[SAVE.sel.map] = (SAVE.wins[SAVE.sel.map] || 0) + 1; const t = Math.floor(elapsed()); if (MODE !== 'survival' && (!SAVE.best[SAVE.sel.map] || t < SAVE.best[SAVE.sel.map])) SAVE.best[SAVE.sel.map] = t; }
   storeSave(SAVE); G.bankedDust = d;
   return d;
 }
@@ -1857,6 +1920,16 @@ function die(title, sub) {
   P.dead = true; G.state = 'dying'; G.deadT = 0; mouse.down = false;
   $('deadTitle').textContent = title; $('deadSub').textContent = sub;
   $('deadDust').textContent = `✦ ${previewDust()} stardust if you leave now`;
+  if (DAILY) dailyEnd(false, 'deadBoard');
+}
+function dailyEnd(won, id) {
+  const secs = Math.min(Math.floor(elapsed()), MISSION_TIME), kills = G.kills, score = scoreOf(kills, secs, won);
+  const p = me(SAVE), best = p.best[DAY] || 0, el = $(id);
+  if (score > best) p.best[DAY] = score;
+  storeSave(SAVE);
+  const head = extra => `<h4>DAILY RUN · SCORE ${score}${extra}</h4>`;
+  el.classList.remove('hidden'); el.innerHTML = head(best && score > best ? ' · NEW BEST' : '') + '<p class="bmsg">Sending to the board…</p>';
+  submitRun(SAVE, DAY, kills, secs, won).then(d => { el.innerHTML = head(d.you ? ` · RANK ${d.you.rank}` : '') + boardHtml(d, nameOf(p.name)); });
 }
 function win() {
   G.state = 'win'; show('win'); mouse.down = false;
@@ -1865,9 +1938,10 @@ function win() {
   $('winTitle').textContent = MODE === 'survival' ? 'SURVIVED' : MODE === 'rifts' ? 'RIFTS SEALED' : 'EVACUATED';
   $('winStats').innerHTML = `${G.kills} kills · LV.${P.lvl} · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}<br><b class="dust">+${d} ✦ stardust</b>`;
   Sfx.constellation();
+  if (DAILY) dailyEnd(true, 'winBoard');
 }
 const goHash = () => 'go=' + [SAVE.sel.char, SAVE.sel.map, SAVE.sel.secondary || ''].join(',');
-function restart() { if (G.state !== 'title' && G.state !== 'hub') bankDust(false); try { location.hash = goHash(); } catch (e) {} location.reload(); }
+function restart() { if (G.state !== 'title' && G.state !== 'hub') bankDust(false); try { location.hash = DAILY ? 'daily' : goHash(); } catch (e) {} location.reload(); }
 function toHub() { bankDust(false); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} location.reload(); }
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
   Sfx.init(); const a = b.dataset.act;
@@ -1876,11 +1950,27 @@ document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click',
   if (a === 'restart') restart();
   if (a === 'hub') toHub();
 }));
+// install as an app (Android/desktop Chrome offer this; on iPhone it is Share > Add to Home Screen)
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').classList.remove('hidden'); });
+$('installBtn').addEventListener('click', () => { if (!installEvt) return; installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; $('installBtn').classList.add('hidden'); }); });
 $('startBtn').addEventListener('click', () => { Sfx.init(); if (IS_TOUCH) goFullscreen(); openHub(); });
 // ---------------------------------------------------------------- hub: character, armory, map
 const hex = n => '#' + n.toString(16).padStart(6, '0');
-function openHub() { G.state = 'hub'; renderHub(); show('hub'); }
+let hubBoard = null;
+function openHub() {
+  G.state = 'hub'; me(SAVE); storeSave(SAVE); hubBoard = null; renderHub(); show('hub');
+  fetchBoard(SAVE, DAY).then(d => { hubBoard = d; renderDaily(); });
+}
+function renderDaily() {
+  const c = CHARS[dailyChar(DAY)], best = me(SAVE).best[DAY], my = nameOf(me(SAVE).name);
+  $('hubDaily').innerHTML = `<button class="hcard daily" data-daily="1" style="--lc:#ffb347"><em>TODAY · ${DAY} (UTC)</em><b>DAILY RUN</b>
+    <p>The same city and the same card draws for everyone today. ${c.name} with a basic Pulse Pistol, no upgrades. Survive 8:00 on ${MAPS.docks.name}.</p>
+    <span class="tag">${best ? `YOUR BEST TODAY · ${best}` : 'SCORE = KILLS ×10 + SECONDS ×5 + 1000 FOR SURVIVING'}</span></button>
+    <div class="dboard"><h4>TODAY'S TOP 10 <small>you play as <b>${my}</b></small> <button id="nameBtn" class="mini">new name</button></h4>${hubBoard ? boardHtml(hubBoard, my) : '<p class="bmsg">Loading today\'s board…</p>'}</div>`;
+}
 function renderHub() {
+  renderDaily();
   $('hubDust').textContent = SAVE.dust;
   $('hubChars').innerHTML = Object.entries(CHARS).map(([k, c]) => {
     const own = SAVE.chars[k], sel = SAVE.sel.char === k;
@@ -1930,6 +2020,8 @@ $('hub').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.char) { if (SAVE.chars[d.char]) { SAVE.sel.char = d.char; Sfx.click(); } else if (spend(CHARS[d.char].cost)) { SAVE.chars[d.char] = true; SAVE.sel.char = d.char; } }
+  else if (d.daily) { storeSave(SAVE); try { location.hash = 'daily'; } catch (err) {} location.reload(); return; }
+  else if (b.id === 'nameBtn') { newName(SAVE); Sfx.click(); }
   else if (d.map) { SAVE.sel.map = d.map; Sfx.click(); }
   else if (d.buy) { if (spend(ARMORY[d.buy].cost)) { SAVE.weapons[d.buy].own = true; if (!SAVE.sel.secondary) SAVE.sel.secondary = d.buy; } }
   else if (d.up) { const a = SAVE.weapons[d.up]; if (a.lvl < MAX_UP && spend(upCost(d.up, a.lvl))) a.lvl++; }
@@ -2229,9 +2321,10 @@ function updateCamera(dt, snap = false) {
   const tx = P.x * 0.75 + Math.sin(P.aim) * lead, tz = P.z + Math.cos(P.aim) * lead - 2;
   const k = snap ? 1 : 1 - Math.pow(0.02, dt);
   const portrait = camera.aspect < 0.8;
-  camLook.x = lerp(camLook.x, tx, k); camLook.z = lerp(camLook.z, tz, k); camLook.y = 0;
+  const lift = G.launch && G.launch.phase === 'lift' && evac.ship ? evac.ship.position.y : 0;
+  camLook.x = lerp(camLook.x, tx, k); camLook.z = lerp(camLook.z, tz, k); camLook.y = lift * 0.75;
   const zoom = !portrait && innerHeight < 500 ? 0.8 : 1;   // phones held sideways: closer camera, bigger fighters
-  camPos.set(camLook.x, portrait ? 27 : 30 * zoom, camLook.z + (portrait ? 11 : 19 * zoom));
+  camPos.set(camLook.x, (portrait ? 27 : 30 * zoom) + lift * 0.75, camLook.z + (portrait ? 11 : 19 * zoom));
   // cinematic title shot: low in the street, looking up at the ringed planet
   titlePos.set(Math.sin(G.t * 0.12) * 2.2, 2.6 + Math.sin(G.t * 0.2) * 0.3, P.z + 7);
   titleLook.set(Math.sin(G.t * 0.1) * 1.5, portrait ? 11 : 9.5, P.z - 40);
@@ -2267,7 +2360,7 @@ function updateHUD() {
   const lh = linesHtml(); if (hudCache.lines !== lh) { hudCache.lines = lh; $('hudLines').innerHTML = lh; }
   const s = Math.ceil(G.time); setText('timer', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
   $('timer').classList.toggle('low', G.time < 60);
-  setText('obj', MODE === 'survival' ? 'Survive' : MODE === 'rifts' ? 'Seal the rifts' : G.finale ? 'Defeat the Stargazer' : G.gears >= 5 ? 'Reach the launch point' : 'Find the star cores');
+  setText('obj', MODE === 'survival' ? 'Survive' : MODE === 'rifts' ? 'Seal the rifts' : G.finale ? (G.launch ? 'Board the starship' : 'Defeat the Stargazer') : G.gears >= 5 ? 'Reach the launch point' : 'Find the star cores');
   setText('gearTxt', MODE === 'survival' ? `WAVE ${G.wave}` : MODE === 'rifts' ? `${G.sealed}/${RIFT_GOAL}` : `${G.gears}/5`);
   $('gears').classList.toggle('full', MODE === 'mission' && G.gears >= 5);
   $('bossBar').classList.toggle('hidden', !G.boss);
@@ -2289,7 +2382,7 @@ function updateHUD() {
   cross.style.left = mouse.x + 'px'; cross.style.top = mouse.y + 'px';
   let tgt = null, best = Infinity;
   if (MODE === 'rifts') tgt = rifts[0] || null;
-  else if (G.finale) tgt = G.boss;
+  else if (G.finale) tgt = G.launch ? SHIP : G.boss;
   else if (G.gears >= 5) tgt = EVAC;
   else for (const p of pickups) if (p.type === 'gear' && !p.taken) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < best) { best = d; tgt = p; } }
   const arrow = $('arrow');
@@ -2323,7 +2416,7 @@ for (let i = 0; i < Math.round(34 * (Z_START - Z_END) / 276); i++) {
 }
 saveCheckpoint();
 updateCamera(0, true);
-if (location.hash.startsWith('#go')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} start(); }
+if (location.hash.startsWith('#go') || DAILY) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} start(); }
 
 const clock = new THREE.Clock();
 // adaptive quality: when a run stays under ~42 fps, lower the render resolution step by step, then drop bloom
@@ -2359,7 +2452,7 @@ function tick(dt) {
     if (G.winT > 0) { G.winT -= dt; if (G.winT <= 0) win(); }
     updateMode(dt);
     P.invT = Math.max(0, P.invT - dt); G.shockCd = Math.max(0, G.shockCd - dt);
-    updatePlayer(dt); updateZombies(dt); updateSpawner(dt); updatePickups(dt); updateDrones(dt); updateBlasts(dt); updateMotes(dt); updateNades(dt); updateBeams(dt); updateEvents(dt); updateOrbs(dt); updateSupply(dt);
+    if (!G.launch || G.launch.phase !== 'lift') updatePlayer(dt); updateLaunch(dt); updateZombies(dt); updateSpawner(dt); updatePickups(dt); updateDrones(dt); updateBlasts(dt); updateMotes(dt); updateNades(dt); updateBeams(dt); updateEvents(dt); updateOrbs(dt); updateSupply(dt);
   } else if (G.state === 'dying') {
     G.deadT += dt; const t = Math.min(1, G.deadT / 0.6);
     pm.body.rotation.x = -Math.PI / 2 * t * t; pm.body.position.y = 0.14 * t;
@@ -2388,7 +2481,7 @@ function botStep() {
   for (const m of meteors) { const d = Math.hypot(m.x - P.x, m.z - P.z); if (d < 3.5) { fx += (P.x - m.x) / (d + 0.1) * 2; fz += (P.z - m.z) / (d + 0.1) * 2; } }
   if (G.boss && G.boss.slamT > 0) { const d = Math.hypot(G.boss.x - P.x, G.boss.z - P.z); if (d < 8) { fx += (P.x - G.boss.x) / (d + 0.1) * 3; fz += (P.z - G.boss.z) / (d + 0.1) * 3; } }
   let tgt = null;
-  if (MODE === 'rifts') tgt = rifts[0]; else if (MODE === 'mission') tgt = G.finale ? null : G.gears >= 5 ? EVAC : pickups.find(p => p.type === 'gear' && !p.taken);
+  if (MODE === 'rifts') tgt = rifts[0]; else if (MODE === 'mission') tgt = G.finale ? (G.launch ? SHIP : null) : G.gears >= 5 ? EVAC : pickups.find(p => p.type === 'gear' && !p.taken);
   let gx = 0, gz = 0;
   if (tgt) { const d = Math.hypot(tgt.x - P.x, tgt.z - P.z) || 1; const want = tgt.isRift ? 7 : 0; if (d > want) { gx = (tgt.x - P.x) / d; gz = (tgt.z - P.z) / d; } }
   fx -= P.x * 0.01; if (MODE !== 'mission') fz += ((Z_START + Z_END) / 2 - P.z) * 0.002;
@@ -2405,7 +2498,7 @@ function botStep() {
   if (best && P.cur !== best && P.reloadT <= 0 && (best !== 'rail' || close < 2)) switchTo(best);
   if (G.state === 'cards') chooseCard(0);
 }
-if (LOCAL) window.__game = { Q, applyQuality, aimAssist, touch, botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
+if (LOCAL) window.__game = { damageZombie, SHIP, evac, readyLaunch, Q, applyQuality, aimAssist, touch, botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
 
 // ---------------------------------------------------------------- dev: posed screenshots (?dev&shot=name on localhost, used by tools/make_shots.py)
 function runShot(name) {

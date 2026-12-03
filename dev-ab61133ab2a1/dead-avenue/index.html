@@ -6,7 +6,14 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Stardust Avenue (dev)</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=89261021">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Stardust Ave">
+<meta name="theme-color" content="#05040d">
+<link rel="stylesheet" href="style.css?v=e9688056">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -62,11 +69,14 @@
   <p class="keys touchOnly">Left thumb: move · Right thumb: aim and fire · push the left stick far to sprint</p>
   <p class="keys touchOnly portraitOnly">Turn your phone sideways for the best view</p>
   <button id="startBtn" class="big">PLAY</button>
+  <button id="installBtn" class="hidden">Install as app</button>
   <p class="credits">EazyD Studio · dev build · code written with AI (Claude) · Three.js (MIT)</p>
 </div>
 
 <div id="hub" class="screen hidden">
   <div class="hubTop"><h2>STARFALL HUB</h2><span id="supBadge" class="hidden">★ SUPPORTER</span><div class="dustBox"><span>✦</span><b id="hubDust">0</b><small>stardust</small></div></div>
+  <h3 class="hsec">★ DAILY RUN <small>one run a day for the online board · play it as often as you like, your best counts</small></h3>
+  <div id="hubDaily" class="dailyRow"></div>
   <h3 class="hsec">1 · FIGHTER</h3>
   <div id="hubChars" class="hrow"></div>
   <h3 class="hsec">2 · ARMORY <small>upgrades are permanent · equip one weapon to start with</small></h3>
@@ -99,6 +109,7 @@
   <h2 class="red" id="deadTitle">YOU DIED</h2>
   <p class="sub" id="deadSub"></p>
   <p class="brief dust" id="deadDust"></p>
+  <div id="deadBoard" class="dboard hidden"></div>
   <button data-act="retry">Retry Checkpoint</button>
   <button data-act="restart">Restart Run</button>
   <button data-act="hub">Back to Hub</button>
@@ -108,6 +119,7 @@
   <p class="sub" id="winSub">COMPLETE</p>
   <h2 class="green" id="winTitle">EVACUATED</h2>
   <p class="brief" id="winStats"></p>
+  <div id="winBoard" class="dboard hidden"></div>
   <button data-act="hub">Back to Hub</button>
   <button data-act="restart">Play Again</button>
 </div>
@@ -123,6 +135,7 @@
 
 <div id="sticks" class="hidden"><div id="stickL" class="stick"><i></i></div><div id="stickR" class="stick"><i></i></div></div>
 
-<script type="module" src="game.js?v=89261021"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+<script type="module" src="game.js?v=e9688056"></script>
 </body>
 </html>
