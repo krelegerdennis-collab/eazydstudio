@@ -32,7 +32,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04070d);
-scene.fog = new THREE.FogExp2(0x0c1218, 0.018);
+scene.fog = new THREE.FogExp2(0x0c1218, 0.011);
 const camera = new THREE.PerspectiveCamera(38, 1, .5, 120);
 const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 120);
 
@@ -60,7 +60,7 @@ function resize() {
 const hemi = new THREE.HemisphereLight(0x8fa6d8, 0x2a2014, 2.1); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xb4c8f0, 2.4);
 moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
-Object.assign(moon.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 70 });
+Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa850, 22, 15, 1.4); scene.add(lantern);
 
@@ -453,6 +453,16 @@ addEventListener('keydown', e => {
   if (e.code === 'BracketRight') { cellAdj++; resize(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
+// zoom: mouse wheel, - / = keys, or pinch
+let zoom = 1, zoomT = 1;
+const setZoom = z => { zoomT = clamp(z, .55, 1.6); };
+addEventListener('wheel', e => { e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+addEventListener('keydown', e => { if (e.code === 'Minus') setZoom(zoomT * 1.15); if (e.code === 'Equal') setZoom(zoomT / 1.15); });
+const touches = new Map(); let pinch0 = 0, pinchZ = 1;
+addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); pinchZ = zoomT; } });
+addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, e); if (touches.size === 2 && pinch0) { const [a, b] = [...touches.values()]; setZoom(pinchZ * pinch0 / Math.max(20, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))); moveTarget = null; } });
+const tEnd = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
+addEventListener('pointerup', tEnd); addEventListener('pointercancel', tEnd);
 addEventListener('blur', () => keys.clear());
 function toggleAscii() { asciiOn = !asciiOn; toast(asciiOn ? 'ASCII on' : 'ASCII off: the 3D scene underneath'); }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -572,8 +582,10 @@ function update(dt) {
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   // camera
   const cx = player.x + (R() - .5) * shake, cz = player.z + (R() - .5) * shake; shake = Math.max(0, shake - dt * 1.5);
-  camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + 17, lerp(camera.position.z, cz + 9.5, Math.min(1, dt * 5)));
-  camera.lookAt(camera.position.x, py + .6, camera.position.z - 9.5);
+  zoom = lerp(zoom, zoomT, Math.min(1, dt * 8));
+  const CH = 25 * zoom, CB = 12.5 * zoom;
+  camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + CH, lerp(camera.position.z, cz + CB, Math.min(1, dt * 5)));
+  camera.lookAt(camera.position.x, py + .6, camera.position.z - CB);
   moon.position.set(player.x - 10, 22, player.z + 6); moon.target.position.set(player.x, 0, player.z);
 }
 function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
@@ -628,7 +640,7 @@ function frame() {
   hud();
   requestAnimationFrame(frame);
 }
-camera.position.set(player.x, 17, player.z + 9.5);
+camera.position.set(player.x, 25, player.z + 12.5);
 toast('Veenvloek · ASCII look test');
 requestAnimationFrame(frame);
 window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, get fps() { return fps; } };
