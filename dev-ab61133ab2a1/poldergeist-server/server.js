@@ -40,10 +40,20 @@ aedes.authorizePublish = (client, packet, cb) => {
   if (now - r.t > 1000) { r.t = now; r.n = 0; }
   if (++r.n > 60) return cb(new Error('flood'));
   if (kind === 'chat') { if (now - r.chat < 1000) return cb(new Error('slow')); r.chat = now; }
+  if (WORLD) {
+    // players speak only for themselves; monster news (snapshots, hits, slams, shots) comes from the server
+    const me = String(client.id || '').startsWith('pg_') ? client.id.slice(3) : null;
+    if (kind === 'p' && t.slice(TOP.length + 2) !== me) return cb(new Error('not you'));
+    if (kind === 'm') { let o; try { o = JSON.parse(packet.payload); } catch (e) { return cb(new Error('bad')); } if (!o || o.id !== me || SERVER_ONLY.has(o.t)) return cb(new Error('no')); }
+  }
   cb(null);
 };
 let online = 0;
 aedes.on('client', () => online++); aedes.on('clientDisconnect', () => online--);
+
+// ---- the shared world: the server runs the monsters (WORLD=off turns it off; players then share monsters among themselves)
+const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w']);
+const WORLD = process.env.WORLD === 'off' ? null : require('./world')(aedes, TOP);
 
 // ---- cloud saves: a secret code per character, stored as a small JSON file
 const okToken = t => /^[a-z0-9]{16,40}$/.test(t || '');
@@ -57,7 +67,7 @@ const server = http.createServer((req, res) => {
   if (req.headers.origin && !originOk(req.headers.origin)) { console.log('refused origin', req.headers.origin); res.writeHead(403); return res.end(); }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const u = new URL(req.url, 'http://x'), m = u.pathname.match(/^\/save\/([a-z0-9]+)$/);
-  if (u.pathname === '/' || u.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, online })); }
+  if (u.pathname === '/' || u.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, online, ...(WORLD ? { world: WORLD.v, ...WORLD.stats() } : {}) })); }
   if (u.pathname === '/token' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ token: crypto.randomBytes(12).toString('hex') })); }
   if (!m || !okToken(m[1])) { res.writeHead(404); return res.end(); }
   const f = path.join(DATA, 'saves', m[1] + '.json');
