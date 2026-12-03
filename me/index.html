@@ -147,6 +147,12 @@ body.is-universe .labels{opacity:1}
 .kpis b{display:block;font-weight:800;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--text)}
 .kpis div:nth-child(2) b{color:var(--teal)} .kpis div:nth-child(4) b{color:var(--amber-hi)}
 .kpis span{display:block;font:500 10px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.kpis .kpi-sub{display:block;font:500 9px var(--f-mono);letter-spacing:.02em;color:var(--muted);margin-top:3px;line-height:1.35;text-transform:none;opacity:.92}
+.kpis.kpis-6{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpis.kpis-6 div:nth-child(2) b{color:var(--teal)}
+.kpis.kpis-6 div:nth-child(4) b{color:var(--amber-hi)}
+.kpis.kpis-6 div:nth-child(5) b{color:var(--amber-hi)}
+.kpis-caption{margin-top:-14px;margin-bottom:18px}
 .sub{font:500 11px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);margin:0 0 10px}
 .funnel{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:6px}
 .funnel li{display:flex;align-items:baseline;gap:10px;padding:8px 12px;border-left:2px solid var(--teal);background:rgba(95,212,214,.06)}
@@ -167,6 +173,13 @@ body.is-universe .labels{opacity:1}
 .cval{font:600 12px var(--f-mono);color:var(--text)} .cval.paid{color:var(--amber-hi)}
 .cdate{font:500 10px var(--f-mono);color:var(--muted);letter-spacing:.04em}
 @media (max-width:760px){.kpis b{font-size:18px}.cval{font-size:10px}.cdate{font-size:8px}}
+@media (max-width:480px){
+  .kpis.kpis-6{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis.kpis-6 div{padding:10px 8px 9px}
+  .kpis.kpis-6 b{font-size:17px}
+  .kpis.kpis-6 span{font-size:9px;letter-spacing:.05em}
+  .kpis .kpi-sub{font-size:8px}
+}
 .beats{display:grid;gap:14px;margin:6px 0 20px;padding:16px 0 4px;border-top:1px solid var(--line)}
 .beats div{display:grid;gap:3px;padding-left:14px;border-left:2px solid rgba(95,212,214,.35)}
 .beats dt{font:500 10.5px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--teal)}
@@ -538,6 +551,15 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <div><dt>How the team helped</dt><dd>The game floor of the tower builds it: code, combat, pixel art and anime cutscenes.</dd></div>
     <div class="res"><dt>The result</dt><dd>Chapter 2 of 6, with about three minutes of anime so far.</dd></div>
   </dl>
+  <div class="kpis kpis-6" aria-label="Sapientia development stats">
+    <div><b>526</b><span>merged PRs</span></div>
+    <div><b>1,420</b><span>commits</span></div>
+    <div><b>57</b><span>days in development</span></div>
+    <div><b>1,440</b><span>automated checks</span></div>
+    <div><b>64</b><span>maps</span><small class="kpi-sub">+ a 100-floor dungeon</small></div>
+    <div><b>26</b><span>enemy types</span><small class="kpi-sub">+ 12 dungeon bosses</small></div>
+  </div>
+  <span class="note kpis-caption">Measured 3 Dec 2026.</span>
   <details class="more"><summary>The numbers</summary>
   <dl class="facts">
     <dt>Engine</dt><dd>Godot 4.3</dd>
