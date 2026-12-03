@@ -1,7 +1,8 @@
 /* POLDERGEIST: ASCII look test.
-   The moor is rendered as a real 3D scene (light, shadows, wind in the grass, water reflections),
-   then a post-process shader turns every small screen cell into a glyph:
-   brightness picks from a density ramp, edges pick | / - \ by direction, colour comes from the scene. */
+   A haunted polder is rendered as a real 3D scene (moonlight, shadows, wind in the grass, water
+   reflections, spell lights), then a post-process turns every small screen cell into a glyph:
+   thin lines become | / - \ along their direction, surfaces become a density ramp, particles
+   become sparks (* + % #), and each glyph keeps the muted colour of what is under it. */
 import * as THREE from 'three';
 
 const $ = s => document.querySelector(s);
@@ -22,17 +23,19 @@ const fbm = (x, y) => vnoise(x, y) * .5 + vnoise(x * 2.1, y * 2.1) * .25 + vnois
 // ---------- world layout ----------
 const SIZE = 96, WL = -0.32;
 const PONDS = [{ x: -7, z: 3, r: 5.5 }, { x: 13, z: -9, r: 7 }, { x: -19, z: -17, r: 4.5 }, { x: 21, z: 15, r: 5.5 }, { x: -24, z: 20, r: 6 }];
-function pondDepth(x, z) { let d = 0; for (const p of PONDS) { const k = Math.hypot(x - p.x, z - p.z) / p.r; if (k < 1.25) d = Math.max(d, (1.25 - k) / 1.25); } return d; }
+function pondDepth(x, z) { let d = 0; for (const p of PONDS) { const a = Math.atan2(z - p.z, x - p.x), rr = p.r * (1 + Math.sin(a * 3 + p.x) * .22 + Math.sin(a * 5 + p.z) * .12 + Math.sin(a * 9 + p.r) * .05); const k = Math.hypot(x - p.x, z - p.z) / rr; if (k < 1.25) d = Math.max(d, (1.25 - k) / 1.25); } return d; }
 function heightAt(x, z) { return fbm(x * .05 + 10, z * .05) * .7 - pondDepth(x, z) * 1.7; }
+const pathZ = x => Math.sin(x * .07) * 7 + Math.sin(x * .19 + 1) * 2 + 1;
+const pathD = (x, z) => Math.abs(z - pathZ(x));
 const blockers = []; // {x,z,r}
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.prepend(renderer.domElement);
+renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x04070d);
-scene.fog = new THREE.FogExp2(0x0c1218, 0.011);
+scene.background = new THREE.Color(0x020306);
+scene.fog = new THREE.FogExp2(0x070a10, 0.012);
 const camera = new THREE.PerspectiveCamera(38, 1, .5, 120);
 const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 120);
 
@@ -40,14 +43,15 @@ let W = 0, H = 0, dpr = 1, cw = 7, ch = 10, cols = 1, rows = 1, cellAdj = 0;
 const SX = 4, SY = 6; // scene pixels sampled per glyph cell
 const rtScene = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
+const rtSpark = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType });
 const rtCells = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 let cellMat = null, glyphMat = null;
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
   renderer.setPixelRatio(dpr); renderer.setSize(W, H);
-  cw = clamp(Math.round(Math.min(W, H) * dpr / 96) + cellAdj, 5, 16); ch = Math.round(cw * 1.45);
+  cw = clamp(Math.round(Math.min(W, H) * dpr / 135) + cellAdj, 4, 16); ch = Math.round(cw * 1.45);
   cols = Math.ceil(W * dpr / cw); rows = Math.ceil(H * dpr / ch);
-  rtScene.setSize(cols * SX, rows * SY); rtRefl.setSize(Math.ceil(cols * SX / 2), Math.ceil(rows * SY / 2)); rtCells.setSize(cols, rows);
+  rtScene.setSize(cols * SX, rows * SY); rtSpark.setSize(cols * SX, rows * SY); rtRefl.setSize(Math.ceil(cols * SX / 2), Math.ceil(rows * SY / 2)); rtCells.setSize(cols, rows);
   camera.aspect = mirrorCam.aspect = (cols * cw) / (rows * ch); camera.updateProjectionMatrix(); mirrorCam.updateProjectionMatrix();
   if (glyphMat) {
     cellMat.uniforms.sres.value.set(cols * SX, rows * SY);
@@ -57,12 +61,12 @@ function resize() {
 }
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight(0x8fa6d8, 0x2a2014, 2.1); scene.add(hemi);
-const moon = new THREE.DirectionalLight(0xb4c8f0, 2.4);
+const hemi = new THREE.HemisphereLight(0x6a7c9e, 0x1a1610, 1.55); scene.add(hemi);
+const moon = new THREE.DirectionalLight(0x9fb4d8, 2.1);
 moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
 Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
-const lantern = new THREE.PointLight(0xffa850, 22, 15, 1.4); scene.add(lantern);
+const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
 
 // ---------- ground ----------
 {
@@ -70,8 +74,10 @@ const lantern = new THREE.PointLight(0xffa850, 22, 15, 1.4); scene.add(lantern);
   const pos = g.attributes.position, cols = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = heightAt(x, z); pos.setY(i, h);
-    const moss = fbm(x * .09 + 3, z * .09 - 7), wet = pondDepth(x, z);
-    const c = new THREE.Color().setRGB(lerp(.028, .014, moss), lerp(.022, .04, moss), lerp(.014, .012, moss)).multiplyScalar(.22 * (1 - wet * .7));
+    const moss = fbm(x * .09 + 3, z * .09 - 7), wet = pondDepth(x, z), sp = .6 + vnoise(x * 1.7, z * 1.7) * .5 + hash2(x * 3.1, z * 2.7) * .35;
+    const c = new THREE.Color().setRGB(lerp(.05, .035, moss), lerp(.05, .07, moss), lerp(.04, .035, moss)).multiplyScalar(sp * (1 - wet * .8));
+    const pd = pathD(x, z);
+    if (pd < 2.2) { const k = clamp((2.2 - pd) / .8, 0, 1), g = .09 + hash2(x * 5.3, z * 4.9) * .09; c.lerp(new THREE.Color(g, g * .96, g * .9), k); }
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
@@ -99,7 +105,7 @@ function grassMaterial() {
       mvPosition = instanceMatrix * mvPosition;
       float hh = position.y;
       #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
-      vColor.rgb *= mix(.04, .85, hh * hh);
+      vColor.rgb *= mix(.18, 1.2, hh * hh);
       #endif
       vec2 dd = mvPosition.xz - uPlayer.xz; float dl = length(dd);
       float push = smoothstep(1.9, 0.0, dl);
@@ -129,10 +135,10 @@ function scatter(count, geo, test, setup) {
   mesh.count = n; mesh.receiveShadow = true; mesh.frustumCulled = false;
   scene.add(mesh); return mesh;
 }
-const grass = scatter(42000, bladeGeo(.06), (x, z) => pondDepth(x, z) < .05 && R() < .3 + fbm(x * .09 + 3, z * .09 - 7) * .9,
-  (x, z, c) => { const k = R(); c.setRGB(lerp(.005, .05, k), lerp(.55, 1., k), lerp(.004, .03, k)); if (R() < .08) c.setRGB(.32, .62, .02); return { w: .8 + R() * .5, h: .55 + R() * .75 }; });
+const grass = scatter(52000, bladeGeo(.055), (x, z) => pondDepth(x, z) < .05 && pathD(x, z) > 1.6 + R() * .8 && R() < .35 + fbm(x * .09 + 3, z * .09 - 7) * .9,
+  (x, z, c) => { const k = R(); c.setRGB(lerp(.07, .15, k), lerp(.24, .42, k), lerp(.05, .09, k)); if (R() < .12) c.setRGB(.28, .27, .12); return { w: .8 + R() * .5, h: .45 + R() * .7 }; });
 const reeds = scatter(5000, bladeGeo(.035), (x, z) => { const d = pondDepth(x, z); return d > 0 && d < .45; },
-  (x, z, c) => { c.setRGB(.4, .48, .2); return { w: 1, h: 1.1 + R() * .9 }; });
+  (x, z, c) => { c.setRGB(.3, .32, .16); return { w: 1, h: 1.1 + R() * .9 }; });
 
 // ---------- props ----------
 const lam = col => new THREE.MeshLambertMaterial({ color: col });
@@ -165,53 +171,89 @@ function addRuin() {
 }
 [[-12, -6], [4, 9], [17, 3], [-2, -19], [26, -4], [-28, 4], [9, 24], [-15, 14], [30, 26], [-31, -26], [2, -28], [24, -22]].forEach(([x, z]) => addTree(x, z));
 addDolmen(6, -2, .4); addDolmen(-16, -4, -.8); addRuin();
+function addGrave(x, z) {
+  const g = new THREE.Group(), st = lam(0x5a626c), h = .8 + R() * .6;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(.62, h, .16), st); slab.position.y = h / 2; g.add(slab);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(.31, .31, .16, 12, 1, false, 0, Math.PI), st); top.rotation.set(Math.PI / 2, 0, Math.PI / 2); top.position.y = h; g.add(top);
+  g.position.set(x, heightAt(x, z) - .05, z); g.rotation.set((R() - .5) * .25, (R() - .5) * .5, (R() - .5) * .25);
+  g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); blockers.push({ x, z, r: .4 });
+}
+function addBoulder(x, z, s) {
+  const geo = new THREE.IcosahedronGeometry(1, 1), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const k = .75 + hash2(pos.getX(i) * 7 + x, pos.getZ(i) * 7 + z) * .45; pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k * .7, pos.getZ(i) * k); }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x4e5258, flatShading: true }));
+  m.scale.setScalar(s); m.position.set(x, heightAt(x, z) + s * .15, z); m.rotation.y = R() * 6;
+  m.castShadow = m.receiveShadow = true; scene.add(m); blockers.push({ x, z, r: s * .9 });
+}
+for (let k = 0; k < 14; k++) { const x = -9 + (k % 5) * 1.7 + (R() - .5) * .5, z = -13 - Math.floor(k / 5) * 1.9 + (R() - .5) * .5; if (pathD(x, z) > 2) addGrave(x, z); }
+for (let k = 0; k < 30; k++) { const x = (R() - .5) * 80, z = (R() - .5) * 80; if (pondDepth(x, z) < .1 && Math.hypot(x, z - 6) > 5) addBoulder(x, z, .35 + R() * R() * 1.4); }
 
 // ---------- water with planar reflection ----------
 const reflMatrix = new THREE.Matrix4();
+const FOAM_N = 256, foamData = new Uint8Array(FOAM_N * FOAM_N * 4);
+for (let j = 0; j < FOAM_N; j++) for (let i = 0; i < FOAM_N; i++) {
+  const x = (i / (FOAM_N - 1) - .5) * SIZE, z = (j / (FOAM_N - 1) - .5) * SIZE, h = heightAt(x, z);
+  const v = pondDepth(x, z) > 0 ? clamp(1 - Math.abs(h - WL) / .16, 0, 1) : 0;
+  foamData[(j * FOAM_N + i) * 4] = v * 255; foamData[(j * FOAM_N + i) * 4 + 3] = 255;
+}
+const foamTex = new THREE.DataTexture(foamData, FOAM_N, FOAM_N); foamTex.magFilter = foamTex.minFilter = THREE.LinearFilter; foamTex.needsUpdate = true;
 const waterMat = new THREE.ShaderMaterial({
-  uniforms: { tRefl: { value: rtRefl.texture }, tm: { value: reflMatrix }, uTime, base: { value: new THREE.Color(0x01030a) } },
+  uniforms: { tRefl: { value: rtRefl.texture }, tFoam: { value: foamTex }, size: { value: SIZE }, tm: { value: reflMatrix }, uTime, base: { value: new THREE.Color().setRGB(.012, .028, .07) } },
   vertexShader: `uniform mat4 tm; varying vec4 vR; varying vec3 vW;
     void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vR = tm * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader: `uniform sampler2D tRefl; uniform float uTime; uniform vec3 base; varying vec4 vR; varying vec3 vW;
+  fragmentShader: `uniform sampler2D tRefl, tFoam; uniform float uTime, size; uniform vec3 base; varying vec4 vR; varying vec3 vW;
     void main(){
       vec2 uv = vR.xy / vR.w;
       vec2 rip = vec2(sin(vW.z*2.3 + uTime*1.4) + sin(vW.x*3.1 - uTime*1.1), cos(vW.x*2.7 + uTime*1.2)) * 0.006;
       vec3 r = texture2D(tRefl, uv + rip).rgb;
       float ph = vW.z * 2.2 + sin(vW.x * .8 + uTime * .5) * 1.3 + sin(vW.x * 2.3 - uTime * .7) * .3 - uTime * 1.1;
-      float line = pow(1. - abs(sin(ph)), 16.);
+      float line = pow(1. - abs(sin(ph)), 10.);
       float patchy = smoothstep(.15, .75, sin(vW.x * 1.1 + uTime * .3 + vW.z * .4) * sin(vW.z * .7 - uTime * .25 + vW.x * .3) * .5 + .5);
-      gl_FragColor = vec4(base + r * 0.9 + vec3(.45, .6, .75) * line * patchy * .55, 1.0);
+      float fm = texture2D(tFoam, vW.xz / size + .5).r;
+      float churn = .55 + .45 * sin(vW.x * 5.1 + vW.z * 3.7 + uTime * 2.3) * sin(vW.z * 4.3 - uTime * 1.7);
+      float foam = smoothstep(.25, .9, fm * churn * 1.4);
+      gl_FragColor = vec4(base + r * 0.8 + vec3(.35, .45, .6) * line * patchy * .55 + vec3(.01, .02, .05) * (.6 + .4 * sin(vW.x * 3. + vW.z * 2. + uTime)) + vec3(.75, .82, .9) * foam * .8, 1.0);
     }`
 });
-const waters = PONDS.map(p => { const m = new THREE.Mesh(new THREE.CircleGeometry(p.r * 1.15, 48), waterMat); m.rotation.x = -Math.PI / 2; m.position.set(p.x, WL, p.z); scene.add(m); return m; });
+const waters = PONDS.map(p => { const m = new THREE.Mesh(new THREE.CircleGeometry(p.r * 1.7, 64), waterMat); m.rotation.x = -Math.PI / 2; m.position.set(p.x, WL, p.z); scene.add(m); return m; });
 
 // ---------- characters ----------
 function humanoid(o) {
   const g = new THREE.Group(), mats = [];
-  const M = c => { const m = lam(c); m.emissive.set(c).multiplyScalar(o.glow ?? .22); m.userData.base = m.emissive.clone(); mats.push(m); return m; };
-  const box = (w, h, d, c) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c));
-  const hips = new THREE.Group(); hips.position.y = .9; g.add(hips);
-  const torso = box(.52, .66, .32, o.coat); torso.position.y = .36; hips.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.18, 10, 8), M(o.skin)); head.position.y = .88; hips.add(head);
-  if (o.hat === 'cap') { const h = new THREE.Mesh(new THREE.CylinderGeometry(.2, .21, .1, 10), M(o.hatCol)); h.position.y = 1.03; hips.add(h); const brim = box(.22, .03, .14, o.hatCol); brim.position.set(0, .99, .2); hips.add(brim); }
-  const limb = (x, y, w, h, c) => { const p = new THREE.Group(); p.position.set(x, y, 0); const m = box(w, h, w + .02, c); m.position.y = -h / 2; p.add(m); return p; };
-  const legL = limb(-.14, 0, .17, .9, o.legs), legR = limb(.14, 0, .17, .9, o.legs);
-  const armL = limb(-.34, .64, .13, .62, o.coat), armR = limb(.34, .64, .13, .62, o.coat);
+  const M = (c, extra) => { const m = new THREE.MeshLambertMaterial(Object.assign({ color: c }, extra)); m.emissive.set(c).multiplyScalar(o.glow ?? .08); m.userData.base = m.emissive.clone(); mats.push(m); return m; };
+  const cap = (r, l, c) => new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 3, 8), M(c));
+  const hips = new THREE.Group(); hips.position.y = .95; g.add(hips);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(.19, .24, .62, 9), M(o.coat)); torso.position.y = .33; hips.add(torso);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(.24, 10, 8), M(o.coat)); chest.scale.set(1, .7, .75); chest.position.y = .58; hips.add(chest);
+  if (o.skirt !== false) { const sk = new THREE.Mesh(new THREE.CylinderGeometry(.25, .38, .6, 10, 1, true), M(o.coat2 ?? o.coat, { side: THREE.DoubleSide })); sk.position.y = -.22; hips.add(sk); }
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(.25, .25, .07, 10), M(0x2a2018)); belt.position.y = .06; hips.add(belt);
+  const neck = new THREE.Group(); neck.position.y = .74; hips.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.14, 10, 8), M(o.skin)); head.scale.set(.92, 1.08, 1); head.position.y = .13; neck.add(head);
+  if (o.hood) { const hood = new THREE.Mesh(new THREE.SphereGeometry(.19, 12, 8, 0, Math.PI * 2, 0, Math.PI * .64), M(o.hood)); hood.position.set(0, .15, -.025); hood.rotation.x = -.25; neck.add(hood);
+    const drape = new THREE.Mesh(new THREE.CylinderGeometry(.17, .27, .22, 10, 1, true), M(o.hood, { side: THREE.DoubleSide })); drape.position.y = -.02; neck.add(drape); }
+  for (const sx of [-1, 1]) { const sh = new THREE.Mesh(new THREE.SphereGeometry(.1, 8, 6), M(o.shoulder ?? o.coat)); sh.scale.set(1.2, .8, 1.1); sh.position.set(sx * .25, .62, 0); hips.add(sh); }
+  const limb = (x, y, r, l, c, c2) => { const p = new THREE.Group(); p.position.set(x, y, 0); const m = cap(r, l, c); m.position.y = -l / 2 - r * .5; p.add(m);
+    if (c2 !== undefined) { const f = cap(r * 1.1, .08, c2); f.position.set(0, -l - r * 1.2, .04); f.rotation.x = Math.PI / 2; p.add(f); } return p; };
+  const legL = limb(-.11, 0, .075, .7, o.legs, o.boots ?? 0x1a1510), legR = limb(.11, 0, .075, .7, o.legs, o.boots ?? 0x1a1510);
+  const armL = limb(-.29, .62, .058, .5, o.sleeve ?? o.coat), armR = limb(.29, .62, .058, .5, o.sleeve ?? o.coat);
   hips.add(legL, legR, armL, armR);
+  let cape = null;
+  if (o.cape) { cape = new THREE.Mesh(new THREE.PlaneGeometry(.5, 1.15, 1, 4), M(o.cape, { side: THREE.DoubleSide })); cape.geometry.translate(0, -.57, 0); cape.position.set(0, .66, -.2); cape.rotation.x = .12; hips.add(cape); }
   if (o.spade) {
-    const sp = new THREE.Group(), wood = M(0x6a4a2a), iron = M(0xb0a890);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1.3, 5), wood); handle.position.y = -.25; sp.add(handle);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(.24, .32, .03), iron); blade.position.y = -1.0; sp.add(blade);
-    sp.position.set(0, -.58, .05); sp.rotation.x = .25; armR.add(sp); g.userData.spade = sp;
+    const sp = new THREE.Group(), wood = M(0x4a3420), iron = M(0x8a8a86);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 1.3, 5), wood); handle.position.y = -.25; sp.add(handle);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(.22, .32, .025), iron); blade.position.y = -1.0; sp.add(blade);
+    sp.position.set(0, -.55, .05); sp.rotation.x = .25; armR.add(sp); g.userData.spade = sp;
   }
   if (o.lantern) {
-    const lb = new THREE.Mesh(new THREE.BoxGeometry(.14, .2, .14), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
-    lb.position.set(0, -.72, .08); armL.add(lb); g.userData.lantern = lb;
+    const lb = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, .17, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
+    lb.position.set(0, -.66, .08); armL.add(lb); g.userData.lantern = lb;
   }
-  if (o.hunch) { torso.rotation.x = .35; head.position.z = .18; armL.rotation.x = armR.rotation.x = -.9; }
+  if (o.hunch) { torso.rotation.x = .35; chest.position.z = .1; neck.position.z = .2; neck.position.y = .66; armL.rotation.x = armR.rotation.x = -.9; }
   g.traverse(m => { m.castShadow = true; });
   g.scale.setScalar(o.scale || 1);
-  return { g, hips, legL, legR, armL, armR, torso, mats, phase: 0, hunch: !!o.hunch };
+  return { g, hips, legL, legR, armL, armR, torso, cape, mats, phase: 0, hunch: !!o.hunch };
 }
 // Polderspook: a floating sheet ghost with a wavy hem and hollow eyes
 function ghostMesh() {
@@ -247,21 +289,22 @@ function animate(h, speed, dt, attackK) {
   const baseArm = h.hunch ? -.9 : 0;
   h.armL.rotation.x = baseArm - s * .5;
   h.armR.rotation.x = attackK > 0 ? lerp(.7, -2.4, Math.sin(attackK * Math.PI)) : baseArm + s * .5;
-  h.hips.position.y = .9 + Math.abs(Math.cos(h.phase)) * .05 * Math.min(1, speed / 2);
+  h.hips.position.y = .95 + Math.abs(Math.cos(h.phase)) * .05 * Math.min(1, speed / 2);
+  if (h.cape) h.cape.rotation.x = .12 + Math.min(1, speed / 3) * .55 + Math.sin(h.phase * 2) * .06;
 }
 function flash(h, k) { for (const m of h.mats) m.emissive.copy(m.userData.base).add(new THREE.Color(k, k * .9, k * .8)); }
 
 const player = { x: 0, z: 6, vx: 0, vz: 0, face: 0, hp: 120, maxHp: 120, mp: 60, maxMp: 60, swingT: -9, swingHit: false, cd: { bolt: 0, sweep: 0 }, dead: false, name: 'Geert' };
-player.h = humanoid({ skin: 0xffd0a8, coat: 0xe8e0c8, legs: 0x5a78b0, hat: 'cap', hatCol: 0xc83a2a, spade: true, lantern: true, glow: .75, scale: 1.3 });
+player.h = humanoid({ skin: 0xc8a488, coat: 0x6a5c4a, coat2: 0x4e4436, hood: 0x3a3e46, shoulder: 0x7a7468, sleeve: 0x5a4e40, legs: 0x3a3228, cape: 0x5a2420, spade: true, lantern: true, glow: .22, scale: 1.15 });
 // pale ring under the player so he is easy to find in the grass
-const pRing = new THREE.Mesh(new THREE.RingGeometry(.85, 1.0, 48), new THREE.MeshBasicMaterial({ color: 0xfff2d0, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+const pRing = new THREE.Mesh(new THREE.RingGeometry(.8, .88, 48), new THREE.MeshBasicMaterial({ color: 0xd8e0e8, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide }));
 pRing.rotation.x = -Math.PI / 2; scene.add(pRing);
 scene.add(player.h.g);
 
 const enemies = [];
 function spawnEnemy(kind, x, z, rising) {
   const giant = kind === 'giant', ghost = kind === 'ghost';
-  const h = ghost ? ghostMesh() : humanoid(giant ? { skin: 0xa8a898, coat: 0x7a7a6c, legs: 0x5a5a50, scale: 2.3, glow: .3 } : { skin: 0xc8f0c0, coat: 0x4a7a60, legs: 0x34503e, hunch: true, glow: .45 });
+  const h = ghost ? ghostMesh() : humanoid(giant ? { skin: 0x7a7870, coat: 0x6a685e, coat2: 0x55534a, shoulder: 0x84826f, legs: 0x5a5850, boots: 0x4a483f, scale: 2.4, glow: .1 } : { skin: 0x8aa494, coat: 0x2c3a33, coat2: 0x223029, hood: 0x26302b, legs: 0x26302b, hunch: true, glow: .2 });
   scene.add(h.g);
   const e = { kind, x, z, h, hp: giant ? 220 : ghost ? 26 : 34, maxHp: giant ? 220 : ghost ? 26 : 34, speed: giant ? 1.2 : ghost ? 2.4 : 1.7, r: giant ? .9 : ghost ? .45 : .4, cd: 0, slamCd: 2, rise: rising ? 0 : 1, flash: 0, dead: 0, name: giant ? 'Hunebed Giant' : ghost ? 'Polderspook' : 'Drowned One', face: 0, atkT: -9, kx: 0, kz: 0 };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : ''); e.label.innerHTML = `${e.name}<div class="hb"><i></i></div>`;
@@ -297,7 +340,7 @@ const pMat = new THREE.ShaderMaterial({
     void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * scale / -mv.z; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .0, d); gl_FragColor = vec4(vC * a * 2.0, a); }`
 });
-const pts = new THREE.Points(pGeo, pMat); pts.frustumCulled = false; scene.add(pts);
+const pts = new THREE.Points(pGeo, pMat); pts.frustumCulled = false; pts.layers.set(1); scene.add(pts); camera.layers.enable(1);
 const parts = [];
 function emit(x, y, z, o) {
   const n = o.n || 1;
@@ -318,7 +361,8 @@ function ring(x, z, r, color, dur, grow) {
 
 // ---------- projectiles ----------
 const bolts = [];
-const boltLight = new THREE.PointLight(0x9affd0, 0, 7, 1.5); scene.add(boltLight);
+const boltLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xff8a30, 0, 10, 1.3); scene.add(l); return l; });
+const boom = new THREE.PointLight(0xffa040, 0, 14, 1.2); scene.add(boom); let boomT = 0;
 
 // ---------- ASCII passes ----------
 // pass 1 (one fragment per glyph cell): look at the 4x6 scene pixels under the cell and decide
@@ -326,7 +370,7 @@ const boltLight = new THREE.PointLight(0x9affd0, 0, 7, 1.5); scene.add(boltLight
 //   - a thin bright line     -> | / - \ ~ ( )  along the line's own direction (structure tensor)
 //   - a filled lit surface   -> density ramp . : - = c o O Q @
 // pass 2 (full screen): stamp the chosen glyph from a pixel-exact font atlas in the cell's colour.
-const GLYPHS = [' ', '.', ':', ';', 'c', 'o', 'O', '0', 'Q', '@', '|', '/', '\\', '~', '(', ')', '-'];
+const GLYPHS = [' ', '.', ':', ';', 'c', 'o', 'O', '0', 'Q', '@', '|', '/', '\\', '~', '(', ')', '-', '*', '+', '%', '#', 'x', 'o'];
 function fontAtlas() {
   const c = document.createElement('canvas'); c.width = cw * GLYPHS.length; c.height = ch;
   const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
@@ -336,19 +380,21 @@ function fontAtlas() {
   return t;
 }
 cellMat = new THREE.ShaderMaterial({
-  uniforms: { tScene: { value: rtScene.texture }, sres: { value: new THREE.Vector2(1, 1) }, uTime },
+  uniforms: { tScene: { value: rtScene.texture }, tSpark: { value: rtSpark.texture }, sres: { value: new THREE.Vector2(1, 1) }, uTime },
   vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tScene; uniform vec2 sres; uniform float uTime;
-    vec3 srgb(vec3 c){ return pow(max(c, 0.0), vec3(1.0/2.2)); }
+    uniform sampler2D tScene, tSpark; uniform vec2 sres; uniform float uTime;
+    vec3 srgb(vec3 c){ return pow(max(c, 0.0), vec3(1.0/1.85)); }
     float lum(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
       vec2 cid = floor(gl_FragCoord.xy);
-      vec3 csum = vec3(0.); float lsum = 0., mx = 0., mn = 9.;
+      vec3 csum = vec3(0.), spc = vec3(0.); float lsum = 0., mx = 0., mn = 9., spk = 0.;
       for (int j = 0; j < ${SY}; j++) for (int i = 0; i < ${SX}; i++) {
         vec3 c = srgb(texture2D(tScene, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb);
         float l = lum(c); csum += c; lsum += l; mx = max(mx, l); mn = min(mn, l);
+        vec3 sp = texture2D(tSpark, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb;
+        spc += sp; spk = max(spk, lum(sp));
       }
       float N = ${SX * SY}.;
       vec3 mc = csum / N; float ml = lsum / N;
@@ -362,7 +408,7 @@ cellMat = new THREE.ShaderMaterial({
       }
       float gi = 0.; vec3 col = vec3(0.);
       float contrast = mx - mn;
-      if (mx > .075) {
+      if (mx > .035) {
         float cx = 0., cy = 0., aniso = 0., th = 0.;
         if (sw > 1e-4) {
           cx = sx / sw; cy = sy / sw;
@@ -371,7 +417,7 @@ cellMat = new THREE.ShaderMaterial({
           th = .5 * atan(2. * Cxy, Cxx - Cyy);
         }
         float h = hash(cid);
-        if (contrast > .1 && aniso > .42 && cov / N < .62) {
+        if (contrast > .06 && aniso > .4 && cov / N < .62) {
           vec3 bc = wc / sw;
           float d = degrees(th);
           bool blue = bc.b > bc.g * 1.05;
@@ -379,15 +425,20 @@ cellMat = new THREE.ShaderMaterial({
           else if (d >= 22.5 && d < 67.5) gi = 11.;
           else if (d <= -22.5 && d > -67.5) gi = 12.;
           else gi = (blue && h < .5) ? (cx < 0. ? 14. : 15.) : 10.;
-          float m = max(bc.r, max(bc.g, bc.b));
-          col = bc / max(m, .02); col = max(mix(vec3(dot(col, vec3(.333))), col, 1.35), 0.) * clamp(mx * 2.2 + .55, 0., 1.);
+          col = bc * 1.7 + .015;
         } else {
-          float b = clamp((ml - .08) * 1.9, 0., .999);
-          gi = b < .02 ? 1. : 1. + floor(b * 9.);
-          if (ml < .1) gi = mx > .3 ? 1. : 0.;
-          float m = max(mc.r, max(mc.g, mc.b));
-          col = mc / max(m, .02) * clamp(ml * 1.8 + .3, 0., 1.);
+          float b = clamp((ml - .03) * 1.35, 0., .999);
+          gi = 1. + floor(b * 9.);
+          col = mc * 2.0 + .015;
         }
+        col = max(mix(vec3(lum(col)), col, 1.2), 0.);
+      }
+      // particles become flickering spark glyphs in their own bright colour
+      if (spk > .16) {
+        float hs = hash(cid + floor(uTime * 9.) * 7.31);
+        gi = 17. + floor(hs * 6.);
+        vec3 sc = spc / max(max(spc.r, max(spc.g, spc.b)), .001);
+        col = sc * clamp(spk * 1.5 + .25, 0., 1.);
       }
       gl_FragColor = vec4(col, gi);
     }`,
@@ -411,16 +462,32 @@ glyphMat.uniforms.tFont.value = fontAtlas();
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const cellScene = new THREE.Scene(); cellScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cellMat));
 const glyphScene = new THREE.Scene(); glyphScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glyphMat));
-let asciiOn = true;
+let asciiOn = true; const bgCol = scene.background;
 resize(); addEventListener('resize', resize);
 
 // ---------- HUD ----------
 function frameHTML(name, hp, maxHp, mp, maxMp, lv) {
-  const bar = (v, m) => `<div class="bar"><i style="width:${clamp(v / m, 0, 1) * 100}%"></i></div>`;
-  return `<div class="pf"><div class="nm">${name}</div><div class="row"><span>HP</span>${bar(hp, maxHp)}<b>${Math.ceil(hp)}/${maxHp}</b></div><div class="row"><span>MP</span>${bar(mp, maxMp)}<b>${Math.floor(mp)}/${maxMp}</b></div>${lv ? `<div class="row"><span>LV</span>${lv}</div>` : ''}</div>`;
+  const bar = (v, m, c) => `<div class="bar ${c}"><i style="width:${clamp(v / m, 0, 1) * 100}%"></i></div>`;
+  return `<div class="pf box"><div class="nm">${name}</div><div class="row"><span>HP</span>${bar(hp, maxHp, '')}<b>${Math.ceil(hp)}/${maxHp}</b></div><div class="row"><span>MP</span>${bar(mp, maxMp, 'mp')}<b>${Math.floor(mp)}/${maxMp}</b></div>${lv ? `<div class="row"><span>LV</span>${lv}</div>` : ''}</div>`;
 }
-const pLabel = document.createElement('div'); pLabel.className = 'lbl'; $('#labels').appendChild(pLabel);
-let kills = 0, toastT = 0;
+const mmc = $('#mm canvas'), mmx = mmc.getContext('2d');
+function minimap() {
+  const Wm = mmc.width, Hm = mmc.height, S = 3.2;
+  const tx = x => Wm / 2 + (x - player.x) * S, tz = z => Hm / 2 + (z - player.z) * S;
+  mmx.fillStyle = '#050607'; mmx.fillRect(0, 0, Wm, Hm);
+  mmx.strokeStyle = '#3a3830'; mmx.lineWidth = 5; mmx.beginPath();
+  for (let x = -48; x <= 48; x += 2) { const X = tx(x), Z = tz(pathZ(x)); x === -48 ? mmx.moveTo(X, Z) : mmx.lineTo(X, Z); } mmx.stroke();
+  mmx.fillStyle = '#0d1a2a'; for (const p of PONDS) { mmx.beginPath(); mmx.arc(tx(p.x), tz(p.z), p.r * .85 * S, 0, 7); mmx.fill(); }
+  mmx.fillStyle = '#4a4a44'; for (const b of blockers) if (b.r < 1.5) mmx.fillRect(tx(b.x) - 1.5, tz(b.z) - 1.5, 3, 3);
+  for (const e of enemies) { if (e.dead) continue; mmx.fillStyle = e.kind === 'ghost' ? '#9fd0ff' : e.kind === 'giant' ? '#e8c060' : '#d05050'; mmx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
+  mmx.save(); mmx.translate(Wm / 2, Hm / 2); mmx.rotate(-player.face + Math.PI); mmx.fillStyle = '#fff';
+  mmx.beginPath(); mmx.moveTo(0, -6); mmx.lineTo(4, 4); mmx.lineTo(-4, 4); mmx.fill(); mmx.restore();
+}
+const pLabel = document.createElement('div'); pLabel.className = 'lbl me'; $('#labels').appendChild(pLabel);
+let kills = 0, toastT = 0, xp = 0, lvl = 11;
+const xpNeed = () => 400 + lvl * 60;
+function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); while (L.children.length > 12) L.firstChild.remove(); }
+function gainXp(n) { xp += n; while (xp >= xpNeed()) { xp -= xpNeed(); lvl++; toast('Level up! You are now level ' + lvl); log('You reached level ' + lvl + '.', 'sys'); player.maxHp += 8; player.hp = player.maxHp; } }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
 const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
@@ -429,8 +496,9 @@ function dmgText(x, y, z, txt, col) { const el = document.createElement('div'); 
 
 // ---------- combat ----------
 let shake = 0;
-function hurtEnemy(e, d, kb) {
+function hurtEnemy(e, d, kb, src) {
   if (e.dead) return;
+  log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
   e.hp -= d; e.flash = .12; dmgText(e.x, 2.4 * (e.kind === 'giant' ? 1.9 : 1), e.z, d, d > 20 ? '#ffd84a' : '#fff');
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && e.kind !== 'giant') { e.kx += kb.x; e.kz += kb.z; }
@@ -438,12 +506,14 @@ function hurtEnemy(e, d, kb) {
     e.dead = .001; kills++;
     emit(e.x, 1, e.z, { n: e.kind === 'giant' ? 260 : 70, color: e.kind === 'giant' ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: e.kind === 'giant' ? 6 : 4 });
     if (e.kind === 'giant') { shake = .6; toast('The Hunebed Giant crumbles'); }
+    const gx = e.kind === 'giant' ? 300 : e.kind === 'ghost' ? 45 : 35; log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx);
+    if (R() < .3) log(`You loot ${['3 copper', 'Peat Shard', 'Old Coin', 'Moonwort', 'Rusty Ring'][Math.floor(R() * 5)]}.`, 'loot');
   }
 }
 function hurtPlayer(d, src) {
   if (player.dead) return;
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .25);
-  dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a');
+  dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) { player.dead = true; toast('Drowned by ' + src + '. Rising again…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     setTimeout(() => { player.dead = false; player.hp = player.maxHp; player.x = 0; player.z = 6; }, 2200); }
 }
@@ -465,7 +535,7 @@ function sweep() {
   player.cd.sweep = now + 2.5; player.mp -= 15; player.swingT = now; player.swingHit = true; shake = .3;
   ring(player.x, player.z, .5, 0xffcf7a, .45, 7);
   for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .5, player.z + Math.sin(a) * .6, { n: 1, color: [1, .75, .35], size: 18, life: .45, speed: .1, vx: Math.cos(a) * 7, vz: Math.sin(a) * 7, vy: .5, drag: 3 }); }
-  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 + e.r) hurtEnemy(e, 22 + Math.floor(R() * 10), { x: dx / d * 3, z: dz / d * 3 }); }
+  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 + e.r) hurtEnemy(e, 22 + Math.floor(R() * 10), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
 }
 
 // ---------- input ----------
@@ -505,7 +575,7 @@ cv.addEventListener('pointerdown', ev => { mouseDown = true; cv.setPointerCaptur
 cv.addEventListener('pointermove', ev => { const p = pick(ev); aimEnemy = p && p.e ? p.e : null; if (mouseDown && p && p.p && !chase) moveTarget = p.p; });
 const up = () => { mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#bar [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ({ swing, bolt: castBolt, sweep, ascii: toggleAscii })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ({ swing, bolt: castBolt, sweep, ascii: toggleAscii })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0;
@@ -541,9 +611,9 @@ function update(dt) {
   }
   player.hp = Math.min(player.maxHp, player.hp + 2 * dt); player.mp = Math.min(player.maxMp, player.mp + 4 * dt);
   uPlayer.value.set(player.x, py, player.z);
-  pRing.position.set(player.x, py + .06, player.z); pRing.visible = !player.dead; pRing.material.opacity = .6 + Math.sin(now * 3) * .2;
+  pRing.position.set(player.x, py + .06, player.z); pRing.visible = !player.dead; pRing.material.opacity = .22 + Math.sin(now * 3) * .06;
   const lw = player.h.g.userData.lantern.getWorldPosition(v3);
-  lantern.position.set(lw.x, lw.y + .1, lw.z); lantern.intensity = player.dead ? 0 : 20 + Math.sin(now * 13) * 1.5 + R() * 2;
+  lantern.position.set(lw.x, lw.y + .1, lw.z); lantern.intensity = player.dead ? 0 : 18 + Math.sin(now * 13) * 1.2 + R() * 1.5;
   // enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i], giant = e.kind === 'giant';
@@ -572,7 +642,7 @@ function update(dt) {
     if (e.kind === 'ghost' && e.rise < 1) e.h.mats[0].opacity *= e.rise;
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
-  if (!enemies.some(e => !e.dead) && !update.waveT) { update.waveT = now + 4; toast('The bog stirs again…'); }
+  if (!enemies.some(e => !e.dead) && !update.waveT) { update.waveT = now + 4; toast('The polder stirs again…'); log('The polder stirs again…', 'sys'); }
   if (update.waveT && now > update.waveT) { update.waveT = 0; spawnWave(); }
   // wisps
   for (const w of wisps) {
@@ -585,17 +655,18 @@ function update(dt) {
     if (R() < dt * 8) emit(w.l.position.x, w.l.position.y, w.l.position.z, { n: 1, color: [.5, 1, .75], size: 8, life: 1, speed: .3, vy: .3 });
   }
   // bolts
-  let bl = null;
   for (let i = bolts.length - 1; i >= 0; i--) {
     const b = bolts[i]; b.t += dt;
     if (b.target && !b.target.dead) { const dx = b.target.x - b.x, dz = b.target.z - b.z, d = Math.hypot(dx, dz); b.vx = lerp(b.vx, dx / d * 12, dt * 6); b.vz = lerp(b.vz, dz / d * 12, dt * 6); }
     b.x += b.vx * dt; b.z += b.vz * dt;
-    emit(b.x, b.y, b.z, { n: 4, color: [.55, 1, .8], size: 16, life: .35, speed: .6 });
+    emit(b.x, b.y, b.z, { n: 5, color: [1, .55, .15], size: 15, life: .4, speed: .7 });
+    if (R() < .5) emit(b.x, b.y, b.z, { n: 1, color: [1, .9, .5], size: 9, life: .7, speed: .2, grav: -1 });
     let hit = b.t > 1.6;
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, 16 + Math.floor(R() * 8), { x: b.vx * .15, z: b.vz * .15 }); hit = true; break; } }
-    if (hit) { emit(b.x, b.y, b.z, { n: 50, color: [.6, 1, .85], size: 18, life: .6, speed: 4 }); bolts.splice(i, 1); } else bl = b;
+    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, 16 + Math.floor(R() * 8), { x: b.vx * .15, z: b.vz * .15 }, 'Lijkkaars'); hit = true; break; } }
+    if (hit) { emit(b.x, b.y, b.z, { n: 70, color: [1, .6, .2], size: 18, life: .7, speed: 4.5 }); emit(b.x, b.y, b.z, { n: 25, color: [1, .9, .55], size: 12, life: 1, speed: 2, grav: -1.5 }); boom.position.set(b.x, b.y, b.z); boomT = .45; bolts.splice(i, 1); }
   }
-  if (bl) { boltLight.position.set(bl.x, bl.y, bl.z); boltLight.intensity = 8; } else boltLight.intensity = 0;
+  boltLights.forEach((l, k) => { const b = bolts[k]; if (b) { l.position.set(b.x, b.y, b.z); l.intensity = 18 + R() * 4; } else l.intensity = 0; });
+  boomT = Math.max(0, boomT - dt); boom.intensity = boomT * 70;
   // ambient spores
   if (R() < dt * 30) { const a = R() * 6.28, r = 2 + R() * 12; const x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r; emit(x, Math.max(heightAt(x, z), WL) + .3 + R() * 1.5, z, { n: 1, color: [.85, .95, .8], size: 5, life: 2.5, speed: .15, vy: .15, drag: 0 }); }
   // particles
@@ -613,7 +684,7 @@ function update(dt) {
   // camera
   const cx = player.x + (R() - .5) * shake, cz = player.z + (R() - .5) * shake; shake = Math.max(0, shake - dt * 1.5);
   zoom = lerp(zoom, zoomT, Math.min(1, dt * 8));
-  const CH = 25 * zoom, CB = 12.5 * zoom;
+  const CH = 27 * zoom, CB = 12 * zoom;
   camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + CH, lerp(camera.position.z, cz + CB, Math.min(1, dt * 5)));
   camera.lookAt(camera.position.x, py + .6, camera.position.z - CB);
   moon.position.set(player.x - 10, 22, player.z + 6); moon.target.position.set(player.x, 0, player.z);
@@ -633,16 +704,20 @@ function renderReflection() {
   for (const w of waters) w.visible = true; grass.visible = reeds.visible = true;
 }
 function hud() {
-  $('#party').innerHTML = frameHTML(player.name, player.hp, player.maxHp, player.mp, player.maxMp, `<b style="margin-left:0">11 · ${kills} kills</b>`) +
-    frameHTML('Moeder Aaltje', 244, 244, 556, 556) + frameHTML('Stroper Jelte', 186, 210, 33, 53);
-  const pp = project(player.x, 2.25, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = player.name; pLabel.style.display = player.dead ? 'none' : '';
+  $('#party').innerHTML = frameHTML(player.name, player.hp, player.maxHp, player.mp, player.maxMp, `<b style="margin-left:0;text-align:left">${lvl} · ${kills} kills</b>`) +
+    frameHTML('Moeder Aaltje · 9', 244, 244, 556, 556) + frameHTML('Stroper Jelte · 10', 186, 210, 33, 53);
+  $('#xpt').textContent = `LV ${lvl} · ${xp.toLocaleString('en')} / ${xpNeed().toLocaleString('en')} XP`;
+  $('.xpbar i').style.width = xp / xpNeed() * 100 + '%';
+  $('#coords').textContent = `X: ${Math.round(player.x)} Y: ${Math.round(player.z)}`;
+  if (!hud.mt || now - hud.mt > .1) { hud.mt = now; minimap(); }
+  const pp = project(player.x, -.2, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = player.name; pLabel.style.display = player.dead ? 'none' : '';
   for (const e of enemies) {
     const p = project(e.x, e.kind === 'giant' ? 4.6 : 2.2, e.z);
     e.label.style.left = p.x + 'px'; e.label.style.top = p.y + 'px'; e.label.style.display = p.vis && !e.dead && e.rise > .8 && Math.hypot(e.x - player.x, e.z - player.z) < 18 ? '' : 'none';
     e.label.querySelector('i').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
   }
-  document.querySelectorAll('#bar [data-a="bolt"] .cd, #bar [data-a="sweep"] .cd').forEach(el => { const k = el.parentElement.dataset.a; const tot = k === 'bolt' ? .5 : 2.5; el.style.height = clamp((player.cd[k] - now) / tot, 0, 1) * 100 + '%'; });
-  $('#stats').textContent = `FPS ${fps} · ${cols}×${rows} glyphs`;
+  document.querySelectorAll('#hotbar [data-a="bolt"] .cd, #hotbar [data-a="sweep"] .cd').forEach(el => { const k = el.parentElement.dataset.a; const tot = k === 'bolt' ? .5 : 2.5; el.style.height = clamp((player.cd[k] - now) / tot, 0, 1) * 100 + '%'; });
+  $('#stats').textContent = `FPS ${fps} · frame ${(1000 / Math.max(1, fps)).toFixed(1)} ms · ${cols}×${rows}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true;
@@ -664,13 +739,19 @@ function frame() {
   if (reflOn) renderReflection();
   if (asciiOn) {
     renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
+    camera.layers.set(1); scene.background = null; renderer.setClearColor(0x000000, 1);
+    renderer.setRenderTarget(rtSpark); renderer.clear(); renderer.render(scene, camera);
+    camera.layers.set(0); camera.layers.enable(1); scene.background = bgCol;
     renderer.setRenderTarget(rtCells); renderer.render(cellScene, postCam);
     renderer.setRenderTarget(null); renderer.render(glyphScene, postCam);
   } else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
   hud();
   requestAnimationFrame(frame);
 }
-camera.position.set(player.x, 25, player.z + 12.5);
+camera.position.set(player.x, 27, player.z + 12);
 toast('POLDERGEIST');
+log('Welcome to Poldergeist. The polder remembers every name.', 'sys');
+log('WASD or click to move. Click a monster or Space to swing.', 'sys');
+log('1 Lijkkaars · 2 Spade Sweep · scroll/pinch to zoom · Tab: 3D view', 'sys');
 requestAnimationFrame(frame);
 window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, get fps() { return fps; } };
