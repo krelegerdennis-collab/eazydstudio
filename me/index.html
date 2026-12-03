@@ -203,6 +203,10 @@ details.more[open]{padding-bottom:6px}
 .card a{color:var(--amber-hi)}
 .card img,.card video{display:block;width:100%;height:auto;border-radius:12px;margin:0 0 16px;background:var(--ink-2)}
 .card video.tall{max-height:440px;width:auto;max-width:100%;margin-inline:auto}
+.card .portrait-eazyd{width:min(100%,280px);margin:0 auto 18px;text-align:center}
+.card .portrait-eazyd picture{display:block}
+.card .portrait-eazyd img{max-height:440px;width:auto;max-width:100%;margin:0 auto;display:block;object-fit:cover}
+.card .portrait-eazyd figcaption{font:500 10px var(--f-mono);letter-spacing:.08em;text-transform:none;color:var(--muted);margin-top:8px}
 .back{position:sticky;top:-10px;float:right;margin:-10px -10px 0 0;font:600 12px var(--f-sans);color:var(--text);background:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;cursor:pointer}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 0 18px;padding:14px 0;border-block:1px solid var(--line);font-size:13px}
 .facts dt{color:var(--muted);font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding-top:2px}
@@ -690,6 +694,18 @@ En de jager vormt mij</p>
     <span class="note">Real gym footage · only the opening shot is AI</span>
     <a href="https://www.instagram.com/reel/DegMrW6NQnE/" target="_blank" rel="noopener">Watch on Instagram →</a>
   </div>
+  <div class="reel">
+    <div class="reel-head"><b>The fool and the magician</b><span class="tag">Dec 2026</span></div>
+    <video class="tall story-vid" src="assets/story-1.mp4" poster="assets/story-1_poster.jpg" controls playsinline preload="none" width="720" height="1280"></video>
+    <p>Instagram story. First, you're the fool. Then, you're the magician.</p>
+    <span class="note">Instagram story · Grok Imagine</span>
+  </div>
+  <div class="reel">
+    <div class="reel-head"><b>Equivalent exchange</b><span class="tag">Dec 2026</span></div>
+    <video class="tall story-vid" src="assets/story-2.mp4" poster="assets/story-2_poster.jpg" controls playsinline preload="none" width="720" height="1280"></video>
+    <p>Instagram story. A crowbar becomes a sword.</p>
+    <span class="note">Instagram story · Grok Imagine</span>
+  </div>
   <a class="cta" href="https://www.instagram.com/eazy_d667/" target="_blank" rel="noopener">Follow @eazy_d667 on Instagram <span>→</span></a>
 </template>
 
@@ -783,6 +799,13 @@ En de jager vormt mij</p>
   <div class="eyebrow">Chapter 1 · Months 1–6</div>
   <h2>It started with a prompt</h2>
   <p>About a year and a half ago I hadn't built anything yet. This is the path from my first prompt to my own studio. Every star is one step, and the lines between them are the skills I picked up on the way.</p>
+  <figure class="portrait-eazyd">
+    <picture>
+      <source type="image/webp" srcset="assets/portrait-eazyd.webp">
+      <img src="assets/portrait-eazyd.jpg" alt="Illustrated portrait of eazyD in a synthwave city, made with Grok Imagine" width="720" height="1280" loading="lazy">
+    </picture>
+    <figcaption>Me, made with Grok Imagine.</figcaption>
+  </figure>
   <dl class="beats">
     <div><dt>The challenge</dt><dd>Get the images in my head onto the screen, with ChatGPT and Grok.</dd></div>
     <div><dt>What I learned</dt><dd>Prompting as a craft: give the AI a role and a goal, work in loops, and turn what works into routines.</dd></div>
@@ -1699,7 +1722,7 @@ function useVideo(v){
 }
 let vidCleanup=[];
 vidHooks.on = root => {
-  root.querySelectorAll('video').forEach(v=>{
+  root.querySelectorAll('video:not(.story-vid)').forEach(v=>{
     const onPlay=()=>useVideo(v);
     v.addEventListener('playing', onPlay);
     vidCleanup.push(()=>v.removeEventListener('playing', onPlay));
