@@ -77,6 +77,11 @@
   #tut{position:fixed;left:50%;top:58px;transform:translateX(-50%);display:none;max-width:min(560px,calc(100% - 220px));padding:6px 10px;font-size:11px;color:#e8dcc0;z-index:5;line-height:1.45}
   #tut b{color:#ffd84a;font-weight:normal;margin-right:5px}#tut button{background:none;border:1px solid var(--line);color:#888;font:9px var(--mono);margin-left:6px;cursor:pointer;padding:1px 5px}
   @media (max-width:760px){#tut{top:auto;bottom:250px;left:8px;right:8px;transform:none;max-width:none;font-size:10px}}
+  .slot em{display:none}.slot.locked .ic{opacity:.18}.slot.locked em{display:block;position:absolute;inset:auto 0 3px 0;text-align:center;font:9px var(--mono);color:#8a8678;font-style:normal}.slot.locked em::before{content:'lv '}
+  .lbl.elite{color:#d08aff}.lbl.elite .nm{font-weight:bold}.lbl.elite .hb{width:56px}.lbl.elite .hb i{background:#a04ae0}
+  .is.r4{border-color:#2a8a2a;box-shadow:inset 0 0 8px rgba(90,224,90,.25)}
+  #npc .stash{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin:4px 0}#npc .stash .is{width:auto;height:36px}#npc .dim2{color:#7a766a;font-size:9px;margin-top:4px}
+  #tip .tset{margin-top:5px;color:#4a7a4a;font-size:10px}#tip .tset div:first-child{color:#5ae05a}#tip .tset .on{color:#9fe89f}
   #tal .mine{color:#ffd84a;letter-spacing:0}
   #joy{display:none;position:fixed;left:22px;bottom:118px;width:112px;height:112px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);touch-action:none;z-index:4}
   #joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4)}
@@ -192,7 +197,7 @@
     #prompt{bottom:auto;top:46%}#zone{font-size:17px}#cast{bottom:auto;top:52%}
     .pf{min-width:132px}.pf .row b{min-width:48px}
     #hotbar{bottom:auto;top:auto;left:auto;right:8px;transform:none;bottom:46px}
-    .slots{display:grid;grid-template-columns:repeat(3,48px)}.slot{width:48px;height:48px}.slot.empty{display:none}
+    .slots{display:grid;grid-template-columns:repeat(3,44px)}.slot{width:44px;height:44px}.slot.empty{display:none}
     #xpt,.xpbar{display:none}
   }
 </style>
@@ -251,8 +256,10 @@
   <div class="slots">
     <div class="slot" data-a="s1"><span class="k">1</span><span class="ic" style="color:#e8d090">@</span><i class="cd"></i></div>
     <div class="slot" data-a="s2"><span class="k">2</span><span class="ic" style="color:#e8a060">^</span><i class="cd"></i></div>
-    <div class="slot" data-a="hp"><span class="k">3</span><span class="ic" style="color:#ff5a4a">!</span><b class="n" id="php">0</b><i class="cd"></i></div>
-    <div class="slot" data-a="mp"><span class="k">4</span><span class="ic" style="color:#5a8aff">!</span><b class="n" id="pmp">0</b><i class="cd"></i></div>
+    <div class="slot" data-a="s3"><span class="k">3</span><span class="ic">#</span><i class="cd"></i><em>6</em></div>
+    <div class="slot" data-a="s4"><span class="k">4</span><span class="ic">≈</span><i class="cd"></i><em>12</em></div>
+    <div class="slot" data-a="hp"><span class="k">Q</span><span class="ic" style="color:#ff5a4a">!</span><b class="n" id="php">0</b><i class="cd"></i></div>
+    <div class="slot" data-a="mp"><span class="k">R</span><span class="ic" style="color:#5a8aff">!</span><b class="n" id="pmp">0</b><i class="cd"></i></div>
     <div class="slot" data-a="ret"><span class="k">5</span><span class="ic" style="color:#9fd0ff">§</span><b class="n" id="pret">0</b></div>
     <div class="slot" data-a="swing"><span class="k">␣</span><span class="ic" style="color:#d8d8d8">/</span></div>
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
