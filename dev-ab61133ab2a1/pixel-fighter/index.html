@@ -912,10 +912,12 @@ document.getElementById('tSnd').onclick=e=>{audioInit();muted=!muted;e.currentTa
       h+=`<tr><td>${m.nm}</td><td>${m.cmd}</td><td>${LV[m.lvl]}</td><td>${m.i}f</td><td class="${m.oB<0?'neg':'pos'}">${m.oB>0?'+':''}${m.oB}</td><td>${m.rage?m.dmg+c.cine.n*c.cine.tick+c.cine.final:m.dmg}</td><td>${fx}</td></tr>`;}}
   document.getElementById('mt').innerHTML=h;})();
 window.__game={loadModel,ai,G,get P1(){return P1},get P2(){return P2},MOVES,CHARS,step,render,pressQ,held,startMove,startMatch};
-if(location.hash==='#sheet'){ // pose-overzicht voor ontwikkeling
+// pose-overzicht voor ontwikkeling; wordt opnieuw getekend zodra een Blender-model geladen is
+function drawSheet(){
   const names=[];for(const cid in CHARS){const c=CHARS[cid],f=SEL.find(q=>q.id===cid);for(const k in c.po)names.push([f,k,c.po[k]]);for(const k of c.moves){names.push([f,k+' w',MOVES[k].wind]);names.push([f,k+' HIT',MOVES[k].hit]);if(MOVES[k].thru)names.push([f,k+' t',MOVES[k].thru]);}}
   cv.width=960;cv.height=Math.ceil(names.length/5)*170;cv.style.aspectRatio='auto';g.fillStyle=PAL.mid;g.fillRect(0,0,cv.width,cv.height);
   names.forEach(([f,n,p],i)=>{f.J=solve(p,f.B,20);raster(f,'n');const x=(i%5)*190+90,y=((i/5)|0)*170+150;g.fillStyle=PAL.dark;g.fillRect(x-90,y,190,1);g.drawImage(fc,x-OX,y-OY);text(n,x-86,y-144,PAL.white,1);});
-}else requestAnimationFrame(loop);
-for(const id in CHARS)fetch('models/'+id+'.json').then(r=>r.ok?r.json():null).then(d=>{if(d)loadModel(id,d);}).catch(()=>{});
+}
+const SHEET=location.hash==='#sheet';if(SHEET)drawSheet();else requestAnimationFrame(loop);
+for(const id in CHARS)fetch('models/'+id+'.json').then(r=>r.ok?r.json():null).then(d=>{if(d&&loadModel(id,d)&&SHEET)drawSheet();}).catch(()=>{});
 </script>

@@ -161,11 +161,11 @@ Je mag de ontwerpen verbeteren, zolang het silhouet, het wapen en de plek van he
 2. Het script schrijft `models/ren.json` naast het `.blend`-bestand en meldt per onderdeel het aantal driehoeken en welke onderdelen ontbreken.
 3. Kopieer het bestand naar `dev-ab61133ab2a1/pixel-fighter/models/`.
 4. Serveer de map met een lokale server (`python3 -m http.server` in de repo) en open `/dev-ab61133ab2a1/pixel-fighter/`. Via `file://` laadt de browser het model niet.
-5. `index.html#sheet` toont alle poses van beide vechters naast elkaar; dat is de snelste controle.
+5. `index.html#sheet` toont alle poses van beide vechters naast elkaar; dat is de snelste controle. Het overzicht tekent zichzelf opnieuw zodra een model geladen is.
 
 In de browserconsole kan het ook direct: `__game.loadModel('ren', json)` geeft de lijst met geladen onderdelen terug.
 
-**Het exportscript is niet in Blender getest.** In de omgeving waar het geschreven is, was geen Blender beschikbaar. De syntaxis klopt en het formaat is in het spel gecontroleerd met een proefmodel, maar draai het eerst op één eenvoudig onderdeel en controleer het resultaat. Staat een onderdeel gedraaid of gespiegeld, dan zit de fout waarschijnlijk in de functie `convert`.
+**Het exportscript is gebruikt in Blender 5.2** (melding van de Blender-sessie, 3 december 2026): ongewijzigd, met `UNITS_PER_BLENDER_UNIT` op 1.0, en de export laadde in het spel zonder fouten. Staat een onderdeel toch gedraaid of gespiegeld, dan zit de fout waarschijnlijk in de functie `convert`.
 
 ### Formaat van het bestand
 
