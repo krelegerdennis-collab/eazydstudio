@@ -36,6 +36,10 @@
   #vign{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(140,0,0,.55) 100%)}
   #combo{position:fixed;right:26px;top:42%;font:bold 22px var(--mono);color:#ffcf7a;text-shadow:0 0 8px #000;pointer-events:none;opacity:0}
   #combo.pop{animation:cpop 1.6s ease-out}
+  #lootmsg{position:fixed;left:50%;top:30%;transform:translateX(-50%);font:bold 15px var(--mono);text-shadow:0 0 8px #000,0 0 3px #000;pointer-events:none;opacity:0;white-space:nowrap}
+  #lootmsg.pop{animation:lpop 2.2s ease-out}
+  @keyframes lpop{0%{opacity:0;transform:translate(-50%,8px)}10%{opacity:1;transform:translate(-50%,0)}75%{opacity:1}100%{opacity:0}}
+  .lbl.loot{transform:translate(-50%,-100%);font-size:10px;background:rgba(0,0,0,.55);padding:0 4px;border:1px solid rgba(255,255,255,.15)}
   @keyframes cpop{0%{opacity:1;transform:scale(1.6)}12%{transform:scale(1)}70%{opacity:1}100%{opacity:0}}
   /* chat */
   #chat{position:fixed;left:8px;bottom:8px;width:300px;font-size:10px}
@@ -43,7 +47,7 @@
   #chat .tabs b{font-weight:normal;padding:2px 8px;color:#999;border-right:1px solid var(--line)}
   #chat .tabs b.on{color:#fff;background:#222}
   #log{height:96px;overflow:hidden;padding:3px 6px;display:flex;flex-direction:column;justify-content:flex-end}
-  #log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
   #log .dmg-in{color:#e07a6a}#log .dmg-out{color:#d8d0b0}#log .sys{color:#8fb8d8}#log .loot{color:#e8c87a}#log .kill{color:#a8d88a}
   #chat .say{border-top:1px solid var(--line);padding:2px 6px;color:#aaa}
   #chat .say i{font-style:normal;animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
@@ -95,6 +99,7 @@
 <div id="toast"></div>
 <div id="vign"></div>
 <div id="combo"></div>
+<div id="lootmsg"></div>
 <div id="chat" class="box">
   <div class="tabs"><b class="on">General</b><b>Party</b><b>Trade</b><b>System</b></div>
   <div id="log"></div>
@@ -107,7 +112,7 @@
     <div class="slot" data-a="bolt"><span class="k">1</span><span class="ic" style="color:#ffb040">*</span><i class="cd"></i></div>
     <div class="slot" data-a="sweep"><span class="k">2</span><span class="ic" style="color:#e8d090">@</span><i class="cd"></i></div>
     <div class="slot" data-a="swing"><span class="k">␣</span><span class="ic" style="color:#d8d8d8">/</span></div>
-    <div class="slot empty"><span class="k">4</span><span class="ic">·</span></div>
+    <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
     <div class="slot empty"><span class="k">5</span><span class="ic">·</span></div>
     <div class="slot empty"><span class="k">6</span><span class="ic">·</span></div>
     <div class="slot empty"><span class="k">7</span><span class="ic">·</span></div>
@@ -116,7 +121,7 @@
     <div class="slot empty"><span class="k">0</span><span class="ic">·</span></div>
   </div>
 </div>
-<div id="menu"><button class="box" data-a="paper" title="Paper / night (P)">◐</button><button class="box" data-a="ascii" title="Toggle ASCII (Tab)">A</button><button class="box" title="Menu">☰</button></div>
+<div id="menu"><button class="box" data-a="mute" title="Sound (M)">♪</button><button class="box" data-a="paper" title="Paper / night (P)">◐</button><button class="box" data-a="ascii" title="Toggle ASCII (Tab)">A</button><button class="box" title="Menu">☰</button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>
