@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="robots" content="noindex,nofollow" />
+<title>GLYPHFALL (prototype)</title>
+<link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<script>
+window.THEME = {
+  title: 'GLYPHFALL',
+  subtitle: 'Dive the dead net. Loot the code.',
+  intro: "The city grid crashed in '89 and never rebooted. Its lower layers still run, haunted by rogue processes guarding forgotten code. You're a Runner. Jack in, go deep, and kill the Root Process.",
+  floors: 3,
+  gen: 'rooms',
+  wallStyle: 'box',
+  colors: { bg: '#04050b', wall: '#3346ff', wall2: '#8a3cff', floor: '#6a82c4' },
+  floorGlyphs: ['·','·','·','·','·','∙',':'],
+  torch: { col: [0.8, 0.98, 1.15], r: 8, flicker: 0.03 },
+  ambient: [0.10, 0.11, 0.20],
+  liquid: { ch: ['≈','~'], col: '#00d0ff', pools: 3, slow: 1.4 },
+  lights: { count: 10, mount: 'wall', glyphs: ['Ж','¥','Ψ','♦','≡','Σ'], cols: ['#ff2bd6','#00f0ff','#b6ff00','#ff7a1a'], r: 6, int: 1.1, flickerChance: 0.3 },
+  wisps: { count: 4, ch: '◦', col: '#00f0ff', r: 2.5, int: 0.7, lure: false },
+  ambientFx: { motion: 'fall', ch: ['0','1','0','1','ア','ﾘ'], col: '#1d8fb0', rate: 18 },
+  stairs: { ch: '▼', col: '#39ff88' },
+  gold: { ch: '¢', col: '#ffe14a' },
+  player: { ch: '@', col: '#e8fbff', cls: 'Runner' },
+  manaName: 'charge',
+  champCol: '#ffd84a',
+  champPrefix: ['Corrupted','Recursive','Admin','Forked'],
+  hitGlyphs: ['·','*',"'",'+'],
+  deathGlyphs: ['0','1','%','#','*','/'],
+  enemies: [
+    { id:'mite', ch:'b', name:'Bitmite', col:'#b6ff00', hp:9, dmg:[2,4], moveMs:250, atkMs:700, xp:4, minFloor:1, w:5, pack:2 },
+    { id:'worm', ch:'w', name:'Wormproc', col:'#ff2bd6', hp:20, dmg:[3,7], moveMs:420, atkMs:900, xp:8, minFloor:1, w:4 },
+    { id:'sent', ch:'S', name:'Sentinel Daemon', col:'#ff4040', hp:16, dmg:[4,7], moveMs:520, atkMs:1500, xp:10, minFloor:1, w:2, ranged:{ ch:'•', col:'#ff5050', speed:9, range:7 } },
+    { id:'ghost', ch:'g', name:'Null Ghost', col:'#9fb6ff', hp:14, dmg:[4,8], moveMs:300, atkMs:800, xp:9, minFloor:2, w:3 },
+    { id:'golem', ch:'G', name:'Golem.exe', col:'#ff8a1f', hp:55, dmg:[7,12], moveMs:700, atkMs:1300, xp:20, minFloor:2, w:2 },
+  ],
+  boss: { ch:'Ω', name:'The Root Process', col:'#ff2bd6', hp:650, dmg:[10,16], moveMs:620, atkMs:1100, xp:250, boss:true, summon:'mite', ringCh:'◊' },
+  skills: {
+    nova: { name:'Overclock Pulse', cost:12, cd:2500, ch:['*','+','×','·'], col:'#00f0ff' },
+    bolt: { name:'Packet Lance', cost:6, cd:550, ch:'◆', col:'#b6ff00' },
+    potion: { name:'Stim', ch:'!' },
+  },
+  items: {
+    weapon: { ch:')', label:'weapon', bases:['Shiv','Monoblade','Arc Baton','Pulse Katana','Shock Gauntlet'] },
+    armor:  { ch:'[', label:'armor',  bases:['Mesh Jacket','Plated Rig','Kevlar Coat','Exo Frame'] },
+    charm:  { ch:'¤', label:'implant', bases:['Chip','Wetware Mod','Coprocessor','Neural Lace'] },
+  },
+  rarity: [
+    { name:'Common', col:'#d6dbe6' }, { name:'Magic', col:'#4fa3ff' },
+    { name:'Rare', col:'#ffe14a' }, { name:'Legendary', col:'#ff8a1f' },
+  ],
+  affixNames: {
+    dmg:['Overclocked','of Severance'], maxHp:['Hardened','of Redundancy'], crit:['Glitched','of the Zero-Day'],
+    atkSpd:['Hyperthreaded','of Low Latency'], lifesteal:['Leeching','of the Siphon'], maxMp:['Cached','of Bandwidth'], armor:['Firewalled','of the Sandbox'],
+  },
+  rareWords: [['Ghost','Chrome','Static','Neon','Black','Void','Dead'],['Signal','Kernel','Fang','Protocol','Echo','Edge','Socket']],
+  legendaries: ["Sysadmin's Last Commit",'The Blue Screen','Kernel Panic','Daemon Lullaby','sudo rm -rf'],
+  floorNames: ['Layer 1: Dead Mall Subnet','Layer 2: Cold Storage','Layer 3: Scrapyard Kernel','Core: Root Partition'],
+  text: {
+    bossIntro: 'Something enormous is compiling in the dark.',
+    summon: 'The Root Process forks new children.',
+    bossDeath: 'The Root Process segfaults. The grid goes quiet.',
+    victory: 'Root Access', victorySub: 'The old net is yours. For now.',
+  },
+  ui: { accent:'#00f0ff', accent2:'#ff2bd6' },
+};
+</script>
+<script src="../engine.js"></script>
+</body>
+</html>
