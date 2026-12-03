@@ -711,6 +711,8 @@ for (const n of NPCS) {
 }
 
 // ---------- monsters: kinds, levels and camps spread over the zones ----------
+// The game server runs these monsters from a copy of the map (poldergeist-server/world.json). After changing
+// camps, monster stats or obstacles, run poldergeist-server/tools/world-dump.js and redeploy the server.
 const KINDS = {
   drowned: { name: 'Drowned One', hp: 34, dmg: [4, 7], speed: 1.7, r: .4, xp: 20, aggro: 9, plural: 'Drowned Ones', base: 1, look: { skin: 0x8aa494, coat: 0x2c3a33, coat2: 0x223029, hood: 0x26302b, legs: 0x26302b, hunch: true, glow: .2 } },
   ghost: { name: 'Polderspook', hp: 26, dmg: [4, 6], speed: 2.4, r: .45, xp: 24, aggro: 11, plural: 'Polderspoken', base: 1.3 },
@@ -773,9 +775,11 @@ function makeElite(e, k) {
   e.base *= 1.25; e.h.g.scale.setScalar(e.base); e.label.classList.add('elite'); e.label.querySelector('.nm').textContent = e.name;
 }
 function campTick() {
+  const sw = srvWorld(); // the game server runs the monsters: camps only appear when it sends them
   for (const c of CAMPS) {
     const d = Math.hypot(c.x - player.x, c.z - player.z);
-    if (!c.active && d < 58 && now > c.respawn) {
+    if (sw && c.active && c.pup && now - c.ownT > 2.5) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; c.pup = false; continue; }
+    if (!c.active && d < 58 && now > c.respawn && !sw) {
       c.active = true; c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawnEnemy(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, c.respawn > 0 && d < 34); });
       if (!c.boss && c.lv >= 4 && R() < .14) makeElite(c.members[0], Math.floor(R() * ELITE_N.length));
     } else if (c.active && d > 78 && c.members.every(e => e.state !== 'chase')) {
@@ -1903,20 +1907,44 @@ function playerById(id) {
 const partyNear = e => !!NET.pid && Math.hypot(player.x - e.x, player.z - e.z) < 40 && [...NET.peers.values()].some(P => P.pid === NET.pid && Math.hypot(P.tx - e.x, P.tz - e.z) < 40);
 function netPub(o) { if (!NET.up) return; o.id = NET.id; NET.c.publish(TOP + 'm', JSON.stringify(o)); }
 const num = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
+// The game server can run the monsters itself, so everyone shares one world. It only does that when its
+// copy of the map matches ours: this fingerprint is compared with the one in its heartbeat.
+function worldV() {
+  if (worldV.v) return worldV.v;
+  const s = JSON.stringify([CAMPS.map(c => [Math.round(c.x * 10), Math.round(c.z * 10), c.lv, c.kinds.join()]), blockers.filter(b => b.r).length, Object.values(KINDS).map(K => [K.hp, K.speed, K.dmg])]);
+  let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return worldV.v = (h >>> 0).toString(36);
+}
+const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
+// what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
+const worldDump = () => ({ v: worldV(), edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
+  camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
+  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged }])),
+  blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
+  duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })) });
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
-  const from = o.id;
+  const from = o.id, srv = from === 'srv'; // 'srv' is the game server itself; the relay refuses that id from players
+  if (o.t === 'w') { if (srv && o.v === worldV()) NET.worldT = now; return; }
   if (o.t === 's' && Array.isArray(o.cs)) {
     for (const [ci, ms] of o.cs) {
       const c = CAMPS[ci]; if (!c || !Array.isArray(ms)) continue;
-      if (c.active && !c.pup && NET.id < from) continue; // we are the authority here; they will yield
-      if (!c.active) { if (Math.hypot(c.x - player.x, c.z - player.z) > 78) continue; c.active = true; c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawnEnemy(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, false); }); }
+      if (c.active && !c.pup && !srv && NET.id < from) continue; // we are the authority here; they will yield
+      const born = new Set();
+      if (!c.active) {
+        if (Math.hypot(c.x - player.x, c.z - player.z) > 78 || (srv && ms.every(m => Array.isArray(m) && m[6]))) continue;
+        c.active = true; c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawnEnemy(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, false); }); c.members.forEach(e => born.add(e));
+      }
       c.pup = true; c.own = from; c.ownT = now;
       ms.forEach((m, j) => {
         if (!Array.isArray(m) || !num(m[0], 3000) || !num(m[1], 3000)) return;
         let e = c.members[j];
-        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], c.boss ? 14 : c.lv, c, true); c.members.push(e); }
+        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], num(m[10], 100) ? m[10] | 0 : c.boss ? 14 : c.lv, c, true); c.members.push(e); born.add(e); }
         if (e.dead) return;
+        if (born.has(e)) {
+          if (srv && m[6]) { e.dead = 2; removeEnemy(e); return; } // died before we got here: no loot, no corpse
+          e.x = m[0]; e.z = m[1]; if (srv && m[9]) e.rise = 0;
+        }
         if (num(m[8], 100) && m[8] >= 0) makeElite(e, m[8] | 0);
         e.px = m[0]; e.pz = m[1]; if (num(m[4], 100)) e.face = m[4]; e.pak = num(m[5], 2) ? m[5] : 0;
         if (num(m[2], 1e6)) e.hp = e.myHit > now - .6 ? Math.min(e.hp, m[2]) : Math.min(m[2], e.maxHp);
@@ -1930,7 +1958,7 @@ function monMsg(o) {
     e.hp -= o.d; e.flash = .12; if (e.state === 'idle') { e.tg = from; aggro(e); }
     dmgText(e.x, 2.2 * (e.big ? e.base * .8 : 1), e.z, Math.round(o.d), '#9fe0ff');
     if (e.hp <= 0) killEnemy(e);
-  } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) c.pup = false; }
+  } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40) }); SFX.wail(); }
@@ -2536,4 +2564,4 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Veldwachter Jelte has work for you on the plaza (!), and Oude Trijntje has a story to tell.', 'sys');
 requestAnimationFrame(frame);
 startScreen();
-window.__v3 = { ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

@@ -6,7 +6,19 @@ One small Node process for the game:
   shared monsters. Only `poldergeist/v1/…` topics are allowed, with size and rate limits.
 - **`/save/<code>`**: cloud saves (GET / PUT / DELETE; the game's Settings has a "Delete my hero from the server" button). Each character has a secret code; it is shown in the
   game under Settings ⚙ and can be pasted on the start screen of another device.
-- **`/health`**: `{ ok, online }`.
+- **The shared world** (`world.js`): the server runs every monster, so all players see the same ones.
+  Camps wake up when a player comes near and sleep when everyone has left. The server moves the monsters, picks
+  their targets, hits players, keeps their HP, rolls elites and respawns camps. Players only send the damage they
+  deal (checked for distance and rate); monster messages from players are refused. `WORLD=off` turns this off,
+  and players then share monsters among themselves as before.
+- **`/health`**: `{ ok, online, world, players, camps, monsters }`.
+
+### world.json
+
+The server's copy of the map: camps, monster kinds, round obstacles and the dungeon walls. It comes from the
+game itself. After changing camps, monster stats or obstacles in `game3d.js`, run `tools/world-dump.js` (see the
+top of that file) and redeploy. Until then the game sees that the fingerprints differ and falls back to sharing
+monsters among the players.
 
 ## Run locally
 
