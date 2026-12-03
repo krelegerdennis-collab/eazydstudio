@@ -7,6 +7,7 @@
    bounty board), meadows, a haunted fen and the hunebed heath, monster camps that scale with distance,
    and De Veenkoning waiting in the northern ruins. */
 import * as THREE from 'three';
+import * as RU from './rules.js';
 
 const $ = s => document.querySelector(s);
 const R = Math.random;
@@ -875,80 +876,19 @@ const RARITY = [
 ];
 // ---------- items: slots, affixes, legendaries ----------
 const SLOTS = { weapon: 'Weapon', offhand: 'Off-hand', head: 'Head', chest: 'Chest', feet: 'Feet', amulet: 'Amulet', ring: 'Ring' };
-const BASES = [
-  { n: 'Peat Spade', slot: 'weapon', g: '/', imp: { dmg: [4, 7] } },
-  { n: 'Turf Cutter', slot: 'weapon', g: '\\', imp: { dmg: [5, 9] } },
-  { n: 'Iron Flail', slot: 'weapon', g: '%', imp: { dmg: [6, 10] } },
-  { n: 'Lantern', slot: 'offhand', g: 'ò', imp: { fire: [6, 12] } },
-  { n: 'Dyke Shield', slot: 'offhand', g: ']', imp: { armor: [6, 12] } },
-  { n: 'Wool Hood', slot: 'head', g: '^', imp: { armor: [3, 6] } },
-  { n: 'Iron Kettle Hat', slot: 'head', g: 'n', imp: { armor: [5, 9] } },
-  { n: 'Oilskin Coat', slot: 'chest', g: '[', imp: { armor: [6, 11] } },
-  { n: 'Peat-cutter\'s Smock', slot: 'chest', g: '#', imp: { hp: [10, 18] } },
-  { n: 'Clogs', slot: 'feet', g: 'u', imp: { speed: [3, 6] } },
-  { n: 'Bone Charm', slot: 'amulet', g: '"', imp: { mp: [8, 15] } },
-  { n: 'Moonwort Ring', slot: 'ring', g: 'o', imp: { crit: [2, 4] } },
-];
-const AFFIX = [
-  { k: 'dmg', pre: 'Brutal', min: 3, max: 9 },
-  { k: 'dmgPct', pre: 'Savage', min: 8, max: 25 },
-  { k: 'fire', pre: 'Wisp-lit', min: 8, max: 25 },
-  { k: 'hp', pre: 'Sturdy', min: 10, max: 35 },
-  { k: 'mp', pre: 'Whispering', min: 8, max: 25 },
-  { k: 'armor', pre: 'Peat-bound', min: 4, max: 14 },
-  { k: 'crit', pre: 'Keen', min: 2, max: 8 },
-  { k: 'speed', pre: 'Swift', min: 4, max: 12 },
-  { k: 'regen', pre: 'Mossy', min: 1, max: 4 },
-  { k: 'leech', pre: 'Drowned', min: 1, max: 4 },
-  { k: 'gold', pre: 'Greedy', min: 10, max: 40 },
-];
-const SUFFIX = { dmg: 'of Breaking', dmgPct: 'of Slaughter', fire: 'of the Wisp', hp: 'of the Dyke', mp: 'of Whispers', armor: 'of the Peat', crit: 'of the Heron', speed: 'of the Wind', regen: 'of Moss', leech: 'of the Drowned', gold: 'of Greed' };
-const STAT_TXT = { dmg: v => `+${v} Damage`, dmgPct: v => `+${v}% Damage`, fire: v => `+${v}% Fire Damage`, hp: v => `+${v} Life`, mp: v => `+${v} Mana`, armor: v => `+${v} Armour`,
-  crit: v => `+${v}% Critical Chance`, speed: v => `+${v}% Movement Speed`, regen: v => `+${v} Life per Second`, leech: v => `${v}% Life Steal`, gold: v => `+${v}% Gold Found`, burn: () => 'Hits set enemies on fire', nova: () => 'Kills release a ghost-fire nova', thorns: () => 'Melee attackers take 12 damage' };
-const LEGENDARIES = [
-  { n: 'De Veenkoning\'s Crown', slot: 'head', g: 'W', stats: { armor: 14, hp: 40, crit: 6, nova: 1 } },
-  { n: 'Lantern of the Last Dyke', slot: 'offhand', g: 'ò', stats: { fire: 45, mp: 20, burn: 1 } },
-  { n: 'Witte Wief\'s Veil', slot: 'chest', g: '[', stats: { armor: 16, speed: 12, regen: 4, thorns: 1 } },
-  { n: 'Spade of the First Cut', slot: 'weapon', g: '/', stats: { dmg: 14, dmgPct: 30, leech: 4 } },
-];
-const FLAGS = ['burn', 'nova', 'thorns'];
-const SETS = [
-  { id: 'harm', n: 'Old Harm\'s Tools', pieces: [{ n: 'Old Harm\'s Spade', slot: 'weapon', g: '/', stats: { dmg: 8, hp: 15 } }, { n: 'Old Harm\'s Hood', slot: 'head', g: '^', stats: { armor: 8, regen: 2 } }, { n: 'Old Harm\'s Clogs', slot: 'feet', g: 'u', stats: { speed: 8, armor: 5 } }], bonus: { 2: { dmgPct: 15 }, 3: { leech: 3, hp: 40 } } },
-  { id: 'wief', n: 'Garb of the White Woman', pieces: [{ n: 'White Woman\'s Shawl', slot: 'chest', g: '[', stats: { armor: 10, mp: 20 } }, { n: 'White Woman\'s Lantern', slot: 'offhand', g: 'ò', stats: { fire: 25 } }, { n: 'White Woman\'s Ring', slot: 'ring', g: 'o', stats: { crit: 4, mp: 15 } }], bonus: { 2: { fire: 20 }, 3: { burn: 1, crit: 6 } } },
-  { id: 'klok', n: 'The Bell-Ringer\'s Vigil', pieces: [{ n: 'Bell-Ringer\'s Rope', slot: 'amulet', g: '"', stats: { hp: 25, regen: 2 } }, { n: 'Bell-Ringer\'s Coat', slot: 'chest', g: '#', stats: { armor: 14, hp: 20 } }, { n: 'Bell-Ringer\'s Boots', slot: 'feet', g: 'u', stats: { speed: 10 } }], bonus: { 2: { armor: 20 }, 3: { thorns: 1, speed: 8 } } },
-];
+const { BASES, AFFIX, SUFFIX, LEGENDARIES, FLAGS, SETS } = RU;
 const setCount = id => Object.values(gear).filter(g => g && g.set === id).length;
 const ri = (a, b) => a + Math.floor(R() * (b - a + 1));
 let itemId = 1;
-const ilvlScale = ilvl => .55 + ilvl * .075;
-function makeItem(rar, ilvl = lvl) {
-  const sc = ilvlScale(ilvl);
-  if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * Math.max(.7, sc))); return { id: itemId++, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
-  if (rar === 3) { const L = LEGENDARIES[Math.floor(R() * LEGENDARIES.length)], stats = {}; for (const k in L.stats) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(L.stats[k] * Math.max(.7, sc))); return { id: itemId++, name: L.n, slot: L.slot, g: L.g, rar, ilvl, stats }; }
-  const B = BASES[Math.floor(R() * BASES.length)], stats = {};
-  for (const k in B.imp) stats[k] = Math.max(1, Math.round(ri(...B.imp[k]) * sc));
-  const n = rar === 0 ? 0 : rar === 1 ? ri(1, 2) : ri(3, 4), pool = AFFIX.slice().sort(() => R() - .5).slice(0, n);
-  for (const a of pool) stats[a.k] = (stats[a.k] || 0) + Math.max(1, Math.round(ri(a.min, a.max) * sc));
-  let name = B.n;
-  if (rar === 1) name = `${pool[0].pre} ${B.n}${pool[1] ? ' ' + SUFFIX[pool[1].k] : ''}`;
-  if (rar === 2) { const A = ['Grim', 'Bog', 'Mist', 'Dread', 'Hollow', 'Night', 'Dyke', 'Ghost'], Z = ['bane', 'whisper', 'call', 'grip', 'song', 'ward', 'mark', 'fall']; name = `${A[ri(0, 7)]}${Z[ri(0, 7)]} ${B.n}`; }
-  return { id: itemId++, name, slot: B.slot, g: B.g, rar, ilvl, stats };
-}
-const itemValue = it => Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
+const makeItem = (rar, ilvl = lvl) => RU.makeItem(R, rar, ilvl, itemId++);
+const itemValue = RU.itemValue;
 const drops = [];
 let gold = 0;
 function dropLoot(e) {
-  if (e.elite !== undefined) { spawnDrop(e.x, e.z, -1, Math.floor((40 + R() * 40) * (1 + e.lv * .25) * (1 + stats.gold / 100))); spawnDrop(e.x, e.z, R() < .15 ? 4 : 2, 0, makeItem(R() < .15 ? 4 : 2, e.lv)); spawnDrop(e.x, e.z, 1, 0, makeItem(1, e.lv)); }
-  if (e.boss && R() < .4) spawnDrop(e.x, e.z, 4, 0, makeItem(4, e.lv));
-  if (!e.boss && e.elite === undefined && R() < .004) spawnDrop(e.x, e.z, 4, 0, makeItem(4, e.lv));
-  const big = e.big && !e.boss, king = e.boss, n = king ? 5 : big ? 3 : R() < .5 ? 1 : 0;
-  if (R() < .65 || big || king) spawnDrop(e.x, e.z, -1, Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + e.lv * .25) * (1 + stats.gold / 100)));
-  for (let k = 0; k < n; k++) {
-    const r = R(), rar = king ? (k < (e.kind === 'king' ? 2 : 1) ? 3 : 2) : big ? (k === 0 ? (r < .2 ? 3 : 2) : r < .5 ? 2 : 1) : r < .02 ? 3 : r < .1 ? 2 : r < .36 ? 1 : 0;
-    spawnDrop(e.x, e.z, rar, 0, makeItem(rar, e.lv));
-  }
+  for (const d of RU.lootRoll(R, { lv: e.lv, elite: e.elite !== undefined, boss: e.boss, big: e.big, king: e.kind === 'king' }, stats.gold))
+    if (d.gold !== undefined) spawnDrop(e.x, e.z, -1, d.gold); else spawnDrop(e.x, e.z, d.rar, 0, makeItem(d.rar, d.ilvl));
 }
-function spawnDrop(x, z, rar, goldAmt, it) {
+function spawnDrop(x, z, rar, goldAmt, it, did) {
   const name = it && it.name;
   const isGold = rar < 0, info = isGold ? { c: 0xffd060, css: '#ffd060', glyph: [1, .8, .3] } : RARITY[rar];
   const g = new THREE.Group();
@@ -960,7 +900,7 @@ function spawnDrop(x, z, rar, goldAmt, it) {
     beam.position.y = 3.5; g.add(beam);
   }
   const a = R() * 6.28, sp = 1.5 + R() * 2;
-  const d = { g, item, beam, x, z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, y: 1.2, vy: 4.5, t: 0, rar, gold: goldAmt, name, it, info, landed: false };
+  const d = { g, item, beam, x, z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, y: 1.2, vy: 4.5, t: 0, rar, gold: goldAmt, name, it, info, landed: false, did };
   g.position.set(x, heightAt(x, z) + 1.2, z); scene.add(g);
   if (name) { d.label = document.createElement('div'); d.label.className = 'lbl loot'; d.label.style.color = info.css; d.label.textContent = name; $('#labels').appendChild(d.label); }
   drops.push(d);
@@ -968,6 +908,7 @@ function spawnDrop(x, z, rar, goldAmt, it) {
 function pickUp(d, i) {
   if (d.it && bag.filter(Boolean).length >= BAG_N) { if (!d.fullT || now - d.fullT > 3) { d.fullT = now; toast('Your bag is full (I)'); } return; }
   scene.remove(d.g); if (d.label) d.label.remove(); drops.splice(i, 1);
+  if (d.did) srvAct({ a: 'pick', d: d.did });
   if (d.it) { bag[bag.indexOf(null)] = d.it; renderInv(); save(); $('#invbtn').classList.add('new'); }
   if (d.rar < 0) { gold += d.gold; save(); log(`You pick up ${d.gold} gold.`, 'loot'); dmgText(player.x, 2.6, player.z, '+' + d.gold + 'g', '#ffd060'); SFX.orb(); }
   else { log(`You pick up ${d.name}.`, 'loot'); toastLoot(d); SFX.pickup(); buzz(15); emit(d.x, .8, d.z, { n: 30, color: d.info.glyph, size: 14, life: .6, speed: 3 }); }
@@ -1021,11 +962,11 @@ function renderTal() {
   }).join('') + '</div>').join('');
   $('#talbtn').classList.toggle('new', free > 0);
 }
-function learn(id) { if (talentPoints() <= 0 || rank(id) >= 5) return; tal[id] = rank(id) + 1; SFX.level(); recalc(); renderTal(); renderInv(); save(); }
+function learn(id) { if (talentPoints() <= 0 || rank(id) >= 5) return; tal[id] = rank(id) + 1; srvAct({ a: 'learn', k: id }); SFX.level(); recalc(); renderTal(); renderInv(); save(); }
 function toggleTal(force) { const el = $('#tal'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'tal' : null); el.style.display = on ? 'block' : 'none'; if (on) renderTal(); }
 
 // ---------- character stats from level, talents and equipment ----------
-const BAG_N = 24, bag = Array(BAG_N).fill(null), gear = {};
+const BAG_N = RU.BAG_N, bag = Array(BAG_N).fill(null), gear = {};
 const stats = { dmg: 0, dmgPct: 0, fire: 0, hp: 0, mp: 0, armor: 0, crit: 0, speed: 0, regen: 0, leech: 0, gold: 0, burn: 0, nova: 0, thorns: 0 };
 function recalc() {
   for (const k in stats) stats[k] = 0;
@@ -1071,12 +1012,12 @@ function renderInv() {
 }
 function equip(i) {
   const it = bag[i]; if (!it) return;
-  const old = gear[it.slot]; gear[it.slot] = it; bag[i] = old || null;
+  const old = gear[it.slot]; gear[it.slot] = it; bag[i] = old || null; srvAct({ a: 'equip', i });
   recalc(); renderInv(); save(); SFX.pickup(); log(`You equip ${it.name}.`, 'sys'); hideTip(); applyLook();
 }
-function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; recalc(); renderInv(); save(); hideTip(); applyLook(); }
-function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
-function sellJunk() { let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
+function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); }
+function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
+function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const hint = where === 'stash' ? 'Click: take it out' : where === 'bag' && shopOpen === 'kist' ? 'Click: put in the chest' : where === 'bag' ? (shopOpen ? `Click: sell for ${itemValue(it)} gold` : 'Click: equip · Right-click: salvage') : where === 'shop' ? 'Click Buy to purchase' : 'Click: take off';
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
@@ -1092,18 +1033,13 @@ function applyLook() {
 }
 
 // ---------- potions & scrolls ----------
-const POTS = [
-  { id: 'hp1', n: 'Minor Healing Draught', g: '!', css: '#ff6a5a', d: 'Restores 35% of your life', price: () => 8 + lvl * 2 },
-  { id: 'hp2', n: 'Healing Draught', g: '!', css: '#ff3a4a', d: 'Restores 75% of your life', price: () => 25 + lvl * 5 },
-  { id: 'mp', n: 'Mana Draught', g: '!', css: '#5a8aff', d: 'Restores 60% of your mana', price: () => 10 + lvl * 2 },
-  { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Zwartveen and back', price: () => 30 },
-];
+const POTS = RU.POTS.map(p => ({ ...p, price: () => p.price(lvl) }));
 const pots = { hp1: 3, hp2: 0, mp: 1, ret: 1 };
 function drink(kind) {
   if (player.dead || now < player.cd.pot) return;
   const id = kind === 'hp' ? (pots.hp2 && player.maxHp - player.hp > player.maxHp * .45 ? 'hp2' : pots.hp1 ? 'hp1' : pots.hp2 ? 'hp2' : null) : pots.mp ? 'mp' : null;
   if (!id) { toast(kind === 'hp' ? 'No healing draughts left · Moeder Aaltje sells them' : 'No mana draughts left'); return; }
-  pots[id]--; player.cd.pot = now + 1;
+  pots[id]--; player.cd.pot = now + 1; srvAct({ a: 'drink', k: id });
   if (kind === 'hp') { const a = Math.round(player.maxHp * (id === 'hp2' ? .75 : .35)); player.hp = Math.min(player.maxHp, player.hp + a); dmgText(player.x, 2.6, player.z, '+' + a, '#7aff7a'); emit(player.x, 1.2, player.z, { n: 40, color: [1, .4, .35], size: 14, life: .7, speed: 2, vy: 1.5 }); }
   else { player.mp = Math.min(player.maxMp, player.mp + player.maxMp * .6); emit(player.x, 1.2, player.z, { n: 40, color: [.4, .6, 1], size: 14, life: .7, speed: 2, vy: 1.5 }); }
   SFX.drink(); buzz(15); renderPots(); save();
@@ -1126,7 +1062,7 @@ function readScroll() {
   channel = { t: 0, x: player.x, z: player.z }; moveTarget = null; chase = null; SFX.channel(); log('You read the Scroll of Return…', 'sys');
 }
 function finishScroll() {
-  pots.ret--; renderPots();
+  pots.ret--; srvAct({ a: 'ret' }); renderPots();
   if (portal) { scene.remove(portal.a); scene.remove(portal.b); }
   portal = { x: channel.x, z: channel.z, a: portalMesh(channel.x, channel.z), b: portalMesh(4, 6.5), cool: now + 1.5 };
   teleport(4, 4.5); toast('Zwartveen · the portal home stays open'); save();
@@ -1141,42 +1077,19 @@ function teleport(x, z) {
 // ---------- shops & the bounty board ----------
 let shopOpen = null, talkTo = null, stock = [], stockLvl = 0, stockT = -999;
 const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null };
-function restock() {
-  stock = Array.from({ length: 9 }, (_, i) => makeItem(i < 3 ? 0 : i < 7 ? 1 : 2, Math.max(1, lvl)));
-  stockLvl = lvl; stockT = now;
-}
-const priceOf = it => itemValue(it) * 3;
-function bountyOffer() {
-  const pool = lvl < 5 ? ['drowned'] : lvl < 10 ? ['drowned', 'ghost', 'ghost', ...(lvl >= 6 ? ['witte'] : [])] : ['ghost', 'giant', 'drowned', 'witte', 'veenlijk'];
-  const kind = pool[Math.floor(R() * pool.length)], need = ri(10, 15);
-  return { kind, need, gold: 20 + lvl * 8 + need * 2, xp: Math.round(xpNeed() * .25) };
-}
+function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
+const priceOf = RU.priceOf;
+const bountyOffer = () => RU.bountyOffer(R, lvl);
 const WHERE = { drowned: 'by the ponds of De Lage Weiden', ghost: 'over the graves of Het Spookveen', giant: 'among the stones of De Hunebedden', witte: 'in the mists of Het Spookveen and De Hunebedden', veenlijk: 'among the stones of De Hunebedden, and down in De Turfkuil', turfgraver: 'at the bottom of De Turfkuil: take the stair under the hunebed by the west road', king: 'in the Ruins of the Veenkoning, far to the north', nekker: 'in De Verdronken Kerk, under the chapel by the north-east road', klok: 'at the altar of De Verdronken Kerk: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
-const STORY = [
-  { t: 'Pale Lights', lv: 4, kind: 'witte', need: 5, gold: 90, rar: 1,
-    intro: 'Sit, child. Do you see the pale lights over Het Spookveen? Witte Wieven: the white women of the mist. They sing travellers into the bog. Silence five of them, and I will tell you why the dead are waking.',
-    end: 'Five fewer voices in the mist. Listen, then. The Witte Wieven sing because something under the peat is calling them. It started when the turf-cutters dug too deep.' },
-  { t: 'The Turf Pit', lv: 8, kind: 'turfgraver', need: 1, gold: 220, rar: 2,
-    intro: 'Old Harm the turf-cutter dug a pit under the hunebed by the west road, looking for black gold. He found a door. He went down, and what came back up is not Harm. Go down into De Turfkuil and put De Turfgraver to rest.',
-    end: 'So Harm sleeps at last. Did you see where his spade pointed? North. Always north, to the old ruins. The one who calls the dead sits there: De Veenkoning, king of the bog.' },
-  { t: 'The Bog King', lv: 12, kind: 'king', need: 1, gold: 500, rar: 3,
-    intro: 'The Veenkoning was buried in the peat before there were dykes, before there were names. Every soul the polder swallowed is his. Go to the ruins in the north and break his crown, and Zwartveen may sleep again.',
-    end: 'The crown is broken. But listen... do you hear that? A bell. The old church drowned under the eastern mere when I was a girl, and its bell rang again last night.' },
-  { t: 'The Drowned Church', lv: 15, kind: 'klok', need: 1, gold: 700, rar: 4,
-    intro: 'Under the mere by the north-east road stands what is left of our church. The bell-ringer stayed when the water came, and he rings for the Nekkers now. Go down the chapel stairs and silence De Klokkenluider.',
-    end: 'The bell is quiet. With the king and his ringer gone, the old powers of the bog are fighting over the polder: the Bog Lords, dead with names. Purple names, child, you will know them.' },
-  { t: 'Bog Lords', lv: 18, kind: 'elite', need: 3, gold: 900, rar: 3,
-    intro: 'Some of the dead remember their names, and a name makes them strong. Find three of them, anywhere in the polder or below it, and send them back to the peat.',
-    end: 'Three names returned to the peat. You have given this polder back its quiet, child. Stay a while. There are always more bounties on Jelte\'s board, and the dead never stop trying.' },
-];
+const STORY = RU.STORY;
 const KN = k => KINDS[k] || { name: 'Bog Lord', plural: 'Bog Lords' };
 const story = { i: 0, state: 'none', have: 0 };
 function storyAct(a) {
-  const S0 = STORY[story.i]; if (!S0) return;
+  const S0 = STORY[story.i]; if (!S0) return; srvAct({ a: 's', v: a });
   if (a === 'accept' && story.state === 'none' && lvl >= S0.lv) { story.state = 'active'; story.have = 0; log(`Story quest: ${S0.t}.`, 'sys'); SFX.talk(); }
   if (a === 'turnin' && story.state === 'done') {
     gold += S0.gold; SFX.loot(3); toast(`${S0.t} complete! +${S0.gold} gold`); log(`Story quest complete: ${S0.t}. +${S0.gold} gold.`, 'loot');
-    spawnDrop(player.x, player.z, S0.rar, 0, makeItem(S0.rar, lvl));
+    if (!heroMode()) spawnDrop(player.x, player.z, S0.rar, 0, makeItem(S0.rar, lvl));
     banner(`CHAPTER ${story.i + 1} COMPLETE`, S0.t); $('#npctxt').dataset.end = S0.end; story.i++; story.state = 'none'; story.have = 0; gainXp(Math.round(xpNeed() * .6));
   }
   renderShop(); renderQuest(); save();
@@ -1185,7 +1098,7 @@ function openNpc(n) {
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
-  if (n.id === 'wubbe' && (lvl !== stockLvl || now - stockT > 240)) restock();
+  if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
   if (shopOpen && innerWidth > 760) toggleInv(true);
   SFX.talk(); renderShop();
 }
@@ -1213,7 +1126,8 @@ function renderShop() {
     else { txt = 'You did it. Sit, sit, and I will tell you the rest.'; body = `<div class="qbox done"><b>STORY COMPLETE</b> ${S0.t}<br><span>Reward: ${S0.gold} gold · ${RARITY[S0.rar].n.toLowerCase()} item · XP</span></div><button class="wide" data-s="turnin">Hear the rest</button>`; }
   } else {
     const K = q => KINDS[q.kind];
-    if (quest.state === 'none') {
+    if (quest.state === 'none' && !quest.offer && heroMode()) { if (!renderShop.asked) { renderShop.asked = 1; srvAct({ a: 'offer' }); } txt = 'Let me see what is on the board tonight…'; }
+    else if (quest.state === 'none') {
       quest.offer ??= bountyOffer(); const o = quest.offer;
       txt = `The dead won't stay down in this polder, ${CLASSES[cls].n.toLowerCase()}. Put ${o.need} ${K(o).plural} back in the ground — they gather ${WHERE[o.kind]}.`;
       body = `<div class="qbox"><b>BOUNTY</b> Slay ${o.need} ${K(o).plural}<br><span>Reward: ${o.gold} gold · ${o.xp} XP · a chance at a magic item</span></div><button class="wide" data-q="accept">Accept bounty</button>`;
@@ -1229,24 +1143,25 @@ function renderShop() {
   $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
 }
 const stash = Array(24).fill(null);
-function stashPut(i) { const it = bag[i]; if (!it) return; const k = stash.indexOf(null); if (k < 0) { toast('The chest is full'); return; } stash[k] = it; bag[i] = null; SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
-function stashTake(k) { const it = stash[k]; if (!it) return; const i = bag.indexOf(null); if (i < 0) { toast('Your bag is full'); return; } bag[i] = it; stash[k] = null; SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
+function stashPut(i) { const it = bag[i]; if (!it) return; const k = stash.indexOf(null); if (k < 0) { toast('The chest is full'); return; } stash[k] = it; bag[i] = null; srvAct({ a: 'put', i }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
+function stashTake(k) { const it = stash[k]; if (!it) return; const i = bag.indexOf(null); if (i < 0) { toast('Your bag is full'); return; } bag[i] = it; stash[k] = null; srvAct({ a: 'take', i: k }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
 function buy(id) {
   const p = POTS.find(p => p.id === id); if (!p || gold < p.price()) return;
-  gold -= p.price(); pots[id]++; SFX.coin(); log(`You buy a ${p.n}.`, 'loot'); renderPots(); renderShop(); renderInv(); save();
+  gold -= p.price(); pots[id]++; srvAct({ a: 'buy', k: id }); SFX.coin(); log(`You buy a ${p.n}.`, 'loot'); renderPots(); renderShop(); renderInv(); save();
 }
 function buyItem(i) {
   const it = stock[i]; if (!it || gold < priceOf(it)) return;
   const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; }
-  gold -= priceOf(it); bag[fi] = it; stock[i] = null; SFX.coin(); log(`You buy ${it.name}.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
+  gold -= priceOf(it); bag[fi] = it; stock[i] = null; srvAct({ a: 'buyi', i }); SFX.coin(); log(`You buy ${it.name}.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
 }
 function questAct(a) {
+  srvAct({ a: 'q', v: a });
   if (a === 'accept') { Object.assign(quest, quest.offer, { state: 'active', have: 0, offer: null }); log(`Bounty accepted: slay ${quest.need} ${KINDS[quest.kind].plural}.`, 'sys'); SFX.talk(); }
   if (a === 'drop') { quest.state = 'none'; quest.offer = null; log('Bounty abandoned.', 'sys'); }
   if (a === 'turnin') {
     gold += quest.gold; quest.done++; quest.state = 'none'; quest.offer = null; SFX.loot(2);
     log(`Bounty complete: +${quest.gold} gold, +${quest.xp} XP.`, 'loot'); toast(`Bounty paid: ${quest.gold} gold`);
-    const r = R(); if (r < .5) { const rar = r < .15 ? 2 : 1; spawnDrop(player.x, player.z, rar, 0, makeItem(rar, lvl)); }
+    const rar = RU.bountyItem(R); if (rar > 0 && !heroMode()) spawnDrop(player.x, player.z, rar, 0, makeItem(rar, lvl));
     gainXp(quest.xp);
   }
   renderShop(); renderQuest(); save();
@@ -1272,7 +1187,8 @@ const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g,
 const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } });
 function save() {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
-  if (SRV && !noCloud() && hasCharOK() && Date.now() - (save.cloudT || 0) > 30000) { save.cloudT = Date.now(); cloudSave(); }
+  if (heroMode()) { if (Date.now() - (save.keepT || 0) > 10000) { save.keepT = Date.now(); srvAct({ a: 'keep', x: +player.x.toFixed(1), z: +player.z.toFixed(1), tut, portal: portal && { x: portal.x, z: portal.z } }); } }
+  else if (SRV && !noCloud() && hasCharOK() && Date.now() - (save.cloudT || 0) > 30000) { save.cloudT = Date.now(); cloudSave(); }
 }
 // the game server (when there is one) keeps a copy of your character under a secret code
 const SRV = (new URLSearchParams(location.search).get('srv') || window.PG_SERVER || '').replace(/\/$/, '');
@@ -1512,8 +1428,8 @@ function toggleMap(force) { const el = $('#wmap'), on = force ?? el.style.displa
 const pLabel = document.createElement('div'); pLabel.className = 'lbl me'; $('#labels').appendChild(pLabel);
 const meBub = document.createElement('div'); meBub.className = 'lbl'; meBub.innerHTML = ''; meBub.classList.add('mebub'); $('#labels').appendChild(meBub);
 let kills = 0, toastT = 0, xp = 0, lvl = 1;
-const MAXLV = 30;
-const xpNeed = () => Math.round(100 * Math.pow(lvl, 1.5) + 60);
+const MAXLV = RU.MAXLV;
+const xpNeed = () => RU.xpNeed(lvl);
 function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); while (L.children.length > 12) L.firstChild.remove(); }
 function gainXp(n) {
   if (lvl >= MAXLV) return; xp += n;
@@ -1660,7 +1576,7 @@ function hurtEnemy(e, d, kb, src) {
 }
 function killEnemy(e) {
   const big = e.big;
-    e.dead = .001; const credit = !e.camp || e.myHit > now - 20 || partyNear(e); if (credit) kills++;
+    e.dead = .001; const credit = !e.camp || e.myHit > now - 20 || partyNear(e), mine = credit && !heroMode(); if (mine) kills++;
     emit(e.x, 1, e.z, { n: e.boss ? 400 : big ? 260 : 70, color: big ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: big ? 6 : 4 });
     hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
     if (big && !e.boss) { shake = .9; slowmo = 1.2; vign = .8; }
@@ -1668,9 +1584,9 @@ function killEnemy(e) {
     if (credit) dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
     if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
     SFX.die(e.kind); buzz(big ? [60, 40, 120] : 30);
-    if (!e.ghost) addCorpse(e); if (credit) dropLoot(e);
-    const diff = lvl - e.lv, gx = Math.max(1, Math.round(e.xp * (diff > 3 ? Math.max(.1, 1 - (diff - 3) * .2) : 1)));
-    if (credit) { log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx); questKill(e); }
+    if (!e.ghost) addCorpse(e); if (mine) dropLoot(e);
+    const gx = RU.killXp(lvl, e.lv, e.xp);
+    if (mine) { log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx); questKill(e); }
     const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
 }
 function summon(k) {
@@ -1922,10 +1838,41 @@ const worldDump = () => ({ v: worldV(), edge: EDGE, arena: ARENA, eliteN: ELITE_
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged }])),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })) });
+// ---- the server keeps your hero: it checks every change and sends the hero back
+const heroMode = () => !!NET.hero && srvWorld();
+function srvAct(o) { if (heroMode()) NET.c.publish(TOP + 'srv', JSON.stringify({ id: NET.id, t: 'act', ...o })); }
+async function heroHello() {
+  if (NET.hero || NET.rv !== RU.RULES_V || !SRV || noCloud() || (NET.helloT && Date.now() - NET.helloT < 10000)) return;
+  NET.helloT = Date.now();
+  try {
+    const tok = await cloudToken(), o = { id: NET.id, t: 'hello', tok, save: saveData() };
+    if (fresh && !NET.freshSent) { o.fresh = { name: player.name, cls }; NET.freshSent = true; }
+    NET.c.publish(TOP + 'srv', JSON.stringify(o));
+  } catch (e) {}
+}
+function applyHero(h, st) {
+  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId;
+  for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
+  for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
+  for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
+  Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
+  Object.assign(quest, h.quest); Object.assign(story, h.story);
+  if (Array.isArray(st)) stock = st;
+  renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
+  try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
+}
+const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
+function heroMsg(o) {
+  if (!o) return;
+  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The polder keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock); }
+  else if (o.t === 'kill') { kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
+  else if (o.t === 'gift') serverDrops(o.ds);
+  else if (o.t === 'herr') { if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); }
+}
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
   const from = o.id, srv = from === 'srv'; // 'srv' is the game server itself; the relay refuses that id from players
-  if (o.t === 'w') { if (srv && o.v === worldV()) NET.worldT = now; return; }
+  if (o.t === 'w') { if (srv && o.v === worldV()) { NET.worldT = now; NET.rv = o.rv; heroHello(); } return; }
   if (o.t === 's' && Array.isArray(o.cs)) {
     for (const [ci, ms] of o.cs) {
       const c = CAMPS[ci]; if (!c || !Array.isArray(ms)) continue;
@@ -1968,6 +1915,7 @@ function monMsg(o) {
   else if (o.t === 'join' && o.pid === NET.pid) { const P = NET.peers.get(from); if (P) log(`${P.nm} joins the party.`, 'party'); }
 }
 function netSnap() {
+  if (srvWorld()) return; // the server runs the monsters
   const cs = [], r1 = v => Math.round(v * 10) / 10, near = c => [...NET.peers.values()].some(P => Math.hypot(P.tx - c.x, P.tz - c.z) < 85);
   for (const c of CAMPS) if (c.active && !c.pup && c.members.length && near(c)) cs.push([c.i, c.members.map(e => [r1(e.x), r1(e.z), Math.max(0, Math.round(e.hp)), e.state === 'chase' ? 1 : e.state === 'return' ? 2 : 0, r1(e.face), r1(e.ak || 0), e.dead ? 1 : 0, e.kind, e.elite ?? -1])]);
   if (cs.length) netPub({ t: 's', cs });
@@ -1999,7 +1947,7 @@ function netStart() {
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { if (!NET.up) log('Connected. Other wanderers in the polder can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'm']); NET.sendT = 0; onlineTab(); });
+      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the polder can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'm', TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
       c.on('close', () => { if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
@@ -2011,6 +1959,7 @@ function netStart() {
 function onlineTab() { const el = $('#onl'); if (el) el.textContent = NET.up ? `Online: ${NET.peers.size + 1}` : NET.c ? 'Connecting…' : 'Offline'; }
 const fin = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
 function netMsg(t, raw) {
+  if (t === TOP + 'u/' + NET.id) return raw.length < 70000 && heroMsg(JSON.parse(raw));
   if (raw.length > 6000 || (t !== TOP + 'm' && raw.length > 400)) return;
   if (t === TOP + 'm') return monMsg(JSON.parse(raw));
   if (t === TOP + 'chat') { const d = JSON.parse(raw); if (!d || d.id === NET.id || typeof d.t !== 'string') return; const n = cleanName(d.n) || 'Wanderer', txt = String(d.t).slice(0, 120); log(`${n}: ${txt}`, 'chat'); const P = NET.peers.get(d.id); if (P) { P.bub.textContent = txt; P.bubT = now + 6; } return; }

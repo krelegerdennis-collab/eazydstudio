@@ -31,10 +31,16 @@ fs.mkdirSync(path.join(DATA, 'saves'), { recursive: true });
 saveCount = fs.readdirSync(path.join(DATA, 'saves')).filter(f => f.endsWith('.json')).length;
 
 // ---- relay rules: only game topics, small messages, chat rate-limited
-const LIMIT = { m: 6000, chat: 400, p: 400 };
-aedes.authorizeSubscribe = (client, sub, cb) => cb(sub.topic.startsWith(TOP) ? null : new Error('no'), sub);
+const LIMIT = { m: 6000, chat: 400, p: 400, srv: 60000 };
+const meOf = client => String(client.id || '').startsWith('pg_') ? client.id.slice(3) : null;
+aedes.authorizeSubscribe = (client, sub, cb) => {
+  const t = sub.topic;
+  // game topics only; your own private topic (u/<you>) but nobody else's; the server's inbox is not readable
+  const ok = t.startsWith(TOP) && !t.includes('#') && (!t.includes('+') || t === TOP + 'p/+') && t !== TOP + 'srv' && t !== TOP + 'void' && (!t.startsWith(TOP + 'u/') || t === TOP + 'u/' + meOf(client));
+  cb(ok ? null : new Error('no'), sub);
+};
 aedes.authorizePublish = (client, packet, cb) => {
-  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'm' ? 'm' : null;
+  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'm' ? 'm' : t === TOP + 'srv' ? 'srv' : null;
   if (!kind || packet.payload.length > LIMIT[kind] || packet.retain) return cb(new Error('no'));
   const now = Date.now(), r = client.rate ??= { chat: 0, n: 0, t: now };
   if (now - r.t > 1000) { r.t = now; r.n = 0; }
@@ -42,18 +48,22 @@ aedes.authorizePublish = (client, packet, cb) => {
   if (kind === 'chat') { if (now - r.chat < 1000) return cb(new Error('slow')); r.chat = now; }
   if (WORLD) {
     // players speak only for themselves; monster news (snapshots, hits, slams, shots) comes from the server
-    const me = String(client.id || '').startsWith('pg_') ? client.id.slice(3) : null;
+    const me = meOf(client);
     if (kind === 'p' && t.slice(TOP.length + 2) !== me) return cb(new Error('not you'));
-    if (kind === 'm') { let o; try { o = JSON.parse(packet.payload); } catch (e) { return cb(new Error('bad')); } if (!o || o.id !== me || SERVER_ONLY.has(o.t)) return cb(new Error('no')); }
-  }
+    // a refused message is quietly dropped (sent to a topic nobody can read): refusing it would cut the player's connection
+    if (kind === 'm' || kind === 'srv') { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || o.id !== me || (kind === 'm' && SERVER_ONLY.has(o.t))) packet.topic = TOP + 'void'; }
+  } else if (kind === 'srv') return cb(new Error('no'));
   cb(null);
 };
 let online = 0;
 aedes.on('client', () => online++); aedes.on('clientDisconnect', () => online--);
 
 // ---- the shared world: the server runs the monsters (WORLD=off turns it off; players then share monsters among themselves)
+// and keeps every online hero: XP, gold, loot and items only change on the server (hero.js, rules.mjs)
 const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w']);
-const WORLD = process.env.WORLD === 'off' ? null : require('./world')(aedes, TOP);
+const IMPORT_UNTIL = Date.parse(process.env.IMPORT_UNTIL || '2026-12-17T23:59:59Z'); // until then, existing heroes move over as they are
+const allowNew = ip => saveCount < MAX_SAVES && allowWrite(ip, true) && ++saveCount > 0;
+let WORLD = null;
 
 // ---- cloud saves: a secret code per character, stored as a small JSON file
 const okToken = t => /^[a-z0-9]{16,40}$/.test(t || '');
@@ -67,7 +77,7 @@ const server = http.createServer((req, res) => {
   if (req.headers.origin && !originOk(req.headers.origin)) { console.log('refused origin', req.headers.origin); res.writeHead(403); return res.end(); }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const u = new URL(req.url, 'http://x'), m = u.pathname.match(/^\/save\/([a-z0-9]+)$/);
-  if (u.pathname === '/' || u.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, online, ...(WORLD ? { world: WORLD.v, ...WORLD.stats() } : {}) })); }
+  if (u.pathname === '/' || u.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, online, ...(WORLD ? { world: WORLD.v, rules: WORLD.rv, heroes: WORLD.heroes ? WORLD.heroes.count() : 0, ...WORLD.stats() } : {}) })); }
   if (u.pathname === '/token' && req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ token: crypto.randomBytes(12).toString('hex') })); }
   if (!m || !okToken(m[1])) { res.writeHead(404); return res.end(); }
   const f = path.join(DATA, 'saves', m[1] + '.json');
@@ -75,6 +85,8 @@ const server = http.createServer((req, res) => {
     fs.readFile(f, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(buf); });
   } else if (req.method === 'PUT') {
     const isNew = !fs.existsSync(f);
+    // a hero the server keeps can't be overwritten from outside
+    if (!isNew) { let srv = WORLD && WORLD.heroes && WORLD.heroes.owns(m[1]); try { srv = srv || !!JSON.parse(fs.readFileSync(f, 'utf8')).srv; } catch (e) {} if (srv) { res.writeHead(409); return res.end(); } }
     if (isNew && saveCount >= MAX_SAVES) { res.writeHead(507); return res.end(); }
     if (!allowWrite(ipOf(req), isNew)) { res.writeHead(429); return res.end(); }
     let body = '', big = false;
@@ -86,9 +98,13 @@ const server = http.createServer((req, res) => {
     });
   } else if (req.method === 'DELETE') {
     if (!allowWrite(ipOf(req), false)) { res.writeHead(429); return res.end(); }
+    if (WORLD && WORLD.heroes) WORLD.heroes.forget(m[1]);
     fs.unlink(f, err => { if (err) { res.writeHead(404); return res.end(); } saveCount = Math.max(0, saveCount - 1); res.writeHead(204); res.end(); });
   } else { res.writeHead(405); res.end(); }
 });
-const wss = new WebSocketServer({ server, path: '/mqtt', maxPayload: 16384 });
+const wss = new WebSocketServer({ server, path: '/mqtt', maxPayload: 65536 });
 wss.on('connection', (ws, req) => { const s = createWebSocketStream(ws); s.on('error', () => {}); aedes.handle(s, req); });
-server.listen(PORT, () => console.log(`POLDERGEIST server on :${PORT} (ws /mqtt, saves in ${DATA})`));
+(process.env.WORLD === 'off' ? Promise.resolve() : import('./rules.mjs').then(RU => { WORLD = require('./world')(aedes, TOP, { RU, DATA, allowNew, importUntil: IMPORT_UNTIL }); }))
+  .then(() => server.listen(PORT, () => console.log(`POLDERGEIST server on :${PORT} (ws /mqtt, saves in ${DATA}${WORLD ? ', world ' + WORLD.v + ', rules ' + WORLD.rv : ''})`)));
+// fly stops the machine with a signal on every deploy: write the heroes first
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { if (WORLD && WORLD.heroes) WORLD.heroes.flushAll(); process.exit(0); });
