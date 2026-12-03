@@ -64,12 +64,13 @@ function meldHTML(m, mine) {
 
 function layoutSize() {
   const el = $('canasta');
-  const W = el.clientWidth;
+  const W = el.clientWidth, H = el.clientHeight;
   const n = st.hands[0].length;
   const perRow = Math.min(n, W < 520 ? 11 : 16);
-  const cw = Math.max(36, Math.min(74, (W - 24) / (perRow * 0.56 + 0.44)));
+  // Op een tablet mogen de kaarten flink groter; de hoogte van het scherm begrenst ze.
+  const cw = Math.max(36, Math.min(112, H * 0.125, (W - 24) / (perRow * 0.56 + 0.44)));
   el.style.setProperty('--hw', cw + 'px');
-  el.style.setProperty('--mw', Math.max(26, Math.min(40, W / 14)) + 'px');
+  el.style.setProperty('--mw', Math.max(26, Math.min(56, W / 14, H * 0.062)) + 'px');
 }
 
 function render() {
@@ -125,6 +126,23 @@ function render() {
   const hinting = hintTarget != null || hintIds.size > 0;
   if (st.phase === 'draw' && mine && !hinting) msg(T.yourDraw, 0);
   else if (play && short && !hinting) msg(T.short(short), 0);
+  fitHeight();
+}
+
+// Past de tafel niet (veel kaarten in de hand, veel combinaties)? Dan worden de kaarten stapje voor stapje kleiner.
+function fitHeight() {
+  const el = $('canasta');
+  const mine = el.querySelector('.cn-mine');
+  let hw = parseFloat(el.style.getPropertyValue('--hw'));
+  let mw = parseFloat(el.style.getPropertyValue('--mw'));
+  for (let i = 0; i < 12; i++) {
+    const over = el.scrollHeight - el.clientHeight + Math.max(0, mine.scrollHeight - mine.clientHeight);
+    if (over <= 1 || hw <= 36) break;
+    hw = Math.max(36, hw * 0.92);
+    mw = Math.max(26, mw * 0.95);
+    el.style.setProperty('--hw', hw + 'px');
+    el.style.setProperty('--mw', mw + 'px');
+  }
 }
 
 function msg(text, ms = 3500) {
@@ -482,7 +500,7 @@ export function initCanasta(deps) {
   D = deps;
   const T = D.T.cn;
   document.querySelectorAll('[data-tc]').forEach((el) => (el.textContent = T[el.dataset.tc])); // ook de vensters buiten het scherm
-  $('cnBack').textContent = '✧ ' + D.T.map;
+  $('cnBack').textContent = '← ' + D.T.map;
   $('cnHand').addEventListener('click', (e) => {
     const c = e.target.closest('.ccard');
     if (!c || busy || st.turn !== 0 || st.phase !== 'play') {
@@ -530,6 +548,10 @@ export function initCanasta(deps) {
   $('cnLvNext').onclick = () => openCanastaLevel(st.level + 1, true);
   $('cnMenuRules').onclick = openRules;
   $('cnMenuDone').onclick = () => ($('cnDlgMenu').hidden = true);
+  $('cnMenuMap').onclick = () => {
+    $('cnDlgMenu').hidden = true;
+    closeCanasta();
+  };
   $('cnRulesDone').onclick = () => ($('cnDlgRules').hidden = true);
   $('cnLevels').addEventListener('click', (e) => {
     const b = e.target.closest('button');

@@ -6,7 +6,7 @@ import * as P from './peaks.js?v=2';
 import * as F from './freecell.js?v=1';
 import * as Lv from './levels.js?v=2';
 import * as X from './extras.js?v=2';
-import { initCanasta, openCanasta, openCanastaLevel, levelInProgress, _cn } from './canasta-ui.js?v=7';
+import { initCanasta, openCanasta, openCanastaLevel, levelInProgress, _cn } from './canasta-ui.js?v=8';
 import * as CN from './canasta.js?v=2';
 import * as M from './meta.js?v=3';
 import * as Sound from './sound.js?v=1';
@@ -1182,6 +1182,7 @@ function syncSettingsUI() {
 function openSettings() {
   if (busy) return;
   syncSettingsUI();
+  $('btnSetMap').hidden = mapOpen(); // vanaf de kaart hoeft dat niet
   $('dlgSet').hidden = false;
 }
 
@@ -1458,6 +1459,10 @@ $('btnFinish').onclick = finish;
 $('btnHint').onclick = showHint;
 $('dustChip').onclick = openStars;
 $('btnSet').onclick = openSettings;
+$('btnSetMap').onclick = () => {
+  $('dlgSet').hidden = true;
+  openMap(st.level || prog.cur);
+};
 $('btnSetDone').onclick = () => {
   $('dlgSet').hidden = true;
   // Nog niets gespeeld? Dan geldt een andere keuze voor omdraaien meteen (bij vrij spelen).

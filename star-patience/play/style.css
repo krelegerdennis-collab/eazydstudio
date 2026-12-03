@@ -692,3 +692,51 @@ body {
 .cn-score { gap: 2px 10px; font-size: 15px; }
 .cn-pts b { font-size: 23px; }
 .cn-top .chip { padding: 6px 10px; }
+
+/* Terug naar de kaart in de menu's */
+.map-btn { width: 100%; }
+.map-btn .ico { font-size: 24px; }
+.settings .top-row { margin: 4px 0 14px; }
+
+/* Tablet: alles groter en duidelijker (telefoon blijft zoals het was) */
+@media (min-width: 700px) and (min-height: 560px) {
+  #top { font-size: 22px; padding: 12px 22px 6px; }
+  .chip { font-size: 21px; padding: 8px 16px; }
+  .count b { font-size: 26px; }
+  #bar { gap: 12px; padding: 10px 14px 16px; }
+  #bar .btn { flex: 0 1 130px; min-height: 78px; font-size: 19px; gap: 4px; }
+  #bar .btn .ico { font-size: 28px; }
+  .btn { min-height: 62px; font-size: 22px; border-radius: 18px; }
+  .btn.wide { min-width: 180px; }
+  .panel { width: min(560px, 100%); padding: 32px 30px 26px; }
+  .panel h2 { font-size: 32px; }
+  .panel p { font-size: 22px; }
+  .panel .soft { font-size: 19px; }
+  .holo { font-size: 42px !important; }
+  .opt b { font-size: 21px; }
+  .opt small { font-size: 17px; }
+  .seg button { font-size: 18px; }
+  .rules h3 { font-size: 22px; }
+  .map-tools .chip { font-size: 19px; padding: 9px 16px; }
+  .big-play { min-height: 72px; font-size: 25px; }
+
+  /* Canasta */
+  .cn-top { padding: 12px 18px 6px; }
+  .cn-top .chip { font-size: 22px; padding: 10px 20px; }
+  .cn-score { font-size: 21px; gap: 2px 18px; }
+  .cn-pts b { font-size: 32px; }
+  .cn-score small { font-size: 18px; }
+  .cn-msg { font-size: 22px; min-height: 2.4em; margin: 6px 20px; }
+  .cn-handpts { font-size: 19px; }
+  .cn-mid { gap: 40px; }
+  .cn-pile .ccard { width: calc(var(--hw) * 0.95); height: calc(var(--hw) * 1.33); }
+  .mcount { font-size: 19px; min-width: 24px; }
+  .mcount small { font-size: 13px; }
+  .hcount { font-size: 20px; }
+  .cn-hand { padding-top: 20px; }
+  .cn-hand .ccard.sel { transform: translateY(-20px); }
+  .cn-bar { gap: 14px; padding: 8px 16px 16px; }
+  .cn-bar .btn { max-width: 230px; min-height: 72px; font-size: 23px; }
+  .cn-table { font-size: 19px; }
+  #cnLevels button { font-size: 18px; padding: 12px 12px; }
+}

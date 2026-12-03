@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Patience">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -120,6 +120,7 @@
         <div id="cnLevels" class="seg"><button data-v="easy"></button><button data-v="normal"></button><button data-v="hard"></button></div></div>
       <div class="opt"><div class="lbl"><b data-tc="targetLabel"></b></div>
         <div id="cnTargets" class="seg"><button data-v="2500">2500</button><button data-v="5000">5000</button></div></div>
+      <div class="row"><button id="cnMenuMap" class="btn wide map-btn"><span class="ico">←</span><span data-t="toMap"></span></button></div>
       <div class="row">
         <button id="cnMenuRules" class="btn wide" data-tc="rules"></button>
         <button id="cnMenuNew" class="btn wide" data-tc="newGame"></button>
@@ -287,6 +288,7 @@
   <div id="dlgSet" class="overlay" hidden>
     <div class="panel settings">
       <h2 data-t="setTitle"></h2>
+      <div class="row top-row"><button id="btnSetMap" class="btn wide map-btn"><span class="ico">←</span><span data-t="toMap"></span></button></div>
       <div class="opt">
         <div class="lbl"><b data-t="draw"></b><small id="drawNote" data-t="drawNote" hidden></small></div>
         <div class="seg" data-key="draw"><button data-v="1" data-t="draw1"></button><button data-v="3" data-t="draw3"></button></div>
@@ -324,6 +326,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=14"></script>
+  <script type="module" src="game.js?v=15"></script>
 </body>
 </html>

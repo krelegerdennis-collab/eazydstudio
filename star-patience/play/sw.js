@@ -1,7 +1,7 @@
 // Service worker: laat het spel ook zonder internet werken.
 // Eerst het netwerk (zo krijg je altijd de nieuwste versie), anders de bewaarde kopie.
 // Nieuwe bestanden? Zet ze in FILES en hoog VERSION op.
-const VERSION = 'starpatience-v9';
+const VERSION = 'starpatience-v10';
 const FILES = [
   './',
   'index.html',
