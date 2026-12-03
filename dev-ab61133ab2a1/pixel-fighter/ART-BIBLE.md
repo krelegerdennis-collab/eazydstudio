@@ -1,4 +1,4 @@
-# Pixel Fighter: art-bible (v0.7)
+# Pixel Fighter: art-bible (v0.8)
 
 Werktitel. Een 1-tegen-1 pixel-art wapenfighter met Tekken-gevoel: vier knoppen (snelle wapenstoot, zware slag, twee trappen), strings, launchers, juggles en hoog/mid/laag-mixups, in een donkere, bijna monochrome stijl met één signaalkleur per vechter.
 
@@ -287,7 +287,9 @@ Dezelfde aanpak werkt in Godot 4: een 3D-scene in een SubViewport op lage resolu
 
 ## 11. Wat nog niet af is
 
-- De modellen zijn opgebouwd uit eenvoudige vormen in code. Echt gemodelleerde meshes (gezicht, handen, plooien in stof) geven de volgende sprong in kwaliteit.
+- REN en VOLK zijn nu Blender-modellen (`models/ren.json`, `models/volk.json`): lichaam, gezicht en haar op een VRoid-basis, kleding, pantser en wapens met code gebouwd. Staat een modelbestand er niet, dan valt het spel per onderdeel terug op de vormen uit code.
+- De onderdelen zijn star. Bij diep gebogen knieën en ellebogen zie je de overgang tussen twee delen; skinning zou dat oplossen.
+- Controleer de licentievoorwaarden van VRoid voordat het spel commercieel wordt uitgebracht.
 - Jaspand, sjerp, paardenstaart en linten volgen het lichaam met vertraging. De hakama zelf is nog star.
 - Poses zijn met hoeken in code gezet, niet door een animator. Ze zijn leesbaar, maar missen de finesse van handwerk (gewichtsverplaatsing, draaiing van heupen en schouders).
 - De close-up in de Rage Art en de arena zijn nog met code getekend.
