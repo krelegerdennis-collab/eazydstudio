@@ -38,19 +38,20 @@ function collide(o, r) {
   o.x = clamp(o.x, -W.edge, W.edge); o.z = clamp(o.z, -W.edge, W.edge);
 }
 
-module.exports = function startWorld(aedes, TOP) {
+module.exports = function startWorld(aedes, TOP, opts = {}) {
   const t0 = process.hrtime.bigint(), clock = () => Number(process.hrtime.bigint() - t0) / 1e9;
   let now = 0;
   const pub = o => { o.id = 'srv'; aedes.publish({ cmd: 'publish', topic: TOP + 'm', payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {}); };
 
   // ---- players, from their presence messages
-  const players = new Map(); // id -> { x, z, l, d, seen, dmgT, dmgN }
+  const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
+  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);
     if (!Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 3000 || Math.abs(d.z) > 3000) return;
     const P = players.get(id) || { dmgT: 0, dmgN: 0 };
-    P.x = d.x; P.z = d.z; P.l = Number.isFinite(d.l) ? d.l | 0 : 1; P.d = !!d.d; P.seen = now; players.set(id, P);
+    P.x = d.x; P.z = d.z; P.l = Number.isFinite(d.l) ? d.l | 0 : 1; P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
   }
   const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z);
   function nearestPlayer(x, z, max) {
@@ -65,10 +66,10 @@ module.exports = function startWorld(aedes, TOP) {
   function spawn(kind, x, z, lv, camp, rising) {
     const K = W.kinds[kind], hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
     return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)),
-      speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: K.boss, ranged: K.ranged,
+      xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: K.boss, ranged: K.ranged,
       ghost: kind === 'ghost' || kind === 'witte', elite: -1, tg: null, sums: 0 };
   }
-  function makeElite(e, k) { if (e.elite >= 0 || e.boss) return; e.elite = k; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); }
+  function makeElite(e, k) { if (e.elite >= 0 || e.boss) return; e.elite = k; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4; }
   function activate(c, rising) {
     c.active = true; c.clearAt = 0;
     c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawn(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, rising); });
@@ -86,7 +87,15 @@ module.exports = function startWorld(aedes, TOP) {
       const g = spawn(kl ? 'nekker' : 'ghost', x, z, kl ? 17 : 14, k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
     }
   }
-  function kill(e) { e.dead = true; const c = e.camp; if (c.members.every(m => m.dead)) c.clearAt = now + 1; } // the dead stay in the snapshots for a second
+  function kill(e) {
+    e.dead = true; const c = e.camp; if (c.members.every(m => m.dead)) c.clearAt = now + 1; // the dead stay in the snapshots for a second
+    if (!heroes) return;
+    // who earned it: everyone who hit it in the last 20 s, and their party members close by
+    const ids = new Set(), near = P => P && hyp(P.x - e.x, P.z - e.z) < 40;
+    for (const [id, t] of e.hits) if (now - t < 20) ids.add(id);
+    for (const [id, P] of players) if (!ids.has(id) && P.p && near(P) && [...ids].some(q => { const Q = players.get(q); return Q && Q.p === P.p && near(Q); })) ids.add(id);
+    heroes.onKill(ids, { c: c.i, j: c.members.indexOf(e), kind: e.kind, lv: e.lv, xp: e.xp, elite: e.elite >= 0, boss: e.boss, big: e.big, name: e.name, x: e.x, z: e.z });
+  }
   function attack(e, d, T) {
     const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : 'a ' + e.name;
     if (e.big && d < reach && now > e.slamCd) {
@@ -167,7 +176,7 @@ module.exports = function startWorld(aedes, TOP) {
     const P = players.get(id), c = camps[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
-    e.hp -= o.d; if (!e.tg || e.state === 'idle') e.tg = id; aggro(e);
+    e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e);
     if ((e.kind === 'king' || e.kind === 'klok') && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
@@ -177,8 +186,13 @@ module.exports = function startWorld(aedes, TOP) {
     const t = packet.topic;
     if (t.startsWith(TOP + 'p/')) onPresence(t.slice(TOP.length + 2), packet.payload.toString());
     else if (t === TOP + 'm') { let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o); }
+    else if (t === TOP + 'srv' && heroes) {
+      let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (!o || typeof o.id !== 'string') return;
+      if (o.t === 'hello') heroes.hello(o.id, o, String((client.req && client.req.headers && client.req.headers['fly-client-ip']) || (client.req && client.req.socket && client.req.socket.remoteAddress) || '?'));
+      else if (o.t === 'act') heroes.act(o.id, o);
+    }
   });
-  aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) players.delete(client.id.slice(3)); });
+  aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) { const id = client.id.slice(3); players.delete(id); if (heroes) heroes.bye(id); } });
 
   let snapT = 0, beatT = 0;
   setInterval(() => {
@@ -186,7 +200,7 @@ module.exports = function startWorld(aedes, TOP) {
     for (const [id, P] of players) if (now - P.seen > 12) players.delete(id);
     step(dt);
     if ((snapT -= dt) <= 0) { snapT = SNAP; snapshot(); }
-    if ((beatT -= dt) <= 0) { beatT = BEAT; pub({ t: 'w', v: W.v }); }
+    if ((beatT -= dt) <= 0) { beatT = BEAT; pub({ t: 'w', v: W.v, rv: heroes ? opts.RU.RULES_V : 0 }); }
   }, TICK * 1000);
-  return { v: W.v, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0) }) };
+  return { v: W.v, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0) }) };
 };

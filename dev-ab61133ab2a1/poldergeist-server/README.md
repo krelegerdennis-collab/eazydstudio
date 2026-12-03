@@ -11,7 +11,18 @@ One small Node process for the game:
   their targets, hits players, keeps their HP, rolls elites and respawns camps. Players only send the damage they
   deal (checked for distance and rate); monster messages from players are refused. `WORLD=off` turns this off,
   and players then share monsters among themselves as before.
-- **`/health`**: `{ ok, online, world, players, camps, monsters }`.
+- **Heroes** (`hero.js`): the server keeps every online hero (level, XP, gold, bag, gear, chest, potions,
+  talents, quests) in `DATA/saves/<code>.json`, marked `srv: 1`. Kills give XP, quest progress and personal loot
+  (each player who hit the monster, and their party nearby, gets their own roll). Every change the game makes
+  (equip, sell, buy, chest, talents, potions, quests, picking up) is sent as an `act` and checked; the game then
+  gets the hero back. A server hero can't be overwritten with PUT (409). Until `IMPORT_UNTIL` (default
+  17 December 2026) an existing hero moves over once, as the game has it; after that, old cloud saves still
+  move over from the server's copy and everyone else starts fresh.
+- **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
+  items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
+- **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on
+  `poldergeist/v1/u/<their id>` (only they can read it). Messages a player may not send are dropped quietly.
+- **`/health`**: `{ ok, online, world, rules, heroes, players, camps, monsters }`.
 
 ### world.json
 
