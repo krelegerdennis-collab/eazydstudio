@@ -413,22 +413,70 @@ const RARITY = [
   { n: 'Rare', c: 0xffd84a, css: '#ffd84a', glyph: [1, .85, .3] },
   { n: 'Legendary', c: 0xff8a20, css: '#ff9a3a', glyph: [1, .55, .15] },
 ];
-const ITEM_BASES = ['Peat Spade', 'Lantern', 'Wool Hood', 'Clogs', 'Bone Charm', 'Moonwort Ring', 'Reed Bow', 'Dyke Shield'];
-const ITEM_PRE = ['', 'Muddy', 'Drowned', 'Whispering', 'Wisp-lit', 'Haunted', 'Grave-cold'];
-const LEGENDS = ['De Veenkoning\'s Crown', 'Lantern of the Last Dyke', 'Witte Wief\'s Veil'];
+// ---------- items: slots, affixes, legendaries ----------
+const SLOTS = { weapon: 'Weapon', offhand: 'Off-hand', head: 'Head', chest: 'Chest', feet: 'Feet', amulet: 'Amulet', ring: 'Ring' };
+const BASES = [
+  { n: 'Peat Spade', slot: 'weapon', g: '/', imp: { dmg: [4, 7] } },
+  { n: 'Turf Cutter', slot: 'weapon', g: '\\', imp: { dmg: [5, 9] } },
+  { n: 'Iron Flail', slot: 'weapon', g: '%', imp: { dmg: [6, 10] } },
+  { n: 'Lantern', slot: 'offhand', g: 'ò', imp: { fire: [6, 12] } },
+  { n: 'Dyke Shield', slot: 'offhand', g: ']', imp: { armor: [6, 12] } },
+  { n: 'Wool Hood', slot: 'head', g: '^', imp: { armor: [3, 6] } },
+  { n: 'Iron Kettle Hat', slot: 'head', g: 'n', imp: { armor: [5, 9] } },
+  { n: 'Oilskin Coat', slot: 'chest', g: '[', imp: { armor: [6, 11] } },
+  { n: 'Peat-cutter\'s Smock', slot: 'chest', g: '#', imp: { hp: [10, 18] } },
+  { n: 'Clogs', slot: 'feet', g: 'u', imp: { speed: [3, 6] } },
+  { n: 'Bone Charm', slot: 'amulet', g: '"', imp: { mp: [8, 15] } },
+  { n: 'Moonwort Ring', slot: 'ring', g: 'o', imp: { crit: [2, 4] } },
+];
+const AFFIX = [
+  { k: 'dmg', pre: 'Brutal', min: 3, max: 9 },
+  { k: 'dmgPct', pre: 'Savage', min: 8, max: 25 },
+  { k: 'fire', pre: 'Wisp-lit', min: 8, max: 25 },
+  { k: 'hp', pre: 'Sturdy', min: 10, max: 35 },
+  { k: 'mp', pre: 'Whispering', min: 8, max: 25 },
+  { k: 'armor', pre: 'Peat-bound', min: 4, max: 14 },
+  { k: 'crit', pre: 'Keen', min: 2, max: 8 },
+  { k: 'speed', pre: 'Swift', min: 4, max: 12 },
+  { k: 'regen', pre: 'Mossy', min: 1, max: 4 },
+  { k: 'leech', pre: 'Drowned', min: 1, max: 4 },
+  { k: 'gold', pre: 'Greedy', min: 10, max: 40 },
+];
+const SUFFIX = { dmg: 'of Breaking', dmgPct: 'of Slaughter', fire: 'of the Wisp', hp: 'of the Dyke', mp: 'of Whispers', armor: 'of the Peat', crit: 'of the Heron', speed: 'of the Wind', regen: 'of Moss', leech: 'of the Drowned', gold: 'of Greed' };
+const STAT_TXT = { dmg: v => `+${v} Damage`, dmgPct: v => `+${v}% Damage`, fire: v => `+${v}% Fire Damage`, hp: v => `+${v} Life`, mp: v => `+${v} Mana`, armor: v => `+${v} Armour`,
+  crit: v => `+${v}% Critical Chance`, speed: v => `+${v}% Movement Speed`, regen: v => `+${v} Life per Second`, leech: v => `${v}% Life Steal`, gold: v => `+${v}% Gold Found`, burn: () => 'Hits set enemies on fire', nova: () => 'Kills release a ghost-fire nova', thorns: () => 'Melee attackers take 12 damage' };
+const LEGENDARIES = [
+  { n: 'De Veenkoning\'s Crown', slot: 'head', g: 'W', stats: { armor: 14, hp: 40, crit: 6, nova: 1 } },
+  { n: 'Lantern of the Last Dyke', slot: 'offhand', g: 'ò', stats: { fire: 45, mp: 20, burn: 1 } },
+  { n: 'Witte Wief\'s Veil', slot: 'chest', g: '[', stats: { armor: 16, speed: 12, regen: 4, thorns: 1 } },
+  { n: 'Spade of the First Cut', slot: 'weapon', g: '/', stats: { dmg: 14, dmgPct: 30, leech: 4 } },
+];
+const ri = (a, b) => a + Math.floor(R() * (b - a + 1));
+let itemId = 1;
+function makeItem(rar, ilvl = lvl) {
+  if (rar === 3) { const L = LEGENDARIES[Math.floor(R() * LEGENDARIES.length)]; return { id: itemId++, name: L.n, slot: L.slot, g: L.g, rar, ilvl, stats: { ...L.stats } }; }
+  const B = BASES[Math.floor(R() * BASES.length)], stats = {}, sc = 1 + (ilvl - 10) * .06;
+  for (const k in B.imp) stats[k] = Math.round(ri(...B.imp[k]) * sc);
+  const n = rar === 0 ? 0 : rar === 1 ? ri(1, 2) : ri(3, 4), pool = AFFIX.slice().sort(() => R() - .5).slice(0, n);
+  for (const a of pool) stats[a.k] = (stats[a.k] || 0) + Math.max(1, Math.round(ri(a.min, a.max) * sc));
+  let name = B.n;
+  if (rar === 1) name = `${pool[0].pre} ${B.n}${pool[1] ? ' ' + SUFFIX[pool[1].k] : ''}`;
+  if (rar === 2) { const A = ['Grim', 'Bog', 'Mist', 'Dread', 'Hollow', 'Night', 'Dyke', 'Ghost'], Z = ['bane', 'whisper', 'call', 'grip', 'song', 'ward', 'mark', 'fall']; name = `${A[ri(0, 7)]}${Z[ri(0, 7)]} ${B.n}`; }
+  return { id: itemId++, name, slot: B.slot, g: B.g, rar, ilvl, stats };
+}
+const itemValue = it => Math.round((5 + Object.values(it.stats).reduce((a, b) => a + b, 0)) * [1, 2.5, 5, 12][it.rar]);
 const drops = [];
 let gold = 0;
 function dropLoot(e) {
   const giant = e.kind === 'giant', n = giant ? 4 : R() < .55 ? 1 : 0;
-  if (R() < .6) spawnDrop(e.x, e.z, -1, Math.floor((giant ? 40 : 3) + R() * (giant ? 40 : 8)));
+  if (R() < .6) spawnDrop(e.x, e.z, -1, Math.floor(((giant ? 40 : 3) + R() * (giant ? 40 : 8)) * (1 + stats.gold / 100)));
   for (let k = 0; k < n; k++) {
     const r = R(), rar = giant ? (k === 0 ? 3 : r < .5 ? 2 : 1) : r < .03 ? 3 : r < .12 ? 2 : r < .38 ? 1 : 0;
-    const base = ITEM_BASES[Math.floor(R() * ITEM_BASES.length)];
-    const name = rar === 3 ? LEGENDS[Math.floor(R() * LEGENDS.length)] : rar === 0 ? base : `${ITEM_PRE[1 + Math.floor(R() * (ITEM_PRE.length - 1))]} ${base}`;
-    spawnDrop(e.x, e.z, rar, 0, name);
+    spawnDrop(e.x, e.z, rar, 0, makeItem(rar));
   }
 }
-function spawnDrop(x, z, rar, goldAmt, name) {
+function spawnDrop(x, z, rar, goldAmt, it) {
+  const name = it && it.name;
   const isGold = rar < 0, info = isGold ? { c: 0xffd060, css: '#ffd060', glyph: [1, .8, .3] } : RARITY[rar];
   const g = new THREE.Group();
   const item = new THREE.Mesh(isGold ? new THREE.CylinderGeometry(.13, .13, .05, 10) : new THREE.OctahedronGeometry(.17, 0), new THREE.MeshLambertMaterial({ color: info.c, emissive: info.c, emissiveIntensity: .5 }));
@@ -440,17 +488,19 @@ function spawnDrop(x, z, rar, goldAmt, name) {
     light = new THREE.PointLight(info.c, rar === 3 ? 9 : 5, 5, 1.6); light.position.y = .6; g.add(light);
   }
   const a = R() * 6.28, sp = 1.5 + R() * 2;
-  const d = { g, item, beam, light, x, z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, y: 1.2, vy: 4.5, t: 0, rar, gold: goldAmt, name, info, landed: false };
+  const d = { g, item, beam, light, x, z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, y: 1.2, vy: 4.5, t: 0, rar, gold: goldAmt, name, it, info, landed: false };
   g.position.set(x, heightAt(x, z) + 1.2, z); scene.add(g);
   if (name) { d.label = document.createElement('div'); d.label.className = 'lbl loot'; d.label.style.color = info.css; d.label.textContent = name; $('#labels').appendChild(d.label); }
   drops.push(d);
 }
 function pickUp(d, i) {
+  if (d.it && bag.filter(Boolean).length >= BAG_N) { if (!d.fullT || now - d.fullT > 3) { d.fullT = now; toast('Your bag is full (I)'); } return; }
   scene.remove(d.g); if (d.label) d.label.remove(); drops.splice(i, 1);
-  if (d.rar < 0) { gold += d.gold; log(`You pick up ${d.gold} gold.`, 'loot'); dmgText(player.x, 2.6, player.z, '+' + d.gold + 'g', '#ffd060'); SFX.orb(); }
+  if (d.it) { bag[bag.indexOf(null)] = d.it; renderInv(); save(); $('#invbtn').classList.add('new'); }
+  if (d.rar < 0) { gold += d.gold; save(); log(`You pick up ${d.gold} gold.`, 'loot'); dmgText(player.x, 2.6, player.z, '+' + d.gold + 'g', '#ffd060'); SFX.orb(); }
   else { log(`You pick up ${d.name}.`, 'loot'); toastLoot(d); SFX.pickup(); buzz(15); emit(d.x, .8, d.z, { n: 30, color: d.info.glyph, size: 14, life: .6, speed: 3 }); }
 }
-function toastLoot(d) { const el = $('#lootmsg'); el.textContent = `${RARITY[d.rar].n}: ${d.name}`; el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+function toastLoot(d) { const el = $('#lootmsg'); el.textContent = `${RARITY[d.rar].n}: ${d.name}` + (better(d.it) ? '  ▲' : ''); el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function updateDrops(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i]; d.t += dt;
@@ -468,6 +518,71 @@ function updateDrops(dt) {
     if (d.rar < 0 && d.landed && pd < 4) { d.x += (player.x - d.x) * dt * 3; d.z += (player.z - d.z) * dt * 3; }
     if (d.label) { const p = project(d.x, gy + .9, d.z); d.label.style.left = p.x + 'px'; d.label.style.top = p.y + 'px'; d.label.style.display = p.vis && pd < 20 ? '' : 'none'; }
   }
+}
+
+// ---------- character stats from level + equipment ----------
+const BAG_N = 24, bag = Array(BAG_N).fill(null), gear = {};
+const stats = { dmg: 0, dmgPct: 0, fire: 0, hp: 0, mp: 0, armor: 0, crit: 0, speed: 0, regen: 0, leech: 0, gold: 0, burn: 0, nova: 0, thorns: 0 };
+function recalc() {
+  for (const k in stats) stats[k] = 0;
+  for (const s in gear) if (gear[s]) for (const k in gear[s].stats) stats[k] += gear[s].stats[k];
+  const hpFrac = player.maxHp ? player.hp / player.maxHp : 1, mpFrac = player.maxMp ? player.mp / player.maxMp : 1;
+  player.maxHp = 120 + (lvl - 11) * 10 + stats.hp; player.maxMp = 60 + (lvl - 11) * 4 + stats.mp;
+  player.hp = Math.max(1, Math.round(player.maxHp * hpFrac)); player.mp = player.maxMp * mpFrac;
+}
+const dmgRoll = (lo, hi, fire) => Math.round((ri(lo, hi) + stats.dmg) * (1 + stats.dmgPct / 100) * (fire ? 1 + stats.fire / 100 : 1));
+const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
+const better = it => { if (!it) return false; const cur = gear[it.slot]; return !cur || score(it) > score(cur); };
+const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3 }[k] ?? 30), 0);
+
+function tipHTML(it, cmp) {
+  const st = Object.entries(it.stats).map(([k, v]) => `<div class="st">${STAT_TXT[k](v)}</div>`).join('');
+  return `<div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div>${st}` +
+    `<div class="tv">Sells for ${itemValue(it)} gold</div>` + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
+}
+function slotHTML(it, where, i) {
+  if (!it) return `<div class="is empty" data-w="${where}" data-i="${i}">${where === 'gear' ? `<span class="sl">${SLOTS[i]}</span>` : ''}</div>`;
+  const up = where === 'bag' && better(it) ? '<b class="up">▲</b>' : '';
+  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span>${up}</div>`;
+}
+function renderInv() {
+  const el = $('#inv'); if (!el) return;
+  $('#gear').innerHTML = Object.keys(SLOTS).map(s => slotHTML(gear[s], 'gear', s)).join('');
+  $('#bag').innerHTML = bag.map((it, i) => slotHTML(it, 'bag', i)).join('');
+  $('#cstats').innerHTML = [
+    ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
+    ['Spade', `${Math.round((12 + stats.dmg) * (1 + stats.dmgPct / 100))}–${Math.round((19 + stats.dmg) * (1 + stats.dmgPct / 100))}`],
+    ['Lijkkaars', `${Math.round((16 + stats.dmg) * (1 + stats.dmgPct / 100) * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * (1 + stats.dmgPct / 100) * (1 + stats.fire / 100))}`],
+    ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
+    ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
+  ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
+}
+function equip(i) {
+  const it = bag[i]; if (!it) return;
+  const old = gear[it.slot]; gear[it.slot] = it; bag[i] = old || null;
+  recalc(); renderInv(); save(); SFX.pickup(); log(`You equip ${it.name}.`, 'sys'); hideTip(); applyLook();
+}
+function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; recalc(); renderInv(); save(); hideTip(); applyLook(); }
+function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; log(`You salvage ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.orb(); renderInv(); save(); hideTip(); }
+function sellJunk() { let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You salvage ${n} common items for ${g} gold.`, 'loot'); SFX.orb(); } renderInv(); save(); }
+function showTip(it, x, y, where) {
+  const t = $('#tip'); t.innerHTML = tipHTML(it, where === 'bag' ? gear[it.slot] : null) + `<div class="th">${where === 'bag' ? 'Click: equip · Right-click: salvage' : 'Click: take off'}</div>`;
+  t.style.display = 'block'; const r = t.getBoundingClientRect();
+  t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
+}
+function hideTip() { $('#tip').style.display = 'none'; }
+function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else hideTip(); }
+// the hero's look follows the gear: legendary items tint the cape, an equipped lantern burns brighter
+function applyLook() {
+  const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : 0x8a2a22;
+  if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
+}
+// save to this browser
+function save() { try { localStorage.setItem('pg.save1', JSON.stringify({ lvl, xp, gold, kills, bag, gear, itemId })); } catch (e) {} }
+function load() {
+  try { const d = JSON.parse(localStorage.getItem('pg.save1')); if (!d) return false;
+    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = it); Object.assign(gear, d.gear); return true;
+  } catch (e) { return false; }
 }
 
 // ---------- telegraphs / rings ----------
@@ -630,7 +745,7 @@ const pLabel = document.createElement('div'); pLabel.className = 'lbl me'; $('#l
 let kills = 0, toastT = 0, xp = 0, lvl = 11;
 const xpNeed = () => 400 + lvl * 60;
 function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); while (L.children.length > 12) L.firstChild.remove(); }
-function gainXp(n) { xp += n; while (xp >= xpNeed()) { xp -= xpNeed(); lvl++; toast('Level up! You are now level ' + lvl); SFX.level(); buzz([30, 30, 30]); log('You reached level ' + lvl + '.', 'sys'); player.maxHp += 8; player.hp = player.maxHp; } }
+function gainXp(n) { xp += n; while (xp >= xpNeed()) { xp -= xpNeed(); lvl++; toast('Level up! You are now level ' + lvl); SFX.level(); buzz([30, 30, 30]); log('You reached level ' + lvl + '.', 'sys'); recalc(); player.hp = player.maxHp; player.mp = player.maxMp; renderInv(); } save(); }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
 const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
@@ -651,11 +766,13 @@ const SFX = (() => {
   }
   const env = (g, t, a, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); };
   function tone(type, f0, f1, dur, vol, at = 0, dest = master) {
+    if (!ac || muted) return;
     const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     env(g, t, .005, vol, dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05);
   }
   function noise(fType, f0, f1, q, dur, vol, at = 0, dest = master) {
+    if (!ac || muted) return;
     const t = ac.currentTime + at, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
     n.buffer = noiseBuf; n.playbackRate.value = .7 + Math.random() * .6; f.type = fType; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
@@ -696,7 +813,7 @@ addEventListener('keydown', () => SFX.init(), { capture: true });
 
 // ---------- combat ----------
 let shake = 0, hitstop = 0, slowmo = 0, combo = 0, comboT = 0, kick = { x: 0, z: 0 }, fov0 = 38, fovPunch = 0, vign = 0;
-const isCrit = () => R() < .15;
+const isCrit = () => R() < .15 + stats.crit / 100;
 function punchCam(dx, dz, k) { const l = Math.hypot(dx, dz) || 1; kick.x += dx / l * k; kick.z += dz / l * k; }
 function hurtEnemy(e, d, kb, src) {
   if (e.dead) return;
@@ -706,16 +823,19 @@ function hurtEnemy(e, d, kb, src) {
   e.squash = .18; punchCam(e.x - player.x, e.z - player.z, crit ? .35 : .15); SFX.hit(crit); buzz(crit ? 25 : 12);
   flattenGrass(e.x, e.z, .9);
   log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
-  e.hp -= d; e.flash = .12; dmgText(e.x, 2.4 * (e.kind === 'giant' ? 1.9 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
+  e.hp -= d; e.flash = .12;
+  if (stats.leech) player.hp = Math.min(player.maxHp, player.hp + d * stats.leech / 100);
+  if (stats.burn && src === 'Lijkkaars') e.burn = 3; dmgText(e.x, 2.4 * (e.kind === 'giant' ? 1.9 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
   if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && e.kind !== 'giant') { e.kx += kb.x; e.kz += kb.z; }
   if (e.hp <= 0) {
-    e.dead = .001; kills++;
+    e.dead = .001; kills++; if (kills % 5 === 0) save();
     emit(e.x, 1, e.z, { n: e.kind === 'giant' ? 260 : 70, color: e.kind === 'giant' ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: e.kind === 'giant' ? 6 : 4 });
     hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
     if (e.kind === 'giant') { shake = .9; slowmo = 1.2; vign = .8; toast('The Hunebed Giant crumbles'); }
-    dropOrbs(e.x, e.z, e.kind === 'giant' ? 14 : 3); SFX.die(e.kind); buzz(e.kind === 'giant' ? [60, 40, 120] : 30);
+    dropOrbs(e.x, e.z, e.kind === 'giant' ? 14 : 3);
+    if (stats.nova) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); } SFX.die(e.kind); buzz(e.kind === 'giant' ? [60, 40, 120] : 30);
     if (e.kind !== 'ghost') addCorpse(e); dropLoot(e);
     const gx = e.kind === 'giant' ? 300 : e.kind === 'ghost' ? 45 : 35; log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx);
   }
@@ -723,7 +843,7 @@ function hurtEnemy(e, d, kb, src) {
 function hurtPlayer(d, src) {
   if (player.dead) return;
   if (now < player.iframe) { dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff'); return; }
-  SFX.hurt(); buzz(40);
+  d = reduce(d); SFX.hurt(); buzz(40);
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .5 + d / 50); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) { player.dead = true; toast('Drowned by ' + src + '. Rising again…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
@@ -760,7 +880,7 @@ function sweep() {
   player.cd.sweep = now + 2.5; player.mp -= 15; player.swingT = now; player.swingHit = true; shake = .3;
   ring(player.x, player.z, .5, 0xffcf7a, .45, 7); fovPunch = 2.5; hitstop = .05; SFX.sweep(); buzz(20); flattenGrass(player.x, player.z, 3.6);
   for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .5, player.z + Math.sin(a) * .6, { n: 1, color: [1, .75, .35], size: 18, life: .45, speed: .1, vx: Math.cos(a) * 7, vz: Math.sin(a) * 7, vy: .5, drag: 3 }); }
-  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 + e.r) hurtEnemy(e, 22 + Math.floor(R() * 10), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
+  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 + e.r) hurtEnemy(e, dmgRoll(22, 31), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
 }
 
 // ---------- input ----------
@@ -773,6 +893,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit2') sweep();
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dodge();
   if (e.code === 'KeyM') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
+  if (e.code === 'KeyI' || e.code === 'KeyB') toggleInv();
+  if (e.code === 'Escape') toggleInv(false);
   if (e.code === 'Tab') toggleAscii();
   if (e.code === 'KeyP') togglePaper();
   if (e.code === 'BracketLeft') { cellAdj--; resize(); }
@@ -809,7 +931,7 @@ cv.addEventListener('pointerdown', ev => { mouseDown = true; cv.setPointerCaptur
 cv.addEventListener('pointermove', ev => { const p = pick(ev); aimEnemy = p && p.e ? p.e : null; if (mouseDown && p && p.p && !chase) moveTarget = p.p; });
 const up = () => { mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ({ swing, bolt: castBolt, sweep, dodge, ascii: toggleAscii, paper: togglePaper, mute: () => { const m = SFX.toggle(); b.textContent = m ? '🔇' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ({ swing, bolt: castBolt, sweep, dodge, ascii: toggleAscii, paper: togglePaper, inv: () => toggleInv(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '🔇' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0;
@@ -830,7 +952,7 @@ function update(dt) {
   }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ; }
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (wet ? .55 : 1) : 0;
+  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
@@ -842,11 +964,11 @@ function update(dt) {
   if (sk > .45 && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, 12 + Math.floor(R() * 8), { x: dx / d * 2, z: dz / d * 2 }); }
+    for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, dmgRoll(12, 19), { x: dx / d * 2, z: dz / d * 2 }); }
     for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
     player.x += fx * .25; player.z += fz * .25;
   }
-  player.hp = Math.min(player.maxHp, player.hp + 2 * dt); player.mp = Math.min(player.maxMp, player.mp + 4 * dt);
+  player.hp = Math.min(player.maxHp, player.hp + (2 + stats.regen) * dt); player.mp = Math.min(player.maxMp, player.mp + 4 * dt);
   uPlayer.value.set(player.x, py, player.z);
   pRing.position.set(player.x, py + .06, player.z); pRing.visible = !player.dead; pRing.material.opacity = .22 + Math.sin(now * 3) * .06;
   const lw = player.h.g.userData.lantern.getWorldPosition(v3);
@@ -865,7 +987,7 @@ function update(dt) {
         const ex = e.x, ez = e.z;
         setTimeout(() => { if (e.dead) return; shake = .5; SFX.slam(); buzz(70); flattenGrass(ex, ez, 3.6); emit(ex, .3, ez, { n: 160, color: [.7, .65, .5], size: 18, life: .8, speed: 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < 3.4) hurtPlayer(24, 'the Hunebed Giant'); }, 1100);
       } else if (d > 1.2 + e.r && now > e.atkT) spd = e.speed;
-      else if (d <= 1.3 + e.r && now > e.cd && !giant) { e.cd = now + 1.3; e.atkT = now + .3; const gh = e.kind === 'ghost'; setTimeout(() => { if (!e.dead && Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(gh ? 5 + Math.floor(R() * 4) : 6 + Math.floor(R() * 4), gh ? 'a Polderspook' : 'a Drowned One'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }, 280); }
+      else if (d <= 1.3 + e.r && now > e.cd && !giant) { e.cd = now + 1.3; e.atkT = now + .3; const gh = e.kind === 'ghost'; setTimeout(() => { if (!e.dead && Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(gh ? 5 + Math.floor(R() * 4) : 6 + Math.floor(R() * 4), gh ? 'a Polderspook' : 'a Drowned One'); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }, 280); }
     }
     if (spd) { const wob = e.kind === 'ghost' ? Math.sin(now * 2.3 + e.h.phase) * .9 : 0; e.x += (dx / d - dz / d * wob) * spd * dt; e.z += (dz / d + dx / d * wob) * spd * dt; }
     e.x += e.kx * dt * 4; e.z += e.kz * dt * 4; e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
@@ -878,6 +1000,7 @@ function update(dt) {
     animate(e.h, spd, dt, ak);
     if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18, base = e.kind === 'giant' ? 2.4 : e.kind === 'ghost' ? 1.3 : 1; e.h.g.scale.set(base * (1 + q * .22), base * (1 - q * .2), base * (1 + q * .22)); }
     if (e.kind === 'ghost' && e.rise < 1) e.h.mats[0].opacity *= e.rise;
+    if (e.burn > 0) { e.burn -= dt; e.burnT = (e.burnT || 0) - dt; if (R() < dt * 25) emit(e.x + (R() - .5) * .6, .6 + R(), e.z + (R() - .5) * .6, { n: 1, color: [1, .5, .1], size: 10, life: .5, speed: .3, vy: 1.2 }); if (e.burnT <= 0) { e.burnT = .5; e.hp -= 4; dmgText(e.x, 2.2, e.z, 4, '#ff8a3a'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Burning'); } }
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
   if (!enemies.some(e => !e.dead) && !update.waveT) { update.waveT = now + 4; toast('The polder stirs again…'); log('The polder stirs again…', 'sys'); }
@@ -900,7 +1023,7 @@ function update(dt) {
     emit(b.x, b.y, b.z, { n: 5, color: [1, .55, .15], size: 15, life: .4, speed: .7 });
     if (R() < .5) emit(b.x, b.y, b.z, { n: 1, color: [1, .9, .5], size: 9, life: .7, speed: .2, grav: -1 });
     let hit = b.t > 1.6;
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, 16 + Math.floor(R() * 8), { x: b.vx * .15, z: b.vz * .15 }, 'Lijkkaars'); hit = true; break; } }
+    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, dmgRoll(16, 23, true), { x: b.vx * .15, z: b.vz * .15 }, 'Lijkkaars'); hit = true; break; } }
     if (hit) { emit(b.x, b.y, b.z, { n: 70, color: [1, .6, .2], size: 18, life: .7, speed: 4.5 }); emit(b.x, b.y, b.z, { n: 25, color: [1, .9, .55], size: 12, life: 1, speed: 2, grav: -1.5 }); boom.position.set(b.x, b.y, b.z); boomT = .45; SFX.boom(); flattenGrass(b.x, b.z, 2.2); scorch(b.x, b.z); bolts.splice(i, 1); }
   }
   boltLights.forEach((l, k) => { const b = bolts[k]; if (b) { l.position.set(b.x, b.y, b.z); l.intensity = 18 + R() * 4; } else l.intensity = 0; });
@@ -1003,6 +1126,30 @@ camera.position.set(player.x, 27, player.z + 12);
 toast('POLDERGEIST');
 log('Welcome to Poldergeist. The polder remembers every name.', 'sys');
 log('WASD or click to move. Click a monster or Space to swing.', 'sys');
-log('1 Lijkkaars · 2 Spade Sweep · Shift: dodge roll · M: sound · scroll/pinch to zoom · Tab: 3D view', 'sys');
+log('1 Lijkkaars · 2 Spade Sweep · Shift: dodge · I: bag · M: sound · Tab: 3D view', 'sys');
 requestAnimationFrame(frame);
-window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, get fps() { return fps; } };
+// inventory events
+{
+  const inv = $('#inv');
+  const hit = ev => ev.target.closest('.is');
+  const itOf = el => el.dataset.w === 'bag' ? bag[+el.dataset.i] : gear[el.dataset.i];
+  inv.addEventListener('pointermove', ev => { const el = hit(ev); const it = el && itOf(el); if (it) showTip(it, ev.clientX, ev.clientY, el.dataset.w); else hideTip(); });
+  inv.addEventListener('pointerleave', hideTip);
+  let lastTap = { el: null, t: 0 };
+  inv.addEventListener('pointerdown', ev => {
+    ev.stopPropagation(); const el = hit(ev); if (!el) { if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
+    const it = itOf(el); if (!it) return;
+    if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts
+      if (lastTap.el !== el || performance.now() - lastTap.t > 1500) { lastTap = { el, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
+      lastTap = { el: null, t: 0 };
+    }
+    if (ev.button === 2) { if (el.dataset.w === 'bag') sell(+el.dataset.i); return; }
+    el.dataset.w === 'bag' ? equip(+el.dataset.i) : unequip(el.dataset.i);
+  });
+  inv.addEventListener('contextmenu', e => e.preventDefault());
+}
+const fresh = !load();
+if (fresh) { gear.weapon = { id: itemId++, name: 'Peat Spade', slot: 'weapon', g: '/', rar: 0, ilvl: 1, stats: { dmg: 2 } }; gear.offhand = { id: itemId++, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } }; }
+recalc(); player.hp = player.maxHp; player.mp = player.maxMp; applyLook(); renderInv();
+if (!fresh) log(`Welcome back. Level ${lvl}, ${gold} gold.`, 'sys');
+window.__v3 = { player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, get fps() { return fps; } };
