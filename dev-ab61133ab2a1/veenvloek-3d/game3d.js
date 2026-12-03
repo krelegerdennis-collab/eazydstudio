@@ -31,24 +31,30 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x101c2c);
+scene.background = new THREE.Color(0x04070d);
 scene.fog = new THREE.FogExp2(0x0c1218, 0.018);
 const camera = new THREE.PerspectiveCamera(38, 1, .5, 120);
 const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 120);
 
-let W = 0, H = 0, dpr = 1, cell = 8;
+let W = 0, H = 0, dpr = 1, cw = 7, ch = 10, cols = 1, rows = 1, cellAdj = 0;
+const SX = 4, SY = 6; // scene pixels sampled per glyph cell
 const rtScene = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
-let cellBase = 8;
+const rtCells = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+let cellMat = null, glyphMat = null;
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
   renderer.setPixelRatio(dpr); renderer.setSize(W, H);
-  rtScene.setSize(W * dpr, H * dpr); rtRefl.setSize(Math.ceil(W * dpr / 2), Math.ceil(H * dpr / 2));
-  camera.aspect = mirrorCam.aspect = W / H; camera.updateProjectionMatrix(); mirrorCam.updateProjectionMatrix();
-  cellBase = Math.round(clamp(W / 150, 6, 10));
-  setCell();
+  cw = clamp(Math.round(Math.min(W, H) * dpr / 96) + cellAdj, 5, 16); ch = Math.round(cw * 1.45);
+  cols = Math.ceil(W * dpr / cw); rows = Math.ceil(H * dpr / ch);
+  rtScene.setSize(cols * SX, rows * SY); rtRefl.setSize(Math.ceil(cols * SX / 2), Math.ceil(rows * SY / 2)); rtCells.setSize(cols, rows);
+  camera.aspect = mirrorCam.aspect = (cols * cw) / (rows * ch); camera.updateProjectionMatrix(); mirrorCam.updateProjectionMatrix();
+  if (glyphMat) {
+    cellMat.uniforms.sres.value.set(cols * SX, rows * SY);
+    glyphMat.uniforms.cres.value.set(cols, rows); glyphMat.uniforms.csz.value.set(cw, ch);
+    glyphMat.uniforms.tFont.value.dispose(); glyphMat.uniforms.tFont.value = fontAtlas();
+  }
 }
-function setCell() { cell = cellBase * dpr; if (asciiMat) { asciiMat.uniforms.res.value.set(W * dpr, H * dpr); asciiMat.uniforms.cell.value = cell; } }
 
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight(0x8fa6d8, 0x2a2014, 2.1); scene.add(hemi);
@@ -65,7 +71,7 @@ const lantern = new THREE.PointLight(0xffa850, 22, 15, 1.4); scene.add(lantern);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = heightAt(x, z); pos.setY(i, h);
     const moss = fbm(x * .09 + 3, z * .09 - 7), wet = pondDepth(x, z);
-    const c = new THREE.Color().setRGB(lerp(.2, .1, moss), lerp(.15, .3, moss), lerp(.08, .07, moss)).multiplyScalar(1 - wet * .6);
+    const c = new THREE.Color().setRGB(lerp(.028, .014, moss), lerp(.022, .04, moss), lerp(.014, .012, moss)).multiplyScalar(1 - wet * .7);
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
@@ -92,6 +98,9 @@ function grassMaterial() {
       vec4 mvPosition = vec4(transformed, 1.0);
       mvPosition = instanceMatrix * mvPosition;
       float hh = position.y;
+      #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+      vColor.rgb *= mix(.06, 2.3, hh * hh);
+      #endif
       vec2 dd = mvPosition.xz - uPlayer.xz; float dl = length(dd);
       float push = smoothstep(1.5, 0.0, dl);
       mvPosition.xz += normalize(dd + 0.0001) * push * hh * 0.9;
@@ -118,10 +127,10 @@ function scatter(count, geo, test, setup) {
   mesh.count = n; mesh.receiveShadow = true; mesh.frustumCulled = false;
   scene.add(mesh); return mesh;
 }
-const grass = scatter(60000, bladeGeo(.05), (x, z) => pondDepth(x, z) < .05 && R() < .35 + fbm(x * .09 + 3, z * .09 - 7) * .9,
-  (x, z, c) => { const k = R(); c.setRGB(lerp(.18, .34, k) * .9, lerp(.42, .7, k), lerp(.12, .2, k)); if (R() < .12) c.setRGB(.55, .5, .2); return { w: .8 + R() * .6, h: .3 + R() * .45 }; });
+const grass = scatter(42000, bladeGeo(.06), (x, z) => pondDepth(x, z) < .05 && R() < .3 + fbm(x * .09 + 3, z * .09 - 7) * .9,
+  (x, z, c) => { const k = R(); c.setRGB(lerp(.08, .2, k), lerp(.45, .85, k), lerp(.1, .22, k)); if (R() < .08) c.setRGB(.55, .55, .22); return { w: .8 + R() * .5, h: .55 + R() * .75 }; });
 const reeds = scatter(5000, bladeGeo(.035), (x, z) => { const d = pondDepth(x, z); return d > 0 && d < .45; },
-  (x, z, c) => { c.setRGB(.32, .36, .14); return { w: 1, h: .9 + R() * .8 }; });
+  (x, z, c) => { c.setRGB(.4, .48, .2); return { w: 1, h: 1.1 + R() * .9 }; });
 
 // ---------- props ----------
 const lam = col => new THREE.MeshLambertMaterial({ color: col });
@@ -158,7 +167,7 @@ addDolmen(6, -2, .4); addDolmen(-16, -4, -.8); addRuin();
 // ---------- water with planar reflection ----------
 const reflMatrix = new THREE.Matrix4();
 const waterMat = new THREE.ShaderMaterial({
-  uniforms: { tRefl: { value: rtRefl.texture }, tm: { value: reflMatrix }, uTime, base: { value: new THREE.Color(0x040c14) } },
+  uniforms: { tRefl: { value: rtRefl.texture }, tm: { value: reflMatrix }, uTime, base: { value: new THREE.Color(0x01030a) } },
   vertexShader: `uniform mat4 tm; varying vec4 vR; varying vec3 vW;
     void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vR = tm * w; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: `uniform sampler2D tRefl; uniform float uTime; uniform vec3 base; varying vec4 vR; varying vec3 vW;
@@ -166,10 +175,10 @@ const waterMat = new THREE.ShaderMaterial({
       vec2 uv = vR.xy / vR.w;
       vec2 rip = vec2(sin(vW.z*2.3 + uTime*1.4) + sin(vW.x*3.1 - uTime*1.1), cos(vW.x*2.7 + uTime*1.2)) * 0.006;
       vec3 r = texture2D(tRefl, uv + rip).rgb;
-      float w1 = sin(vW.x*1.7 + vW.z*0.6 + uTime*1.3) * sin(vW.z*2.1 - vW.x*0.4 - uTime*0.9);
-      float w2 = sin(vW.x*4.3 - vW.z*3.1 + uTime*2.2) * sin(vW.z*3.7 + uTime*1.7);
-      float sheen = smoothstep(.55, 1., w1 * .6 + w2 * .5 + .35);
-      gl_FragColor = vec4(base + r * 0.9 + vec3(.25,.4,.55) * sheen * .55 + vec3(.02,.05,.08), 1.0);
+      float ph = vW.z * 2.2 + sin(vW.x * .8 + uTime * .5) * 1.3 + sin(vW.x * 2.3 - uTime * .7) * .3 - uTime * 1.1;
+      float line = pow(1. - abs(sin(ph)), 16.);
+      float patchy = smoothstep(.15, .75, sin(vW.x * 1.1 + uTime * .3 + vW.z * .4) * sin(vW.z * .7 - uTime * .25 + vW.x * .3) * .5 + .5);
+      gl_FragColor = vec4(base + r * 0.9 + vec3(.45, .6, .75) * line * patchy * .55, 1.0);
     }`
 });
 const waters = PONDS.map(p => { const m = new THREE.Mesh(new THREE.CircleGeometry(p.r * 1.15, 48), waterMat); m.rotation.x = -Math.PI / 2; m.position.set(p.x, WL, p.z); scene.add(m); return m; });
@@ -278,55 +287,98 @@ function ring(x, z, r, color, dur, grow) {
 const bolts = [];
 const boltLight = new THREE.PointLight(0x9affd0, 0, 7, 1.5); scene.add(boltLight);
 
-// ---------- ASCII pass ----------
-const GLYPHS = [' ', '.', ':', ';', '+', 'x', 'o', 'O', '#', '@', '|', '\\', '-', '/'];
+// ---------- ASCII passes ----------
+// pass 1 (one fragment per glyph cell): look at the 4x6 scene pixels under the cell and decide
+//   - nothing lit            -> empty
+//   - a thin bright line     -> | / - \ ~ ( )  along the line's own direction (structure tensor)
+//   - a filled lit surface   -> density ramp . : - = c o O Q @
+// pass 2 (full screen): stamp the chosen glyph from a pixel-exact font atlas in the cell's colour.
+const GLYPHS = [' ', '.', ':', ';', 'c', 'o', 'O', '0', 'Q', '@', '|', '/', '\\', '~', '(', ')', '-'];
 function fontAtlas() {
-  const s = 64, c = document.createElement('canvas'); c.width = s * GLYPHS.length; c.height = s;
+  const c = document.createElement('canvas'); c.width = cw * GLYPHS.length; c.height = ch;
   const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff'; g.font = `bold ${s * .82}px "DejaVu Sans Mono", Menlo, Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  GLYPHS.forEach((ch, i) => g.fillText(ch, i * s + s / 2, s / 2 + 2));
-  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
+  g.fillStyle = '#fff'; g.font = `${Math.round(ch * .86)}px "DejaVu Sans Mono", Menlo, Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  GLYPHS.forEach((t, i) => g.fillText(t, i * cw + cw / 2, ch / 2 + ch * .04));
+  const t = new THREE.CanvasTexture(c); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
   return t;
 }
-const asciiMat = new THREE.ShaderMaterial({
-  uniforms: { tScene: { value: rtScene.texture }, tFont: { value: fontAtlas() }, res: { value: new THREE.Vector2(1, 1) }, cell: { value: 8 }, n: { value: GLYPHS.length }, on: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+cellMat = new THREE.ShaderMaterial({
+  uniforms: { tScene: { value: rtScene.texture }, sres: { value: new THREE.Vector2(1, 1) }, uTime },
+  vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tScene, tFont; uniform vec2 res; uniform float cell, n, on; varying vec2 vUv;
+    uniform sampler2D tScene; uniform vec2 sres; uniform float uTime;
     vec3 srgb(vec3 c){ return pow(max(c, 0.0), vec3(1.0/2.2)); }
     float lum(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
-    float L(vec2 uv){ return lum(srgb(texture2D(tScene, uv).rgb)); }
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
-      vec2 frag = vUv * res;
-      if (on < .5) { gl_FragColor = vec4(srgb(texture2D(tScene, vUv).rgb), 1.0); return; }
-      vec2 cid = floor(frag / cell), px = cell / res, cuv = (cid + .5) * px;
-      vec3 s0 = texture2D(tScene, cuv).rgb, s1 = texture2D(tScene, cuv + px*vec2(.3,.3)).rgb, s2 = texture2D(tScene, cuv + px*vec2(-.3,.3)).rgb;
-      vec3 s3 = texture2D(tScene, cuv + px*vec2(.3,-.3)).rgb, s4 = texture2D(tScene, cuv + px*vec2(-.3,-.3)).rgb;
-      vec3 c = srgb(s0 * .4 + (s1 + s2 + s3 + s4) * .15);
-      float l0 = lum(srgb(s0)), l1 = lum(srgb(s1)), l2 = lum(srgb(s2)), l3 = lum(srgb(s3)), l4 = lum(srgb(s4));
-      float contrast = max(max(max(l0,l1),max(l2,l3)),l4) - min(min(min(l0,l1),min(l2,l3)),l4);
-      float l = lum(c);
-      float o = .5;
-      float tl = L(cuv+px*vec2(-o,o)), t = L(cuv+px*vec2(0.,o)), tr = L(cuv+px*vec2(o,o));
-      float ml = L(cuv+px*vec2(-o,0.)), mr = L(cuv+px*vec2(o,0.));
-      float bl = L(cuv+px*vec2(-o,-o)), b = L(cuv+px*vec2(0.,-o)), br = L(cuv+px*vec2(o,-o));
-      float gx = -tl - 2.*ml - bl + tr + 2.*mr + br, gy = -bl - 2.*b - br + tl + 2.*t + tr;
-      float mag = length(vec2(gx, gy));
-      float lb = clamp(l * 1.45, 0., 1.);
-      float gi = floor(lb * 9.99);
-      bool edge = (mag > .28 && mag > l * .7) || (contrast > .1 + l * .25 && mag > .12);
-      if (edge && lb > .07) { float a = atan(gy, gx); gi = 10. + mod(floor(a / 3.14159265 * 4. + .5) + 8., 4.); }
-      vec2 lc = fract(frag / cell);
-      float m = texture2D(tFont, vec2((gi + lc.x) / n, lc.y)).r;
-      float mx = max(c.r, max(c.g, c.b));
-      vec3 hue = c / max(mx, .04);
-      vec3 col = mix(c * 1.8, hue * min(1., mx * 2.8 + .1), .55);
-      gl_FragColor = vec4(col * m + c * .1, 1.0);
+      vec2 cid = floor(gl_FragCoord.xy);
+      vec3 csum = vec3(0.); float lsum = 0., mx = 0., mn = 9.;
+      for (int j = 0; j < ${SY}; j++) for (int i = 0; i < ${SX}; i++) {
+        vec3 c = srgb(texture2D(tScene, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb);
+        float l = lum(c); csum += c; lsum += l; mx = max(mx, l); mn = min(mn, l);
+      }
+      float N = ${SX * SY}.;
+      vec3 mc = csum / N; float ml = lsum / N;
+      float sw = 0., sx = 0., sy = 0., sxx = 0., syy = 0., sxy = 0., cov = 0.; vec3 wc = vec3(0.);
+      for (int j = 0; j < ${SY}; j++) for (int i = 0; i < ${SX}; i++) {
+        vec3 c = srgb(texture2D(tScene, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb);
+        float l = lum(c), w = max(l - ml - .015, 0.);
+        float x = float(i) - ${(SX - 1) / 2}, y = float(j) - ${(SY - 1) / 2};
+        sw += w; sx += w * x; sy += w * y; sxx += w * x * x; syy += w * y * y; sxy += w * x * y; wc += w * c;
+        cov += step(.0001, w);
+      }
+      float gi = 0.; vec3 col = vec3(0.);
+      float contrast = mx - mn;
+      if (mx > .075) {
+        float cx = 0., cy = 0., aniso = 0., th = 0.;
+        if (sw > 1e-4) {
+          cx = sx / sw; cy = sy / sw;
+          float Cxx = sxx / sw - cx * cx, Cyy = syy / sw - cy * cy, Cxy = sxy / sw - cx * cy;
+          aniso = sqrt((Cxx - Cyy) * (Cxx - Cyy) + 4. * Cxy * Cxy) / (Cxx + Cyy + 1e-4);
+          th = .5 * atan(2. * Cxy, Cxx - Cyy);
+        }
+        float h = hash(cid);
+        if (contrast > .1 && aniso > .42 && cov / N < .62) {
+          vec3 bc = wc / sw;
+          float d = degrees(th);
+          bool blue = bc.b > bc.g * 1.05;
+          if (abs(d) < 22.5) gi = aniso < .7 ? 4. : ((blue || h < .3) ? 13. : 16.);
+          else if (d >= 22.5 && d < 67.5) gi = 11.;
+          else if (d <= -22.5 && d > -67.5) gi = 12.;
+          else gi = (blue && h < .5) ? (cx < 0. ? 14. : 15.) : 10.;
+          float m = max(bc.r, max(bc.g, bc.b));
+          col = bc / max(m, .02); col = max(mix(vec3(dot(col, vec3(.333))), col, 1.35), 0.) * clamp(mx * 1.7 + .42, 0., 1.);
+        } else {
+          float b = clamp((ml - .05) * 1.75, 0., .999);
+          gi = b < .02 ? 1. : 1. + floor(b * 9.);
+          if (ml < .06) gi = mx > .22 ? 1. : 0.;
+          float m = max(mc.r, max(mc.g, mc.b));
+          col = mc / max(m, .02) * clamp(ml * 1.8 + .3, 0., 1.);
+        }
+      }
+      gl_FragColor = vec4(col, gi);
     }`,
   depthTest: false, depthWrite: false
 });
-const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+glyphMat = new THREE.ShaderMaterial({
+  uniforms: { tCells: { value: rtCells.texture }, tFont: { value: null }, cres: { value: new THREE.Vector2(1, 1) }, csz: { value: new THREE.Vector2(7, 10) }, n: { value: GLYPHS.length } },
+  vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tCells, tFont; uniform vec2 cres, csz; uniform float n;
+    void main(){
+      vec2 f = gl_FragCoord.xy, cid = floor(f / csz);
+      vec4 d = texture2D(tCells, (cid + .5) / cres);
+      vec2 lc = (f - cid * csz) / csz;
+      float m = texture2D(tFont, vec2((floor(d.a + .5) + lc.x) / n, lc.y)).r;
+      gl_FragColor = vec4(d.rgb * m, 1.0);
+    }`,
+  depthTest: false, depthWrite: false
+});
+glyphMat.uniforms.tFont.value = fontAtlas();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const cellScene = new THREE.Scene(); cellScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cellMat));
+const glyphScene = new THREE.Scene(); glyphScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glyphMat));
+let asciiOn = true;
 resize(); addEventListener('resize', resize);
 
 // ---------- HUD ----------
@@ -392,12 +444,12 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit1') castBolt();
   if (e.code === 'Digit2') sweep();
   if (e.code === 'Tab') toggleAscii();
-  if (e.code === 'BracketLeft') { cellBase = Math.max(4, cellBase - 1); setCell(); }
-  if (e.code === 'BracketRight') { cellBase = Math.min(16, cellBase + 1); setCell(); }
+  if (e.code === 'BracketLeft') { cellAdj--; resize(); }
+  if (e.code === 'BracketRight') { cellAdj++; resize(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-function toggleAscii() { asciiMat.uniforms.on.value = asciiMat.uniforms.on.value ? 0 : 1; toast(asciiMat.uniforms.on.value ? 'ASCII on' : 'ASCII off: the 3D scene underneath'); }
+function toggleAscii() { asciiOn = !asciiOn; toast(asciiOn ? 'ASCII on' : 'ASCII off: the 3D scene underneath'); }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(ev) {
   ndc.set(ev.clientX / W * 2 - 1, -(ev.clientY / H) * 2 + 1); ray.setFromCamera(ndc, camera);
@@ -509,13 +561,13 @@ function update(dt) {
   }
   for (const p of parts) { const k = 1 - p.t / p.life; pPos[n * 3] = p.x; pPos[n * 3 + 1] = p.y; pPos[n * 3 + 2] = p.z; pCol[n * 3] = p.c[0] * k; pCol[n * 3 + 1] = p.c[1] * k; pCol[n * 3 + 2] = p.c[2] * k; pSize[n] = p.size; n++; }
   pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = pGeo.attributes.size.needsUpdate = true;
-  pMat.uniforms.scale.value = H * dpr / 30;
+  pMat.uniforms.scale.value = (asciiOn ? rows * SY : H * dpr) / 30;
   // rings
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   // camera
   const cx = player.x + (R() - .5) * shake, cz = player.z + (R() - .5) * shake; shake = Math.max(0, shake - dt * 1.5);
-  camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + 17, lerp(camera.position.z, cz + 10, Math.min(1, dt * 5)));
-  camera.lookAt(camera.position.x, py + .5, camera.position.z - 10);
+  camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + 11.5, lerp(camera.position.z, cz + 11, Math.min(1, dt * 5)));
+  camera.lookAt(camera.position.x, py + .6, camera.position.z - 11);
   moon.position.set(player.x - 10, 22, player.z + 6); moon.target.position.set(player.x, 0, player.z);
 }
 function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
@@ -542,7 +594,7 @@ function hud() {
     e.label.querySelector('i').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
   }
   document.querySelectorAll('#bar [data-a="bolt"] .cd, #bar [data-a="sweep"] .cd').forEach(el => { const k = el.parentElement.dataset.a; const tot = k === 'bolt' ? .5 : 2.5; el.style.height = clamp((player.cd[k] - now) / tot, 0, 1) * 100 + '%'; });
-  $('#stats').textContent = `FPS ${fps} · ${Math.floor(W * dpr / cell)}×${Math.floor(H * dpr / cell)} glyphs`;
+  $('#stats').textContent = `FPS ${fps} · ${cols}×${rows} glyphs`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true;
@@ -562,12 +614,15 @@ function frame() {
   update(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x, d.y + d.t * 1.2, d.z); d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - d.t * d.t; }
   if (reflOn) renderReflection();
-  renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
-  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  if (asciiOn) {
+    renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
+    renderer.setRenderTarget(rtCells); renderer.render(cellScene, postCam);
+    renderer.setRenderTarget(null); renderer.render(glyphScene, postCam);
+  } else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
   hud();
   requestAnimationFrame(frame);
 }
-camera.position.set(player.x, 17, player.z + 10);
+camera.position.set(player.x, 11.5, player.z + 11);
 toast('Veenvloek · ASCII look test');
 requestAnimationFrame(frame);
 window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, get fps() { return fps; } };
