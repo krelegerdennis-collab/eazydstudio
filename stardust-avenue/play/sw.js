@@ -2,7 +2,7 @@
 // Each build has its own cache (BUILD is filled in by tools/build_web_release.py and tools/publish_dev.py);
 // a new build replaces the old cache. The page itself is fetched from the network first, so updates arrive.
 // The online scoreboard is on another server and never goes through this cache.
-const BUILD = "e68af97b";
+const BUILD = "062393a1";
 const CACHE = "stardust-avenue-" + BUILD;
 
 self.addEventListener("install", (e) => { self.skipWaiting(); });

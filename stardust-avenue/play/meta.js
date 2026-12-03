@@ -85,6 +85,18 @@ export const MAPS = {
       lampA: 0xd8ecff, lampB: 0x9fffd8, facades: ['#7c818b', '#8a8e96', '#6c727c', '#94979d', '#606670', '#80848a'],
     },
   },
+  // level 3: a derelict space station above the blue ring planet. Unlocks after the first Lunar Gate win.
+  station: {
+    name: 'RING STATION', mode: 'mission', modeName: 'LEVEL 3', time: 12 * 60, zEnd: -124, world: 'station', unlock: 'moon',
+    text: 'The starship docks at a derelict station above the ring planet. An alien hive has taken over. Hack 3 airlocks, start the reactor and bring down the Hive Queen. Vent aliens into space, seal doors behind you and find the Plasma Cutter and Seeker Swarm.',
+    theme: {
+      fog: 0x05060c, hemi: 0x6a7aa8,
+      sky: ['#000002', '#010208', '#050816', '#0e1428', '#2a3656', '#0a0c12'],
+      planet: ['#d8f4ff', '#3a9ae0', '#0b2a52'], ring: '255,170,80', halo: '120,200,255',
+      aurora: ['80,120,200', '120,160,255', '160,140,255'],
+      lampA: 0xff8a2a, lampB: 0x3fd0ff, facades: ['#2a3142', '#242a38', '#30384a', '#1e2330', '#2a3040', '#262c3a'],
+    },
+  },
 };
 
 // cosmetics: looks only. `supporter: true` items unlock with a Supporter Pack code.
