@@ -56,6 +56,21 @@
   #menu button{width:30px;height:30px;color:#ccc;font:14px var(--mono);cursor:pointer}
   #toast{position:fixed;left:50%;top:20%;transform:translateX(-50%);font:15px var(--mono);color:var(--amber);text-shadow:0 0 8px #000;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center}
   #toast.on{opacity:1}
+  /* paper mode: light HUD on a white page */
+  body.paper{background:#f6f4ee}
+  body.paper .box{background:rgba(250,248,242,.88);border-color:#b8b4a8}
+  body.paper,body.paper .pf .nm,body.paper #chat .tabs b.on,body.paper .slot,body.paper #menu button{color:#2a2824}
+  body.paper .pf .row span,body.paper .pf .row b,body.paper #mm .mmi,body.paper #xpt,body.paper #chat .say,body.paper #chat .tabs b,body.paper .slot .k{color:#6a665c}
+  body.paper .pf .bar{border-color:#8a867a}body.paper .pf .bar i{background:#3a3832}body.paper .pf .bar.mp i{background:#4a6a9a}
+  body.paper #chat .tabs b.on{background:#e4e0d4}body.paper .slot{background:#fbfaf6;border-color:#b8b4a8}
+  body.paper .lbl{color:#22201c;text-shadow:0 0 3px #fff,0 0 2px #fff}body.paper .lbl.me{color:#1a1814;text-shadow:0 0 6px #fff,0 0 3px #fff}
+  body.paper .lbl.boss{color:#8a5a10}
+  body.paper .dmg{text-shadow:0 0 3px #fff;filter:brightness(.6)}
+  body.paper #log .dmg-in{color:#b03020}body.paper #log .dmg-out{color:#4a463c}body.paper #log .sys{color:#2a5a8a}body.paper #log .loot{color:#8a6a10}body.paper #log .kill{color:#3a7a2a}
+  body.paper #toast{color:#8a4a10;text-shadow:0 0 8px #fff}
+  body.paper #stats{color:#5a7a5a}
+  body.paper #mm canvas{border-color:#b8b4a8}
+  body.paper .slot .ic{filter:brightness(.55) saturate(1.4)}
   @media (max-width:760px){
     #chat{width:200px}#log{height:58px}#chat .tabs b{padding:1px 4px}
     #mm canvas{width:96px;height:72px}#stats{display:none}#mm .mmi span:last-child{display:none}
@@ -94,7 +109,7 @@
     <div class="slot empty"><span class="k">0</span><span class="ic">·</span></div>
   </div>
 </div>
-<div id="menu"><button class="box" data-a="ascii" title="Toggle ASCII (Tab)">A</button><button class="box" title="Menu">☰</button></div>
+<div id="menu"><button class="box" data-a="paper" title="Paper / night (P)">◐</button><button class="box" data-a="ascii" title="Toggle ASCII (Tab)">A</button><button class="box" title="Menu">☰</button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>

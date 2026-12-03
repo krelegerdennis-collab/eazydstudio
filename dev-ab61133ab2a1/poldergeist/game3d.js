@@ -35,7 +35,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020306);
-scene.fog = new THREE.FogExp2(0x070a10, 0.012);
+scene.fog = new THREE.FogExp2(0x0c1118, 0.008);
 const camera = new THREE.PerspectiveCamera(38, 1, .5, 120);
 const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 120);
 
@@ -61,8 +61,8 @@ function resize() {
 }
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight(0x6a7c9e, 0x1a1610, 1.55); scene.add(hemi);
-const moon = new THREE.DirectionalLight(0x9fb4d8, 2.1);
+const hemi = new THREE.HemisphereLight(0x7a8cae, 0x2a2418, 2.6); scene.add(hemi);
+const moon = new THREE.DirectionalLight(0xa8bcdc, 3.2);
 moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
 Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
@@ -425,11 +425,11 @@ cellMat = new THREE.ShaderMaterial({
           else if (d >= 22.5 && d < 67.5) gi = 11.;
           else if (d <= -22.5 && d > -67.5) gi = 12.;
           else gi = (blue && h < .5) ? (cx < 0. ? 14. : 15.) : 10.;
-          col = bc * 1.7 + .015;
+          col = bc * 2.1 + .02;
         } else {
-          float b = clamp((ml - .03) * 1.35, 0., .999);
+          float b = clamp((ml - .03) * 1.25, 0., .999);
           gi = 1. + floor(b * 9.);
-          col = mc * 2.0 + .015;
+          col = mc * 2.5 + .02;
         }
         col = max(mix(vec3(lum(col)), col, 1.2), 0.);
       }
@@ -445,16 +445,23 @@ cellMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false
 });
 glyphMat = new THREE.ShaderMaterial({
-  uniforms: { tCells: { value: rtCells.texture }, tFont: { value: null }, cres: { value: new THREE.Vector2(1, 1) }, csz: { value: new THREE.Vector2(7, 10) }, n: { value: GLYPHS.length } },
+  uniforms: { tCells: { value: rtCells.texture }, tFont: { value: null }, cres: { value: new THREE.Vector2(1, 1) }, csz: { value: new THREE.Vector2(7, 10) }, n: { value: GLYPHS.length }, paper: { value: 1 } },
   vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tCells, tFont; uniform vec2 cres, csz; uniform float n;
+    uniform sampler2D tCells, tFont; uniform vec2 cres, csz; uniform float n, paper;
     void main(){
       vec2 f = gl_FragCoord.xy, cid = floor(f / csz);
       vec4 d = texture2D(tCells, (cid + .5) / cres);
       vec2 lc = (f - cid * csz) / csz;
       float m = texture2D(tFont, vec2((floor(d.a + .5) + lc.x) / n, lc.y)).r;
-      gl_FragColor = vec4(d.rgb * m, 1.0);
+      if (paper > .5) {
+        // ink on paper: lit features become ink marks in their own (darkened) hue, dark areas stay white
+        vec3 c = d.rgb; float L = dot(c, vec3(.299, .587, .114));
+        vec3 hue = c / max(max(c.r, max(c.g, c.b)), .001);
+        vec3 ink = mix(vec3(.1), hue * .48, clamp(L * 3., .3, 1.));
+        float a = m * clamp(L * 3.2 + .3, 0., 1.);
+        gl_FragColor = vec4(mix(vec3(.965, .955, .93), ink, a), 1.0);
+      } else gl_FragColor = vec4(d.rgb * m, 1.0);
     }`,
   depthTest: false, depthWrite: false
 });
@@ -474,13 +481,13 @@ const mmc = $('#mm canvas'), mmx = mmc.getContext('2d');
 function minimap() {
   const Wm = mmc.width, Hm = mmc.height, S = 3.2;
   const tx = x => Wm / 2 + (x - player.x) * S, tz = z => Hm / 2 + (z - player.z) * S;
-  mmx.fillStyle = '#050607'; mmx.fillRect(0, 0, Wm, Hm);
-  mmx.strokeStyle = '#3a3830'; mmx.lineWidth = 5; mmx.beginPath();
+  mmx.fillStyle = paper ? '#eeebe2' : '#050607'; mmx.fillRect(0, 0, Wm, Hm);
+  mmx.strokeStyle = paper ? '#c8bea8' : '#3a3830'; mmx.lineWidth = 5; mmx.beginPath();
   for (let x = -48; x <= 48; x += 2) { const X = tx(x), Z = tz(pathZ(x)); x === -48 ? mmx.moveTo(X, Z) : mmx.lineTo(X, Z); } mmx.stroke();
-  mmx.fillStyle = '#0d1a2a'; for (const p of PONDS) { mmx.beginPath(); mmx.arc(tx(p.x), tz(p.z), p.r * .85 * S, 0, 7); mmx.fill(); }
-  mmx.fillStyle = '#4a4a44'; for (const b of blockers) if (b.r < 1.5) mmx.fillRect(tx(b.x) - 1.5, tz(b.z) - 1.5, 3, 3);
-  for (const e of enemies) { if (e.dead) continue; mmx.fillStyle = e.kind === 'ghost' ? '#9fd0ff' : e.kind === 'giant' ? '#e8c060' : '#d05050'; mmx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
-  mmx.save(); mmx.translate(Wm / 2, Hm / 2); mmx.rotate(-player.face + Math.PI); mmx.fillStyle = '#fff';
+  mmx.fillStyle = paper ? '#9fb4cc' : '#0d1a2a'; for (const p of PONDS) { mmx.beginPath(); mmx.arc(tx(p.x), tz(p.z), p.r * .85 * S, 0, 7); mmx.fill(); }
+  mmx.fillStyle = paper ? '#8a867a' : '#4a4a44'; for (const b of blockers) if (b.r < 1.5) mmx.fillRect(tx(b.x) - 1.5, tz(b.z) - 1.5, 3, 3);
+  for (const e of enemies) { if (e.dead) continue; mmx.fillStyle = e.kind === 'ghost' ? (paper ? '#3a7ab8' : '#9fd0ff') : e.kind === 'giant' ? (paper ? '#a06a10' : '#e8c060') : (paper ? '#b02a2a' : '#d05050'); mmx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
+  mmx.save(); mmx.translate(Wm / 2, Hm / 2); mmx.rotate(-player.face + Math.PI); mmx.fillStyle = paper ? '#111' : '#fff';
   mmx.beginPath(); mmx.moveTo(0, -6); mmx.lineTo(4, 4); mmx.lineTo(-4, 4); mmx.fill(); mmx.restore();
 }
 const pLabel = document.createElement('div'); pLabel.className = 'lbl me'; $('#labels').appendChild(pLabel);
@@ -547,6 +554,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit1') castBolt();
   if (e.code === 'Digit2') sweep();
   if (e.code === 'Tab') toggleAscii();
+  if (e.code === 'KeyP') togglePaper();
   if (e.code === 'BracketLeft') { cellAdj--; resize(); }
   if (e.code === 'BracketRight') { cellAdj++; resize(); }
 });
@@ -562,6 +570,11 @@ addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; to
 const tEnd = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
 addEventListener('pointerup', tEnd); addEventListener('pointercancel', tEnd);
 addEventListener('blur', () => keys.clear());
+let paper = true;
+try { paper = localStorage.getItem('pg.paper') !== '0'; } catch (e) {}
+function applyPaper() { glyphMat.uniforms.paper.value = paper ? 1 : 0; document.body.classList.toggle('paper', paper); }
+function togglePaper() { paper = !paper; applyPaper(); try { localStorage.setItem('pg.paper', paper ? '1' : '0'); } catch (e) {} toast(paper ? 'Paper mode' : 'Night mode'); }
+applyPaper();
 function toggleAscii() { asciiOn = !asciiOn; toast(asciiOn ? 'ASCII on' : 'ASCII off: the 3D scene underneath'); }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(ev) {
@@ -575,7 +588,7 @@ cv.addEventListener('pointerdown', ev => { mouseDown = true; cv.setPointerCaptur
 cv.addEventListener('pointermove', ev => { const p = pick(ev); aimEnemy = p && p.e ? p.e : null; if (mouseDown && p && p.p && !chase) moveTarget = p.p; });
 const up = () => { mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ({ swing, bolt: castBolt, sweep, ascii: toggleAscii })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ({ swing, bolt: castBolt, sweep, ascii: toggleAscii, paper: togglePaper })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0;
@@ -752,6 +765,6 @@ camera.position.set(player.x, 27, player.z + 12);
 toast('POLDERGEIST');
 log('Welcome to Poldergeist. The polder remembers every name.', 'sys');
 log('WASD or click to move. Click a monster or Space to swing.', 'sys');
-log('1 Lijkkaars · 2 Spade Sweep · scroll/pinch to zoom · Tab: 3D view', 'sys');
+log('1 Lijkkaars · 2 Spade Sweep · scroll/pinch to zoom · P: paper/night · Tab: 3D view', 'sys');
 requestAnimationFrame(frame);
-window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, get fps() { return fps; } };
+window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, get fps() { return fps; } };
