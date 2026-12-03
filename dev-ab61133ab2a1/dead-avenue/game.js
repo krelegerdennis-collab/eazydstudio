@@ -5,7 +5,7 @@ import { RenderPass } from './lib/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/addons/postprocessing/OutputPass.js';
 import { CARD, LINES, drawCards, lineCount } from './cards.js?v=3';
-import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=7';
+import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=8';
 import { today, seedOf, seeded, dailyChar, scoreOf, nameOf, me, newName, submitRun, fetchBoard, boardHtml } from './board.js?v=1';
 
 // ---------------------------------------------------------------- run config (character, map, loadout)
@@ -23,7 +23,7 @@ const LOADED_SEL = selKey();
 const DAY = today(), DAILY = location.hash === '#daily';
 if (DAILY) Math.random = seeded(seedOf('stardust-' + DAY));
 const MAP = DAILY ? MAPS.docks : MAPS[SAVE.sel.map], CHAR = CHARS[DAILY ? dailyChar(DAY) : SAVE.sel.char], TH = MAP.theme, MODE = MAP.mode;
-const ULV = k => (DAILY ? 0 : SAVE.weapons[k].lvl);
+const ULV = k => (DAILY || !SAVE.weapons[k] ? 0 : SAVE.weapons[k].lvl);
 const MOON = MAP.world === 'moon';   // level 2: Lunar Gate (moon base after the rocket trip)
 const GOAL = MOON ? 4 : 5;           // star cores on the avenue, beacons on the moon
 const BOSS_NAME = MOON ? 'THE MOON WARDEN' : 'THE STARGAZER', BOSS_COL = MOON ? 0x3fd0ff : 0xff3d6a, BOSS_CSS = MOON ? '#3fd0ff' : '#ff3d6a';
@@ -56,9 +56,11 @@ const WEAPONS = {
   pistol:  { name: 'PULSE PISTOL', short: 'PULSE', dmg: 38, rate: 0.24, mag: 12, reserve: Infinity, pellets: 1, spread: 0.025, reload: 1.0, shake: 0.12, knock: 0.15, col: 0x9ff4ff, rune3: 'Pulses pierce +1 Hollow' },
   smg:     { name: 'COMET SMG', short: 'COMET', dmg: 21, rate: 0.075, mag: 32, reserve: 96, pellets: 1, spread: 0.075, reload: 1.4, shake: 0.07, knock: 0.07, col: 0xffb347, rune3: 'Comet rounds ignite Hollows' },
   shotgun: { name: 'NOVA SHOTGUN', short: 'NOVA', dmg: 24, rate: 0.85, mag: 6, reserve: 18, pellets: 8, spread: 0.2, reload: 1.8, shake: 0.4, knock: 0.45, col: 0xff5ad0, rune3: '+3 plasma pellets' },
+  arc:     { name: 'ARC CASTER', short: 'ARC', dmg: 30, rate: 0.3, mag: 16, reserve: 64, pellets: 1, spread: 0.02, reload: 1.5, shake: 0.15, knock: 0.1, col: 0x9fdcff, arc: true, moon: true, rune3: 'Arcs jump to 2 more aliens' },
+  grav:    { name: 'GRAVITON', short: 'GRAV', dmg: 140, rate: 0.95, mag: 3, reserve: 12, pellets: 1, spread: 0, reload: 2.0, shake: 0.35, knock: 0, col: 0xc46bff, orb: true, moon: true, rune3: 'Bigger collapse' },
   rail:    { name: 'RAIL LANCE', short: 'RAIL', dmg: 150, rate: 1.0, mag: 4, reserve: 12, pellets: 1, spread: 0.004, reload: 1.9, shake: 0.5, knock: 0.6, col: 0xe8ffff, rail: true, rune3: 'Kills burst into mini novas' },
 };
-const ORDER = ['pistol', 'smg', 'shotgun', 'rail'];
+const ORDER = ['pistol', 'smg', 'shotgun', 'rail', 'arc', 'grav'];   // arc + grav: moon weapons, found only on Lunar Gate
 for (const k in WEAPONS) WEAPONS[k].key = k;
 const RUNES = [0, 30, 90];   // weapon kills needed for rune I, II, III
 const runeLvl = w => (P.wkills[w] >= RUNES[2] ? 3 : P.wkills[w] >= RUNES[1] ? 2 : 1);
@@ -216,7 +218,7 @@ const glowTex = canvasTex(128, 128, (g, w, h) => {
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
 });
 const bloodTexs = [0, 1, 2].map(() => canvasTex(128, 128, (g, w, h) => {
-  const col = () => `rgba(${randi(70, 110)},${randi(0, 10)},${randi(24, 44)},${rand(0.75, 0.95)})`;
+  const col = () => (MOON ? `rgba(${randi(30, 60)},${randi(140, 190)},${randi(70, 100)},${rand(0.7, 0.9)})` : `rgba(${randi(70, 110)},${randi(0, 10)},${randi(24, 44)},${rand(0.75, 0.95)})`);   // aliens bleed green
   for (let i = 0; i < 9; i++) { g.fillStyle = col(); g.beginPath(); g.arc(64 + rand(-22, 22), 64 + rand(-22, 22), rand(10, 28), 0, TAU); g.fill(); }
   for (let i = 0; i < 26; i++) { const a = rand(0, TAU), r = rand(30, 60); g.fillStyle = col(); g.beginPath(); g.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, rand(1.5, 5), 0, TAU); g.fill(); }
   for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(80,220,255,${rand(0.4, 0.9)})`; g.fillRect(64 + rand(-30, 30), 64 + rand(-30, 30), 2, 2); }
@@ -563,6 +565,141 @@ const solarTex = canvasTex(128, 128, (g, w, h) => {
   for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 16); g.lineTo(w, i * 16); g.stroke(); }
   const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, 'rgba(160,200,255,.35)'); gr.addColorStop(0.5, 'rgba(160,200,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
 });
+function buildRover(x, z, rot) {   // open six-wheeled moon buggy with a dish and a solar wing
+  const g = new THREE.Group(), frame = mat(0xd8dde6, { metalness: 0.5, roughness: 0.4 }), dark = mat(0x2a2d34, { roughness: 0.9 }), gold = mat(0xc89a40, { metalness: 0.8, roughness: 0.3 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.18, 3.2), frame); deck.position.y = 0.75; g.add(deck);
+  const foil = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 0.9), gold); foil.position.set(0, 1.0, -1.0); g.add(foil);
+  for (const sx of [-0.4, 0.4]) { const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), dark); seat.position.set(sx, 1.05, 0.3); g.add(seat); }
+  const wg = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 14); wg.rotateZ(Math.PI / 2);
+  for (const sx of [-1, 1]) for (const sz of [-1.1, 0, 1.1]) { const w = new THREE.Mesh(wg, dark); w.position.set(sx * 1.0, 0.42, sz); g.add(w); }
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), frame); mast.position.set(0.6, 1.4, 1.2); g.add(mast);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 5, 0, TAU, 0, 1.1), frame); dish.material = frame.clone(); dish.material.side = THREE.DoubleSide; dish.position.set(0.6, 2.05, 1.2); dish.rotation.x = -0.8; g.add(dish);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.04, 1.1), mat(0xffffff, { map: solarTex, roughness: 0.25, metalness: 0.6 })); wing.position.set(0, 1.35, -1.6); wing.rotation.x = 0.3; g.add(wing);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 0.06), new THREE.MeshBasicMaterial({ color: 0xd8f8ff })); lamp.position.set(0, 0.8, 1.62); g.add(lamp);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  addBox(x, z, 2.2, 3.4, rot);
+}
+function buildLander(x, z, rot) {   // old four-legged lunar lander with gold foil
+  const g = new THREE.Group(), gold = mat(0xc89a40, { metalness: 0.8, roughness: 0.35 }), grey = mat(0xb8bec8, { metalness: 0.5, roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 1.1, 8), gold); body.position.y = 1.5; g.add(body);
+  const cab = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), grey); cab.position.y = 2.6; cab.scale.y = 0.8; g.add(cab);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.05), new THREE.MeshBasicMaterial({ color: 0x9fe8ff })); win.position.set(0, 2.7, 0.82); g.add(win);
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * TAU + Math.PI / 4;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.0, 6), grey); leg.position.set(Math.sin(a) * 1.5, 0.9, Math.cos(a) * 1.5); leg.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5); g.add(leg);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 0.08, 10), grey); foot.position.set(Math.sin(a) * 1.95, 0.04, Math.cos(a) * 1.95); g.add(foot);
+  }
+  const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.6, 10, 1, true), mat(0x2a2d34)); nozzle.position.y = 0.75; g.add(nozzle);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  addBox(x, z, 2.6, 2.6);
+}
+// ---------------------------------------------------------------- moon gadgets: jump pads, oxygen tanks, defense turrets, med bay
+const pads = [], tanks = [], turrets = [];
+const MEDBAY = { x: 26, z: -85, r: 2.2, charge: 100, glow: null, cross: null };
+const hazardMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
+const seen = {};
+function hint(key, text, col) { if (seen[key]) return; seen[key] = true; popup(text, col); }
+function buildGadgets() {
+  // jump pads: low gravity launches you ~12 m, landing sends out a shockwave
+  for (const [x, z] of [[0, -14], [14, -28], [-14, -60], [30, -60], [-2, -86], [-26, 4]]) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.5, 0.18, 24), mat(0x3a3e48, { metalness: 0.6, roughness: 0.4 })); base.position.y = 0.09; base.receiveShadow = true; g.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.07, 6, 36), new THREE.MeshBasicMaterial({ color: 0xffb347 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; g.add(ring);
+    const core = new THREE.Mesh(new THREE.CircleGeometry(0.8, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })); core.position.y = 0.2; g.add(core);
+    const glow = addGlow(0xffb347, 3, x, 0.6, z, 0.4);
+    lightSpots.push({ pos: new THREE.Vector3(x, 1.5, z), color: new THREE.Color(0xffb347), intensity: 35, dist: 9 });
+    pads.push({ x, z, ring, core, glow, cd: 0 });
+  }
+  // defense turrets: stand at the console for a moment and the turret fires on its own for 25 s
+  const metal = mat(0x8a8f99, { metalness: 0.7, roughness: 0.35 });
+  for (const [cx, cz, tx, tz] of [[-16, -24.5, -19.5, -23.5], [12, -1, 12, -4.5], [20, -47, 23.5, -46]]) {
+    const con = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 0.45), metal); con.position.set(cx, 0.5, cz); con.castShadow = true; scene.add(con);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.35), new THREE.MeshBasicMaterial({ color: 0x3fd0ff })); screen.position.set(cx, 1.08, cz + 0.05); screen.rotation.x = -1.0; scene.add(screen);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.6, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3fd0ff, transparent: true, opacity: 0.6, depthWrite: false })); ring.position.set(cx, 0.06, cz); scene.add(ring);
+    addBox(cx, cz, 0.7, 0.45);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.9, 12), metal); base.position.set(tx, 0.45, tz); base.castShadow = true; scene.add(base);
+    const head = new THREE.Group(); head.position.set(tx, 1.15, tz); scene.add(head);
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.8), mat(0xc8ccd4, { metalness: 0.5, roughness: 0.4 })); head.add(hb);
+    for (const sx of [-0.16, 0.16]) { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), metal); br.rotation.x = Math.PI / 2; br.position.set(sx, 0, 0.75); head.add(br); }
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x3fd0ff })); eye.position.set(0, 0.12, 0.41); head.add(eye);
+    head.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    addBox(tx, tz, 1.2, 1.2);
+    turrets.push({ cx, cz, x: tx, z: tz, head, screen, ring, eye, prog: 0, active: 0, cd: 0, fireT: 0 });
+  }
+  // med bay: a healing ring in front of the MED BAY dome, with a charge that refills
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(MEDBAY.r, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3dff8a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); pad.position.set(MEDBAY.x, 0.05, MEDBAY.z); scene.add(pad);
+  const crossMat = new THREE.MeshBasicMaterial({ color: 0x3dff8a });
+  const cross = new THREE.Group(); cross.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.08), crossMat), new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.9, 0.08), crossMat));
+  cross.position.set(MEDBAY.x, 2.2, MEDBAY.z); scene.add(cross);
+  MEDBAY.pad = pad; MEDBAY.cross = cross; MEDBAY.glow = addGlow(0x3dff8a, 3, MEDBAY.x, 2.2, MEDBAY.z, 0.5);
+  lightSpots.push({ pos: new THREE.Vector3(MEDBAY.x, 2, MEDBAY.z), color: new THREE.Color(0x3dff8a), intensity: 40, dist: 9 });
+}
+function blowTank(tk) {
+  if (tk.dead) return; tk.dead = true;
+  tk.meshes.forEach(m => scene.remove(m));
+  const i = obstacles.indexOf(tk.box); if (i >= 0) obstacles.splice(i, 1);
+  G.blasts.push({ t: 0.1, x: tk.x, z: tk.z, r: 4.3, dmg: 170, col: 0x9fe8ff, big: true, hurtsPlayer: 14 });
+  stardust(tk.x, 1, tk.z, 30, 5, 2, [0.7, 0.9, 1]);
+}
+function startJump(pad) {
+  const dir = P.lastMove || [Math.sin(P.aim), Math.cos(P.aim)];
+  let tx = pad.x, tz = pad.z;
+  for (let d = 13; d >= 6; d -= 1) { const x = pad.x + dir[0] * d, z = pad.z + dir[1] * d; if (!blocked(x, z, 0.8)) { tx = x; tz = z; break; } }
+  P.jump = { t: 0, T: 0.95, x0: P.x, z0: P.z, x1: tx, z1: tz }; P.invT = Math.max(P.invT, 1.2);
+  pad.cd = 1.2; Sfx.dash(); ringFx(pad.x, pad.z, 2, 0xffb347); stardust(pad.x, 0.4, pad.z, 24, 4, 1, [1, 0.75, 0.35]);
+}
+function updateGadgets(dt) {
+  // jump pads
+  for (const p of pads) {
+    p.cd = Math.max(0, p.cd - dt);
+    p.ring.rotation.z += dt * 2; p.core.material.opacity = p.cd > 0 ? 0.15 : 0.45 + Math.sin(G.t * 6 + p.x) * 0.2;
+    const d = Math.hypot(P.x - p.x, P.z - p.z);
+    if (d < 6) hint('pad', 'JUMP PAD · STEP ON IT', '#ffb347');
+    if (!P.jump && !P.dead && p.cd <= 0 && d < 1.2) startJump(p);
+  }
+  if (P.jump) {
+    const J = P.jump; J.t += dt; const k = Math.min(1, J.t / J.T);
+    P.x = lerp(J.x0, J.x1, k); P.z = lerp(J.z0, J.z1, k);
+    pm.root.position.set(P.x, Math.sin(k * Math.PI) * 4.2, P.z); pm.root.rotation.y = P.aim; pm.body.rotation.x = -0.3 * Math.sin(k * Math.PI);
+    if (Math.random() < dt * 30) stardust(P.x, pm.root.position.y + 0.5, P.z, 1, 0.3, 0.2, [1, 0.8, 0.4]);
+    if (k >= 1) { P.jump = null; pm.body.rotation.x = 0; novaBlast({ x: P.x, z: P.z, r: 3.6, dmg: 70, col: 0xffb347 }); Sfx.impact(); }
+  }
+  // oxygen tanks: hint when near
+  for (const tk of tanks) if (!tk.dead && Math.hypot(P.x - tk.x, P.z - tk.z) < 9 && zombies.length) { hint('tank', 'SHOOT THE OXYGEN TANKS', '#ff8a2a'); break; }
+  // defense turrets
+  for (const t of turrets) {
+    const inside = !P.dead && Math.hypot(P.x - t.cx, P.z - t.cz) < 1.6;
+    if (Math.hypot(P.x - t.cx, P.z - t.cz) < 7) hint('turret', 'TURRET CONSOLE · STAND IN THE RING', '#3fd0ff');
+    if (t.active > 0) {
+      t.active -= dt; t.fireT -= dt;
+      let best = null, bd = 16;
+      for (const zb of zombies) { if (zb.dead) continue; const d = Math.hypot(zb.x - t.x, zb.z - t.z); if (d < bd) { bd = d; best = zb; } }
+      if (best) {
+        const a = Math.atan2(best.x - t.x, best.z - t.z); t.head.rotation.y = angLerp(t.head.rotation.y, a, 0.3);
+        if (t.fireT <= 0) { t.fireT = 0.2; tracer(t.x + Math.sin(a) * 1.1, t.z + Math.cos(a) * 1.1, best.x, best.z, 0x9fdcff, 0.07); best.lastHit = null; damageZombie(best, 34, Math.sin(a), Math.cos(a), 0.15); }
+      } else t.head.rotation.y += dt;
+      if (t.active <= 0) { t.cd = 40; popText('TURRET OFFLINE', t.x, t.z, '#ff6a6a', true); }
+    } else if (t.cd > 0) t.cd -= dt;
+    else {
+      t.prog = inside ? Math.min(1, t.prog + dt / 1.4) : Math.max(0, t.prog - dt);
+      if (t.prog >= 1) { t.prog = 0; t.active = 25; popup('TURRET ONLINE · 25 S', '#3fd0ff'); Sfx.level(); ringFx(t.x, t.z, 3, 0x3fd0ff); }
+    }
+    const col = t.active > 0 ? 0x3dff8a : t.cd > 0 ? 0xff4a4a : 0x3fd0ff;
+    t.screen.material.color.setHex(col); t.ring.material.color.setHex(col); t.eye.material.color.setHex(col);
+    t.ring.material.opacity = t.active > 0 || t.cd > 0 ? 0.35 : 0.4 + t.prog * 0.6;
+  }
+  // med bay
+  const inMed = !P.dead && Math.hypot(P.x - MEDBAY.x, P.z - MEDBAY.z) < MEDBAY.r;
+  if (Math.hypot(P.x - MEDBAY.x, P.z - MEDBAY.z) < 8 && P.hp < P.maxHp) hint('med', 'MED BAY · STAND IN THE GREEN RING', '#3dff8a');
+  if (inMed && P.hp < P.maxHp && MEDBAY.charge > 0) {
+    const h = Math.min(14 * dt, P.maxHp - P.hp, MEDBAY.charge); P.hp += h; MEDBAY.charge -= h;
+    if (Math.random() < dt * 6) stardust(P.x + rand(-0.5, 0.5), 0.3, P.z + rand(-0.5, 0.5), 2, 2, 0.3, [0.3, 1, 0.55]);
+  } else MEDBAY.charge = Math.min(100, MEDBAY.charge + dt * 2.5);
+  const mk = MEDBAY.charge / 100;
+  MEDBAY.cross.rotation.y += dt * 1.5; MEDBAY.glow.material.opacity = 0.15 + mk * 0.5; MEDBAY.pad.material.opacity = 0.08 + mk * 0.25;
+}
 function buildMoon() {
   const midZ = (Z_START + Z_END) / 2, RX = XW + 4, RZ = (Z_START - Z_END) / 2 + 4;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 280), mat(0xffffff, { map: moonGroundTex, roughness: 1 }));
@@ -586,11 +723,20 @@ function buildMoon() {
     const a = i / 26 * TAU + rand(-0.1, 0.1), d = rand(105, 150), h = rand(14, 38);
     const m = new THREE.Mesh(new THREE.ConeGeometry(rand(20, 40), h, 7), mtn); m.position.set(Math.cos(a) * d, h / 2 - 1, midZ + Math.sin(a) * d * 1.05); m.rotation.y = rand(0, 3); scene.add(m);
   }
-  for (const [x, z, s] of CRATERS) buildCrater(x, z, s);
+  for (const [x, z, s] of CRATERS) {   // impact craters: a dark bowl with a broken rock rim, no crystals
+    const R = 5.5 * s, sc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mareMat); sc.scale.set(R * 2.6, 1, R * 2.6); sc.position.set(x, 0.03, z); scene.add(sc);
+    for (let i = 0; i < 22; i++) {
+      if (i % 7 === 3) continue;
+      const a = i / 22 * TAU, rs = rand(0.8, 1.4) * s, rx = x + Math.cos(a) * R, rz = z + Math.sin(a) * R;
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 0), i % 2 ? rockMat : darkRock); m.position.set(rx, rs * 0.3, rz); m.scale.y = 0.55; m.rotation.set(rand(0, 3), rand(0, 3), 0); m.castShadow = m.receiveShadow = true; scene.add(m);
+      addBox(rx, rz, rs * 1.3, rs * 1.3);
+    }
+  }
   buildShip(LANDED, false);
   const keepClear = [[0, 0, 8], [EVAC.x, EVAC.z, 9], [SHIP.x, SHIP.z, 7], [LANDED.x, LANDED.z, 5], ...BEACONS.map(([x, z]) => [x, z, 6]), ...CRATERS.map(([x, z]) => [x, z, 6])];
   const clear = (x, z, r = 3) => keepClear.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + r) && !blocked(x, z, r * 0.5);
   const spotIn = () => [rand(-XW + 3, XW - 3), rand(Z_END + 6, Z_START - 4)];
+  buildGadgets(); keepClear.push(...pads.map(p => [p.x, p.z, 2.5]), ...turrets.map(t => [t.cx, t.cz, 4]), [MEDBAY.x, MEDBAY.z, 3]);
   // the base: white domes with a lit window band, joined by tubes
   const shell = mat(0x9ea4ae, { roughness: 0.7, metalness: 0.25 }), tube = mat(0xbfc5cf, { roughness: 0.5, metalness: 0.3 });
   const bandMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff });
@@ -629,32 +775,35 @@ function buildMoon() {
     }
     keepClear.push([px, pz - 3.6, 7]);
   }
-  // floodlight masts (the main light pools at night side of the base)
-  const poleMat = mat(0x5a5e66, { metalness: 0.6, roughness: 0.5 });
-  for (const [x, z] of [[-10, -12], [12, -36], [-24, -58], [10, -62], [-14, -100], [16, -102], [34, -30], [-36, -72], [0, -28], [24, 6]]) {
+  // light on the moon: low beacon pods around the base, no street lamps
+  const podMat = mat(0x8a8f99, { metalness: 0.6, roughness: 0.4 });
+  for (const [x, z] of [[-10, -12], [12, -36], [-24, -58], [10, -62], [-14, -100], [16, -102], [34, -30], [-36, -72], [0, -28], [24, 6], [-34, -22], [30, -86]]) {
     if (!clear(x, z, 1)) continue;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 6.5, 8), poleMat); pole.position.set(x, 3.25, z); pole.castShadow = true; scene.add(pole);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 0.5), new THREE.MeshBasicMaterial({ color: 0xe8f4ff })); head.position.set(x, 6.5, z); scene.add(head);
-    const lc = Math.random() < 0.3 ? TH.lampB : TH.lampA;
-    addGlow(lc, 2.4, x, 6.4, z, 0.55);
-    lampPools.push(addPool(lc, 13, x, z, 0.3));
-    lightSpots.push({ pos: new THREE.Vector3(x, 6, z), color: new THREE.Color(lc), intensity: 120, dist: 20, lamp: true });
-    addBox(x, z, 0.4, 0.4);
+    const col = pick([0x3fd0ff, 0x3fd0ff, 0x38ffc8, 0xffb347]);
+    {   // low beacon pod
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.5, 10), podMat); pod.position.set(x, 0.25, z); pod.castShadow = true; scene.add(pod);
+      const top = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 6, 0, TAU, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: col })); top.position.set(x, 0.5, z); scene.add(top);
+      addGlow(col, 2, x, 0.7, z, 0.6);
+      lightSpots.push({ pos: new THREE.Vector3(x, 1.5, z), color: new THREE.Color(col), intensity: 55, dist: 13, lamp: true });
+    }
+    lampPools.push(addPool(col, 11, x, z, 0.28));
+    addBox(x, z, 0.9, 0.9);
   }
   // rovers, hover shuttles, antennas, oxygen tanks
   let placed = 0;
-  for (let k = 0; k < 80 && placed < 7; k++) { const [x, z] = spotIn(); if (!clear(x, z, 3.5)) continue; placed++; makeCar(x, z, rand(0, TAU), { van: Math.random() < 0.5, color: pick([0xe8ecf2, 0xd8dde6, 0xf0c060]) }); keepClear.push([x, z, 3]); }
+  for (let k = 0; k < 80 && placed < 6; k++) { const [x, z] = spotIn(); if (!clear(x, z, 3.5)) continue; placed++; buildRover(x, z, rand(0, TAU)); keepClear.push([x, z, 3]); }
   placed = 0;
-  for (let k = 0; k < 80 && placed < 4; k++) { const [x, z] = spotIn(); if (!clear(x, z, 3.5)) continue; placed++; makeHoverCar(x, z, rand(0, TAU), { glow: pick([0x3fd0ff, 0x38ffc8]) }); keepClear.push([x, z, 3]); }
+  for (let k = 0; k < 80 && placed < 3; k++) { const [x, z] = spotIn(); if (!clear(x, z, 4)) continue; placed++; buildLander(x, z, rand(0, TAU)); keepClear.push([x, z, 4]); }
   placed = 0;
   for (let k = 0; k < 80 && placed < 8; k++) { const [x, z] = spotIn(); if (!clear(x, z, 1.5)) continue; placed++; buildAntenna(x, z, Math.random() < 0.5 ? -1 : 1); }
   const tankMat = mat(0xe8ecf2, { metalness: 0.3, roughness: 0.4 }), capMat = new THREE.MeshBasicMaterial({ color: 0x3fd0ff });
   placed = 0;
-  for (let k = 0; k < 120 && placed < 14; k++) {
+  for (let k = 0; k < 160 && placed < 22; k++) {
     const [x, z] = spotIn(); if (!clear(x, z, 1.2)) continue; placed++;
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.4, 12), tankMat); b.position.set(x, 0.7, z); b.castShadow = true; scene.add(b);
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 10), capMat); c.position.set(x, 1.45, z); scene.add(c);
-    addBox(x, z, 0.65, 0.65);
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.12, 12), hazardMat); stripe.position.set(x, 0.95, z); scene.add(stripe);
+    tanks.push({ x, z, meshes: [b, c, stripe], box: addBox(x, z, 0.65, 0.65), isTank: true, dead: false });
   }
   // boulders as cover, and small rock craters (a ring of rocks you can fight inside)
   placed = 0;
@@ -921,14 +1070,15 @@ const muzzleFlash = addGlow(0x9ff4ff, 1.4, 0, -10, 0, 1);
 const ZSKIN = [0x7d8a6a, 0x8c8f7a, 0x6f7d6b, 0x9a8f80, 0x7a7f86], ZSHIRT = [0x3b4a5a, 0x5a3b3b, 0x4a4a3a, 0x2f3a2f, 0x6b5a4a, 0x8a8a8a, 0x6a2f3a], ZPANTS = [0x2a2f3a, 0x3a3328, 0x1f2328, 0x3a3a40];
 const zombies = [], corpses = [];
 const ZTYPES = {
-  boss:    MOON ? { skin: 0x8a95a8, shirt: 0x14203a, hp: 3700, speed: 1.65, dmg: 36, r: 1.1 } : { skin: 0x3a3050, shirt: 0x140a26, hp: 3200, speed: 1.55, dmg: 34, r: 1.1 },
+  boss:    MOON ? { skin: 0x9ac8f0, shirt: 0x1a1a3a, hp: 3700, speed: 1.65, dmg: 36, r: 1.1 } : { skin: 0x3a3050, shirt: 0x140a26, hp: 3200, speed: 1.55, dmg: 34, r: 1.1 },
   spitter: { skin: 0x6f9a7a, shirt: 0x24403a, hp: 70, speed: 1.6, dmg: 8, r: 0.38 },
   bomber:  { skin: 0x9a7f9a, shirt: 0x5a2a4a, hp: 60, speed: 1.5, dmg: 0, r: 0.5 },
   rift:    { skin: 0x5a4a7a, shirt: 0x1a1030, hp: 90, speed: 1.7, dmg: 14, r: 0.38 },
 };
 function spawnZombie(x, z, type = 'walker', chase = true) {
   const brute = type === 'brute', runner = type === 'runner', zt = ZTYPES[type];
-  const h = makeHumanoid({ skin: zt ? zt.skin : pick(ZSKIN), shirt: zt ? zt.shirt : runner ? 0x7a1a20 : pick(ZSHIRT), pants: pick(ZPANTS), scale: type === 'boss' ? 2.6 : brute ? 1.35 : rand(0.92, 1.05) });
+  const h = MOON ? makeHumanoid({ skin: type === 'boss' ? zt.skin : pick(ALIEN_SKIN), shirt: type === 'boss' ? zt.shirt : runner ? 0x5a1a4a : pick(ALIEN_SUIT), pants: pick(ALIEN_SUIT), scale: type === 'boss' ? 2.6 : brute ? 1.4 : rand(0.85, 1.0) })
+    : makeHumanoid({ skin: zt ? zt.skin : pick(ZSKIN), shirt: zt ? zt.shirt : runner ? 0x7a1a20 : pick(ZSHIRT), pants: pick(ZPANTS), scale: type === 'boss' ? 2.6 : brute ? 1.35 : rand(0.92, 1.05) });
   h.root.position.set(x, 0, z); scene.add(h.root);
   addHollowDetails(h, type);
   const zb = {
@@ -950,7 +1100,32 @@ const hollowGlow = new THREE.MeshBasicMaterial({ color: 0x5fe8ff }), streakGlow 
 const spitGlow = new THREE.MeshBasicMaterial({ color: 0x7dffb0 }), riftGlow = new THREE.MeshBasicMaterial({ color: 0xc46bff });
 const sacMat = new THREE.MeshStandardMaterial({ color: 0x1a4030, emissive: 0x3dff9a, emissiveIntensity: 1.3, roughness: 0.3 });
 const pustMat = new THREE.MeshStandardMaterial({ color: 0x401030, emissive: 0xff5ad0, emissiveIntensity: 1.5, roughness: 0.3 });
+// level 2: aliens instead of Hollows. Big domed heads, huge dark eyes with a glow, antennae, slim suits.
+const ALIEN_SKIN = [0x8ee89a, 0x7ad8c8, 0xb89ae8, 0x9ac8f0, 0xa8e070], ALIEN_SUIT = [0x24304a, 0x34244a, 0x1f3a3a, 0x2a2a3a];
+const alienEyeGeo = new THREE.SphereGeometry(0.075, 10, 8), alienEyeMat = new THREE.MeshStandardMaterial({ color: 0x05060a, roughness: 0.1, metalness: 0.6 });
+const antGeo = new THREE.CylinderGeometry(0.012, 0.016, 0.3, 5), antTipGeo = new THREE.SphereGeometry(0.04, 8, 6);
+function addAlienDetails(h, type) {
+  const glow = type === 'runner' ? streakGlow : type === 'spitter' ? spitGlow : type === 'rift' || type === 'boss' ? riftGlow : type === 'bomber' ? streakGlow : hollowGlow;
+  h.head.scale.set(1.3, 1.55, 1.2);
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Mesh(alienEyeGeo, alienEyeMat); e.scale.set(1.25, 0.75, 0.5); e.position.set(sx * 0.068, 0.15, 0.13); e.rotation.z = sx * 0.45; h.head.add(e);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 4), glow); p.position.set(sx * 0.072, 0.155, 0.17); h.head.add(p);
+    const a = new THREE.Mesh(antGeo, h.mats[0]); a.position.set(sx * 0.07, 0.38, 0); a.rotation.z = -sx * 0.4; h.head.add(a);
+    const t = new THREE.Mesh(antTipGeo, glow); t.position.set(sx * 0.13, 0.52, 0); h.head.add(t);
+  }
+  h.torso.children[0].scale.set(0.8, 1, 0.85);   // slimmer body
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.26), glow); belt.position.y = 0.06; h.torso.add(belt);
+  if (type === 'spitter') { const sac = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), sacMat); sac.position.set(0, 0.5, -0.15); h.torso.add(sac); }
+  if (type === 'bomber') { h.torso.children[0].scale.set(1.5, 1.05, 1.7); for (let i = 0; i < 5; i++) { const pu = new THREE.Mesh(new THREE.SphereGeometry(rand(0.07, 0.12), 8, 6), pustMat); const a = rand(0, TAU); pu.position.set(Math.cos(a) * 0.35, rand(0.15, 0.6), Math.sin(a) * 0.24); h.torso.add(pu); } }
+  if (type === 'brute') { for (const sx of [-1, 1]) { const pad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.3), h.mats[1]); pad.position.set(sx * 0.34, 0.68, 0); h.torso.add(pad); } }
+  if (type === 'boss') {   // the Moon Warden: a crest of fins and a glowing chest core
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), new THREE.MeshStandardMaterial({ color: 0x10203a, emissive: BOSS_COL, emissiveIntensity: 2.4 }));
+    core.position.set(0, 0.4, 0.15); h.torso.add(core);
+    for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18 + (2 - Math.abs(i - 2)) * 0.05, 0.12), h.mats[1]); f.position.set((i - 2) * 0.06, 0.36, -0.04); h.head.add(f); }
+  }
+}
 function addHollowDetails(h, type) {
+  if (MOON) return addAlienDetails(h, type);
   const m = type === 'runner' ? streakGlow : type === 'spitter' ? spitGlow : type === 'rift' ? riftGlow : type === 'bomber' ? streakGlow : hollowGlow;
   for (const sx of [-1, 1]) { const e = new THREE.Mesh(eyeGeo, m); e.position.set(sx * 0.065, 0.17, 0.14); h.head.add(e); }
   const torso = h.torso.children[0];
@@ -1101,7 +1276,7 @@ function buildBeacon(x, z) {
   const metal = mat(0x8a8f99, { metalness: 0.7, roughness: 0.35 });
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 0.5, 12), metal); base.position.y = 0.25; g.add(base);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3, 8), metal); mast.position.y = 2; g.add(mast);
-  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x3fd0ff, emissiveIntensity: 0.25, flatShading: true }));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 10), new THREE.MeshStandardMaterial({ color: 0x0a2a3a, emissive: 0x3fd0ff, emissiveIntensity: 0.25 }));
   head.position.y = 3.8; g.add(head);
   const halo = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 32), new THREE.MeshBasicMaterial({ color: 0x3fd0ff, transparent: true, opacity: 0.4 })); halo.position.y = 3.8; halo.rotation.x = Math.PI / 2; g.add(halo);
   base.castShadow = mast.castShadow = head.castShadow = true;
@@ -1255,6 +1430,8 @@ const Sfx = {
   shot(w) {
     if (w === 'shotgun') { this.noise(0.4, 1400, 0.7); this.tone(420, 60, 0.3, 0.35, 'sawtooth'); this.tone(90, 40, 0.25, 0.4, 'sine'); }
     else if (w === 'smg') { this.noise(0.07, 3200, 0.35); this.tone(1200, 300, 0.06, 0.18, 'square'); }
+    else if (w === 'arc') { this.tone(2400, 600, 0.12, 0.22, 'sawtooth'); this.noise(0.12, 6000, 0.35, 'highpass'); }
+    else if (w === 'grav') { this.tone(140, 40, 0.45, 0.45, 'sine'); this.tone(600, 120, 0.25, 0.15, 'triangle'); }
     else if (w === 'rail') { this.tone(200, 2400, 0.12, 0.25, 'sawtooth'); this.noise(0.5, 4000, 0.5, 'highpass'); this.tone(80, 30, 0.6, 0.6, 'sine'); }
     else { this.noise(0.14, 2200, 0.45); this.tone(900, 180, 0.1, 0.3, 'square'); }
   },
@@ -1333,7 +1510,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (G.state === 'play') {
     if (e.code === 'KeyR') startReload();
-    if (e.code === 'Digit1') switchTo('pistol'); if (e.code === 'Digit2') switchTo('smg'); if (e.code === 'Digit3') switchTo('shotgun'); if (e.code === 'Digit4') switchTo('rail');
+    if (e.code === 'Digit1') switchTo('pistol'); if (e.code === 'Digit2') switchTo('smg'); if (e.code === 'Digit3') switchTo('shotgun'); if (e.code === 'Digit4') switchTo('rail'); if (e.code === 'Digit5') switchTo('arc'); if (e.code === 'Digit6') switchTo('grav');
     if (e.code === 'KeyG') throwNade();
     if (e.code === 'KeyQ') cycleWeapon(1);
     if (e.code === 'Space') { e.preventDefault(); starDash(); }
@@ -1417,8 +1594,8 @@ const G = { state: 'title', time: MISSION_TIME, gears: 0, kills: 0, spawnT: 4, s
 const ROAR_NEED = 220;
 function resetPlayer() {
   Object.assign(P, { x: 0, z: 2, hp: CHAR.hp, maxHp: CHAR.hp, stamina: 100, lvl: 1, xp: 0, aim: Math.PI, owned: ['pistol'], cur: 'pistol',
-    ammo: { pistol: { mag: 12, reserve: Infinity }, smg: { mag: 0, reserve: 0 }, shotgun: { mag: 0, reserve: 0 }, rail: { mag: 0, reserve: 0 } },
-    wkills: { pistol: 0, smg: 0, shotgun: 0, rail: 0 }, nades: CHAR.nades, aimX: 0, aimZ: -10,
+    ammo: { pistol: { mag: 12, reserve: Infinity }, smg: { mag: 0, reserve: 0 }, shotgun: { mag: 0, reserve: 0 }, rail: { mag: 0, reserve: 0 }, arc: { mag: 0, reserve: 0 }, grav: { mag: 0, reserve: 0 } },
+    wkills: { pistol: 0, smg: 0, shotgun: 0, rail: 0, arc: 0, grav: 0 }, nades: CHAR.nades, aimX: 0, aimZ: -10,
     fireT: 0, reloadT: 0, walk: 0, dead: false, perks: {}, bonus: [], secondUsed: false, invT: 0, dashT: 0, dashCharges: 1, dashCd: 0, dashDir: [0, -1] });
   pm.body.rotation.set(0, 0, 0); pm.body.position.y = 0;
   P.ammo.pistol.mag = Math.round(WEAPONS.pistol.mag * upMag(ULV('pistol')));
@@ -1457,7 +1634,8 @@ function saveCheckpoint() {
 function loadCheckpoint() {
   const c = structuredClone(G.cp);
   Object.assign(P, { x: c.x, z: c.z, hp: c.hp, maxHp: c.maxHp, lvl: c.lvl, xp: c.xp, owned: c.owned, cur: c.cur, ammo: c.ammo, stamina: 100, fireT: 0, reloadT: 0, dead: false,
-    perks: c.perks, bonus: c.bonus, secondUsed: false, invT: 1, dashT: 0, dashCharges: maxDash(), dashCd: 0 });
+    perks: c.perks, bonus: c.bonus, secondUsed: false, invT: 1, dashT: 0, dashCharges: maxDash(), dashCd: 0, jump: null });
+  pm.body.rotation.x = 0;
   G.roar = c.roar || 0; P.wkills = c.wkills; P.nades = c.nades; clearNades();
   clearMotes();
   G.gears = c.gears; G.time = c.time; G.kills = c.kills; G.rerolls = c.rerolls; G.novaKills = c.novaKills; G.pendingCards = 0; G.slowT = 0;
@@ -1507,13 +1685,15 @@ function shoot() {
   const mx = P.x + sx * 0.9 + Math.cos(P.aim) * 0.1, mz = P.z + sz * 0.9 - Math.sin(P.aim) * 0.1;
   const rl = runeLvl(P.cur);
   const pellets = stat.pellets(P.cur, w), dm = stat.dmg(), maxHits = w.rail ? 99 : 1 + pk('pierce') + (P.cur === 'pistol' && rl >= 3 ? 1 : 0);
-  for (let k = 0; k < pellets; k++) {
+  if (w.orb) launchOrb(mx, mz, sx, sz, w.dmg * dm, rl);
+  else for (let k = 0; k < pellets; k++) {
     const ang = P.aim + rand(-w.spread, w.spread), dx = Math.sin(ang), dz = Math.cos(ang);
     let wall = 42, wallHit = false;
     for (const o of obstacles) { const t = rayAABB(P.x, P.z, dx, dz, o); if (t < wall) { wall = t; wallHit = true; } }
     const hits = [];
     for (const zb of zombies) { if (zb.dead) continue; const t = rayCircle(P.x, P.z, dx, dz, zb.x, zb.z, zb.r + 0.05); if (t < wall) hits.push([t, zb]); }
     for (const rf of rifts) { const t = rayCircle(P.x, P.z, dx, dz, rf.x, rf.z, 1.1); if (t < wall) hits.push([t, rf]); }
+    for (const tk of tanks) { if (tk.dead) continue; const t = rayCircle(P.x, P.z, dx, dz, tk.x, tk.z, 0.42); if (t < wall + 0.2) hits.push([t, tk]); }
     hits.sort((a, b) => a[0] - b[0]);
     const n = Math.min(hits.length, maxHits);
     const end = n === maxHits ? hits[n - 1][0] : wall;
@@ -1523,12 +1703,14 @@ function shoot() {
       const [t, zb] = hits[i];
       let d = w.dmg * dm * (t > 18 && !w.rail ? 0.7 : 1) * (i && !w.rail ? 0.8 : 1);
       if (zb.isRift) { damageRift(zb, d); continue; }
+      if (zb.isTank) { blowTank(zb); continue; }
       zb.lastHit = P.cur;
       const crit = Math.random() < stat.crit();
       if (crit) { d *= 3; stardust(zb.x, 1.6, zb.z, 8, 3, 1); popText('CRIT', zb.x, zb.z, '#ffb347'); }
       if (pk('incend') || (P.cur === 'smg' && rl >= 3)) zb.burn = 3;
       if (P.cur === 'rail' && rl >= 3) zb.railMark = true;
       damageZombie(zb, d, dx, dz, w.knock);
+      if (w.arc && i === 0) chainArc(zb, d * 0.6, rl >= 3 ? 5 : 3);
     }
     if (n < maxHits && wallHit) burst(P.x + dx * wall, 1.1, P.z + dz * wall, -dx, -dz, 4, [1, 0.8, 0.4], 2);
   }
@@ -1539,6 +1721,25 @@ function shoot() {
   Sfx.shot(P.cur);
   for (const zb of zombies) if (zb.state === 'idle' && Math.hypot(zb.x - P.x, zb.z - P.z) < 26) zb.state = 'chase';
   if (a.mag === 0) startReload();
+}
+// Arc Caster: the bolt jumps from alien to alien
+function chainArc(from, dmg, jumps) {
+  const hit = new Set([from]); let cur = from;
+  for (let j = 0; j < jumps; j++) {
+    let best = null, bd = 7;
+    for (const zb of zombies) { if (zb.dead || hit.has(zb)) continue; const d = Math.hypot(zb.x - cur.x, zb.z - cur.z); if (d < bd) { bd = d; best = zb; } }
+    if (!best) break;
+    tracer(cur.x, cur.z, best.x, best.z, 0x9fdcff, 0.14); hit.add(best);
+    best.lastHit = 'arc'; stardust(best.x, 1.2, best.z, 3, 1.5, 0.5, [0.6, 0.85, 1]);
+    damageZombie(best, dmg, 0, 0, 0.05); cur = best;
+  }
+}
+// Graviton: a slow orb that collapses into a short gravity well and bursts
+const gravOrbMat = new THREE.MeshBasicMaterial({ color: 0xe0b0ff });
+function launchOrb(x, z, dx, dz, dmg, rl) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), gravOrbMat); m.position.set(x, 1.2, z);
+  const gl = addGlow(0xc46bff, 2.2, 0, 0, 0, 0.9); scene.remove(gl); m.add(gl); scene.add(m);
+  nades.push({ m, x, y: 1.2, z, vx: dx * 19, vz: dz * 19, phase: 'orb', t: 0, T: 0.75, dmg, r: rl >= 3 ? 4.6 : 3.6, weapon: 'grav' });
 }
 function damageZombie(zb, dmg, dx, dz, knock, quiet = false) {
   if (zb.dead) return;
@@ -1682,35 +1883,44 @@ function throwNade() {
   const m = new THREE.Mesh(nadeGeo, nadeMat); m.position.set(P.x, y0, P.z); scene.add(m);
   nades.push({ m, x: P.x, y: y0, z: P.z, vx: (tx - P.x) / T, vz: (tz - P.z) / T, vy: (-y0 + 10 * T * T) / T, phase: 'fly', t: 0 });
 }
-function clearNades() { for (const n of nades) { scene.remove(n.m); if (n.fx) scene.remove(n.fx); } nades.length = 0; }
-function updateNades(dt) {
-  for (let i = nades.length - 1; i >= 0; i--) {
-    const n = nades[i];
-    if (n.phase === 'fly') {
-      n.vy -= 20 * dt; n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
-      n.m.position.set(n.x, n.y, n.z); n.m.rotation.x += dt * 10;
-      if (Math.random() < 0.5) stardust(n.x, n.y, n.z, 1, 0.3, 0.2);
-      if (n.y <= 0.25) {
-        n.phase = 'pull'; n.t = 1.6; n.y = 0.6; Sfx.hum();
+function startPull(n) {
+        n.phase = 'pull'; n.T = n.T || 1.6; n.t = n.T; n.y = 0.6; Sfx.hum();
         const fx = new THREE.Group();
         const disc = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: swirlTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        disc.scale.setScalar(12); disc.position.y = 0.12; fx.add(disc);
+        disc.scale.setScalar(n.r ? n.r * 2.6 : 12); disc.position.y = 0.12; fx.add(disc);
         const core = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), coreMat); core.position.y = 0.9; fx.add(core);
         const halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0xc46bff })); halo.position.y = 0.9; halo.rotation.x = Math.PI / 2; fx.add(halo);
         fx.position.set(n.x, 0, n.z); scene.add(fx); n.fx = fx; n.disc = disc; n.core = core; n.halo = halo;
         scene.remove(n.m);
         n.spot = { pos: new THREE.Vector3(n.x, 2, n.z), color: new THREE.Color(0xb36bff), intensity: 90, dist: 12, flicker: true };
         lightSpots.push(n.spot);
-      }
+}
+function clearNades() { for (const n of nades) { scene.remove(n.m); if (n.fx) scene.remove(n.fx); } nades.length = 0; }
+function updateNades(dt) {
+  for (let i = nades.length - 1; i >= 0; i--) {
+    const n = nades[i];
+    if (n.phase === 'orb') {
+      n.t += dt; n.x += n.vx * dt; n.z += n.vz * dt; n.m.position.set(n.x, 1.2, n.z);
+      if (Math.random() < 0.6) stardust(n.x, 1.2, n.z, 1, 0.2, 0.1, [0.8, 0.5, 1]);
+      const touchAlien = zombies.some(zb => !zb.dead && Math.hypot(zb.x - n.x, zb.z - n.z) < zb.r + 0.45);
+      if (touchAlien || n.t > 0.95 || blocked(n.x, n.z, 0.1)) { n.t = 0; startPull(n); }
+      continue;
+    }
+    if (n.phase === 'fly') {
+      n.vy -= 20 * dt; n.x += n.vx * dt; n.y += n.vy * dt; n.z += n.vz * dt;
+      n.m.position.set(n.x, n.y, n.z); n.m.rotation.x += dt * 10;
+      if (Math.random() < 0.5) stardust(n.x, n.y, n.z, 1, 0.3, 0.2);
+      if (n.y <= 0.25) startPull(n);
     } else {
       n.t -= dt;
-      const k = 1 - n.t / 1.6;
+      const k = 1 - n.t / n.T;
       n.disc.rotation.y -= dt * 4; n.disc.material.opacity = 0.5 + k * 0.5;
       n.core.scale.setScalar(0.6 + k * 0.9); n.halo.scale.setScalar(0.8 + Math.sin(G.t * 20) * 0.08 + k * 0.6); n.halo.rotation.z += dt * 6;
       for (let j = 0; j < 3; j++) { const a = rand(0, TAU), r = rand(3, 6.5); stardust(n.x + Math.cos(a) * r, rand(0.3, 1.5), n.z + Math.sin(a) * r, 1, 0.2, 0); }
       for (const zb of [...zombies]) {
         const dx = n.x - zb.x, dz = n.z - zb.z, d = Math.hypot(dx, dz);
-        if (d < 6.5 && d > 0.3) {
+        if (d < (n.r ? n.r * 1.5 : 6.5) && d > 0.3) {
+          if (n.weapon) zb.lastHit = n.weapon;
           const sp = zb.type === 'boss' ? 0 : (zb.type === 'brute' ? 2 : 5) * (1.2 - d / 6.5) + 1;
           zb.x += dx / d * sp * dt; zb.z += dz / d * sp * dt; resolveCircle(zb, zb.r); zb.state = 'chase';
           damageZombie(zb, 28 * dt * stat.dmg(), 0, 0, 0, true);
@@ -1719,7 +1929,7 @@ function updateNades(dt) {
       if (n.t <= 0) {
         scene.remove(n.fx); n.fx.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== coreMat) o.material.dispose(); });
         const si = lightSpots.indexOf(n.spot); if (si >= 0) lightSpots.splice(si, 1);
-        novaBlast({ x: n.x, z: n.z, r: 4.2, dmg: 130, col: 0xb36bff, big: true });
+        novaBlast({ x: n.x, z: n.z, r: n.r || 4.2, dmg: n.dmg || 130, col: 0xb36bff, big: true });
         nades.splice(i, 1);
       }
     }
@@ -1999,6 +2209,7 @@ function novaBlast(b) {
   ringFx(b.x, b.z, b.r, b.col); stardust(b.x, 0.8, b.z, b.big ? 60 : 35, 4, 4);
   blastLight.position.set(b.x, 2, b.z); blastLight.color.setHex(b.col); blastLight.intensity = b.big ? 160 : 100;
   G.shake = Math.max(G.shake, b.big ? 0.45 : 0.25); Sfx.boom(b.big);
+  for (const tk of tanks) if (!tk.dead && Math.hypot(tk.x - b.x, tk.z - b.z) < b.r + 0.4) blowTank(tk);   // chain reaction
   for (const zb of [...zombies]) {
     const dx = zb.x - b.x, dz = zb.z - b.z, d = Math.hypot(dx, dz);
     if (d < b.r + zb.r) damageZombie(zb, b.dmg * stat.dmg(), dx / (d || 1), dz / (d || 1), 1.2);
@@ -2177,7 +2388,7 @@ function bossAI(zb, dt, d, dx, dz) {
     for (let i = 0; i < 9; i++) { const a = base + (i - 4) * 0.22; spitOrb(zb.x + Math.sin(a) * 1.4, zb.z + Math.cos(a) * 1.4, Math.sin(a), Math.cos(a)); }
   }
   if (!zb.summoned && zb.hp < zb.maxHp * 0.5) {
-    zb.summoned = true; popup(`${BOSS_NAME} CALLS THE HOLLOWS`, BOSS_CSS); Sfx.alarm();
+    zb.summoned = true; popup(`${BOSS_NAME} CALLS THE ${MOON ? 'SWARM' : 'HOLLOWS'}`, BOSS_CSS); Sfx.alarm();
     if (MOON) startEvent('meteor');   // the Warden pulls rocks down from the sky
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, x = zb.x + Math.cos(a) * 3.5, z = zb.z + Math.sin(a) * 3.5; if (!blocked(x, z, 0.5)) spawnZombie(x, z, pickType(), true); }
   }
@@ -2267,7 +2478,7 @@ function renderHub() {
     const own = SAVE.chars[k], sel = SAVE.sel.char === k;
     return `<button class="hcard${sel ? ' sel' : ''}${own ? '' : ' locked'}" data-char="${k}" style="--lc:${hex(c.look.accent)}"><em>${c.title}</em><b>${c.name}</b><p>${c.text}</p><span class="tag">${own ? (sel ? 'SELECTED' : 'SELECT') : '✦ ' + c.cost}</span></button>`;
   }).join('');
-  $('hubArms').innerHTML = ORDER.map(k => {
+  $('hubArms').innerHTML = ORDER.filter(k => SAVE.weapons[k]).map(k => {
     const a = SAVE.weapons[k], w = WEAPONS[k], eq = SAVE.sel.secondary === k;
     let btns;
     if (!a.own) btns = `<button data-buy="${k}">UNLOCK ✦ ${ARMORY[k].cost}</button>`;
@@ -2573,10 +2784,12 @@ function updatePickups(dt) {
       if (P.owned.includes('smg')) P.ammo.smg.reserve += 32;
       if (P.owned.includes('shotgun')) P.ammo.shotgun.reserve += 6;
       if (P.owned.includes('rail')) P.ammo.rail.reserve += 2;
+      if (P.owned.includes('arc')) P.ammo.arc.reserve += 16;
+      if (P.owned.includes('grav')) P.ammo.grav.reserve += 2;
       popup('+AMMO', '#ffd23f');
     } else if (p.type === 'supply') {
       setTaken(p, true); Sfx.pickup();
-      const missing = ORDER.filter(k => !P.owned.includes(k));
+      const missing = ORDER.filter(k => !P.owned.includes(k) && (MOON || !WEAPONS[k].moon));
       if (missing.length && Math.random() < 0.6) {
         const wk = pick(missing); P.owned.push(wk); P.owned.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
         const w = WEAPONS[wk]; P.ammo[wk].mag = stat.mag(w); P.ammo[wk].reserve += w.reserve; P.cur = wk; P.reloadT = 0;
@@ -2698,7 +2911,7 @@ function updateHUD() {
 if (MOON) buildMoon(); else { buildStreet(); buildProps(); } if (MODE === 'mission') buildEvac(); if (!MOON) buildSkyTraffic();
 GEAR_SPOTS.forEach(([x, z]) => { const p = addPickup('gear', x, z); });
 BEACONS.forEach(([x, z]) => buildBeacon(x, z));
-for (const [t, x, z, extra] of MOON ? [['weapon', -4, -18, { weapon: 'smg' }], ['weapon', 10, -48, { weapon: 'shotgun' }], ['weapon', -10, -86, { weapon: 'rail' }],
+for (const [t, x, z, extra] of MOON ? [['weapon', -4, -18, { weapon: 'arc' }], ['weapon', 10, -48, { weapon: 'grav' }], ['weapon', -10, -86, { weapon: 'rail' }],
   ['nade', 12, -20], ['nade', -34, -44], ['med', 2, -48], ['med', 33, -12], ['med', -22, -92], ['med', 14, -92]]
   : [['weapon', 9.5, -58, { weapon: 'smg' }], ['weapon', -10, -150, { weapon: 'shotgun' }], ['weapon', 9, -198, { weapon: 'rail' }],
   ['nade', -9, -70], ['nade', 8.5, -160], ['med', 9, -105], ['med', -9.5, -190], ['med', -9.5, -30]]) {
@@ -2709,6 +2922,7 @@ if (CARRY) { // arriving from Neon Avenue: same level, cards and weapons, full h
   const c = CARRY;
   Object.assign(P, { maxHp: c.maxHp, hp: c.maxHp, lvl: c.lvl, xp: c.xp, owned: c.owned, cur: c.cur, ammo: c.ammo, perks: c.perks, bonus: c.bonus, wkills: c.wkills, nades: Math.max(c.nades, CHAR.nades) });
   for (const k in P.ammo) if (P.ammo[k].reserve === null) P.ammo[k].reserve = Infinity;   // JSON turns Infinity into null
+  for (const k of ORDER) { P.ammo[k] = P.ammo[k] || { mag: 0, reserve: 0 }; if (P.wkills[k] === undefined) P.wkills[k] = 0; }
   P.dashCharges = maxDash(); G.rerolls = c.rerolls; G.novaKills = c.novaKills; G.roar = c.roar || 0;
 }
 document.querySelector('#bossBar span').textContent = BOSS_NAME;
@@ -2755,7 +2969,7 @@ function tick(dt) {
     if (G.winT > 0) { G.winT -= dt; if (G.winT <= 0) win(); }
     updateMode(dt);
     P.invT = Math.max(0, P.invT - dt); G.shockCd = Math.max(0, G.shockCd - dt);
-    if (!G.launch || G.launch.phase !== 'lift') updatePlayer(dt); updateLaunch(dt); updateZombies(dt); updateSpawner(dt); updatePickups(dt); updateBeacons(dt); updateDrones(dt); updateBlasts(dt); updateMotes(dt); updateNades(dt); updateBeams(dt); updateEvents(dt); updateOrbs(dt); updateSupply(dt);
+    if ((!G.launch || G.launch.phase !== 'lift') && !P.jump) updatePlayer(dt); if (MOON) updateGadgets(dt); updateLaunch(dt); updateZombies(dt); updateSpawner(dt); updatePickups(dt); updateBeacons(dt); updateDrones(dt); updateBlasts(dt); updateMotes(dt); updateNades(dt); updateBeams(dt); updateEvents(dt); updateOrbs(dt); updateSupply(dt);
   } else if (G.state === 'dying') {
     G.deadT += dt; const t = Math.min(1, G.deadT / 0.6);
     pm.body.rotation.x = -Math.PI / 2 * t * t; pm.body.position.y = 0.14 * t;
@@ -2801,7 +3015,7 @@ function botStep() {
   if (best && P.cur !== best && P.reloadT <= 0 && (best !== 'rail' || close < 2)) switchTo(best);
   if (G.state === 'cards') chooseCard(0);
 }
-if (LOCAL) window.__game = { start, pickType, renderer, tick, Sfx, lionRoar, runShot, show, damageZombie, SHIP, evac, readyLaunch, beacons, EVAC, loadCheckpoint, win, MOON, CARRY, Q, applyQuality, aimAssist, touch, botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
+if (LOCAL) window.__game = { start, pickType, renderer, tick, Sfx, lionRoar, runShot, show, damageZombie, SHIP, evac, readyLaunch, beacons, pads, tanks, turrets, MEDBAY, EVAC, loadCheckpoint, win, MOON, CARRY, Q, applyQuality, aimAssist, touch, botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
 
 // ---------------------------------------------------------------- dev: posed screenshots (?dev&shot=name on localhost, used by tools/make_shots.py)
 function runShot(name) {

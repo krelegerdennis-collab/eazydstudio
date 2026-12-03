@@ -76,7 +76,7 @@ export const MAPS = {
   // level 2: where the starship from Neon Avenue lands. Unlocks after the first Neon Avenue win.
   moon: {
     name: 'LUNAR GATE', mode: 'mission', modeName: 'LEVEL 2', time: 11 * 60, zEnd: -112, world: 'moon', unlock: 'avenue',
-    text: 'The starship lands in an open moon crater. Power 4 beacons around the base, then bring down the Moon Warden. Low gravity: your star dash goes further.',
+    text: 'The starship lands in an open moon crater full of aliens. Power 4 beacons, find the moon weapons (Arc Caster, Graviton) and bring down the Moon Warden. Low gravity: your star dash goes further.',
     theme: {
       fog: 0x070912, hemi: 0x7a88b8,
       sky: ['#000002', '#010208', '#050816', '#0e1428', '#2a3656', '#0a0c12'],
