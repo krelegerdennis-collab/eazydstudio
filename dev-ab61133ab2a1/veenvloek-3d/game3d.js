@@ -71,7 +71,7 @@ const lantern = new THREE.PointLight(0xffa850, 22, 15, 1.4); scene.add(lantern);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = heightAt(x, z); pos.setY(i, h);
     const moss = fbm(x * .09 + 3, z * .09 - 7), wet = pondDepth(x, z);
-    const c = new THREE.Color().setRGB(lerp(.028, .014, moss), lerp(.022, .04, moss), lerp(.014, .012, moss)).multiplyScalar(1 - wet * .7);
+    const c = new THREE.Color().setRGB(lerp(.028, .014, moss), lerp(.022, .04, moss), lerp(.014, .012, moss)).multiplyScalar(.22 * (1 - wet * .7));
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
@@ -99,16 +99,18 @@ function grassMaterial() {
       mvPosition = instanceMatrix * mvPosition;
       float hh = position.y;
       #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
-      vColor.rgb *= mix(.06, 2.3, hh * hh);
+      vColor.rgb *= mix(.04, .85, hh * hh);
       #endif
       vec2 dd = mvPosition.xz - uPlayer.xz; float dl = length(dd);
-      float push = smoothstep(1.5, 0.0, dl);
+      float push = smoothstep(1.9, 0.0, dl);
       mvPosition.xz += normalize(dd + 0.0001) * push * hh * 0.9;
       mvPosition.y -= push * hh * 0.35;
       float wv = sin(uTime * 1.7 + mvPosition.x * 0.35 + mvPosition.z * 0.2) * 0.22 + sin(uTime * 3.3 + mvPosition.x * 1.1 + mvPosition.z) * 0.06;
       mvPosition.x += wv * hh * hh; mvPosition.z += wv * 0.4 * hh * hh;
       mvPosition = modelViewMatrix * mvPosition;
       gl_Position = projectionMatrix * mvPosition;`);
+    // light both sides of a blade like its front, so back faces don't turn grey-brown
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);');
   };
   return m;
 }
@@ -128,7 +130,7 @@ function scatter(count, geo, test, setup) {
   scene.add(mesh); return mesh;
 }
 const grass = scatter(42000, bladeGeo(.06), (x, z) => pondDepth(x, z) < .05 && R() < .3 + fbm(x * .09 + 3, z * .09 - 7) * .9,
-  (x, z, c) => { const k = R(); c.setRGB(lerp(.08, .2, k), lerp(.45, .85, k), lerp(.1, .22, k)); if (R() < .08) c.setRGB(.55, .55, .22); return { w: .8 + R() * .5, h: .55 + R() * .75 }; });
+  (x, z, c) => { const k = R(); c.setRGB(lerp(.005, .05, k), lerp(.55, 1., k), lerp(.004, .03, k)); if (R() < .08) c.setRGB(.32, .62, .02); return { w: .8 + R() * .5, h: .55 + R() * .75 }; });
 const reeds = scatter(5000, bladeGeo(.035), (x, z) => { const d = pondDepth(x, z); return d > 0 && d < .45; },
   (x, z, c) => { c.setRGB(.4, .48, .2); return { w: 1, h: 1.1 + R() * .9 }; });
 
@@ -223,7 +225,10 @@ function animate(h, speed, dt, attackK) {
 function flash(h, k) { for (const m of h.mats) m.emissive.copy(m.userData.base).add(new THREE.Color(k, k * .9, k * .8)); }
 
 const player = { x: 0, z: 6, vx: 0, vz: 0, face: 0, hp: 120, maxHp: 120, mp: 60, maxMp: 60, swingT: -9, swingHit: false, cd: { bolt: 0, sweep: 0 }, dead: false, name: 'Geert' };
-player.h = humanoid({ skin: 0xe8b890, coat: 0x8a5a2a, legs: 0x3e3020, hat: 'cap', hatCol: 0x7a5838, spade: true, lantern: true, glow: .4 });
+player.h = humanoid({ skin: 0xffd0a8, coat: 0xe8e0c8, legs: 0x5a78b0, hat: 'cap', hatCol: 0xc83a2a, spade: true, lantern: true, glow: .75, scale: 1.3 });
+// pale ring under the player so he is easy to find in the grass
+const pRing = new THREE.Mesh(new THREE.RingGeometry(.85, 1.0, 48), new THREE.MeshBasicMaterial({ color: 0xfff2d0, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide }));
+pRing.rotation.x = -Math.PI / 2; scene.add(pRing);
 scene.add(player.h.g);
 
 const enemies = [];
@@ -347,11 +352,11 @@ cellMat = new THREE.ShaderMaterial({
           else if (d <= -22.5 && d > -67.5) gi = 12.;
           else gi = (blue && h < .5) ? (cx < 0. ? 14. : 15.) : 10.;
           float m = max(bc.r, max(bc.g, bc.b));
-          col = bc / max(m, .02); col = max(mix(vec3(dot(col, vec3(.333))), col, 1.35), 0.) * clamp(mx * 1.7 + .42, 0., 1.);
+          col = bc / max(m, .02); col = max(mix(vec3(dot(col, vec3(.333))), col, 1.35), 0.) * clamp(mx * 2.2 + .55, 0., 1.);
         } else {
-          float b = clamp((ml - .05) * 1.75, 0., .999);
+          float b = clamp((ml - .08) * 1.9, 0., .999);
           gi = b < .02 ? 1. : 1. + floor(b * 9.);
-          if (ml < .06) gi = mx > .22 ? 1. : 0.;
+          if (ml < .1) gi = mx > .3 ? 1. : 0.;
           float m = max(mc.r, max(mc.g, mc.b));
           col = mc / max(m, .02) * clamp(ml * 1.8 + .3, 0., 1.);
         }
@@ -498,6 +503,7 @@ function update(dt) {
   }
   player.hp = Math.min(player.maxHp, player.hp + 2 * dt); player.mp = Math.min(player.maxMp, player.mp + 4 * dt);
   uPlayer.value.set(player.x, py, player.z);
+  pRing.position.set(player.x, py + .06, player.z); pRing.visible = !player.dead; pRing.material.opacity = .6 + Math.sin(now * 3) * .2;
   const lw = player.h.g.userData.lantern.getWorldPosition(v3);
   lantern.position.set(lw.x, lw.y + .1, lw.z); lantern.intensity = player.dead ? 0 : 20 + Math.sin(now * 13) * 1.5 + R() * 2;
   // enemies
@@ -566,8 +572,8 @@ function update(dt) {
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   // camera
   const cx = player.x + (R() - .5) * shake, cz = player.z + (R() - .5) * shake; shake = Math.max(0, shake - dt * 1.5);
-  camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + 11.5, lerp(camera.position.z, cz + 11, Math.min(1, dt * 5)));
-  camera.lookAt(camera.position.x, py + .6, camera.position.z - 11);
+  camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + 17, lerp(camera.position.z, cz + 9.5, Math.min(1, dt * 5)));
+  camera.lookAt(camera.position.x, py + .6, camera.position.z - 9.5);
   moon.position.set(player.x - 10, 22, player.z + 6); moon.target.position.set(player.x, 0, player.z);
 }
 function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
@@ -622,7 +628,7 @@ function frame() {
   hud();
   requestAnimationFrame(frame);
 }
-camera.position.set(player.x, 11.5, player.z + 11);
+camera.position.set(player.x, 17, player.z + 9.5);
 toast('Veenvloek · ASCII look test');
 requestAnimationFrame(frame);
 window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, get fps() { return fps; } };
