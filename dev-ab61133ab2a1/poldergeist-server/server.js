@@ -50,7 +50,7 @@ const okToken = t => /^[a-z0-9]{16,40}$/.test(t || '');
 function cors(req, res) {
   const o = req.headers.origin;
   if (o && originOk(o)) { res.setHeader('Access-Control-Allow-Origin', o); res.setHeader('Vary', 'Origin'); }
-  res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,OPTIONS'); res.setHeader('Access-Control-Allow-Headers', 'content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,PUT,DELETE,OPTIONS'); res.setHeader('Access-Control-Allow-Headers', 'content-type');
 }
 const server = http.createServer((req, res) => {
   cors(req, res);
@@ -74,6 +74,9 @@ const server = http.createServer((req, res) => {
       try { const d = JSON.parse(body); if (!d || typeof d !== 'object' || !Number.isFinite(d.lvl)) throw 0; } catch (e) { res.writeHead(400); return res.end(); }
       const tmp = f + '.tmp'; fs.writeFile(tmp, body, err => { if (err) { res.writeHead(500); return res.end(); } fs.rename(tmp, f, () => { if (isNew) saveCount++; res.writeHead(204); res.end(); }); });
     });
+  } else if (req.method === 'DELETE') {
+    if (!allowWrite(ipOf(req), false)) { res.writeHead(429); return res.end(); }
+    fs.unlink(f, err => { if (err) { res.writeHead(404); return res.end(); } saveCount = Math.max(0, saveCount - 1); res.writeHead(204); res.end(); });
   } else { res.writeHead(405); res.end(); }
 });
 const wss = new WebSocketServer({ server, path: '/mqtt', maxPayload: 16384 });

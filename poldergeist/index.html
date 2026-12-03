@@ -62,6 +62,14 @@
       .pg__classes .role { margin: 0 0 var(--s1); color: var(--text-muted); font-size: .9rem; }
       .pg__classes p { margin: 0 0 var(--s1); }
       .pg__classes .skills { margin: 0; font-size: .9rem; color: var(--orange-hi); }
+      .pg__names { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin: var(--s3) 0 var(--s2); }
+      .pg__names section { padding: var(--s3); border-radius: 16px; background: rgba(10,30,74,.75); border: 1px solid rgba(255,207,122,.3); }
+      .pg__names h3 { font-family: var(--font-head); color: var(--orange); font-size: 1.05rem; margin: 0 0 var(--s1); }
+      .pg__names dl { margin: 0; }
+      .pg__names dt { color: #ffcf7a; font-weight: 600; margin-top: .6rem; }
+      .pg__names dt:first-child { margin-top: 0; }
+      .pg__names dd { margin: .1rem 0 0; color: var(--text-muted); }
+      .pg__say { max-width: 46rem; margin: 0 auto var(--s5); text-align: center; color: var(--text-muted); font-size: .95rem; }
       .od__table { width: 100%; max-width: 46rem; margin: var(--s3) auto var(--s5); border-collapse: collapse; border-radius: 16px; overflow: hidden; background: rgba(10,30,74,.75); }
       .od__table th, .od__table td { padding: .7rem var(--s2); text-align: left; border-bottom: 1px solid rgba(62,230,255,.18); vertical-align: top; }
       .od__table tr:last-child td { border-bottom: 0; }
@@ -137,6 +145,49 @@
           <li><h3>Kruidenvrouw</h3><p class="role">Herb-witch · magic</p><p>Corpse candles and marsh fire, from a safe distance, and a herb to heal the party.</p><p class="skills">Lijkkaars · Marsh Fire · Moonwort · Will-o'-Wisps</p></li>
           <li><h3>Stroper</h3><p class="role">Poacher · ranged</p><p>A quick knife and a crossbow, with deadly critical hits and traps.</p><p class="skills">Crossbow Shot · Volley · Bear Trap · Rain of Bolts</p></li>
         </ul>
+      </section>
+
+      <section id="names" aria-labelledby="names-title">
+        <h2 id="names-title" class="section__title">Why the Dutch names?</h2>
+        <p class="section__lead">POLDERGEIST takes place in a haunted Dutch polder, so its people, places and monsters keep their Dutch names, many of them straight from old Dutch folklore. Everything else in the game is in English. Here is what the names mean.</p>
+        <div class="pg__names">
+          <section aria-labelledby="names-monsters">
+            <h3 id="names-monsters">Monsters</h3>
+            <dl>
+              <dt>Polderspook</dt><dd>"Polder ghost": a spirit of the drained land.</dd>
+              <dt>Witte Wief <span lang="en">(plural Witte Wieven)</span></dt><dd>"White woman": misty spirits from Dutch folk tales that sing travellers into the bog.</dd>
+              <dt>Veenlijk</dt><dd>"Bog corpse": a body the peat kept for centuries, now back on its feet.</dd>
+              <dt>Nekker</dt><dd>A water spirit from folklore that drags people under.</dd>
+              <dt>Hunebed Giant</dt><dd>Hunebedden are huge stone-age tombs in the north of the Netherlands. People once believed giants built them.</dd>
+              <dt>De Turfgraver · De Klokkenluider · De Veenkoning</dt><dd>The bosses: "the turf digger", "the bell-ringer" and "the Bog King".</dd>
+            </dl>
+          </section>
+          <section aria-labelledby="names-places">
+            <h3 id="names-places">Places</h3>
+            <dl>
+              <dt>Polder</dt><dd>Low land won from the water and kept dry by dykes. <i>Geist</i> is German for ghost.</dd>
+              <dt>Zwartveen</dt><dd>"Black peat": the village, the only safe place.</dd>
+              <dt>De Lage Weiden</dt><dd>"The low meadows".</dd>
+              <dt>Het Spookveen</dt><dd>"The haunted bog".</dd>
+              <dt>De Hunebedden</dt><dd>"The stone tombs", where the giants roam.</dd>
+              <dt>De Turfkuil</dt><dd>"The turf pit": the first crypt.</dd>
+              <dt>De Verdronken Kerk</dt><dd>"The drowned church": the second crypt.</dd>
+            </dl>
+          </section>
+          <section aria-labelledby="names-people">
+            <h3 id="names-people">People and classes</h3>
+            <dl>
+              <dt>Oude Trijntje</dt><dd>"Old Trijntje", the storyteller. Trijntje is a girl's name.</dd>
+              <dt>Moeder Aaltje · Smid Wubbe</dt><dd>"Mother Aaltje" sells potions, "Wubbe the smith" sells arms and armour.</dd>
+              <dt>Veldwachter Jelte</dt><dd>"Jelte the village constable" hands out bounties.</dd>
+              <dt>Turfsteker</dt><dd>"Peat-cutter": the class with the spade.</dd>
+              <dt>Kruidenvrouw</dt><dd>"Herb-woman": the class with marsh fire and healing herbs.</dd>
+              <dt>Stroper</dt><dd>"Poacher": the class with the crossbow.</dd>
+              <dt>Lijkkaars</dt><dd>"Corpse candle": a ghost light over the bog, and the herb-woman's first spell.</dd>
+            </dl>
+          </section>
+        </div>
+        <p class="pg__say">Want to say them right? Dutch <b>ij</b> sounds close to the "ay" in "day", <b>oe</b> like the "oo" in "food", <b>w</b> is softer than in English, and a Dutch <b>g</b> is a soft rasp in the throat, like the "ch" in Scottish "loch". But any way you say them, the dead will still come for you.</p>
       </section>
 
       <section aria-labelledby="shots-title">

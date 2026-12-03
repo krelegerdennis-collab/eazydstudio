@@ -4,7 +4,7 @@ One small Node process for the game:
 
 - **`/mqtt`**: an MQTT-over-WebSocket relay. The game uses it for player presence, chat, parties and
   shared monsters. Only `poldergeist/v1/…` topics are allowed, with size and rate limits.
-- **`/save/<code>`**: cloud saves (GET / PUT). Each character has a secret code; it is shown in the
+- **`/save/<code>`**: cloud saves (GET / PUT / DELETE; the game's Settings has a "Delete my hero from the server" button). Each character has a secret code; it is shown in the
   game under Settings ⚙ and can be pasted on the start screen of another device.
 - **`/health`**: `{ ok, online }`.
 

@@ -1268,15 +1268,24 @@ const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g,
 const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } });
 function save() {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
-  if (SRV && hasCharOK() && Date.now() - (save.cloudT || 0) > 30000) { save.cloudT = Date.now(); cloudSave(); }
+  if (SRV && !noCloud() && hasCharOK() && Date.now() - (save.cloudT || 0) > 30000) { save.cloudT = Date.now(); cloudSave(); }
 }
 // the game server (when there is one) keeps a copy of your character under a secret code
 const SRV = (new URLSearchParams(location.search).get('srv') || window.PG_SERVER || '').replace(/\/$/, '');
 let tut = 0;
 const hasCharOK = () => lvl > 1 || kills > 0 || tut > 0;
 async function cloudToken() {
-  let t = localStorage.getItem('pg.token'); if (t) return t;
-  const r = await fetch(SRV + '/token'); t = (await r.json()).token; localStorage.setItem('pg.token', t); return t;
+  const t = localStorage.getItem('pg.token'); if (t) return t;
+  // one request at a time, so two saves at once can't make two codes
+  return cloudToken.p ||= fetch(SRV + '/token').then(r => r.json()).then(d => { localStorage.setItem('pg.token', d.token); return d.token; }).finally(() => { cloudToken.p = null; });
+}
+const noCloud = () => { try { return localStorage.getItem('pg.nocloud') === '1'; } catch (e) { return false; } };
+// remove the server copy and stop saving there (the hero in this browser stays)
+async function cloudDelete() {
+  const t = localStorage.getItem('pg.token'); if (!t) { localStorage.setItem('pg.nocloud', '1'); return setCloud('Nothing on the server. The server copy is off.'); }
+  try { const r = await fetch(`${SRV}/save/${t}`, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw 0;
+    localStorage.removeItem('pg.token'); localStorage.setItem('pg.nocloud', '1'); toggleSet(true); setCloud('Deleted from the server. Your hero is now only in this browser.');
+  } catch (e) { setCloud('Could not reach the server. Nothing was deleted; try again later.'); }
 }
 async function cloudSave() {
   try { const t = await cloudToken(); await fetch(`${SRV}/save/${t}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(saveData()) }); setCloud(`Saved to the server · ${new Date().toLocaleTimeString().slice(0, 5)}`); } catch (e) { setCloud('Could not reach the server'); }
@@ -1285,7 +1294,7 @@ async function cloudLoad(code) {
   code = String(code || '').trim().toLowerCase();
   if (!/^[a-z0-9]{16,40}$/.test(code)) return setCloud('That code does not look right');
   try { const r = await fetch(`${SRV}/save/${code}`); if (!r.ok) return setCloud('No character found for that code'); const d = await r.json();
-    localStorage.setItem('pg.save2', JSON.stringify(d)); localStorage.setItem('pg.token', code); sessionStorage.setItem('pg.go', '1'); location.reload();
+    localStorage.setItem('pg.save2', JSON.stringify(d)); localStorage.setItem('pg.token', code); localStorage.removeItem('pg.nocloud'); sessionStorage.setItem('pg.go', '1'); location.reload();
   } catch (e) { setCloud('Could not reach the server'); }
 }
 const setCloud = t => { const el = document.querySelector('#set .cloudst') || document.querySelector('#st-cloudst'); if (el) el.textContent = t; };
@@ -2026,9 +2035,14 @@ function toggleSet(force) {
   <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">View <button data-v="ascii" class="${asciiOn ? 'on' : ''}">ASCII</button><button data-v="paper" class="${paper ? 'on' : ''}">Paper</button><button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button></div>
   <div class="sec">CHARACTER</div>
-  ${SRV ? `<div class="dim">Your code (play on another device, keep it secret):</div><div class="code">${tok || '(made at your first save)'}</div>
-  <div class="row"><input id="setcode" placeholder="paste a code" maxlength="40" spellcheck="false"><button data-v="load">Load</button></div><div class="cloudst dim"></div>` : '<div class="dim">Saved in this browser.</div>'}
+  ${!SRV ? '<div class="dim">Saved in this browser.</div>' : noCloud()
+    ? `<div class="dim">Your hero is only saved in this browser. The server keeps no copy.</div>
+  <div class="row"><button data-v="cloudon">Save on the server again</button></div>`
+    : `<div class="dim">Your code (play on another device, keep it secret):</div><div class="code">${tok || '(made at your first save)'}</div>
+  <div class="row"><button data-v="cloudoff" class="${toggleSet.sure ? 'on' : ''}">${toggleSet.sure ? 'Sure? Click again to delete' : 'Delete my hero from the server'}</button></div>`}
+  ${SRV ? `<div class="row"><input id="setcode" placeholder="paste a code" maxlength="40" spellcheck="false"><button data-v="load">Load</button></div><div class="cloudst dim"></div>` : ''}
   <div class="row"><button data-v="tut">Show the tips again</button><button data-v="newchar">Switch character</button></div>
+  <div class="dim">Names are Dutch: <a href="https://eazydstudio.com/poldergeist/#names" target="_blank" rel="noopener" style="color:#ffcf7a">what they mean</a></div>
   <div class="dim keys">Keys: WASD move · Space swing · 1–4 skills · Q heal · R mana · 5 return · Shift dodge · E talk · I bag · T talents · M map · Enter chat · /help</div>`;
 }
 {
@@ -2040,6 +2054,8 @@ function toggleSet(force) {
     const v = b.dataset.v;
     if (v === 'ascii') toggleAscii(); if (v === 'paper') togglePaper(); if (v === 'mute') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
     if (v === 'load') return cloudLoad($('#setcode').value);
+    if (v === 'cloudoff') { if (!toggleSet.sure) { toggleSet.sure = true; clearTimeout(toggleSet.sureT); toggleSet.sureT = setTimeout(() => { toggleSet.sure = false; if ($('#set').style.display === 'block') toggleSet(true); }, 8000); return toggleSet(true); } toggleSet.sure = false; return cloudDelete(); }
+    if (v === 'cloudon') { localStorage.removeItem('pg.nocloud'); save.cloudT = 0; save(); toggleSet(true); return setCloud('Saving on the server again'); }
     if (v === 'tut') { tut = 0; tutShow(); }
     if (v === 'newchar') { save(); sessionStorage.removeItem('pg.go'); location.href = location.pathname + location.search.replace(/[?&]play\b/, ''); return; }
     toggleSet(true);
