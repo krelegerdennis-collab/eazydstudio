@@ -20,6 +20,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   const int = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
   function cleanItem(it) {
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
+    const CS = RU.CLASS_SETS.find(S => S.id === it.set); // a class-set piece is rebuilt from the rules
+    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1));
     const stats = {};
     for (const k of Object.keys(it.stats || {})) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.stats[k]) && it.stats[k] > 0) stats[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.stats[k]));
     const o = { id: int(it.id, 1, 1e9, 1), name: String(it.name || 'Item').slice(0, 60), slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, 40, 1), stats };
@@ -30,7 +32,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function cleanHero(d) {
     const lvl = int(d.lvl, 1, RU.MAXLV, 1), h = fresh(d.name, d.cls);
     Object.assign(h, { lvl, xp: int(d.xp, 0, RU.xpNeed(lvl) - 1), gold: int(d.gold, 0, 1e7), kills: int(d.kills, 0, 1e7), tut: int(d.tut, 0, 99, 9), bag: cleanList(d.bag, RU.BAG_N), stash: cleanList(d.stash, RU.STASH_N), gear: {} });
-    for (const s of RU.SLOT_KEYS) { const it = cleanItem(d.gear && d.gear[s]); if (it && it.slot === s) h.gear[s] = it; }
+    for (const s of RU.SLOT_KEYS) { const it = cleanItem(d.gear && d.gear[s]); if (!it || it.slot !== s) continue; if (!RU.wearBlock(it, h.cls, lvl)) h.gear[s] = it; else { const f = h.bag.indexOf(null); if (f >= 0) h.bag[f] = it; } }
     for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = int(d.pots && d.pots[k], 0, 99);
     let spent = 0; for (const k of RU.TALENT_IDS) { const r = int(d.tal && d.tal[k], 0, 5); if (r) { h.tal[k] = r; spent += r; } } if (spent > lvl - 1) h.tal = {};
     const q = d.quest || {};
@@ -73,7 +75,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function addDrops(H, x, z, list) {
     const out = [], t = clock();
     for (const d of list) {
-      const id = dropId++, it = d.rar !== undefined ? newItem(H, d.rar, d.ilvl) : null, D = { id, x, z, t, gold: it ? 0 : d.gold, it };
+      const id = dropId++, it = d.cset ? RU.classSetPiece(R, H.h.cls, d.cset, null, H.h.itemId++) : d.rar !== undefined ? newItem(H, d.rar, d.ilvl) : null, D = { id, x, z, t, gold: it ? 0 : d.gold, it };
       H.drops.set(id, D); out.push({ d: id, x: +x.toFixed(1), z: +z.toFixed(1), rar: it ? it.rar : -1, gold: D.gold, it });
     }
     for (const [k, D] of H.drops) if (t - D.t > 600) H.drops.delete(k);
@@ -89,7 +91,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       const H = sessions.get(id); if (!H) continue;
       const h = H.h, xp = RU.killXp(h.lvl, m.lv, m.xp);
       h.kills++; gainXp(h, xp); questKill(h, m.kind, m.elite);
-      const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite, boss: m.boss, big: m.big, king: m.kind === 'king' }, goldFind(h)));
+      const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite, boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
       send(id, { t: 'kill', c: m.c, j: m.j, name: m.name, kind: m.kind, elite: m.elite ? 1 : 0, xp, ds });
       changed(H);
     }
@@ -126,8 +128,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const h = H.h, P = players.get(id), inTown = P && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
     const i = Number.isInteger(o.i) ? o.i : -1, free = () => h.bag.indexOf(null);
     switch (o.a) {
-      case 'equip': { const it = h.bag[i]; if (!it) return no(); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
-      case 'unequip': { const it = h.gear[o.s]; if (!it) return no(); const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = it; delete h.gear[o.s]; break; }
+      case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
+      case 'unequip': { if (!RU.SLOT_KEYS.includes(o.s)) return no(); const it = h.gear[o.s]; if (!it) return no(); const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = it; delete h.gear[o.s]; break; }
       case 'sell': { const it = h.bag[i]; if (!it) return no(); h.gold += RU.itemValue(it); h.bag[i] = null; break; }
       case 'junk': h.bag.forEach((it, k) => { if (it && it.rar === 0) { h.gold += RU.itemValue(it); h.bag[k] = null; } }); break;
       case 'put': { if (!inTown) return no(); const it = h.bag[i], k = h.stash.indexOf(null); if (!it || k < 0) return no(); h.stash[k] = it; h.bag[i] = null; break; }
@@ -135,6 +137,11 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       case 'buy': { const p = RU.POTS.find(p => p.id === o.k); if (!inTown || !p || h.gold < p.price(h.lvl)) return no(); h.gold -= p.price(h.lvl); h.pots[p.id]++; break; }
       case 'shop': if (!inTown) return no(); if (h.lvl !== H.stockLvl || clock() - H.stockT > RU.SHOP_TIME) { H.stock = RU.restockItems(R, h.lvl, () => h.itemId++); H.stockLvl = h.lvl; H.stockT = clock(); } break;
       case 'buyi': { const it = H.stock[i], f = free(); if (!inTown || !it || h.gold < RU.priceOf(it) || f < 0) return no(); h.gold -= RU.priceOf(it); h.bag[f] = it; H.stock[i] = null; break; }
+      case 'buyset': { // a class-set piece from Wubbe, at a fixed price, for your own class and level
+        const S = RU.CLASS_SETS.find(S => S.id === o.k), f = free(), it = S && S.cls === h.cls && RU.classSetPiece(null, S.cls, S.t, o.s, h.itemId);
+        if (!inTown || !it || h.lvl < S.req || h.gold < RU.SET_PRICE[S.t - 1] || f < 0) return no(f < 0 ? 'Your bag is full' : undefined);
+        h.itemId++; h.gold -= RU.SET_PRICE[S.t - 1]; h.bag[f] = it; break;
+      }
       case 'learn': { const spent = Object.values(h.tal).reduce((a, b) => a + b, 0); if (!RU.TALENT_IDS.includes(o.k) || spent >= h.lvl - 1 || (h.tal[o.k] || 0) >= 5) return no(); h.tal[o.k] = (h.tal[o.k] || 0) + 1; break; }
       case 'drink': if (!['hp1', 'hp2', 'mp'].includes(o.k) || !h.pots[o.k]) return no(); h.pots[o.k]--; break;
       case 'ret': if (!h.pots.ret) return no(); h.pots.ret--; break;

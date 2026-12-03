@@ -18,6 +18,8 @@ One small Node process for the game:
   gets the hero back. A server hero can't be overwritten with PUT (409). Until `IMPORT_UNTIL` (default
   17 December 2026) an existing hero moves over once, as the game has it; after that, old cloud saves still
   move over from the server's copy and everyone else starts fresh.
+- **Class sets** (rules v2): 3 sets per class (level 1 / 10 / 20; the Stroper's have 6 pieces, the others 7). The server only lets a hero
+  wear pieces of their own class and level, sells them at Wubbe (`buyset`) and drops them (3%, elites 20%, bosses 50%).
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on
