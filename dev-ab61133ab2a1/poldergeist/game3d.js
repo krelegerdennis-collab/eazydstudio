@@ -44,6 +44,9 @@ const SX = 4, SY = 6; // scene pixels sampled per glyph cell
 const rtScene = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 const rtSpark = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType });
+const rtEnt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+const entMat = new THREE.MeshBasicMaterial({ color: 0xff0000 }), heroMat = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+const markEntity = g => g.traverse(o => o.layers.enable(2));
 const rtCells = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 let cellMat = null, glyphMat = null;
 function resize() {
@@ -51,7 +54,7 @@ function resize() {
   renderer.setPixelRatio(dpr); renderer.setSize(W, H);
   cw = clamp(Math.round(Math.min(W, H) * dpr / 135) + cellAdj, 4, 16); ch = Math.round(cw * 1.45);
   cols = Math.ceil(W * dpr / cw); rows = Math.ceil(H * dpr / ch);
-  rtScene.setSize(cols * SX, rows * SY); rtSpark.setSize(cols * SX, rows * SY); rtRefl.setSize(Math.ceil(cols * SX / 2), Math.ceil(rows * SY / 2)); rtCells.setSize(cols, rows);
+  rtScene.setSize(cols * SX, rows * SY); rtSpark.setSize(cols * SX, rows * SY); rtEnt.setSize(cols * SX, rows * SY); rtRefl.setSize(Math.ceil(cols * SX / 2), Math.ceil(rows * SY / 2)); rtCells.setSize(cols, rows);
   camera.aspect = mirrorCam.aspect = (cols * cw) / (rows * ch); camera.updateProjectionMatrix(); mirrorCam.updateProjectionMatrix();
   if (glyphMat) {
     cellMat.uniforms.sres.value.set(cols * SX, rows * SY);
@@ -295,17 +298,17 @@ function animate(h, speed, dt, attackK) {
 function flash(h, k) { for (const m of h.mats) m.emissive.copy(m.userData.base).add(new THREE.Color(k, k * .9, k * .8)); }
 
 const player = { x: 0, z: 6, vx: 0, vz: 0, face: 0, hp: 120, maxHp: 120, mp: 60, maxMp: 60, swingT: -9, swingHit: false, cd: { bolt: 0, sweep: 0 }, dead: false, name: 'Geert' };
-player.h = humanoid({ skin: 0xc8a488, coat: 0x6a5c4a, coat2: 0x4e4436, hood: 0x3a3e46, shoulder: 0x7a7468, sleeve: 0x5a4e40, legs: 0x3a3228, cape: 0x5a2420, spade: true, lantern: true, glow: .22, scale: 1.15 });
+player.h = humanoid({ skin: 0xc8a488, coat: 0x6a5c4a, coat2: 0x4e4436, hood: 0x3a3e46, shoulder: 0x7a7468, sleeve: 0x5a4e40, legs: 0x3a3228, cape: 0x8a2a22, spade: true, lantern: true, glow: .35, scale: 1.4 });
 // pale ring under the player so he is easy to find in the grass
 const pRing = new THREE.Mesh(new THREE.RingGeometry(.8, .88, 48), new THREE.MeshBasicMaterial({ color: 0xd8e0e8, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide }));
 pRing.rotation.x = -Math.PI / 2; scene.add(pRing);
-scene.add(player.h.g);
+scene.add(player.h.g); player.h.g.traverse(o => o.layers.enable(3));
 
 const enemies = [];
 function spawnEnemy(kind, x, z, rising) {
   const giant = kind === 'giant', ghost = kind === 'ghost';
   const h = ghost ? ghostMesh() : humanoid(giant ? { skin: 0x7a7870, coat: 0x6a685e, coat2: 0x55534a, shoulder: 0x84826f, legs: 0x5a5850, boots: 0x4a483f, scale: 2.4, glow: .1 } : { skin: 0x8aa494, coat: 0x2c3a33, coat2: 0x223029, hood: 0x26302b, legs: 0x26302b, hunch: true, glow: .2 });
-  scene.add(h.g);
+  scene.add(h.g); markEntity(h.g);
   const e = { kind, x, z, h, hp: giant ? 220 : ghost ? 26 : 34, maxHp: giant ? 220 : ghost ? 26 : 34, speed: giant ? 1.2 : ghost ? 2.4 : 1.7, r: giant ? .9 : ghost ? .45 : .4, cd: 0, slamCd: 2, rise: rising ? 0 : 1, flash: 0, dead: 0, name: giant ? 'Hunebed Giant' : ghost ? 'Polderspook' : 'Drowned One', face: 0, atkT: -9, kx: 0, kz: 0 };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : ''); e.label.innerHTML = `${e.name}<div class="hb"><i></i></div>`;
   $('#labels').appendChild(e.label);
@@ -351,6 +354,19 @@ function emit(x, y, z, o) {
   }
 }
 
+// ---------- soul orbs: drop on kill, fly to the player, restore HP/MP ----------
+const orbs = [];
+function dropOrbs(x, z, n) { for (let k = 0; k < n; k++) { const a = R() * 6.28, sp = 2 + R() * 3; orbs.push({ x, y: 1, z, vx: Math.cos(a) * sp, vy: 3 + R() * 2, vz: Math.sin(a) * sp, t: 0, mana: R() < .5 }); } }
+function updateOrbs(dt) {
+  for (let i = orbs.length - 1; i >= 0; i--) {
+    const o = orbs[i]; o.t += dt;
+    if (o.t < .45) { o.vy -= 9 * dt; o.x += o.vx * dt; o.y = Math.max(.4, o.y + o.vy * dt); o.z += o.vz * dt; o.vx *= .96; o.vz *= .96; }
+    else { const dx = player.x - o.x, dy = 1.2 - o.y, dz = player.z - o.z, d = Math.hypot(dx, dy, dz), sp = 6 + o.t * 14; o.x += dx / d * sp * dt; o.y += dy / d * sp * dt; o.z += dz / d * sp * dt;
+      if (d < .5) { if (o.mana) player.mp = Math.min(player.maxMp, player.mp + 4); else player.hp = Math.min(player.maxHp, player.hp + 3); emit(player.x, 1.2, player.z, { n: 6, color: o.mana ? [.5, .7, 1] : [1, .45, .4], size: 10, life: .3, speed: 2 }); orbs.splice(i, 1); continue; } }
+    emit(o.x, o.y, o.z, { n: 1, color: o.mana ? [.45, .65, 1] : [1, .4, .35], size: 12, life: .25, speed: .2 });
+  }
+}
+
 // ---------- telegraphs / rings ----------
 const rings = [];
 function ring(x, z, r, color, dur, grow) {
@@ -380,21 +396,22 @@ function fontAtlas() {
   return t;
 }
 cellMat = new THREE.ShaderMaterial({
-  uniforms: { tScene: { value: rtScene.texture }, tSpark: { value: rtSpark.texture }, sres: { value: new THREE.Vector2(1, 1) }, uTime },
+  uniforms: { tScene: { value: rtScene.texture }, tSpark: { value: rtSpark.texture }, tEnt: { value: rtEnt.texture }, sres: { value: new THREE.Vector2(1, 1) }, uTime },
   vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
-    uniform sampler2D tScene, tSpark; uniform vec2 sres; uniform float uTime;
+    uniform sampler2D tScene, tSpark, tEnt; uniform vec2 sres; uniform float uTime;
     vec3 srgb(vec3 c){ return pow(max(c, 0.0), vec3(1.0/1.85)); }
     float lum(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
       vec2 cid = floor(gl_FragCoord.xy);
-      vec3 csum = vec3(0.), spc = vec3(0.); float lsum = 0., mx = 0., mn = 9., spk = 0.;
+      vec3 csum = vec3(0.), spc = vec3(0.); float lsum = 0., mx = 0., mn = 9., spk = 0., ent = 0., hero = 0.;
       for (int j = 0; j < ${SY}; j++) for (int i = 0; i < ${SX}; i++) {
         vec3 c = srgb(texture2D(tScene, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb);
         float l = lum(c); csum += c; lsum += l; mx = max(mx, l); mn = min(mn, l);
         vec3 sp = texture2D(tSpark, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb;
         spc += sp; spk = max(spk, lum(sp));
+        vec4 em = texture2D(tEnt, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres); ent += em.r; hero += em.g;
       }
       float N = ${SX * SY}.;
       vec3 mc = csum / N; float ml = lsum / N;
@@ -432,6 +449,22 @@ cellMat = new THREE.ShaderMaterial({
           col = mc * 2.5 + .02;
         }
         col = max(mix(vec3(lum(col)), col, 1.2), 0.);
+      }
+      // characters: always drawn as solid, bright glyphs so they stand out from the grass texture
+      ent /= N;
+      if (ent > .1) {
+        float b = clamp(ml * 1.8 + .5, 0., .999);
+        gi = max(5., 1. + floor(b * 9.));
+        vec3 hc = mc / max(max(mc.r, max(mc.g, mc.b)), .001);
+        col = mix(vec3(1.), hc, .75) * clamp(ml * 2. + .62, .62, 1.);
+      }
+      // the hero: dense bright glyphs in warm cream/red, readable at any zoom
+      hero /= N;
+      if (hero > .06) {
+        float b = clamp(ml * 1.6 + .55, 0., .999);
+        gi = max(6., 1. + floor(b * 9.));
+        vec3 hc = mc / max(max(mc.r, max(mc.g, mc.b)), .001);
+        col = mix(vec3(1., .93, .8), hc, .45) * clamp(ml * 1.5 + .8, .8, 1.);
       }
       // particles become flickering spark glyphs in their own bright colour
       if (spk > .16) {
@@ -499,27 +532,36 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
 const dmgs = [];
-function dmgText(x, y, z, txt, col) { const el = document.createElement('div'); el.className = 'dmg'; el.textContent = txt; el.style.color = col || '#fff'; $('#labels').appendChild(el); dmgs.push({ el, x, y, z, t: 0 }); }
+function dmgText(x, y, z, txt, col, big) { const el = document.createElement('div'); el.className = 'dmg' + (big ? ' crit' : ''); el.textContent = txt; el.style.color = col || '#fff'; $('#labels').appendChild(el); dmgs.push({ el, x, y, z, t: 0, dx: (R() - .5) * 1.2 }); }
 
 // ---------- combat ----------
-let shake = 0;
+let shake = 0, hitstop = 0, slowmo = 0, combo = 0, comboT = 0, kick = { x: 0, z: 0 }, fov0 = 38, fovPunch = 0, vign = 0;
+const isCrit = () => R() < .15;
+function punchCam(dx, dz, k) { const l = Math.hypot(dx, dz) || 1; kick.x += dx / l * k; kick.z += dz / l * k; }
 function hurtEnemy(e, d, kb, src) {
   if (e.dead) return;
+  const crit = isCrit(); if (crit) d = Math.round(d * 1.8);
+  hitstop = Math.max(hitstop, crit ? .09 : .045); shake = Math.max(shake, crit ? .35 : .15);
+  combo++; comboT = 2.2; if (combo >= 3) { const c = $('#combo'); c.textContent = combo + ' HIT'; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
+  e.squash = .18; punchCam(e.x - player.x, e.z - player.z, crit ? .35 : .15);
   log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
-  e.hp -= d; e.flash = .12; dmgText(e.x, 2.4 * (e.kind === 'giant' ? 1.9 : 1), e.z, d, d > 20 ? '#ffd84a' : '#fff');
+  e.hp -= d; e.flash = .12; dmgText(e.x, 2.4 * (e.kind === 'giant' ? 1.9 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
+  if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && e.kind !== 'giant') { e.kx += kb.x; e.kz += kb.z; }
   if (e.hp <= 0) {
     e.dead = .001; kills++;
     emit(e.x, 1, e.z, { n: e.kind === 'giant' ? 260 : 70, color: e.kind === 'giant' ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: e.kind === 'giant' ? 6 : 4 });
-    if (e.kind === 'giant') { shake = .6; toast('The Hunebed Giant crumbles'); }
+    hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
+    if (e.kind === 'giant') { shake = .9; slowmo = 1.2; vign = .8; toast('The Hunebed Giant crumbles'); }
+    dropOrbs(e.x, e.z, e.kind === 'giant' ? 14 : 3);
     const gx = e.kind === 'giant' ? 300 : e.kind === 'ghost' ? 45 : 35; log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx);
     if (R() < .3) log(`You loot ${['3 copper', 'Peat Shard', 'Old Coin', 'Moonwort', 'Rusty Ring'][Math.floor(R() * 5)]}.`, 'loot');
   }
 }
 function hurtPlayer(d, src) {
   if (player.dead) return;
-  player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .25);
+  player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .5 + d / 50); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) { player.dead = true; toast('Drowned by ' + src + '. Rising again…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     setTimeout(() => { player.dead = false; player.hp = player.maxHp; player.x = 0; player.z = 6; }, 2200); }
@@ -535,12 +577,13 @@ function castBolt() {
   const t = aimEnemy || nearestEnemy(16);
   const dir = t ? new THREE.Vector2(t.x - player.x, t.z - player.z).normalize() : new THREE.Vector2(Math.sin(player.face), Math.cos(player.face));
   player.face = Math.atan2(dir.x, dir.y);
+  fovPunch = 1.2; punchCam(-dir.x, -dir.y, .15);
   bolts.push({ x: player.x + dir.x * .6, y: 1.5, z: player.z + dir.y * .6, vx: dir.x * 11, vz: dir.y * 11, t: 0, target: t });
 }
 function sweep() {
   if (player.dead || now < player.cd.sweep || player.mp < 15) return;
   player.cd.sweep = now + 2.5; player.mp -= 15; player.swingT = now; player.swingHit = true; shake = .3;
-  ring(player.x, player.z, .5, 0xffcf7a, .45, 7);
+  ring(player.x, player.z, .5, 0xffcf7a, .45, 7); fovPunch = 2.5; hitstop = .05;
   for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .5, player.z + Math.sin(a) * .6, { n: 1, color: [1, .75, .35], size: 18, life: .45, speed: .1, vx: Math.cos(a) * 7, vz: Math.sin(a) * 7, vy: .5, drag: 3 }); }
   for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 + e.r) hurtEnemy(e, 22 + Math.floor(R() * 10), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
 }
@@ -570,10 +613,10 @@ addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; to
 const tEnd = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
 addEventListener('pointerup', tEnd); addEventListener('pointercancel', tEnd);
 addEventListener('blur', () => keys.clear());
-let paper = true;
-try { paper = localStorage.getItem('pg.paper') !== '0'; } catch (e) {}
+let paper = false;
+try { paper = localStorage.getItem('pg.paper2') === '1'; } catch (e) {}
 function applyPaper() { glyphMat.uniforms.paper.value = paper ? 1 : 0; document.body.classList.toggle('paper', paper); }
-function togglePaper() { paper = !paper; applyPaper(); try { localStorage.setItem('pg.paper', paper ? '1' : '0'); } catch (e) {} toast(paper ? 'Paper mode' : 'Night mode'); }
+function togglePaper() { paper = !paper; applyPaper(); try { localStorage.setItem('pg.paper2', paper ? '1' : '0'); } catch (e) {} toast(paper ? 'Paper mode' : 'Night mode'); }
 applyPaper();
 function toggleAscii() { asciiOn = !asciiOn; toast(asciiOn ? 'ASCII on' : 'ASCII off: the 3D scene underneath'); }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -620,7 +663,8 @@ function update(dt) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
     for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, 12 + Math.floor(R() * 8), { x: dx / d * 2, z: dz / d * 2 }); }
-    emit(player.x + fx * 1.2, 1, player.z + fz * 1.2, { n: 14, color: [1, .85, .5], size: 12, life: .3, speed: 3 });
+    for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
+    player.x += fx * .25; player.z += fz * .25;
   }
   player.hp = Math.min(player.maxHp, player.hp + 2 * dt); player.mp = Math.min(player.maxMp, player.mp + 4 * dt);
   uPlayer.value.set(player.x, py, player.z);
@@ -652,6 +696,7 @@ function update(dt) {
     e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
     const ak = e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (giant ? 1.1 : .3), 0, 1) : 0;
     animate(e.h, spd, dt, ak);
+    if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18, base = e.kind === 'giant' ? 2.4 : e.kind === 'ghost' ? 1.3 : 1; e.h.g.scale.set(base * (1 + q * .22), base * (1 - q * .2), base * (1 + q * .22)); }
     if (e.kind === 'ghost' && e.rise < 1) e.h.mats[0].opacity *= e.rise;
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
@@ -694,8 +739,13 @@ function update(dt) {
   pMat.uniforms.scale.value = (asciiOn ? rows * SY : H * dpr) / 30;
   // rings
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
+  updateOrbs(dt);
+  comboT -= dt; if (comboT <= 0 && combo) { combo = 0; }
   // camera
-  const cx = player.x + (R() - .5) * shake, cz = player.z + (R() - .5) * shake; shake = Math.max(0, shake - dt * 1.5);
+  kick.x *= Math.max(0, 1 - dt * 10); kick.z *= Math.max(0, 1 - dt * 10);
+  const cx = player.x + (R() - .5) * shake + kick.x, cz = player.z + (R() - .5) * shake + kick.z; shake = Math.max(0, shake - dt * 1.8);
+  fovPunch *= Math.max(0, 1 - dt * 8); const fv = fov0 - fovPunch; if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+  vign = Math.max(0, vign - dt * 1.6); $('#vign').style.opacity = Math.max(vign, player.hp / player.maxHp < .3 ? .35 + Math.sin(now * 5) * .15 : 0);
   zoom = lerp(zoom, zoomT, Math.min(1, dt * 8));
   const CH = 27 * zoom, CB = 12 * zoom;
   camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + CH, lerp(camera.position.z, cz + CB, Math.min(1, dt * 5)));
@@ -745,15 +795,23 @@ function autoQuality() {
   if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; }
 }
 function frame() {
-  const t = performance.now(), dt = Math.min(.05, (t - last) / 1000); last = t; now += dt;
+  const t = performance.now(), raw = Math.min(.05, (t - last) / 1000); last = t;
+  let dt = raw;
+  if (hitstop > 0) { hitstop -= raw; dt = raw * .05; }
+  if (slowmo > 0) { slowmo -= raw; dt *= .35 + .65 * (1 - Math.min(1, slowmo)); }
+  now += dt;
   frames++; if (t - fpsT > 500) { fps = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; autoQuality(); }
   update(dt);
-  for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x, d.y + d.t * 1.2, d.z); d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - d.t * d.t; }
+  for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn) renderReflection();
   if (asciiOn) {
     renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
     camera.layers.set(1); scene.background = null; renderer.setClearColor(0x000000, 1);
     renderer.setRenderTarget(rtSpark); renderer.clear(); renderer.render(scene, camera);
+    camera.layers.set(2); scene.overrideMaterial = entMat;
+    renderer.setRenderTarget(rtEnt); renderer.clear(); renderer.render(scene, camera);
+    camera.layers.set(3); scene.overrideMaterial = heroMat; renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = true;
+    scene.overrideMaterial = null;
     camera.layers.set(0); camera.layers.enable(1); scene.background = bgCol;
     renderer.setRenderTarget(rtCells); renderer.render(cellScene, postCam);
     renderer.setRenderTarget(null); renderer.render(glyphScene, postCam);
