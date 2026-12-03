@@ -1,4 +1,4 @@
-/* VEENVLOEK: ASCII look test.
+/* POLDERGEIST: ASCII look test.
    The moor is rendered as a real 3D scene (light, shadows, wind in the grass, water reflections),
    then a post-process shader turns every small screen cell into a glyph:
    brightness picks from a density ramp, edges pick | / - \ by direction, colour comes from the scene. */
@@ -213,7 +213,34 @@ function humanoid(o) {
   g.scale.setScalar(o.scale || 1);
   return { g, hips, legL, legR, armL, armR, torso, mats, phase: 0, hunch: !!o.hunch };
 }
+// Polderspook: a floating sheet ghost with a wavy hem and hollow eyes
+function ghostMesh() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const prof = [];
+  for (let k = 0; k <= 10; k++) { const a = k / 10 * Math.PI / 2; prof.push(new THREE.Vector2(Math.sin(a) * .46 + .0001, 1.25 - (1 - Math.cos(a)) * .5)); }
+  prof.push(new THREE.Vector2(.5, .4), new THREE.Vector2(.6, 0));
+  const geo = new THREE.LatheGeometry(prof, 24), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) if (pos.getY(i) < .02) pos.setY(i, Math.sin(Math.atan2(pos.getZ(i), pos.getX(i)) * 7) * .1);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xe4f4ff, emissive: 0x8fc8ff, transparent: true, opacity: .82, side: THREE.DoubleSide, depthWrite: false });
+  mat.emissive.multiplyScalar(.75); mat.userData.base = mat.emissive.clone();
+  body.add(new THREE.Mesh(geo, mat));
+  const dark = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  for (const sx of [-.15, .15]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(.085, 8, 6), dark); eye.scale.set(1, 1.4, .5); eye.position.set(sx, .98, .41); body.add(eye); }
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), dark); mouth.scale.set(1, 1.5, .5); mouth.position.set(0, .74, .45); body.add(mouth);
+  g.scale.setScalar(1.3);
+  return { g, body, mats: [mat], ghost: true, phase: R() * 6 };
+}
 function animate(h, speed, dt, attackK) {
+  if (h.ghost) {
+    h.phase += dt * 3;
+    h.body.position.y = .35 + Math.sin(h.phase) * .15;
+    h.body.rotation.z = Math.sin(h.phase * .7) * .12;
+    h.body.rotation.x = .25 + attackK * .5;
+    const sq = 1 + Math.sin(h.phase * 2) * .04 + attackK * .25; h.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+    h.mats[0].opacity = .55 + Math.sin(h.phase * 1.7) * .2 + Math.sin(h.phase * 6.1) * .07;
+    return;
+  }
   h.phase += speed * dt * 2.6;
   const s = Math.sin(h.phase) * Math.min(1, speed / 2);
   h.legL.rotation.x = s * .7; h.legR.rotation.x = -s * .7;
@@ -233,10 +260,10 @@ scene.add(player.h.g);
 
 const enemies = [];
 function spawnEnemy(kind, x, z, rising) {
-  const giant = kind === 'giant';
-  const h = humanoid(giant ? { skin: 0xa8a898, coat: 0x7a7a6c, legs: 0x5a5a50, scale: 2.3, glow: .3 } : { skin: 0xc8f0c0, coat: 0x4a7a60, legs: 0x34503e, hunch: true, glow: .45 });
+  const giant = kind === 'giant', ghost = kind === 'ghost';
+  const h = ghost ? ghostMesh() : humanoid(giant ? { skin: 0xa8a898, coat: 0x7a7a6c, legs: 0x5a5a50, scale: 2.3, glow: .3 } : { skin: 0xc8f0c0, coat: 0x4a7a60, legs: 0x34503e, hunch: true, glow: .45 });
   scene.add(h.g);
-  const e = { kind, x, z, h, hp: giant ? 220 : 34, maxHp: giant ? 220 : 34, speed: giant ? 1.2 : 1.7, r: giant ? .9 : .4, cd: 0, slamCd: 2, rise: rising ? 0 : 1, flash: 0, dead: 0, name: giant ? 'Hunebed Giant' : 'Drowned One', face: 0, atkT: -9, kx: 0, kz: 0 };
+  const e = { kind, x, z, h, hp: giant ? 220 : ghost ? 26 : 34, maxHp: giant ? 220 : ghost ? 26 : 34, speed: giant ? 1.2 : ghost ? 2.4 : 1.7, r: giant ? .9 : ghost ? .45 : .4, cd: 0, slamCd: 2, rise: rising ? 0 : 1, flash: 0, dead: 0, name: giant ? 'Hunebed Giant' : ghost ? 'Polderspook' : 'Drowned One', face: 0, atkT: -9, kx: 0, kz: 0 };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : ''); e.label.innerHTML = `${e.name}<div class="hb"><i></i></div>`;
   $('#labels').appendChild(e.label);
   enemies.push(e); return e;
@@ -244,6 +271,7 @@ function spawnEnemy(kind, x, z, rising) {
 function spawnWave() {
   for (let k = 0; k < 7; k++) { const p = PONDS[k % PONDS.length], a = R() * 6.28; spawnEnemy('drowned', p.x + Math.cos(a) * p.r * .5, p.z + Math.sin(a) * p.r * .5, true); }
   spawnEnemy('giant', 8, -14, false);
+  for (let k = 0; k < 5; k++) { const a = R() * 6.28, r = 9 + R() * 9; spawnEnemy('ghost', clamp(player.x + Math.cos(a) * r, -40, 40), clamp(player.z + Math.sin(a) * r, -40, 40), true); }
 }
 spawnWave();
 
@@ -519,8 +547,8 @@ function update(dt) {
   // enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i], giant = e.kind === 'giant';
-    if (e.dead) { e.dead += dt; e.h.g.position.y -= dt * 1.2; e.h.g.rotation.z += dt * .8; if (e.dead > 1.2) { scene.remove(e.h.g); e.label.remove(); enemies.splice(i, 1); } continue; }
-    if (e.rise < 1) { e.rise = Math.min(1, e.rise + dt * .5); if (R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
+    if (e.dead) { e.dead += dt; if (e.h.ghost) { e.h.g.position.y += dt * 2; e.h.mats[0].opacity = Math.max(0, .6 - e.dead); e.h.g.scale.setScalar(1.3 + e.dead); } else { e.h.g.position.y -= dt * 1.2; e.h.g.rotation.z += dt * .8; } if (e.dead > 1.2) { scene.remove(e.h.g); e.label.remove(); enemies.splice(i, 1); } continue; }
+    if (e.rise < 1) { e.rise = Math.min(1, e.rise + dt * .5); if (e.kind !== 'ghost' && R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
     const dx = player.x - e.x, dz = player.z - e.z, d = Math.hypot(dx, dz);
     let spd = 0;
     if (e.rise >= 1 && !player.dead && d < 16) {
@@ -530,16 +558,18 @@ function update(dt) {
         const ex = e.x, ez = e.z;
         setTimeout(() => { if (e.dead) return; shake = .5; emit(ex, .3, ez, { n: 160, color: [.7, .65, .5], size: 18, life: .8, speed: 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < 3.4) hurtPlayer(24, 'the Hunebed Giant'); }, 1100);
       } else if (d > 1.2 + e.r && now > e.atkT) spd = e.speed;
-      else if (d <= 1.3 + e.r && now > e.cd && !giant) { e.cd = now + 1.3; e.atkT = now + .3; setTimeout(() => { if (!e.dead && Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) hurtPlayer(6 + Math.floor(R() * 4), 'a Drowned One'); }, 280); }
+      else if (d <= 1.3 + e.r && now > e.cd && !giant) { e.cd = now + 1.3; e.atkT = now + .3; const gh = e.kind === 'ghost'; setTimeout(() => { if (!e.dead && Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(gh ? 5 + Math.floor(R() * 4) : 6 + Math.floor(R() * 4), gh ? 'a Polderspook' : 'a Drowned One'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }, 280); }
     }
-    if (spd) { e.x += dx / d * spd * dt; e.z += dz / d * spd * dt; }
+    if (spd) { const wob = e.kind === 'ghost' ? Math.sin(now * 2.3 + e.h.phase) * .9 : 0; e.x += (dx / d - dz / d * wob) * spd * dt; e.z += (dz / d + dx / d * wob) * spd * dt; }
     e.x += e.kx * dt * 4; e.z += e.kz * dt * 4; e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
-    collide(e, e.r);
+    if (e.kind !== 'ghost') collide(e, e.r);
+    else if (R() < dt * 6) emit(e.x, 1 + R() * .6, e.z, { n: 1, color: [.55, .8, 1], size: 9, life: .9, speed: .3, vy: .4 });
     for (const o of enemies) if (o !== e && !o.dead) { const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
-    const ey = Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
+    const ey = e.kind === 'ghost' ? Math.max(heightAt(e.x, e.z), WL) + .25 : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
     e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
     const ak = e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (giant ? 1.1 : .3), 0, 1) : 0;
     animate(e.h, spd, dt, ak);
+    if (e.kind === 'ghost' && e.rise < 1) e.h.mats[0].opacity *= e.rise;
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
   if (!enemies.some(e => !e.dead) && !update.waveT) { update.waveT = now + 4; toast('The bog stirs again…'); }
@@ -641,6 +671,6 @@ function frame() {
   requestAnimationFrame(frame);
 }
 camera.position.set(player.x, 25, player.z + 12.5);
-toast('Veenvloek · ASCII look test');
+toast('POLDERGEIST');
 requestAnimationFrame(frame);
 window.__v3 = { player, enemies, swing, castBolt, sweep, toggleAscii, get fps() { return fps; } };

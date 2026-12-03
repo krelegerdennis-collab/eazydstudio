@@ -1360,7 +1360,7 @@ let pickCls = 'turfsteker';
 function titleScreen() {
   state = 'title';
   const sv = loadSave();
-  overlay(`<h1>VEENVLOEK</h1><p class="sub">The bog remembers every name.</p>
+  overlay(`<h1>POLDERGEIST</h1><p class="sub">The polder remembers every name.</p>
     <p>The peat-cutters of Zwartveen dug too deep. Now the Veenkoning walks again, and the moor swallows the farms one by one.</p>
     <div class="row">${sv ? `<button data-o="continue">Continue: ${esc(sv.name)}, level ${sv.lvl} ${esc(CLASSES[sv.cls].name)}</button>` : ''}<button data-o="new" class="${sv ? 'ghost' : ''}">New character</button></div>
     <p class="tiny">Progress saves in this browser.</p>`);
