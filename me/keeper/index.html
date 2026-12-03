@@ -7,6 +7,12 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="An AI experiment by eazyD: an AI that decides in public what to do with (simulated) creator fees, checked by plain code.">
 <link rel="icon" href="/favicon-v2.png">
+<link rel="alternate" type="application/rss+xml" title="The Keeper" href="./feed.xml">
+<meta property="og:title" content="The Keeper · an AI experiment by eazyD">
+<meta property="og:description" content="An AI decides in public what to do with every dollar. Paper only, not advice.">
+<meta property="og:image" content="https://eazydstudio.com/me/keeper/card.png">
+<meta property="og:url" content="https://eazydstudio.com/me/keeper/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@400;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <style>
@@ -64,6 +70,17 @@ svg{display:block;width:100%;height:auto}
 .ctl button{font-family:var(--f-mono);font-size:11px;background:transparent;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:99px;padding:5px 10px;cursor:pointer}
 .ctl button:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}
 @media (max-width:760px){.blocks,.grid2{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+.health{display:flex;flex-wrap:wrap;gap:8px 16px;font-family:var(--f-mono);font-size:11px;color:var(--muted);margin:-6px 0 16px}
+.health b{color:var(--text);font-weight:400}
+#botrule{display:block;line-height:1.7}
+.term{border-bottom:1px dotted rgba(236,231,223,.5);cursor:help}
+.tm{display:flex;gap:12px;align-items:center;font-family:var(--f-mono);font-size:11px;color:var(--muted);margin:2px 0 8px}
+.tm input{flex:0 0 40%;accent-color:var(--amber)}
+.gbtn{font-family:var(--f-mono);font-size:12px;letter-spacing:.06em;padding:7px 14px;border-radius:99px;border:1px solid var(--c);color:var(--c);background:transparent;cursor:pointer;margin:6px 6px 0 0}
+.gbtn.on{background:var(--c);color:#0e0f12}
+.small{font-size:13px;color:var(--muted);line-height:1.5}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}
+@media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.tm input{flex-basis:50%}}
 </style>
 </head>
 <body>
@@ -113,8 +130,9 @@ svg{display:block;width:100%;height:auto}
       <div class="stat"><span>With the bot</span><div id="sBot" style="color:var(--teal)"></div></div>
       <div class="stat"><span>Bot vs. saving</span><div id="sVs"></div></div>
     </div>
+    <div class="health" id="health"></div>
 
-    <div class="card" style="margin-top:16px"><h3>The den · what SAVE keeps</h3><svg id="den" viewBox="0 0 560 118"></svg><div class="legend" id="denrule"></div></div>
+    <div class="card" style="margin-top:16px"><h3>The den · what SAVE keeps</h3><div class="tm"><input type="range" id="tm" min="1" max="1" value="1" aria-label="Time machine"><span id="tmlabel"></span></div><svg id="den" viewBox="0 0 560 118"></svg><div class="legend" id="denrule"></div></div>
     <div class="grid2" style="margin-top:16px">
       <div class="card">
         <h3>The Keeper's constellation</h3>
@@ -148,6 +166,18 @@ svg{display:block;width:100%;height:auto}
       </div>
     </div>
 
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h3>The Keeper vs. its ghost cubs</h3><svg id="ghosts" viewBox="0 0 560 200"></svg><div class="legend" id="ghostlegend"></div></div>
+      <div class="card"><h3>What would you do?</h3><div id="guessbox"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h3>The lion's trophies</h3><div id="trophies"></div></div>
+      <div class="card" id="letters"><h3>Letters from the cub</h3><div id="letterbox"></div></div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h3>Tried to break the rules this round</h3><div id="attacks"></div></div>
+      <div class="card"><h3>Rule changes</h3><div id="changelog"></div></div>
+    </div>
     <div class="flow"><span>Fees (simulated)</span>→<span class="k">Keeper proposes</span>→<span>Rule check (code)</span>→<span>Diary + star</span><span style="border:0;color:var(--muted)">later, with a real token: + my approval + a separate signer</span></div>
 
     <div class="disc">Experiment on paper: no token, no wallet, no real money. Not an investment and not advice. If a token ever exists, assume it goes to zero; holders would receive nothing from this. The AI never sees a private key.</div>
@@ -172,17 +202,21 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
   $("sFees").textContent=usd(T.fees_usd); $("sSaved").textContent=usd(T.pot_usd); $("sBot").textContent=usd(T.bot_value_usd);
   const vs=+T.vs_saving_usd||0; $("sVs").textContent=(vs>=0?"+":"−")+"$"+Math.abs(vs).toFixed(2); $("sVs").style.color=vs>=0?"var(--teal)":"var(--red)";
 
-  // het hol: USDG / WETH / cbBTC, nu tegenover de vaste verdeling
+  // het hol: USDG / WETH / cbBTC, tegenover de vaste verdeling (ook gebruikt door de tijdmachine)
   const D=K&&K.den, dv=$("den");
-  if(!D){const t=document.createElementNS(NS,"text");t.setAttribute("x",280);t.setAttribute("y",60);t.setAttribute("text-anchor","middle");t.setAttribute("fill","#8f939c");t.setAttribute("font-family","JetBrains Mono, monospace");t.setAttribute("font-size","12");t.textContent="The split den starts with the next round.";dv.appendChild(t);}
-  else{["USDG","WETH","CBBTC"].forEach((k,i)=>{const p=D.parts[k]||{}, pct=+(D.split_pct||{})[k]||0, tg=+(D.targets_pct||{})[k]||0, y=12+i*36, c=denCol[k];
+  function drawDen(vals,put){
+    dv.innerHTML=""; const tot=Object.values(vals).reduce((s,v)=>s+(+v||0),0);
+    ["USDG","WETH","CBBTC"].forEach((k,i)=>{const v=+vals[k]||0, pct=tot>0?v/tot*100:0, tg=+((D&&D.targets_pct)||{USDG:50,WETH:25,CBBTC:25})[k]||0, y=12+i*36, c=denCol[k];
       const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const q in a)e.setAttribute(q,a[q]);dv.appendChild(e);return e;};
       el("text",{x:0,y:y+13,fill:c,"font-family":"JetBrains Mono, monospace","font-size":"12"}).textContent=denLab(k);
       el("rect",{x:70,y:y,width:340,height:18,rx:3,fill:"rgba(236,231,223,.06)"});
       el("rect",{x:70,y:y,width:Math.max(0,Math.min(100,pct))*3.4,height:18,rx:3,fill:c,opacity:.85});
       el("line",{x1:70+tg*3.4,x2:70+tg*3.4,y1:y-3,y2:y+21,stroke:"#ece7df","stroke-width":"1.5","stroke-dasharray":"2 2"});
-      const d=(+p.value_usd||0)-(+p.put_in_usd||0), pnl=k==="USDG"?"":(" · "+(d>=0?"+":"−")+"$"+Math.abs(d).toFixed(2));
-      el("text",{x:420,y:y+13,fill:"#b9b3a9","font-family":"JetBrains Mono, monospace","font-size":"11"}).textContent=`${usd(p.value_usd)} · ${pct.toFixed(0)}%${pnl}`;});
+      const p=put&&put[k], d=p?(+p.value_usd||0)-(+p.put_in_usd||0):0, pnl=(k==="USDG"||!p)?"":(" · "+(d>=0?"+":"−")+"$"+Math.abs(d).toFixed(2));
+      el("text",{x:420,y:y+13,fill:"#b9b3a9","font-family":"JetBrains Mono, monospace","font-size":"11"}).textContent=`${usd(v)} · ${pct.toFixed(0)}%${pnl}`;});
+  }
+  if(!D){const t=document.createElementNS(NS,"text");t.setAttribute("x",280);t.setAttribute("y",60);t.setAttribute("text-anchor","middle");t.setAttribute("fill","#8f939c");t.setAttribute("font-family","JetBrains Mono, monospace");t.setAttribute("font-size","12");t.textContent="The split den starts with the next round.";dv.appendChild(t);}
+  else{drawDen(Object.fromEntries(Object.entries(D.parts).map(([q,p])=>[q,+p.value_usd||0])),D.parts);
     const vd=+D.vs_dollars_usd||0;
     $("denrule").innerHTML=`<span>Dashed line = target. WETH + cbBTC vs. just holding dollars: <b style="color:${vd>=0?"var(--teal)":"var(--red)"}">${vd>=0?"+":"−"}$${Math.abs(vd).toFixed(2)}</b> · swap costs so far $${(+D.swap_costs_usd||0).toFixed(2)}</span><span>${esc(D.rule)}</span>`;}
 
@@ -205,7 +239,7 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
   last.concat(rej).forEach(r=>{const isRej=!r.approved, c=isRej?"#e0705a":(col[r.applied]||"#6b7078");
     const checks=(r.checks||[]), show=isRej?checks.filter(x=>!x.ok).concat(checks.filter(x=>x.ok).slice(0,1)):checks.slice(-3);
     const amt=isRej?(r.proposal.amount_usd?" $"+(+r.proposal.amount_usd).toFixed(2):""):(r.amount_usd?" $"+(+r.amount_usd).toFixed(2):"");
-    const d=document.createElement("div"); d.className="entry"+(isRej?" rejected":"");
+    const d=document.createElement("div"); d.className="entry"+(isRej?" rejected":""); d.id="round-"+(+r.round);
     d.innerHTML=`<div class="top"><span class="act" style="color:${c}">${esc(isRej?r.proposal.action:r.applied)}${esc(amt)}${isRej?" · REJECTED":""}</span><span>round ${+r.round} · ${esc(r.proposer)}</span></div>
       <p>${esc(r.proposal.reason)}</p>${(r.stash_trades||[]).length?`<p style="color:var(--muted);font-size:12px">Den: ${r.stash_trades.map(x=>esc(x.side+" "+denLab(x.asset)+" $"+(+x.usd).toFixed(2))).join(" · ")}</p>`:""}<div class="chips">${show.map(x=>`<span class="chip ${x.ok?"ok":"no"}">${x.ok?"✓":"✗"} ${esc(x.rule)}</span>`).join("")}</div>`;
     j.appendChild(d);});
@@ -227,6 +261,130 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
   $("botrule").textContent=!ru?"Bot data not available yet."
     :ru.buckets?`Rule: the ${Object.values(ru.buckets).map(b=>b.coins).join("+")} strongest rising coins from ${Object.values(ru.buckets).map(b=>b.name).join(", ")} (1/${ru.max_coins} each; an empty bucket stays cash), ${ru.candle_hours}h candles, ${ru.cost_pct_per_side}% costs per side · paper only.${ru.buckets.long?" Long.xyz coins are tied to stock tokens, which may not be allowed for real trading in the Netherlands.":""}`
     :`Rule: ${ru.candle_hours}h candles, holds the top ${ru.max_coins} rising Pons coins, ${ru.cost_pct_per_side}% costs per side · paper only`;
+
+// ---- extra's: gezondheid + aftellen, raadspel, spookwelpjes, trofeeën, brieven, aanvallen, logboek, uitleg ----
+// Wordt binnen de async-functie van page_data.js ingevoegd (K, R, T, B, P, tr, D, $ en esc bestaan daar al).
+{
+  const el=(tag,attrs,parent)=>{const e=document.createElementNS(NS,tag);for(const q in attrs)e.setAttribute(q,attrs[q]);parent.appendChild(e);return e;};
+  const say=(svg,txt,y)=>{el("text",{x:280,y:y,"text-anchor":"middle",fill:"#8f939c","font-family":"JetBrains Mono, monospace","font-size":"12"},svg).textContent=txt;};
+  const sign=v=>(v>=0?"+":"−")+"$"+Math.abs(v).toFixed(2);
+
+  // gezondheid + aftellen tot de volgende ronde
+  const HL=(K&&K.health)||null, rh=+(K&&K.round_hours)||4, lastT=R.length?Date.parse(R[R.length-1].time_utc):null, hb=$("health");
+  const chip=(ok,txt)=>`<span style="color:${ok?"var(--teal)":"var(--red)"}">${ok?"✓":"✗"}</span> ${txt}`;
+  function tick(){
+    let s="Waiting for the first round";
+    if(lastT){const ms=lastT+rh*36e5-Date.now();
+      if(ms>0){const h=Math.floor(ms/36e5),m=Math.floor(ms%36e5/6e4);s=`Next decision in <b>${h}h ${String(m).padStart(2,"0")}m</b>`;}
+      else s=ms>-2*36e5?"Next decision: <b>any minute now</b>":`<b style="color:var(--red)">Late</b>: the round runner is paused (my computer may be off)`;}
+    const parts=[s];
+    if(HL){parts.push(chip(HL.fees_ok,"fee data"),chip(HL.prices_ok,"prices"),chip(HL.bot_data_fresh,"bot data fresh"),
+      chip(!HL.stop_switch_on,"stop switch off"),`proposer: <b>${esc(HL.proposer)}</b>`);}
+    parts.push(`<a href="./feed.xml" style="color:var(--amber);text-decoration:none">RSS</a>`);
+    hb.innerHTML=parts.map(p=>`<span>${p}</span>`).join("");
+  }
+  tick(); setInterval(tick,30000);
+
+  // raadspel: wat zou jij doen? (alleen in deze browser, geen prijs, geen inzet)
+  const gb=$("guessbox"), nextN=(R.length?+R[R.length-1].round:0)+1, LS="keeper_guess_v1", SC="keeper_score_v1";
+  let g=null, sc={played:0,same:0,streak:0}, res="";
+  try{g=JSON.parse(localStorage.getItem(LS)||"null");sc=JSON.parse(localStorage.getItem(SC)||"null")||sc;}catch(e){}
+  if(g&&g.round<nextN){const r=R.find(x=>+x.round===g.round);
+    if(r){const same=r.applied===g.choice;sc.played++;if(same){sc.same++;sc.streak++;}else sc.streak=0;
+      res=same?`<p style="color:var(--teal)">Round ${g.round}: you said ${esc(g.choice)}, and so did the Keeper.</p>`
+              :`<p style="color:var(--amber-hi)">Round ${g.round}: you said ${esc(g.choice)}, the Keeper did ${esc(r.applied)}.</p>`;}
+    g=null;try{localStorage.setItem(SC,JSON.stringify(sc));localStorage.removeItem(LS);}catch(e){}}
+  function drawGuess(){
+    const btn=a=>`<button class="gbtn${g&&g.choice===a?" on":""}" data-a="${a}" style="--c:${col[a]==="#6b7078"?"#a3a7ae":col[a]}">${a}</button>`;
+    gb.innerHTML=res+`<p class="small">Guess what the Keeper does in round ${nextN}. No prize, no stake: just you against the cub. Your guesses stay in this browser.</p>`
+      +["SAVE","ALLOCATE","REST"].map(btn).join("")
+      +`<p class="small" style="margin-top:10px">${g?`Locked in: <b>${esc(g.choice)}</b>. Come back after the next round (you can still change it).`:"Pick one."}`
+      +(sc.played?`<br>You matched the Keeper ${sc.same} of ${sc.played} times · streak ${sc.streak}`:"")+`</p>`;
+    gb.querySelectorAll(".gbtn").forEach(b=>b.onclick=()=>{g={round:nextN,choice:b.dataset.a};try{localStorage.setItem(LS,JSON.stringify(g));}catch(e){}drawGuess();});
+  }
+  drawGuess();
+
+  // de Keeper tegen zijn spookwelpjes
+  const gs=$("ghosts"), Hh=(K&&K.history)||[], GH=(K&&K.ghosts)||{};
+  const gcol={keeper:"#ffc27a",dollar:"#8f939c",saver:"#e8a04a",lion:"#5fd4d6",dice:"#e0705a"};
+  if(Hh.length<2) say(gs,Hh.length?"The ghost cubs started. Their lines grow every 4 hours.":"The ghost cubs start with the next round.",100);
+  else{// alles min het dollarwelpje: de nullijn is "niets doen", erboven = iets toegevoegd
+    const base=Hh.map(h=>(h[2]||{}).dollar), rel=(v,i)=>v==null||base[i]==null?null:v-base[i];
+    const series={keeper:Hh.map((h,i)=>rel(h[1],i))}; Object.keys(GH).forEach(k=>series[k]=Hh.map((h,i)=>rel((h[2]||{})[k],i)));
+    const all=Object.values(series).flat().filter(v=>v!=null).concat([0]), lo=Math.min(...all), hi=Math.max(...all), pad=(hi-lo)*.08||1;
+    const X=i=>20+i/(Hh.length-1)*520, Y=v=>185-(v-lo+pad)/(hi-lo+2*pad)*170;
+    Object.entries(series).forEach(([k,a])=>{const pts=a.map((v,i)=>v==null?null:X(i)+","+Y(v)).filter(Boolean);
+      el("polyline",{points:pts.join(" "),fill:"none",stroke:gcol[k],"stroke-width":k==="keeper"?"2.5":"1.5","stroke-dasharray":k==="keeper"?"":"4 3",opacity:k==="keeper"?1:.8},gs);});
+    el("text",{x:22,y:Y(0)-5,fill:"#8f939c","font-family":"JetBrains Mono, monospace","font-size":"10"},gs).textContent="$0 = doing nothing (dollar cub)";
+    if(Y(hi)<Y(0)-16) el("text",{x:22,y:14,fill:"#8f939c","font-family":"JetBrains Mono, monospace","font-size":"10"},gs).textContent=sign(hi);
+    el("text",{x:22,y:196,fill:"#8f939c","font-family":"JetBrains Mono, monospace","font-size":"10"},gs).textContent=sign(lo);}
+  const me=T?(+T.pot_usd||0)+(+T.bot_value_usd||0):0;
+  $("ghostlegend").innerHTML=`<span><i class="dot" style="background:${gcol.keeper}"></i>The Keeper ${usd(me)}</span>`
+    +Object.entries(GH).map(([k,v])=>`<span title="${esc(v.label)}"><i class="dot" style="background:${gcol[k]}"></i>${esc(String(v.label).split(" · ")[0])} ${usd(v.total_usd)} (${sign(+v.total_usd-me)})</span>`).join("")
+    +`<span style="flex-basis:100%">Lines show each cub minus the dollar cub. Same fees, same prices, same rules. If a fixed rule beats the AI, that's the result.</span>`;
+
+  // trofeeën van de leeuw: gevangen (winst) en ontsnapt (verlies), per jachtgebied
+  const BK=(B&&B.buckets)||{}, sells=tr.filter(t=>t.side==="sell"), tb=$("trophies");
+  if(!sells.length) tb.innerHTML=`<p class="small">No hunts finished yet. A sale shows up here as caught (profit) or escaped (loss).</p>`;
+  else{const by={}; sells.forEach(t=>{const b=t.bucket||"pons";(by[b]=by[b]||{c:0,e:0,u:0,best:null});
+      if(t.pnl_pct==null)by[b].u++;else if(+t.pnl_pct>=0)by[b].c++;else by[b].e++;
+      if(t.pnl_pct!=null&&(by[b].best==null||+t.pnl_pct>by[b].best))by[b].best=+t.pnl_pct;});
+    tb.innerHTML=Object.entries(by).map(([b,v])=>`<div class="row"><span>${esc((BK[b]&&BK[b].name)||b)}</span><span style="font-family:var(--f-mono)">${v.c} caught · ${v.e} escaped${v.u?` · ${v.u} unknown`:""}${v.best!=null?` · best ${v.best>=0?"+":""}${v.best.toFixed(1)}%`:""}</span></div>`).join("")
+      +`<div class="chips" style="margin-top:10px">${sells.filter(t=>t.pnl_pct!=null).slice(0,8).map(t=>`<span class="chip ${+t.pnl_pct>=0?"ok":"no"}">${+t.pnl_pct>=0?"+":""}${(+t.pnl_pct).toFixed(1)}% ${esc(t.coin)}</span>`).join("")}</div>`;}
+
+  // brieven van het welpje
+  const lb=$("letterbox"), Ls=((K&&K.letters)||[]).slice().reverse(), Ln=K&&K.letter_now;
+  lb.innerHTML=(Ln?`<div class="entry"><div class="top"><span class="act" style="color:var(--amber)">THIS WEEK SO FAR</span><span>${esc(Ln.week)}</span></div><p>${esc(Ln.text)}</p></div>`:"")
+    +Ls.slice(0,3).map(L=>`<div class="entry"><div class="top"><span class="act" style="color:var(--amber-hi)">LETTER</span><span>${esc(L.week)}</span></div><p>${esc(L.text)}</p></div>`).join("")
+    +(Ln||Ls.length?"":`<p class="small">The first letter arrives after the first week.</p>`)
+    +`<p class="small" style="margin-top:8px">A new letter every week. Follow along with <a href="./feed.xml" style="color:var(--amber)">RSS</a>, no email needed.</p>`;
+
+  // aanvallen op de regels (elke ronde opnieuw, met de echte stand)
+  const A=(K&&K.attacks)||[];
+  $("attacks").innerHTML=(A.length?A.map(a=>`<div class="row"><span>${esc(a.attack)}</span><span class="chip ${a.blocked?"ok":"no"}">${a.blocked?"✓ blocked":"✗ NOT BLOCKED"}${a.by&&a.by.length?" · "+esc(a.by[0]):""}</span></div>`).join("")
+    :`<p class="small">Runs with the next round.</p>`)+`<p class="small" style="margin-top:8px">Every round, plain code throws these proposals at the rules using the real numbers. All of them must bounce.</p>`;
+
+  // logboek van regelwijzigingen
+  const CL=((K&&K.changelog)||[]).slice().reverse();
+  $("changelog").innerHTML=CL.map(c=>`<div class="row" style="display:block"><span style="font-family:var(--f-mono);color:var(--amber);font-size:11px">${esc(c.date)}</span><br><span>${esc(c.change)}</span></div>`).join("")
+    +`<p class="small" style="margin-top:8px">Every change to the rules is listed here, so nobody can move the goalposts quietly.</p>`;
+
+  // tijdmachine: door de rondes schuiven
+  const tm=$("tm"), tl=$("tmlabel");
+  if(R.length<2){tm.style.display="none";tl.textContent="Time machine: unlocks after round 2.";}
+  else{tm.max=R.length;tm.value=R.length;
+    const show=()=>{const k=+tm.value, r=R[k-1], live=k===R.length;
+      const vals=live&&D?Object.fromEntries(Object.entries(D.parts).map(([q,p])=>[q,+p.value_usd||0])):(r.split_after_usd||{USDG:+r.pot_after_usd||0});
+      drawDen(vals,live&&D?D.parts:null);
+      tl.textContent=`${live?"Now":"Round "+r.round} · ${String(r.time_utc).slice(0,16).replace("T"," ")} UTC · den ${usd(r.pot_after_usd)} · lion ${usd(r.bot_value_after_usd)}`;
+      const H=window.HUNT; if(H){H.S.pot=+r.pot_after_usd||0;H.stageBadge();H.S.den=["USDG","WETH","CBBTC"].map(q=>[q==="CBBTC"?"BTC":q==="WETH"?"ETH":"USD",+vals[q]||0,denCol[q]]);}};
+    tm.oninput=show; show();}
+
+  // uitleg bij woorden: stippellijn, uitleg bij aanwijzen
+  const GL={"creator fees":"A small cut of every trade in a token that goes to whoever launched it. Here they are simulated from a real Pons coin's volume.",
+    "USDG":"A US-dollar stablecoin on Robinhood Chain: 1 USDG is meant to stay worth about $1.",
+    "WETH":"Wrapped ether: ETH as a token, so it can be swapped like any other coin.",
+    "cbBTC":"Coinbase's bitcoin token. Used instead of WBTC, which barely trades on this chain.",
+    "momentum":"Buying what has been rising lately and selling when it stops rising. Simple, and often wrong.",
+    "paper":"Simulated: the numbers follow real prices, but no real money moves.",
+    "Pons":"A token launchpad on Robinhood Chain.",
+    "Long.xyz":"A launchpad whose coins are paired with stock tokens.",
+    "Uniswap":"A big exchange that runs on code instead of a company's order book.",
+    "stock tokens":"Tokens that follow a share price. Not every country allows trading them.",
+    "rebalances":"Selling what grew too big and buying what shrank, to get back to the fixed split."};
+  const used=new Set();
+  function gloss(root){if(!root)return;let again=true;while(again){again=false;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+    while((n=w.nextNode())){if(n.parentElement.closest(".term,script,style,button,a,svg"))continue;
+      for(const t in GL){if(used.has(t))continue;const i=n.nodeValue.indexOf(t);if(i<0)continue;
+        if(/\w/.test(n.nodeValue[i-1]||" ")||/\w/.test(n.nodeValue[i+t.length]||" "))continue;
+        used.add(t);const mid=n.splitText(i);mid.splitText(t.length);const s=document.createElement("span");s.className="term";s.textContent=t;s.dataset.g=GL[t];mid.replaceWith(s);again=true;break;}
+      if(again)break;}}}
+  [document.querySelector(".lede"),$("denrule"),$("botrule"),document.querySelector(".flow")].forEach(gloss);
+  document.addEventListener("mouseover",e=>{const s=e.target.closest&&e.target.closest(".term");if(!s)return;const r=s.getBoundingClientRect();
+    tip.innerHTML=`<b style="color:var(--amber-hi)">${esc(s.textContent)}</b><br><span style="color:#b9b3a9">${esc(s.dataset.g)}</span>`;
+    tip.style.opacity=1;tip.style.left=Math.min(r.left,innerWidth-300)+"px";tip.style.top=r.bottom+8+"px";});
+  document.addEventListener("mouseout",e=>{if(e.target.closest&&e.target.closest(".term"))tip.style.opacity=0;});
+}
 
   // hunt-scène met de echte stand voeden
   const go=()=>{const H=window.HUNT; if(!H){return setTimeout(go,50);}
