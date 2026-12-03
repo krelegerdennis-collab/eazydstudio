@@ -1,10 +1,10 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-03T16:31:02Z",
+ "updated_utc": "2026-12-03T18:25:25Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 964.14,
+ "value_usd": 960.44,
  "value_at_last_round_usd": 953.78,
  "cash_pct": 49.9,
  "equity": [
@@ -23,7 +23,7 @@
    1000.0
   ],
   [
-   "2026-12-03T16:31:02Z",
+   "2026-12-03T18:25:25Z",
    1000.0
   ]
  ],
@@ -35,8 +35,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.00034011540899783396,
-   "price_usd": 0.00034803063244850897,
-   "pnl_pct": 2.33
+   "price_usd": 0.00035748369401797494,
+   "pnl_pct": 5.11
   },
   {
    "coin": "WELOVECATS",
@@ -44,8 +44,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.0007796278573084709,
-   "price_usd": 0.0007905514703617819,
-   "pnl_pct": 1.4
+   "price_usd": 0.000786591059115408,
+   "pnl_pct": 0.89
   },
   {
    "coin": "MOW",
@@ -53,8 +53,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.29840021952103596,
-   "price_usd": 0.30672108635664597,
-   "pnl_pct": 2.79
+   "price_usd": 0.293003316900113,
+   "pnl_pct": -1.81
   }
  ],
  "trades": [
