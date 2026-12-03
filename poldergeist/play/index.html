@@ -81,6 +81,7 @@
   .lbl.elite{color:#d08aff}.lbl.elite .nm{font-weight:bold}.lbl.elite .hb{width:56px}.lbl.elite .hb i{background:#a04ae0}
   .is.r4{border-color:#2a8a2a;box-shadow:inset 0 0 8px rgba(90,224,90,.25)}
   #npc .stash{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin:4px 0}#npc .stash .is{width:auto;height:36px}#npc .dim2{color:#7a766a;font-size:9px;margin-top:4px}
+  #npc .sec{color:#8a8678;letter-spacing:.12em;margin:8px 0 3px;border-bottom:1px solid #2a2a2a;font-size:10px}#npc button.tier{padding:0 6px;margin-left:4px;font-size:9px;min-width:0}#npc button.tier.on{color:#5ae05a;border-color:#5ae05a}
   #tip .tset{margin-top:5px;color:#4a7a4a;font-size:10px}#tip .tset div:first-child{color:#5ae05a}#tip .tset .on{color:#9fe89f}
   #tal .mine{color:#ffd84a;letter-spacing:0}
   #joy{display:none;position:fixed;left:22px;bottom:118px;width:112px;height:112px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);touch-action:none;z-index:4}
@@ -140,7 +141,7 @@
   #inv .ih{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#e8dcc0;letter-spacing:.08em}
   #inv .ih button{background:none;border:1px solid var(--line);color:#bbb;width:22px;height:20px;cursor:pointer;font:11px var(--mono)}
   #inv .sec{color:#8a8678;margin:4px 0 3px;letter-spacing:.1em}#inv .hint{letter-spacing:0;color:#5a5850}
-  #gear{display:grid;grid-template-columns:repeat(4,46px);gap:3px}
+  #gear{display:grid;grid-template-columns:repeat(3,46px);gap:3px}
   #bag{display:grid;grid-template-columns:repeat(6,36px);gap:3px}
   #bag .is{width:36px;height:36px}
   .is{position:relative;width:46px;height:46px;border:1px solid #3a3a3a;background:#0a0a0a;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
@@ -190,7 +191,7 @@
   body.paper #mm canvas,body.paper #wmap canvas{filter:invert(.92) hue-rotate(180deg) brightness(1.1)}
   @media (max-width:760px){
     #inv{left:4px;right:4px;top:60px;grid-template-columns:1fr;max-height:calc(100% - 120px);overflow:auto}#inv .ih{grid-column:1}
-    #gear{grid-template-columns:repeat(7,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
+    #gear{grid-template-columns:repeat(9,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
     #chat{width:200px}#log{height:58px}#chat .tabs b{padding:1px 4px}
     #mm canvas{width:96px;height:72px}#stats{display:none}#mm .mmi span:last-child{display:none}
     #quest{top:100px;width:104px;font-size:9px}#quest .qw{display:none}
