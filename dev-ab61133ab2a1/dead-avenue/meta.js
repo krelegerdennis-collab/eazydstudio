@@ -73,9 +73,22 @@ export const MAPS = {
       lampA: 0x9fffd8, lampB: 0xd0a0ff, facades: ['#2a4a40', '#3a4540', '#30403a', '#3a4a5c', '#2a3840', '#424d4a'],
     },
   },
+  // level 2: where the starship from Neon Avenue lands. Unlocks after the first Neon Avenue win.
+  moon: {
+    name: 'LUNAR GATE', mode: 'mission', modeName: 'LEVEL 2', time: 11 * 60, zEnd: -112, world: 'moon', unlock: 'avenue',
+    text: 'The starship lands in an open moon crater. Power 4 beacons around the base, then bring down the Moon Warden. Low gravity: your star dash goes further.',
+    theme: {
+      fog: 0x070912, hemi: 0x7a88b8,
+      sky: ['#000002', '#010208', '#050816', '#0e1428', '#2a3656', '#0a0c12'],
+      planet: ['#d8f4ff', '#3a9ae0', '#0b2a52'], ring: '255,170,80', halo: '120,200,255',
+      aurora: ['80,120,200', '120,160,255', '160,140,255'],
+      lampA: 0xd8ecff, lampB: 0x9fffd8, facades: ['#7c818b', '#8a8e96', '#6c727c', '#94979d', '#606670', '#80848a'],
+    },
+  },
 };
 
-// cosmetics: looks only, never power. `supporter: true` items unlock with a Supporter Pack code.
+// cosmetics: looks only. `supporter: true` items unlock with a Supporter Pack code.
+// The pack also gives +10% stardust and +1 card reroll per run (game.js: SUP_DUST, G.rerolls); never combat power.
 export const JACKETS = {
   standard: { name: 'STANDARD', text: "Your fighter's own colours." },
   solar:    { name: 'SOLAR GOLD', text: 'Gold-trimmed lion jacket.', supporter: true, look: { shirt: 0xb8862a, pants: 0x241a08, streak: 0xffd27a, accent: 0xffc24a }, glow: 0xff9a1a },
@@ -88,7 +101,7 @@ export const TRAILS = {
   nebula: { name: 'NEBULA TRAIL', text: 'Violet and pink stardust.', supporter: true, col: [0.85, 0.45, 1] },
 };
 // where the Supporter Pack is sold; empty = no "get it" link shown in the hub
-export const SUPPORTER_URL = '';
+export const SUPPORTER_URL = 'https://eazyd667.gumroad.com/l/stardust-avenue-supporter';
 // SHA-256 of valid codes (uppercase, dashes and spaces removed). The codes themselves are not in the source.
 const CODE_HASHES = ['783ff210cfce3181fc6a217a812c256fb6b6ec53e15dd638fffb5d2fd529827c'];
 export async function checkCode(code) {

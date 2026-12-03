@@ -1,2 +1,2 @@
-Star Patience, build 2026-11-29
-eazydstudio-star-patience @ f628c1e
+Star Patience, build 2026-12-03
+eazydstudio-star-patience @ 5f5b7a3

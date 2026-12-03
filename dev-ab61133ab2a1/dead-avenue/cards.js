@@ -29,7 +29,7 @@ export const CARDS = [
   { id: 'second',    line: 'aegis',   rarity: 'epic',   max: 1, name: 'Second Wind',     text: 'Once per checkpoint, survive a lethal hit with 30% HP' },
   { id: 'pockets',   line: 'polaris', rarity: 'common', max: 2, name: 'Deep Pockets',    text: '+30% magazine size' },
   { id: 'scavenger', line: 'polaris', rarity: 'common', max: 2, name: 'Scavenger',       text: 'Ammo and medkits drop 1.5× as often' },
-  { id: 'bandit',    line: 'polaris', rarity: 'rare',   max: 1, name: 'Time Bandit',     text: '+30 s on the clock per generator part' },
+  { id: 'bandit',    line: 'polaris', rarity: 'rare',   max: 1, name: 'Time Bandit',     text: '+30 s on the clock per star core (mission)' },
   { id: 'volatile',  line: 'nova',    rarity: 'epic',   max: 2, name: 'Volatile',        text: '15% of Hollows explode when they die' },
   { id: 'incend',    line: 'nova',    rarity: 'epic',   max: 1, name: 'Incendiary',      text: 'Shots set Hollows on star-fire' },
   { id: 'turret',    line: 'nova',    rarity: 'epic',   max: 2, name: 'Star Turret',     text: 'A satellite drone shoots the nearest Hollow' },

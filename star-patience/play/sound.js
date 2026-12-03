@@ -102,6 +102,13 @@ export const sfx = {
     [0, 2, 4, 5, 7, 10].forEach((n, k) => tone(note(n), k * 0.11, 0.9, { vol: 0.12 }));
     tone(note(10) * 2, 0.7, 1.4, { vol: 0.05 });
   },
+  // een canasta: een klein feestakkoord met een glinster erachter
+  canasta() {
+    [0, 2, 4, 5, 7].forEach((n, k) => tone(note(n + 3), k * 0.08, 0.8, { vol: 0.1 }));
+    tone(note(12), 0.42, 1.3, { vol: 0.08 });
+    tone(note(14), 0.48, 1.2, { vol: 0.05 });
+    noise(0.35, 0.6, { vol: 0.08, freq: 6000, to: 9000, q: 0.7 });
+  },
   star() {
     [12, 14, 17].forEach((n, k) => tone(note(n), k * 0.07, 0.6, { vol: 0.07 }));
   },
