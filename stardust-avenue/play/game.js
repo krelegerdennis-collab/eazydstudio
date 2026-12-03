@@ -50,8 +50,10 @@ const runeLvl = w => (P.wkills[w] >= RUNES[2] ? 3 : P.wkills[w] >= RUNES[1] ? 2 
 
 // ---------------------------------------------------------------- renderer / scene
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_TOUCH, powerPreference: 'high-performance' });
+const PR_MAX = Math.min(devicePixelRatio, IS_TOUCH ? 1.25 : 1.5);
+renderer.setPixelRatio(PR_MAX);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -59,7 +61,6 @@ renderer.toneMappingExposure = 1.2;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(TH.fog, 0.014);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
-const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), IS_TOUCH ? 0.5 : 0.6, 0.35, 0.85);
@@ -79,7 +80,7 @@ addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(TH.hemi, 0x0a0c18, 0.85); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa9b8ff, 0.5);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 90 });
 moon.shadow.bias = -0.0008;
 scene.add(moon, moon.target);
@@ -1016,15 +1017,31 @@ addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
 canvas.addEventListener('wheel', e => { if (G.state === 'play') cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 const stickL = $('stickL'), stickR = $('stickR');
+function touchMode() { touch.on = true; document.body.classList.add('touch'); $('sticks').classList.remove('hidden'); }
+if (IS_TOUCH) touchMode();
 function setStick(el, s) {
   if (!s) { el.classList.remove('on'); return; }
   el.classList.add('on'); el.style.left = s.sx + 'px'; el.style.top = s.sy + 'px';
-  const dx = clamp(s.x - s.sx, -50, 50), dy = clamp(s.y - s.sy, -50, 50);
+  let dx = s.x - s.sx, dy = s.y - s.sy; const d = Math.hypot(dx, dy);
+  if (d > 50) { dx *= 50 / d; dy *= 50 / d; }
   el.firstElementChild.style.transform = `translate(${dx}px,${dy}px)`;
 }
+// a stick's centre follows the thumb once it slides past the rim, so the thumb never runs out of room
+function follow(s) {
+  const dx = s.x - s.sx, dy = s.y - s.sy, d = Math.hypot(dx, dy);
+  if (d > 80) { s.sx = s.x - dx / d * 80; s.sy = s.y - dy / d * 80; }
+}
+const FS_OK = !!(document.documentElement.requestFullscreen && document.fullscreenEnabled);
+function goFullscreen() {
+  if (!FS_OK || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+    try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+  }).catch(() => {});
+}
+function buzz(ms) { if (IS_TOUCH && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
 canvas.addEventListener('touchstart', e => {
   e.preventDefault(); Sfx.init();
-  if (!touch.on) { touch.on = true; document.body.classList.add('touch'); $('sticks').classList.remove('hidden'); }
+  if (!touch.on) touchMode();
   for (const t of e.changedTouches) {
     const s = { id: t.identifier, sx: t.clientX, sy: t.clientY, x: t.clientX, y: t.clientY };
     if (t.clientX < innerWidth / 2 && !touch.move) touch.move = s; else if (!touch.aim) touch.aim = s;
@@ -1033,7 +1050,7 @@ canvas.addEventListener('touchstart', e => {
 }, { passive: false });
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  for (const t of e.changedTouches) for (const s of [touch.move, touch.aim]) if (s && s.id === t.identifier) { s.x = t.clientX; s.y = t.clientY; }
+  for (const t of e.changedTouches) for (const s of [touch.move, touch.aim]) if (s && s.id === t.identifier) { s.x = t.clientX; s.y = t.clientY; follow(s); }
   setStick(stickL, touch.move); setStick(stickR, touch.aim);
 }, { passive: false });
 const endTouch = e => {
@@ -1046,6 +1063,8 @@ const endTouch = e => {
 canvas.addEventListener('touchend', endTouch); canvas.addEventListener('touchcancel', endTouch);
 $('weapon').addEventListener('click', () => { if (G.state === 'play') cycleWeapon(1); });
 $('pauseBtn').addEventListener('click', () => { if (G.state === 'play') pause(); });
+$('fsBtn').classList.toggle('hidden', !FS_OK);
+$('fsBtn').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFullscreen(); });
 for (const [id, fn] of [['abDash', () => starDash()], ['abRoar', () => lionRoar()], ['abNade', () => throwNade()]]) {
   $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false });
   $(id).addEventListener('mousedown', e => { e.stopPropagation(); fn(); });
@@ -1238,7 +1257,7 @@ function gainXp(n) {
 }
 function hurtPlayer(dmg) {
   if (P.dead || P.invT > 0) return;
-  P.hp -= dmg * stat.taken(); G.hurt = 1; G.shake = Math.max(G.shake, 0.35); Sfx.hurt();
+  P.hp -= dmg * stat.taken(); G.hurt = 1; G.shake = Math.max(G.shake, 0.35); Sfx.hurt(); buzz(35);
   burst(P.x, 1.2, P.z, rand(-1, 1), rand(-1, 1), 6, [0.6, 0.02, 0.03]);
   if (Math.random() < 0.5) addDecal(P.x + rand(-0.5, 0.5), P.z + rand(-0.5, 0.5), rand(0.4, 0.8));
   if (pk('shock') && G.shockCd <= 0) { G.shockCd = 8; shockwave(4.5, 25); }
@@ -1857,7 +1876,7 @@ document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click',
   if (a === 'restart') restart();
   if (a === 'hub') toHub();
 }));
-$('startBtn').addEventListener('click', () => { Sfx.init(); openHub(); });
+$('startBtn').addEventListener('click', () => { Sfx.init(); if (IS_TOUCH) goFullscreen(); openHub(); });
 // ---------------------------------------------------------------- hub: character, armory, map
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function openHub() { G.state = 'hub'; renderHub(); show('hub'); }
@@ -1957,13 +1976,26 @@ function resolveCircle(p, r) {
 function animLegs(h, ph, amt) {
   h.legL.rotation.x = Math.sin(ph) * 0.6 * amt; h.legR.rotation.x = -Math.sin(ph) * 0.6 * amt;
 }
+// touch: snap the aim to the enemy closest to the stick direction (within ~22 degrees and 20 m)
+function aimAssist(a) {
+  let best = 0.38, out = a;
+  for (const zb of zombies) {
+    if (zb.dead) continue;
+    const dx = zb.x - P.x, dz = zb.z - P.z, d = Math.hypot(dx, dz);
+    if (d > 20 || d < 0.3) continue;
+    let da = Math.abs(Math.atan2(dx, dz) - a); if (da > Math.PI) da = TAU - da;
+    const score = da + d * 0.008;
+    if (score < best) { best = score; out = Math.atan2(dx, dz); }
+  }
+  return out;
+}
 function updatePlayer(dt) {
   let mx = 0, mz = 0;
   if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1;
   if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (touch.move) { mx += clamp((touch.move.x - touch.move.sx) / 50, -1, 1); mz += clamp((touch.move.y - touch.move.sy) / 50, -1, 1); }
   let len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; len = 1; }
-  const sprint = (keys.ShiftLeft || keys.ShiftRight || (touch.move && Math.hypot(touch.move.x - touch.move.sx, touch.move.y - touch.move.sy) > 70)) && P.stamina > 1 && len > 0.2;
+  const sprint = (keys.ShiftLeft || keys.ShiftRight || (touch.move && Math.hypot(touch.move.x - touch.move.sx, touch.move.y - touch.move.sy) > 64)) && P.stamina > 1 && len > 0.2;
   const spd = (sprint ? 7.2 : 4.6) * stat.speed() * (fieldAt(P.x, P.z) ? 0.8 : 1);
   P.stamina = sprint ? Math.max(0, P.stamina - dt * 30 * Math.pow(0.7, pk('adrenal'))) : Math.min(100, P.stamina + dt * 16);
   P.lastMove = len > 0.2 ? [mx / len, mz / len] : null;
@@ -1981,7 +2013,7 @@ function updatePlayer(dt) {
   if (touch.on) {
     if (touch.aim) {
       const dx = touch.aim.x - touch.aim.sx, dy = touch.aim.y - touch.aim.sy;
-      if (Math.hypot(dx, dy) > 14) { P.aim = Math.atan2(dx, dy); firing = true; }
+      if (Math.hypot(dx, dy) > 14) { P.aim = aimAssist(Math.atan2(dx, dy)); firing = true; }
     } else if (len > 0.2) P.aim = angLerp(P.aim, Math.atan2(mx, mz), 0.2);
   } else {
     ndc.set(mouse.x / innerWidth * 2 - 1, -(mouse.y / innerHeight) * 2 + 1);
@@ -2198,7 +2230,8 @@ function updateCamera(dt, snap = false) {
   const k = snap ? 1 : 1 - Math.pow(0.02, dt);
   const portrait = camera.aspect < 0.8;
   camLook.x = lerp(camLook.x, tx, k); camLook.z = lerp(camLook.z, tz, k); camLook.y = 0;
-  camPos.set(camLook.x, portrait ? 27 : 30, camLook.z + (portrait ? 11 : 19));
+  const zoom = !portrait && innerHeight < 500 ? 0.8 : 1;   // phones held sideways: closer camera, bigger fighters
+  camPos.set(camLook.x, portrait ? 27 : 30 * zoom, camLook.z + (portrait ? 11 : 19 * zoom));
   // cinematic title shot: low in the street, looking up at the ringed planet
   titlePos.set(Math.sin(G.t * 0.12) * 2.2, 2.6 + Math.sin(G.t * 0.2) * 0.3, P.z + 7);
   titleLook.set(Math.sin(G.t * 0.1) * 1.5, portrait ? 11 : 9.5, P.z - 40);
@@ -2293,9 +2326,25 @@ updateCamera(0, true);
 if (location.hash.startsWith('#go')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} start(); }
 
 const clock = new THREE.Clock();
+// adaptive quality: when a run stays under ~42 fps, lower the render resolution step by step, then drop bloom
+const Q = { acc: 0, n: 0, lvl: 0 };
+function adaptQuality(raw) {
+  if (G.state !== 'play' || raw > 0.5) { Q.acc = Q.n = 0; return; }
+  Q.acc += raw; Q.n++;
+  if (Q.acc < 2.5) return;
+  const fps = Q.n / Q.acc; Q.acc = Q.n = 0;
+  if (fps < 42 && Q.lvl < 4) { Q.lvl++; applyQuality(); }
+}
+function applyQuality() {
+  renderer.setPixelRatio(Math.max(0.6, PR_MAX - Math.min(Q.lvl, 3) * 0.2));
+  bloom.enabled = Q.lvl < 4;
+  resize();
+}
 function frame() {
   requestAnimationFrame(frame);
-  tick(Math.min(clock.getDelta(), 0.05));
+  const raw = clock.getDelta();
+  adaptQuality(raw);
+  tick(Math.min(raw, 0.05));
 }
 function tick(dt) {
   G.t += dt;
@@ -2356,7 +2405,7 @@ function botStep() {
   if (best && P.cur !== best && P.reloadT <= 0 && (best !== 'rail' || close < 2)) switchTo(best);
   if (G.state === 'cards') chooseCard(0);
 }
-if (LOCAL) window.__game = { botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
+if (LOCAL) window.__game = { Q, applyQuality, aimAssist, touch, botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
 
 // ---------------------------------------------------------------- dev: posed screenshots (?dev&shot=name on localhost, used by tools/make_shots.py)
 function runShot(name) {

@@ -75,7 +75,8 @@ export const MAPS = {
   },
 };
 
-// cosmetics: looks only, never power. `supporter: true` items unlock with a Supporter Pack code.
+// cosmetics: looks only. `supporter: true` items unlock with a Supporter Pack code.
+// The pack also gives +10% stardust and +1 card reroll per run (game.js: SUP_DUST, G.rerolls); never combat power.
 export const JACKETS = {
   standard: { name: 'STANDARD', text: "Your fighter's own colours." },
   solar:    { name: 'SOLAR GOLD', text: 'Gold-trimmed lion jacket.', supporter: true, look: { shirt: 0xb8862a, pants: 0x241a08, streak: 0xffd27a, accent: 0xffc24a }, glow: 0xff9a1a },
@@ -88,7 +89,7 @@ export const TRAILS = {
   nebula: { name: 'NEBULA TRAIL', text: 'Violet and pink stardust.', supporter: true, col: [0.85, 0.45, 1] },
 };
 // where the Supporter Pack is sold; empty = no "get it" link shown in the hub
-export const SUPPORTER_URL = '';
+export const SUPPORTER_URL = 'https://eazyd667.gumroad.com/l/stardust-avenue-supporter';
 // SHA-256 of valid codes (uppercase, dashes and spaces removed). The codes themselves are not in the source.
 const CODE_HASHES = ['783ff210cfce3181fc6a217a812c256fb6b6ec53e15dd638fffb5d2fd529827c'];
 export async function checkCode(code) {

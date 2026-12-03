@@ -1,24 +1,25 @@
-// Dead Avenue — top-down zombie shooter prototype (EazyD Studio). Three.js r170.
+// Stardust Avenue (project folder: dead-avenue) — top-down zombie shooter (EazyD Studio). Three.js r170.
 import * as THREE from 'three';
 import { EffectComposer } from './lib/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/addons/postprocessing/OutputPass.js';
-import { CARD, LINES, drawCards, lineCount } from './cards.js?v=2';
-import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=2';
+import { CARD, LINES, drawCards, lineCount } from './cards.js?v=3';
+import { CHARS, ARMORY, MAPS, MAX_UP, upCost, upDmg, upMag, loadSave, storeSave, JACKETS, TRAILS, SUPPORTER_URL, checkCode } from './meta.js?v=5';
 
 // ---------------------------------------------------------------- run config (character, map, loadout)
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), QS = new URLSearchParams(location.search), DEV = LOCAL && QS.has('dev');
 const SAVE = loadSave();
 { // selection can also travel in the hash (#go=char,map,secondary) when storage is blocked
   const m = /^#go=([a-z]+),([a-z]+),([a-z]*)$/.exec(location.hash);
-  const ok = m && CHARS[m[1]] && MAPS[m[2]] && (SAVE.chars[m[1]] || /[?&]dev/.test(location.search)) && (!m[3] || (SAVE.weapons[m[3]] && (SAVE.weapons[m[3]].own || /[?&]dev/.test(location.search))));
+  const ok = m && CHARS[m[1]] && MAPS[m[2]] && (SAVE.chars[m[1]] || DEV) && (!m[3] || (SAVE.weapons[m[3]] && (SAVE.weapons[m[3]].own || DEV)));
   if (ok) SAVE.sel = { char: m[1], map: m[2], secondary: m[3] || null };
 }
 const selKey = () => JSON.stringify([SAVE.sel, SAVE.cos.jacket]);
 const LOADED_SEL = selKey();
 const MAP = MAPS[SAVE.sel.map], CHAR = CHARS[SAVE.sel.char], TH = MAP.theme, MODE = MAP.mode;
 const RIFT_GOAL = 6;
-const JACKET = JACKETS[SAVE.cos.jacket] || JACKETS.standard, LOOK = { ...CHAR.look, ...(JACKET.look || {}) };
+const JACKET = (DEV && JACKETS[QS.get('jacket')]) || JACKETS[SAVE.cos.jacket] || JACKETS.standard, LOOK = { ...CHAR.look, ...(JACKET.look || {}) };
 document.body.classList.add('mode-' + MODE);
 
 // ---------------------------------------------------------------- helpers
@@ -49,8 +50,10 @@ const runeLvl = w => (P.wkills[w] >= RUNES[2] ? 3 : P.wkills[w] >= RUNES[1] ? 2 
 
 // ---------------------------------------------------------------- renderer / scene
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_TOUCH, powerPreference: 'high-performance' });
+const PR_MAX = Math.min(devicePixelRatio, IS_TOUCH ? 1.25 : 1.5);
+renderer.setPixelRatio(PR_MAX);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -58,7 +61,6 @@ renderer.toneMappingExposure = 1.2;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(TH.fog, 0.014);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
-const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), IS_TOUCH ? 0.5 : 0.6, 0.35, 0.85);
@@ -78,7 +80,7 @@ addEventListener('resize', resize); resize();
 const hemi = new THREE.HemisphereLight(TH.hemi, 0x0a0c18, 0.85); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa9b8ff, 0.5);
 moon.castShadow = true;
-moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
 Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 1, far: 90 });
 moon.shadow.bias = -0.0008;
 scene.add(moon, moon.target);
@@ -1015,15 +1017,31 @@ addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
 canvas.addEventListener('wheel', e => { if (G.state === 'play') cycleWeapon(e.deltaY > 0 ? 1 : -1); }, { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 const stickL = $('stickL'), stickR = $('stickR');
+function touchMode() { touch.on = true; document.body.classList.add('touch'); $('sticks').classList.remove('hidden'); }
+if (IS_TOUCH) touchMode();
 function setStick(el, s) {
   if (!s) { el.classList.remove('on'); return; }
   el.classList.add('on'); el.style.left = s.sx + 'px'; el.style.top = s.sy + 'px';
-  const dx = clamp(s.x - s.sx, -50, 50), dy = clamp(s.y - s.sy, -50, 50);
+  let dx = s.x - s.sx, dy = s.y - s.sy; const d = Math.hypot(dx, dy);
+  if (d > 50) { dx *= 50 / d; dy *= 50 / d; }
   el.firstElementChild.style.transform = `translate(${dx}px,${dy}px)`;
 }
+// a stick's centre follows the thumb once it slides past the rim, so the thumb never runs out of room
+function follow(s) {
+  const dx = s.x - s.sx, dy = s.y - s.sy, d = Math.hypot(dx, dy);
+  if (d > 80) { s.sx = s.x - dx / d * 80; s.sy = s.y - dy / d * 80; }
+}
+const FS_OK = !!(document.documentElement.requestFullscreen && document.fullscreenEnabled);
+function goFullscreen() {
+  if (!FS_OK || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+    try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+  }).catch(() => {});
+}
+function buzz(ms) { if (IS_TOUCH && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
 canvas.addEventListener('touchstart', e => {
   e.preventDefault(); Sfx.init();
-  if (!touch.on) { touch.on = true; document.body.classList.add('touch'); $('sticks').classList.remove('hidden'); }
+  if (!touch.on) touchMode();
   for (const t of e.changedTouches) {
     const s = { id: t.identifier, sx: t.clientX, sy: t.clientY, x: t.clientX, y: t.clientY };
     if (t.clientX < innerWidth / 2 && !touch.move) touch.move = s; else if (!touch.aim) touch.aim = s;
@@ -1032,7 +1050,7 @@ canvas.addEventListener('touchstart', e => {
 }, { passive: false });
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  for (const t of e.changedTouches) for (const s of [touch.move, touch.aim]) if (s && s.id === t.identifier) { s.x = t.clientX; s.y = t.clientY; }
+  for (const t of e.changedTouches) for (const s of [touch.move, touch.aim]) if (s && s.id === t.identifier) { s.x = t.clientX; s.y = t.clientY; follow(s); }
   setStick(stickL, touch.move); setStick(stickR, touch.aim);
 }, { passive: false });
 const endTouch = e => {
@@ -1045,6 +1063,8 @@ const endTouch = e => {
 canvas.addEventListener('touchend', endTouch); canvas.addEventListener('touchcancel', endTouch);
 $('weapon').addEventListener('click', () => { if (G.state === 'play') cycleWeapon(1); });
 $('pauseBtn').addEventListener('click', () => { if (G.state === 'play') pause(); });
+$('fsBtn').classList.toggle('hidden', !FS_OK);
+$('fsBtn').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFullscreen(); });
 for (const [id, fn] of [['abDash', () => starDash()], ['abRoar', () => lionRoar()], ['abNade', () => throwNade()]]) {
   $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false });
   $(id).addEventListener('mousedown', e => { e.stopPropagation(); fn(); });
@@ -1053,7 +1073,7 @@ const cross = $('cross');
 
 // ---------------------------------------------------------------- game state
 const G = { state: 'title', time: MISSION_TIME, gears: 0, kills: 0, spawnT: 4, shake: 0, hurt: 0, cp: null, t: 0, popupT: 0, deadT: 0,
-  pendingCards: 0, slowT: 0, rerolls: 1, novaKills: 0, blasts: [], shockCd: 0, hand: [], roar: 0, roarSlow: 0, flash: 0,
+  pendingCards: 0, slowT: 0, rerolls: 1 + (SAVE.supporter ? 1 : 0), novaKills: 0, blasts: [], shockCd: 0, hand: [], roar: 0, roarSlow: 0, flash: 0,
   finale: false, sealed: 0, boss: null, winT: 0, riftT: 3, wave: 1, banked: false, nadeT: 0, bossSpawned: false };
 const ROAR_NEED = 220;
 function resetPlayer() {
@@ -1237,7 +1257,7 @@ function gainXp(n) {
 }
 function hurtPlayer(dmg) {
   if (P.dead || P.invT > 0) return;
-  P.hp -= dmg * stat.taken(); G.hurt = 1; G.shake = Math.max(G.shake, 0.35); Sfx.hurt();
+  P.hp -= dmg * stat.taken(); G.hurt = 1; G.shake = Math.max(G.shake, 0.35); Sfx.hurt(); buzz(35);
   burst(P.x, 1.2, P.z, rand(-1, 1), rand(-1, 1), 6, [0.6, 0.02, 0.03]);
   if (Math.random() < 0.5) addDecal(P.x + rand(-0.5, 0.5), P.z + rand(-0.5, 0.5), rand(0.4, 0.8));
   if (pk('shock') && G.shockCd <= 0) { G.shockCd = 8; shockwave(4.5, 25); }
@@ -1773,13 +1793,14 @@ function bankDust(won) {
   if (G.banked) return G.bankedDust;
   G.banked = true;
   let d = G.kills + tier() * 20 + (won ? 150 : 0) + (MODE === 'survival' ? Math.floor(elapsed() / 6) : 0);
-  d = Math.round(d);
+  d = Math.round(d * SUP_DUST());
   SAVE.dust += d; SAVE.runs++;
   if (won) { SAVE.wins[SAVE.sel.map] = (SAVE.wins[SAVE.sel.map] || 0) + 1; const t = Math.floor(elapsed()); if (MODE !== 'survival' && (!SAVE.best[SAVE.sel.map] || t < SAVE.best[SAVE.sel.map])) SAVE.best[SAVE.sel.map] = t; }
   storeSave(SAVE); G.bankedDust = d;
   return d;
 }
-const previewDust = () => Math.round(G.kills + tier() * 20 + (MODE === 'survival' ? Math.floor(elapsed() / 6) : 0));
+const SUP_DUST = () => (SAVE.supporter ? 1.1 : 1);   // Supporter Pack: +10% stardust and +1 reroll, no combat power
+const previewDust = () => Math.round((G.kills + tier() * 20 + (MODE === 'survival' ? Math.floor(elapsed() / 6) : 0)) * SUP_DUST());
 function startFinale() {
   G.finale = true; saveCheckpoint(); spawnBoss();
   for (let i = 0; i < 2; i++) spawnGroup(5);
@@ -1855,7 +1876,7 @@ document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click',
   if (a === 'restart') restart();
   if (a === 'hub') toHub();
 }));
-$('startBtn').addEventListener('click', () => { Sfx.init(); openHub(); });
+$('startBtn').addEventListener('click', () => { Sfx.init(); if (IS_TOUCH) goFullscreen(); openHub(); });
 // ---------------------------------------------------------------- hub: character, armory, map
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 function openHub() { G.state = 'hub'; renderHub(); show('hub'); }
@@ -1888,7 +1909,7 @@ function renderHub() {
     return `<button class="hcard sm${sel ? ' sel' : ''}${own ? '' : ' locked'}" data-trail="${k}" style="--lc:${c}"><em>TRAIL</em><b>${t.name}</b><p>${t.text}</p><span class="tag">${tagFor(t, own, sel)}</span></button>`;
   }).join('');
   $('supBox').classList.toggle('owned', SAVE.supporter);
-  $('supState').textContent = SAVE.supporter ? '★ SUPPORTER · thank you!' : 'Supporter Pack: 2 jackets + 2 trails. Looks only, no extra power.';
+  $('supState').textContent = SAVE.supporter ? '★ SUPPORTER · +10% stardust · +1 reroll · thank you!' : 'Supporter Pack: 2 jackets, 2 trails, +10% stardust and +1 card reroll per run.';
   $('supLink').classList.toggle('hidden', !SUPPORTER_URL || SAVE.supporter); if (SUPPORTER_URL) $('supLink').href = SUPPORTER_URL;
   $('supBadge').classList.toggle('hidden', !SAVE.supporter);
 }
@@ -1955,17 +1976,30 @@ function resolveCircle(p, r) {
 function animLegs(h, ph, amt) {
   h.legL.rotation.x = Math.sin(ph) * 0.6 * amt; h.legR.rotation.x = -Math.sin(ph) * 0.6 * amt;
 }
+// touch: snap the aim to the enemy closest to the stick direction (within ~22 degrees and 20 m)
+function aimAssist(a) {
+  let best = 0.38, out = a;
+  for (const zb of zombies) {
+    if (zb.dead) continue;
+    const dx = zb.x - P.x, dz = zb.z - P.z, d = Math.hypot(dx, dz);
+    if (d > 20 || d < 0.3) continue;
+    let da = Math.abs(Math.atan2(dx, dz) - a); if (da > Math.PI) da = TAU - da;
+    const score = da + d * 0.008;
+    if (score < best) { best = score; out = Math.atan2(dx, dz); }
+  }
+  return out;
+}
 function updatePlayer(dt) {
   let mx = 0, mz = 0;
   if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1;
   if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
   if (touch.move) { mx += clamp((touch.move.x - touch.move.sx) / 50, -1, 1); mz += clamp((touch.move.y - touch.move.sy) / 50, -1, 1); }
   let len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; len = 1; }
-  const sprint = (keys.ShiftLeft || keys.ShiftRight || (touch.move && Math.hypot(touch.move.x - touch.move.sx, touch.move.y - touch.move.sy) > 70)) && P.stamina > 1 && len > 0.2;
+  const sprint = (keys.ShiftLeft || keys.ShiftRight || (touch.move && Math.hypot(touch.move.x - touch.move.sx, touch.move.y - touch.move.sy) > 64)) && P.stamina > 1 && len > 0.2;
   const spd = (sprint ? 7.2 : 4.6) * stat.speed() * (fieldAt(P.x, P.z) ? 0.8 : 1);
   P.stamina = sprint ? Math.max(0, P.stamina - dt * 30 * Math.pow(0.7, pk('adrenal'))) : Math.min(100, P.stamina + dt * 16);
   P.lastMove = len > 0.2 ? [mx / len, mz / len] : null;
-  const trail = TRAILS[SAVE.cos.trail];
+  const trail = (DEV && TRAILS[QS.get('trail')]) || TRAILS[SAVE.cos.trail];
   if (trail && trail.col && len > 0.2 && Math.random() < dt * 28) stardust(P.x - mx * 0.3, rand(0.15, 0.7), P.z - mz * 0.3, 1, 0.5, 0.25, trail.col);
   if (P.dashT > 0) {
     const step = Math.min(P.dashT, dt); P.dashT -= dt;
@@ -1979,7 +2013,7 @@ function updatePlayer(dt) {
   if (touch.on) {
     if (touch.aim) {
       const dx = touch.aim.x - touch.aim.sx, dy = touch.aim.y - touch.aim.sy;
-      if (Math.hypot(dx, dy) > 14) { P.aim = Math.atan2(dx, dy); firing = true; }
+      if (Math.hypot(dx, dy) > 14) { P.aim = aimAssist(Math.atan2(dx, dy)); firing = true; }
     } else if (len > 0.2) P.aim = angLerp(P.aim, Math.atan2(mx, mz), 0.2);
   } else {
     ndc.set(mouse.x / innerWidth * 2 - 1, -(mouse.y / innerHeight) * 2 + 1);
@@ -2196,7 +2230,8 @@ function updateCamera(dt, snap = false) {
   const k = snap ? 1 : 1 - Math.pow(0.02, dt);
   const portrait = camera.aspect < 0.8;
   camLook.x = lerp(camLook.x, tx, k); camLook.z = lerp(camLook.z, tz, k); camLook.y = 0;
-  camPos.set(camLook.x, portrait ? 27 : 30, camLook.z + (portrait ? 11 : 19));
+  const zoom = !portrait && innerHeight < 500 ? 0.8 : 1;   // phones held sideways: closer camera, bigger fighters
+  camPos.set(camLook.x, portrait ? 27 : 30 * zoom, camLook.z + (portrait ? 11 : 19 * zoom));
   // cinematic title shot: low in the street, looking up at the ringed planet
   titlePos.set(Math.sin(G.t * 0.12) * 2.2, 2.6 + Math.sin(G.t * 0.2) * 0.3, P.z + 7);
   titleLook.set(Math.sin(G.t * 0.1) * 1.5, portrait ? 11 : 9.5, P.z - 40);
@@ -2291,9 +2326,25 @@ updateCamera(0, true);
 if (location.hash.startsWith('#go')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} start(); }
 
 const clock = new THREE.Clock();
+// adaptive quality: when a run stays under ~42 fps, lower the render resolution step by step, then drop bloom
+const Q = { acc: 0, n: 0, lvl: 0 };
+function adaptQuality(raw) {
+  if (G.state !== 'play' || raw > 0.5) { Q.acc = Q.n = 0; return; }
+  Q.acc += raw; Q.n++;
+  if (Q.acc < 2.5) return;
+  const fps = Q.n / Q.acc; Q.acc = Q.n = 0;
+  if (fps < 42 && Q.lvl < 4) { Q.lvl++; applyQuality(); }
+}
+function applyQuality() {
+  renderer.setPixelRatio(Math.max(0.6, PR_MAX - Math.min(Q.lvl, 3) * 0.2));
+  bloom.enabled = Q.lvl < 4;
+  resize();
+}
 function frame() {
   requestAnimationFrame(frame);
-  tick(Math.min(clock.getDelta(), 0.05));
+  const raw = clock.getDelta();
+  adaptQuality(raw);
+  tick(Math.min(raw, 0.05));
 }
 function tick(dt) {
   G.t += dt;
@@ -2354,4 +2405,36 @@ function botStep() {
   if (best && P.cur !== best && P.reloadT <= 0 && (best !== 'rail' || close < 2)) switchTo(best);
   if (G.state === 'cards') chooseCard(0);
 }
-window.__game = { botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
+if (LOCAL) window.__game = { Q, applyQuality, aimAssist, touch, botStep, SAVE, MODE, spawnBoss, startFinale, openHub, storeSave, startEvent, rifts, orbs, meteors, FIELDS, fieldAt, G, P, zombies, pickups, corpses, spawnZombie, keys, mouse, gainXp, chooseCard, rerollCards, CARD, motes, starDash, lionRoar, ROAR_NEED, throwNade, nades, runeLvl, WEAPONS, obstacles, aimAt(x, z) { const v = new THREE.Vector3(x, 1.2, z).project(camera); mouse.x = (v.x + 1) / 2 * innerWidth; mouse.y = (1 - v.y) / 2 * innerHeight; }, step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); } };
+
+// ---------------------------------------------------------------- dev: posed screenshots (?dev&shot=name on localhost, used by tools/make_shots.py)
+function runShot(name) {
+  G.noPause = true; G.noRender = true;
+  const sim = n => { for (let i = 0; i < n; i++) { if (G.state === 'cards') chooseCard(0); botStep(); tick(1 / 30); P.hp = P.maxHp; } };
+  const pose = () => { keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.ShiftLeft = false; mouse.down = false; P.invT = 0; pm.body.visible = true; };
+  const loadout = () => { P.owned = [...ORDER]; for (const k of ORDER) if (k !== 'pistol') P.ammo[k] = { mag: stat.mag(WEAPONS[k]), reserve: WEAPONS[k].reserve }; P.perks = { hollow: 2, trigger: 1, skin: 1, pierce: 1, turret: 1 }; P.bonus = ['leo']; P.lvl = 6; P.wkills.pistol = 40; };
+  if (name === 'hero' || name === 'cover') {
+    G.state = 'title'; show(null); $('hud').classList.add('hidden'); cross.style.display = 'none'; $('arrow').style.display = 'none'; $('popup').style.display = 'none';
+    for (let i = 0; i < 90; i++) tick(1 / 30);
+    if (name === 'cover') {
+      const el = document.createElement('div'); el.id = 'shotText';
+      el.innerHTML = '<small>STARDUST AVENUE</small><b>SUPPORTER PACK</b><span>2 JACKETS · 2 TRAILS · +10% STARDUST · +1 REROLL</span>';
+      document.body.appendChild(el);
+    }
+  } else if (name === 'hub') {
+    SAVE.dust = 1240; SAVE.weapons.smg.own = true; SAVE.weapons.pistol.lvl = 2; SAVE.sel.secondary = 'smg'; SAVE.chars.vega = true; openHub();
+  } else {
+    if (G.state !== 'play') start();
+    G.blend = 0; loadout();
+    if (name === 'boss') { P.x = EVAC.x; P.z = EVAC.z + 9; G.gears = 5; updateEvac(); sim(20); startFinale(); sim(150); }
+    else if (name === 'rift') { sim(200); const rf = rifts[0]; if (rf) { P.x = clamp(rf.x + 2, -9, 9); P.z = rf.z + 9; rf.hp = 9e9; sim(160); } }
+    else sim(name === 'cards' ? 500 : 780);
+    if (name === 'combat' || name === 'docks') { for (let i = 0; i < 9; i++) spawnZombie(P.x + rand(-6, 6), P.z - rand(3, 8), pickType(), true); G.roar = ROAR_NEED; sim(12); lionRoar(); for (let i = 0; i < 9; i++) tick(1 / 30); }
+    if (name === 'cards') { G.pendingCards = 1; G.slowT = 0; openCards(); }
+    pose();
+  }
+  G.noRender = false; tick(0.001);
+  if (name !== 'cards' && name !== 'hub' && name !== 'hero' && name !== 'cover') G.state = 'pause';
+  document.title = 'shot-ready';
+}
+if (DEV && QS.get('shot')) runShot(QS.get('shot'));

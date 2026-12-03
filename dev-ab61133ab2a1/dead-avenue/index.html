@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="robots" content="noindex,nofollow">
-<title>Dead Avenue (dev)</title>
+<title>Stardust Avenue (dev)</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=010a62a4">
+<link rel="stylesheet" href="style.css?v=89261021">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -42,6 +42,7 @@
     <div id="abNade" class="ab nade"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 4a8 8 0 0 1 8 8M12 20a8 8 0 0 1-8-8M4.5 7.5A8 8 0 0 1 9 4.6M19.5 16.5A8 8 0 0 1 15 19.4"/></svg><span class="abk">G</span><span id="nadeCount" class="abp">2</span></div>
   </div>
   <div id="pauseBtn" title="Pause">II</div>
+  <div id="fsBtn" class="hidden" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></div>
 </div>
 
 <div id="cross"></div>
@@ -51,14 +52,15 @@
 <div id="title" class="screen">
   <svg class="ed" viewBox="0 0 120 120"><defs><radialGradient id="pg" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#9ff4ff"/><stop offset="1" stop-color="#147a9a"/></radialGradient><clipPath id="fr"><rect x="-10" y="66" width="140" height="60" transform="rotate(-14 60 66)"/></clipPath></defs><ellipse cx="60" cy="66" rx="56" ry="15" transform="rotate(-14 60 66)" fill="none" stroke="#ffb347" stroke-width="6"/><circle cx="60" cy="60" r="36" fill="url(#pg)"/><ellipse cx="60" cy="66" rx="56" ry="15" transform="rotate(-14 60 66)" fill="none" stroke="#ffb347" stroke-width="6" clip-path="url(#fr)"/><text x="60" y="72" text-anchor="middle" font-size="34" font-weight="700" fill="#fff" font-family="Bahnschrift,Arial">ED</text><path d="M104 14l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#ffb347"/></svg>
   <p class="runes">ᛖᚨᛉᛃᛞ · ᛋᛏᚨᚱᚠᚨᛚᛚ</p>
-  <h1>DEAD<br>AVENUE</h1>
+  <h1>STARDUST<br>AVENUE</h1>
   <p class="sub">A <b>STARFALL</b> SHOOTER</p>
   <p class="brief">A meteor split the sky. The stardust turned the city into <b>Hollows</b>, but you are <b>Starborn</b>. Pick your fighter, gear up in the armory and take the city back.</p>
   <div class="keys">
     <span><b>WASD</b> move</span><span><b>Mouse</b> aim</span><span><b>Click</b> shoot</span>
     <span><b>Shift</b> sprint</span><span><b>Space</b> star dash</span><span><b>F</b> lion roar</span><span><b>R</b> reload</span><span><b>G</b> gravity grenade</span><span><b>1–4 / Q</b> weapon</span><span><b>M</b> music</span><span><b>Esc</b> pause</span>
   </div>
-  <p class="keys touchOnly">Left thumb: move · Right thumb: aim + fire</p>
+  <p class="keys touchOnly">Left thumb: move · Right thumb: aim and fire · push the left stick far to sprint</p>
+  <p class="keys touchOnly portraitOnly">Turn your phone sideways for the best view</p>
   <button id="startBtn" class="big">PLAY</button>
   <p class="credits">EazyD Studio · dev build · code written with AI (Claude) · Three.js (MIT)</p>
 </div>
@@ -71,7 +73,7 @@
   <div id="hubArms"></div>
   <h3 class="hsec">3 · MAP &amp; MODE</h3>
   <div id="hubMaps" class="hrow"></div>
-  <h3 class="hsec">4 · STYLE <small>looks only · never changes your power</small></h3>
+  <h3 class="hsec">4 · STYLE <small>jackets and trails are looks only</small></h3>
   <div id="hubStyle" class="hrow sm"></div>
   <div id="supBox">
     <span id="supState"></span>
@@ -121,6 +123,6 @@
 
 <div id="sticks" class="hidden"><div id="stickL" class="stick"><i></i></div><div id="stickR" class="stick"><i></i></div></div>
 
-<script type="module" src="game.js?v=010a62a4"></script>
+<script type="module" src="game.js?v=89261021"></script>
 </body>
 </html>

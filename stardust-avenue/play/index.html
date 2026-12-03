@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Stardust Avenue</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=7bf1b2aa">
+<link rel="stylesheet" href="style.css?v=89261021">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -42,6 +42,7 @@
     <div id="abNade" class="ab nade"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 4a8 8 0 0 1 8 8M12 20a8 8 0 0 1-8-8M4.5 7.5A8 8 0 0 1 9 4.6M19.5 16.5A8 8 0 0 1 15 19.4"/></svg><span class="abk">G</span><span id="nadeCount" class="abp">2</span></div>
   </div>
   <div id="pauseBtn" title="Pause">II</div>
+  <div id="fsBtn" class="hidden" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></div>
 </div>
 
 <div id="cross"></div>
@@ -58,9 +59,10 @@
     <span><b>WASD</b> move</span><span><b>Mouse</b> aim</span><span><b>Click</b> shoot</span>
     <span><b>Shift</b> sprint</span><span><b>Space</b> star dash</span><span><b>F</b> lion roar</span><span><b>R</b> reload</span><span><b>G</b> gravity grenade</span><span><b>1–4 / Q</b> weapon</span><span><b>M</b> music</span><span><b>Esc</b> pause</span>
   </div>
-  <p class="keys touchOnly">Left thumb: move · Right thumb: aim + fire</p>
+  <p class="keys touchOnly">Left thumb: move · Right thumb: aim and fire · push the left stick far to sprint</p>
+  <p class="keys touchOnly portraitOnly">Turn your phone sideways for the best view</p>
   <button id="startBtn" class="big">PLAY</button>
-  <p class="credits">EazyD Studio · build 7bf1b2aa · code written with AI (Claude) · Three.js (MIT)</p>
+  <p class="credits">EazyD Studio · build 89261021 · code written with AI (Claude) · Three.js (MIT)</p>
 </div>
 
 <div id="hub" class="screen hidden">
@@ -121,6 +123,6 @@
 
 <div id="sticks" class="hidden"><div id="stickL" class="stick"><i></i></div><div id="stickR" class="stick"><i></i></div></div>
 
-<script type="module" src="game.js?v=7bf1b2aa"></script>
+<script type="module" src="game.js?v=89261021"></script>
 </body>
 </html>
