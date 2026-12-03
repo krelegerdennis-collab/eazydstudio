@@ -218,18 +218,25 @@ async function getJSON(u){try{const r=await fetch(u+"?t="+Date.now(),{cache:"no-
     [[S0,"#8f939c","4 4"],[E,"#5fd4d6",""]].forEach(([a,c,d])=>{if(a.length<2)return;const l=document.createElementNS(NS,"polyline");l.setAttribute("points",a.map(e=>X(e[0])+","+Y(e[1])).join(" "));l.setAttribute("fill","none");l.setAttribute("stroke",c);l.setAttribute("stroke-width","2");if(d)l.setAttribute("stroke-dasharray",d);eq.appendChild(l);});}
 
   const P=(B&&B.positions)||[], tr=(B&&B.trades)||[];
-  const rows=P.map(p=>[esc(p.coin),`${(+p.pnl_pct>=0?"+":"")}${(+p.pnl_pct).toFixed(1)}%`]);
+  const BK=(B&&B.buckets)||{}, bname=b=>(BK[b]&&BK[b].name)||b||"";
+  const rows=P.map(p=>[`${esc(p.coin)}${p.bucket?` <span style="color:var(--muted);font-size:11px">· ${esc(bname(p.bucket))}</span>`:""}`,`${(+p.pnl_pct>=0?"+":"")}${(+p.pnl_pct).toFixed(1)}%`]);
   rows.push(["Cash",`${(+(B&&B.cash_pct)||100).toFixed(0)}%`]);
-  if(tr[0]) rows.push([`Last trade`,`${esc(tr[0].side)} ${esc(tr[0].coin)}`]);
+  if(tr[0]) rows.push([`Last trade`,`${esc(tr[0].side)} ${esc(tr[0].coin)}${tr[0].pnl_pct!=null?` ${(+tr[0].pnl_pct>=0?"+":"")}${(+tr[0].pnl_pct).toFixed(1)}%`:""}`]);
   $("pos").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
-  const ru=B&&B.rule; $("botrule").textContent=ru?`Rule: ${ru.candle_hours}h candles, holds the top ${ru.max_coins} rising Pons coins, ${ru.cost_pct_per_side}% costs per side · paper only`:"Bot data not available yet.";
+  const ru=B&&B.rule;
+  $("botrule").textContent=!ru?"Bot data not available yet."
+    :ru.buckets?`Rule: the ${Object.values(ru.buckets).map(b=>b.coins).join("+")} strongest rising coins from ${Object.values(ru.buckets).map(b=>b.name).join(", ")} (1/${ru.max_coins} each; an empty bucket stays cash), ${ru.candle_hours}h candles, ${ru.cost_pct_per_side}% costs per side · paper only.${ru.buckets.long?" Long.xyz coins are tied to stock tokens, which may not be allowed for real trading in the Netherlands.":""}`
+    :`Rule: ${ru.candle_hours}h candles, holds the top ${ru.max_coins} rising Pons coins, ${ru.cost_pct_per_side}% costs per side · paper only`;
 
   // hunt-scène met de echte stand voeden
   const go=()=>{const H=window.HUNT; if(!H){return setTimeout(go,50);}
     H.S.live=true; H.S.pot=+T.pot_usd||0; H.stageBadge();
     if(D) H.S.den=["USDG","WETH","CBBTC"].map(k=>[k==="CBBTC"?"BTC":k==="WETH"?"ETH":"USD",+(D.parts[k]||{}).value_usd||0,denCol[k]]);
-    P.forEach((p,i)=>H.S.preys.push({name:String(p.coin).slice(0,12),pnl:+p.pnl_pct||0,x:960+20+i*30,y:170+i*45,a:1,gone:0}));
-    const seq=[]; R.slice(-8).forEach(r=>seq.push(r.approved?r.applied:"REJECT")); if(!seq.length) seq.push("REST");
+    P.slice(0,6).forEach((p,i)=>H.S.preys.push({name:String(p.coin).slice(0,12),pnl:+p.pnl_pct||0,x:960+20+i*30,y:140+i*26,a:1,gone:0}));
+    const seq=[]; R.slice(-8).forEach(r=>seq.push(r.approved?r.applied:"REJECT"));
+    // echte verkopen van de bot: gevangen (winst) of ontsnapt (verlies), met de echte pnl
+    tr.filter(t=>t.side==="sell"&&t.pnl_pct!=null).slice(0,4).reverse().forEach(t=>seq.push([+t.pnl_pct>=0?"WIN":"LOSS",{name:String(t.coin).slice(0,12),pnl:+t.pnl_pct}]));
+    if(!seq.length) seq.push("REST");
     window.HUNT_SET_AUTO(seq);
     H.setCaption(R.length?`Replaying the last ${Math.min(8,R.length)} real decisions. Pot: ${usd(T.pot_usd)} saved, ${usd(T.bot_value_usd)} with the lion.`:"No rounds yet. The cub is waiting for its first fees.");};
   go();
@@ -293,14 +300,14 @@ const ev={
   REJECT(msg){ S.startle=1.2; S.flash=1; float(typeof msg==="string"?msg:"✗ blocked: over 25% per round",cubX+20,GROUND-120,RED);
           setCaption("REJECTED · The AI proposed something the rules don't allow. Plain code said no. The cub flinches."); },
   BUY(name){ if(S.paused) return setCaption("The stop switch is on. The lion doesn't hunt.");
-          if(S.preys.length>=3) return setCaption("The lion already stalks 3 prey (its top 3).");
+          if(S.preys.filter(p=>!p.gone).length>=6) return setCaption("The lion already stalks 6 prey (2 per hunting ground).");
           const n=name||names.find(n=>!S.preys.some(p=>p.name===n))||"COIN"; S.preys.push({name:n,pnl:0,x:W+20,y:170+S.preys.length*45,a:1,gone:0});
           setCaption(`BOT BUYS ${n} · New prey on the horizon. The lion starts to stalk.`); },
-  WIN(){ const p=S.preys.find(p=>!p.gone); if(!p) return setCaption("No prey in sight; the lion has nothing to sell.");
-          p.pnl=8+Math.round(Math.random()*20); p.gone=1; S.explode=1; float(`+${p.pnl}% · ${p.name} caught`,lionX+40,GROUND-170,AMBER_HI);
+  WIN(o){ let p=o&&o.name?S.preys.find(q=>q.name===o.name&&!q.gone):S.preys.find(p=>!p.gone); if(!p&&o&&o.name){p={name:o.name,pnl:0,x:lionX+250,y:140,a:1,gone:0};S.preys.push(p);} if(!p) return setCaption("No prey in sight; the lion has nothing to sell.");
+          p.pnl=o&&o.pnl!=null?+(+o.pnl).toFixed(1):8+Math.round(Math.random()*20); p.gone=1; S.explode=1; float(`+${p.pnl}% · ${p.name} caught`,lionX+40,GROUND-170,AMBER_HI);
           setCaption(`SOLD ${p.name} +${p.pnl}% · Caught. The lion bursts into stardust, like the photo at the top of this page.`); },
-  LOSS(){ const p=S.preys.find(p=>!p.gone); if(!p) return setCaption("No prey in sight; the lion has nothing to sell.");
-          p.pnl=-(3+Math.round(Math.random()*12)); p.gone=2; float(`${p.pnl}% · ${p.name} escaped`,W-200,p.y-20,"#8f939c");
+  LOSS(o){ let p=o&&o.name?S.preys.find(q=>q.name===o.name&&!q.gone):S.preys.find(p=>!p.gone); if(!p&&o&&o.name){p={name:o.name,pnl:0,x:lionX+250,y:140,a:1,gone:0};S.preys.push(p);} if(!p) return setCaption("No prey in sight; the lion has nothing to sell.");
+          p.pnl=o&&o.pnl!=null?+(+o.pnl).toFixed(1):-(3+Math.round(Math.random()*12)); p.gone=2; float(`${p.pnl}% · ${p.name} escaped`,W-200,p.y-20,"#8f939c");
           setCaption(`SOLD ${p.name} ${p.pnl}% · The prey slipped away into the dark. Not every hunt works.`); },
   STOP(){ S.paused=!S.paused; if(S.paused) S.preys.forEach(p=>p.gone=p.gone||2);
           setCaption(S.paused?"STOP SWITCH · Hunt paused. The lion sells everything and lies down.":"Stop switch off. The lion gets up and scans the horizon."); }
@@ -346,7 +353,7 @@ function frame(now){
   if(S.den){let x=denX-24; S.den.forEach(([lab,v,c])=>{const h=Math.min(72,4+Math.sqrt(Math.max(0,v))*3.2);ctx.fillStyle=c; ctx.globalAlpha=.9; for(let y=0;y<h;y+=5) ctx.fillRect(x,GROUND-y-4,13,3); ctx.globalAlpha=1;ctx.fillStyle="#8f939c"; ctx.font="8px JetBrains Mono, monospace"; ctx.fillText(lab,x-2,GROUND+30); x+=17;});ctx.font="10px JetBrains Mono, monospace";}
 
   // prooi (top 3 van de bot)
-  S.preys.forEach((p,i)=>{
+  S.preys=S.preys.filter(p=>p.a>0); S.preys.forEach((p,i)=>{
     const target = p.gone===2 ? W+80 : p.gone===1 ? lionX+150 : lionX+250+Math.max(-80,Math.min(140,(10-((t*.7+i)%20))*6));
     p.x+=(target-p.x)*.02; if(p.gone) p.a-=.008;
     ctx.globalAlpha=Math.max(0,p.a); const pr=4+Math.sin(t*4+i)*1.2;
