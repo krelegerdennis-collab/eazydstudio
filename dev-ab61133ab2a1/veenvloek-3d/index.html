@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="robots" content="noindex,nofollow" />
+<title>VEENVLOEK (ASCII look test)</title>
+<style>
+  :root{--amber:#ffcf7a;--ink:#e6dcc4;--mut:#8d8470;--mono:"DejaVu Sans Mono",Menlo,Consolas,"Courier New",monospace}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:#000;color:var(--ink);font:12px/1.3 var(--mono);touch-action:none;-webkit-user-select:none;user-select:none}
+  canvas{position:fixed;inset:0;display:block;cursor:crosshair}
+  .frame{position:fixed;left:10px;top:10px;display:grid;gap:4px;pointer-events:none}
+  .pf{background:rgba(0,0,0,.72);border:1px solid #6a6a6a;padding:4px 7px;min-width:190px;font-size:11px}
+  .pf .nm{color:#fff}.pf .row{display:flex;gap:6px;align-items:center}
+  .pf .row span{width:18px;color:#aaa}.pf .row b{font-weight:normal;color:#ddd;margin-left:auto}
+  .pf .bar{flex:1;height:7px;border:1px solid #888;position:relative}
+  .pf .bar i{position:absolute;inset:0 auto 0 0;background:#e8e8e8}
+  #stats{position:fixed;right:10px;top:10px;color:#9a9a9a;font-size:11px;pointer-events:none;text-align:right}
+  #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .lbl{position:absolute;transform:translate(-50%,-100%);font-size:11px;color:#f0f0f0;text-shadow:0 0 3px #000,0 0 2px #000;white-space:nowrap;text-align:center}
+  .lbl .hb{width:42px;height:4px;background:rgba(0,0,0,.7);border:1px solid #555;margin:2px auto 0}
+  .lbl .hb i{display:block;height:100%;background:#ff4d4d}
+  .lbl.boss{color:#c6ff6a}.lbl.boss .hb{width:80px}
+  .dmg{position:absolute;transform:translate(-50%,-50%);font:bold 14px var(--mono);color:#fff;text-shadow:0 0 4px #000;transition:none}
+  #bar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px}
+  #bar button{position:relative;width:64px;height:58px;background:rgba(0,0,0,.75);border:1px solid #777;color:#eee;font:11px var(--mono);overflow:hidden;cursor:pointer;touch-action:manipulation}
+  #bar button b{display:block;font-size:20px;font-weight:normal;color:var(--amber)}
+  #bar button .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.22);pointer-events:none}
+  #bar button.tog{border-color:#4a8a6a}
+  #hint{position:fixed;left:10px;bottom:12px;color:#9a9a8a;font-size:11px;max-width:300px;pointer-events:none;text-shadow:0 0 3px #000}
+  #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font:16px var(--mono);color:var(--amber);text-shadow:0 0 8px #000;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center}
+  #toast.on{opacity:1}
+  @media (max-width:700px){#hint{display:none}#bar button{width:54px;height:54px}.pf{min-width:150px}}
+</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<div class="frame" id="party"></div>
+<div id="stats"></div>
+<div id="labels"></div>
+<div id="toast"></div>
+<div id="hint">WASD or click to move · click a monster or Space to swing<br>1 Dwaallicht · 2 Spade Sweep · Tab toggles ASCII · [ ] glyph size</div>
+<div id="bar">
+  <button data-a="swing"><b>/</b>Space</button>
+  <button data-a="bolt"><b>°</b>1<i class="cd"></i></button>
+  <button data-a="sweep"><b>◎</b>2<i class="cd"></i></button>
+  <button data-a="ascii" class="tog"><b>A</b>Tab</button>
+</div>
+<script type="module" src="game3d.js"></script>
+</body>
+</html>
