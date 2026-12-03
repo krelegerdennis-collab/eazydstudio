@@ -7,7 +7,11 @@ primary_region = "ams"
 [env]
   PORT = "8080"
   DATA_DIR = "/data"
-  ALLOWED_ORIGINS = "*"
+  ALLOWED_ORIGINS = "https://eazydstudio.com,https://www.eazydstudio.com,https://claude.ai"
+  ALLOWED_SUFFIXES = ".eazydstudio.com,.claude.ai,.claudeusercontent.com,.claude.site"
+  MAX_SAVES = "5000"
+  NEW_SAVES_PER_IP_DAY = "20"
+  WRITES_PER_IP_MIN = "30"
 
 [[mounts]]
   source = "pg_data"

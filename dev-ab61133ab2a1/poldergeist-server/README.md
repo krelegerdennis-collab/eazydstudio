@@ -34,5 +34,7 @@ Then point the game at it: in `poldergeist/index.html` set
 
 Without `PG_SERVER` the game falls back to the public EMQX broker (no cloud saves).
 
-`ALLOWED_ORIGINS` in `fly.toml` can be narrowed to `https://eazydstudio.com` for the save API.
+The save API only answers pages from `ALLOWED_ORIGINS` / `ALLOWED_SUFFIXES` (and localhost), keeps at most
+`MAX_SAVES` saves, and allows each IP `NEW_SAVES_PER_IP_DAY` new saves and `WRITES_PER_IP_MIN` writes per minute.
+Live at https://poldergeist.fly.dev.
 The app keeps one small machine running (`min_machines_running = 1`) so the world stays online.
