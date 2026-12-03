@@ -49,8 +49,33 @@
   #log{height:96px;overflow:hidden;padding:3px 6px;display:flex;flex-direction:column;justify-content:flex-end}
   #log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}
   #log .dmg-in{color:#e07a6a}#log .dmg-out{color:#d8d0b0}#log .sys{color:#8fb8d8}#log .loot{color:#e8c87a}#log .kill{color:#a8d88a}
-  #chat .say{border-top:1px solid var(--line);padding:2px 6px;color:#aaa}
-  #chat .say i{font-style:normal;animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+  #chat .say{border-top:1px solid var(--line);padding:2px 6px;color:#aaa;display:flex;gap:5px;align-items:center}
+  #say{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:10px var(--mono);-webkit-user-select:text;user-select:text}#say::placeholder{color:#555}#say:focus::placeholder{color:transparent}
+  #log .chat{color:#fff}#log .chat.me{color:#cfe8ff}
+  #onl{color:#6ad0ff!important}
+  .lbl.peer{color:#9fe0ff}.lbl.peer .role{font-size:9px;color:#7aa8c0}
+  .lbl .bub{background:rgba(0,0,0,.75);border:1px solid #567;color:#fff;padding:2px 6px;margin-bottom:3px;max-width:220px;white-space:normal}
+  #tal .mine{color:#ffd84a;letter-spacing:0}
+  #joy{display:none;position:fixed;left:22px;bottom:118px;width:112px;height:112px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);touch-action:none;z-index:4}
+  #joy i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4)}
+  @media (pointer:coarse){#joy{display:block}}
+  #start{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(0,0,0,.55),rgba(0,0,0,.92));overflow:auto;padding:16px}
+  #start .sbox{width:560px;max-width:100%;background:rgba(0,0,0,.85);border:1px solid var(--line);padding:18px 20px;max-height:100%;overflow:auto}
+  #start .logo{font:bold 22px var(--mono);color:#ffcf7a;text-align:center;letter-spacing:.05em;text-shadow:0 0 12px rgba(255,160,40,.5);white-space:pre-wrap}
+  #start .tag{text-align:center;color:#8a8678;margin:4px 0 14px}
+  #start .sec{color:#8a8678;letter-spacing:.12em;margin:14px 0 6px;border-bottom:1px solid #2a2a2a;padding-bottom:3px}
+  #start button{font:11px var(--mono);cursor:pointer;touch-action:manipulation}
+  #start .big{display:block;width:100%;padding:9px;background:#151208;border:1px solid #8a7430;color:#ffe7a8;font-size:12px}
+  #start .big b{color:#fff;font-weight:normal}
+  #start .nm{display:flex;gap:8px;align-items:center;color:#aaa}
+  #st-name{flex:1;background:#0b0b0b;border:1px solid var(--line);color:#fff;font:13px var(--mono);padding:5px 7px;-webkit-user-select:text;user-select:text}
+  #st-cls{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+  #st-cls button{text-align:left;background:#0a0a0a;border:1px solid #2e2e2e;color:#aaa;padding:8px;line-height:1.4}
+  #st-cls button b{display:block;color:#e8dcc0;font-size:12px;font-weight:normal;margin-bottom:3px}#st-cls button small{display:block;color:#7a766a;font-size:9px;margin-top:4px}
+  #st-cls button.on{border-color:#ffcf7a;background:#1a1408}#st-cls button.on b{color:#ffcf7a}
+  #start .ck{display:flex;gap:7px;align-items:flex-start;color:#aaa;margin:4px 0 8px;line-height:1.4}
+  #st-warn{color:#c87a5a;font-size:10px;margin-bottom:6px}
+  @media (max-width:760px){#st-cls{grid-template-columns:1fr}#start .logo{font-size:15px}}
   /* hotbar */
   #hotbar{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);padding:3px 4px 4px}
   #xpt{text-align:center;font-size:9px;color:#bbb;margin-bottom:2px}
@@ -163,7 +188,7 @@
 <div id="combo"></div>
 <div id="lootmsg"></div>
 <div id="inv" class="box">
-  <div class="ih"><b>GEERT · TURFSTEKER</b><button data-a="close">✕</button></div>
+  <div class="ih"><b></b><button data-a="close">✕</button></div>
   <div class="ic1"><div class="sec">EQUIPPED</div><div id="gear"></div><div class="sec">CHARACTER</div><div id="cstats"></div></div>
   <div class="ic2"><div class="sec">BAG <span class="hint" id="baghint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="junk">Sell all common</button></div>
 </div>
@@ -172,16 +197,30 @@
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
 <div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">THE POLDER · click to close</div></div>
 <div id="chat" class="box">
-  <div class="tabs"><b class="on">General</b><b>Party</b><b>Trade</b><b>System</b></div>
+  <div class="tabs"><b class="on">General</b><b id="onl">Offline</b></div>
   <div id="log"></div>
-  <div class="say">Say: <i>_</i></div>
+  <div class="say"><span>Say:</span><input id="say" maxlength="120" autocomplete="off" spellcheck="false" placeholder="press Enter to chat"></div>
+</div>
+<div id="joy"><i></i></div>
+<div id="start">
+  <div class="sbox">
+    <pre class="logo">P O L D E R G E I S T</pre>
+    <div class="tag">A haunted polder. The dead won't stay down.</div>
+    <button id="st-cont" class="big"></button>
+    <div class="sec">NEW CHARACTER</div>
+    <label class="nm">Name <input id="st-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div id="st-cls"></div>
+    <label class="ck"><input type="checkbox" id="st-online"> Play online: see other players and chat (a public server: anyone can read the chat)</label>
+    <div id="st-warn">Starting a new character replaces your saved one.</div>
+    <button id="st-new" class="big">Begin</button>
+  </div>
 </div>
 <div id="hotbar" class="box">
   <div id="xpt">LV 1</div>
   <div class="xpbar"><i></i></div>
   <div class="slots">
-    <div class="slot" data-a="bolt"><span class="k">1</span><span class="ic" style="color:#ffb040">*</span><i class="cd"></i></div>
-    <div class="slot" data-a="sweep"><span class="k">2</span><span class="ic" style="color:#e8d090">@</span><i class="cd"></i></div>
+    <div class="slot" data-a="s1"><span class="k">1</span><span class="ic" style="color:#e8d090">@</span><i class="cd"></i></div>
+    <div class="slot" data-a="s2"><span class="k">2</span><span class="ic" style="color:#e8a060">^</span><i class="cd"></i></div>
     <div class="slot" data-a="hp"><span class="k">3</span><span class="ic" style="color:#ff5a4a">!</span><b class="n" id="php">0</b><i class="cd"></i></div>
     <div class="slot" data-a="mp"><span class="k">4</span><span class="ic" style="color:#5a8aff">!</span><b class="n" id="pmp">0</b><i class="cd"></i></div>
     <div class="slot" data-a="ret"><span class="k">5</span><span class="ic" style="color:#9fd0ff">§</span><b class="n" id="pret">0</b></div>
