@@ -1,0 +1,25 @@
+# fly.io: `fly launch --copy-config --no-deploy`, then `fly volumes create pg_data --size 1`, then `fly deploy`
+app = "poldergeist"
+primary_region = "ams"
+
+[build]
+
+[env]
+  PORT = "8080"
+  DATA_DIR = "/data"
+  ALLOWED_ORIGINS = "*"
+
+[[mounts]]
+  source = "pg_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

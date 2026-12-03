@@ -709,14 +709,16 @@ function kingMesh() {
   crown.position.y = .3; h.hips.children.find(o => o.children.length && o.position.y > .7).add(crown);
   return h;
 }
+CAMPS.forEach((c, i) => c.i = i);
 function campTick() {
   for (const c of CAMPS) {
     const d = Math.hypot(c.x - player.x, c.z - player.z);
     if (!c.active && d < 58 && now > c.respawn) {
       c.active = true; c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawnEnemy(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, c.respawn > 0 && d < 34); });
     } else if (c.active && d > 78 && c.members.every(e => e.state !== 'chase')) {
-      for (const e of c.members) removeEnemy(e); c.members = []; c.active = false;
-    }
+      if (!c.pup) netPub({ t: 'rel', c: c.i });
+      for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; c.pup = false;
+    } else if (c.active && c.pup && now - c.ownT > 2.5) c.pup = false; // the owner went quiet: we take over
   }
 }
 function removeEnemy(e) { scene.remove(e.h.g); e.label.remove(); const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1); }
@@ -1098,7 +1100,7 @@ function openNpc(n) {
   SFX.talk(); renderShop();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
-function closePanels(keep) { if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; }
+function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; }
 function renderShop() {
   const n = talkTo; if (!n) return;
   const gl = `<div class="gold">You have <b>${gold}</b> gold</div>`;
@@ -1171,14 +1173,35 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
+const saveData = () => ({ name: player.name, cls, story, tut, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } });
 function save() {
-  try { localStorage.setItem('pg.save2', JSON.stringify({ name: player.name, cls, story, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } })); } catch (e) {}
+  try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
+  if (SRV && hasCharOK() && Date.now() - (save.cloudT || 0) > 30000) { save.cloudT = Date.now(); cloudSave(); }
 }
+// the game server (when there is one) keeps a copy of your character under a secret code
+const SRV = (new URLSearchParams(location.search).get('srv') || window.PG_SERVER || '').replace(/\/$/, '');
+let tut = 0;
+const hasCharOK = () => lvl > 1 || kills > 0 || tut > 0;
+async function cloudToken() {
+  let t = localStorage.getItem('pg.token'); if (t) return t;
+  const r = await fetch(SRV + '/token'); t = (await r.json()).token; localStorage.setItem('pg.token', t); return t;
+}
+async function cloudSave() {
+  try { const t = await cloudToken(); await fetch(`${SRV}/save/${t}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(saveData()) }); setCloud(`Saved to the server · ${new Date().toLocaleTimeString().slice(0, 5)}`); } catch (e) { setCloud('Could not reach the server'); }
+}
+async function cloudLoad(code) {
+  code = String(code || '').trim().toLowerCase();
+  if (!/^[a-z0-9]{16,40}$/.test(code)) return setCloud('That code does not look right');
+  try { const r = await fetch(`${SRV}/save/${code}`); if (!r.ok) return setCloud('No character found for that code'); const d = await r.json();
+    localStorage.setItem('pg.save2', JSON.stringify(d)); localStorage.setItem('pg.token', code); sessionStorage.setItem('pg.go', '1'); location.reload();
+  } catch (e) { setCloud('Could not reach the server'); }
+}
+const setCloud = t => { const el = document.querySelector('#set .cloudst') || document.querySelector('#st-cloudst'); if (el) el.textContent = t; };
 function load() {
   try { const d = JSON.parse(localStorage.getItem('pg.save2')); if (!d) return false;
     player.name = cleanName(d.name) || 'Geert'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
-    if (d.story) Object.assign(story, d.story);
+    if (d.story) Object.assign(story, d.story); tut = d.tut ?? 9;
     lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = it); Object.assign(gear, d.gear); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
@@ -1321,7 +1344,7 @@ function ring(x, z, r, color, dur, grow) {
 }
 const bolts = [];
 const eshots = [];
-function eshot(e, dx, dz) { eshots.push({ x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: 'a ' + e.name }); SFX.wail(); }
+function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: 'a ' + e.name }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src }); }
 function updateEshots(dt) {
   for (let i = eshots.length - 1; i >= 0; i--) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
@@ -1356,7 +1379,7 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
 const mmc = $('#mm canvas'), mmx = mmc.getContext('2d');
 function mapMarks(ctx, tx, tz, sc) {
   for (const e of enemies) { if (e.dead) continue; ctx.fillStyle = e.ghost ? '#9fd0ff' : e.big ? '#e8c060' : '#d05050'; ctx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
-  for (const P of NET.peers.values()) { ctx.fillStyle = '#6ad0ff'; ctx.beginPath(); ctx.arc(tx(P.x), tz(P.z), 3, 0, 7); ctx.fill(); }
+  for (const P of NET.peers.values()) { ctx.fillStyle = NET.pid && P.pid === NET.pid ? '#8fe08f' : '#6ad0ff'; ctx.beginPath(); ctx.arc(tx(P.x), tz(P.z), 3, 0, 7); ctx.fill(); }
   for (const n of NPCS) { ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(tx(n.x), tz(n.z), 3, 0, 7); ctx.fill(); }
   if (portal) for (const [x, z] of [[portal.x, portal.z], [4, 6.5]]) { ctx.strokeStyle = '#7ab8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), tz(z), 4, 0, 7); ctx.stroke(); }
   ctx.save(); ctx.translate(tx(player.x), tz(player.z)); ctx.rotate(-player.face + Math.PI); ctx.fillStyle = '#fff';
@@ -1404,13 +1427,14 @@ const lvCol = l => l - lvl >= 5 ? '#ff4a3a' : l - lvl >= 2 ? '#ffb040' : lvl - l
 
 // ---------- sound: everything synthesized with WebAudio, no sound files ----------
 const SFX = (() => {
-  let ac = null, master = null, noiseBuf = null, muted = false, last = {};
-  try { muted = localStorage.getItem('pg.mute') === '1'; } catch (e) {}
+  let ac = null, master = null, noiseBuf = null, muted = false, last = {}, mus = null, vol = .55, mvol = .5, musicOn = true;
+  try { muted = localStorage.getItem('pg.mute') === '1'; vol = +(localStorage.getItem('pg.vol') ?? .55); mvol = +(localStorage.getItem('pg.mvol') ?? .5); } catch (e) {}
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : .55;
+    ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : vol;
     const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+    mus = ac.createGain(); mus.gain.value = mvol * .9; mus.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     ambience();
   }
@@ -1436,13 +1460,37 @@ const SFX = (() => {
     n.connect(f); f.connect(g); g.connect(master); n.start();
     const o = ac.createOscillator(), og = ac.createGain(); o.type = 'sine'; o.frequency.value = 55; og.gain.value = .025; o.connect(og); og.connect(master); o.start();
     drone = o; setZone(zoneWant);
+    // the score: slow pad chords and a sparse bell melody in A minor, moodier in the crypt
+    const rev = ac.createConvolver(), ir = ac.createBuffer(2, ac.sampleRate * 2.5, ac.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const dd = ir.getChannelData(ch); for (let i = 0; i < dd.length; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / dd.length, 3); }
+    rev.buffer = ir; const wet = ac.createGain(); wet.gain.value = .5; rev.connect(wet); wet.connect(mus);
+    const CH = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], DCH = [[45, 48, 52], [44, 48, 51]], PENT = [0, 3, 5, 7, 10, 12, 15];
+    const mf = m => 440 * Math.pow(2, (m - 69) / 12);
+    let bar = 0, mel = 2;
+    const pad = (notes, t, len, dark) => notes.forEach(n => [-6, 6].forEach(det => {
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(); o.type = 'sawtooth'; o.frequency.value = mf(n - 12); o.detune.value = det;
+      f.type = 'lowpass'; f.frequency.value = dark ? 380 : 650; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(.022, t + len * .35); g.gain.linearRampToValueAtTime(0.0001, t + len);
+      o.connect(f); f.connect(g); g.connect(mus); g.connect(rev); o.start(t); o.stop(t + len + .1);
+    }));
+    const bell = (n, t) => { const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o2.type = 'sine'; o.frequency.value = mf(n); o2.frequency.value = mf(n) * 2.76; env(g, t, .01, .045, 2.4); o.connect(g); o2.connect(g); g.connect(rev); g.connect(mus); o.start(t); o2.start(t); o.stop(t + 2.6); o2.stop(t + 2.6); };
+    const step = () => {
+      if (!musicOn || muted || mvol <= 0) return;
+      const t = ac.currentTime + .1, dark = zoneWant === 5, len = dark ? 10 : 8, chord = dark ? DCH[bar % 2] : CH[bar % 4]; bar++;
+      pad(chord, t, len + 1, dark);
+      const notes = dark ? 2 : 3 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < notes; k++) if (Math.random() < .8) { mel = Math.max(0, Math.min(PENT.length - 1, mel + Math.floor(Math.random() * 3) - 1)); bell((dark ? 57 : 69) + PENT[mel], t + k * len / notes + Math.random() * .3); }
+    };
+    step(); setInterval(step, 8000);
   }
   let drone = null, zoneWant = 0;
   function setZone(i) { zoneWant = i; if (drone) drone.frequency.setTargetAtTime([65.4, 55, 49, 41.2, 36.7, 32.7][i] || 55, ac.currentTime, 2.5); }
   const ok = (k, gap) => { if (!ac || muted) return false; const t = performance.now(); if (last[k] && t - last[k] < gap) return false; last[k] = t; return true; };
   return {
     init,
-    toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : .55; try { localStorage.setItem('pg.mute', muted ? '1' : '0'); } catch (e) {} return muted; },
+    setVol(v) { vol = v; if (master && !muted) master.gain.value = v; try { localStorage.setItem('pg.vol', v); } catch (e) {} },
+    setMusic(v) { mvol = v; if (mus) mus.gain.value = v * .9; try { localStorage.setItem('pg.mvol', v); } catch (e) {} },
+    get vol() { return vol; }, get mvol() { return mvol; },
+    toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : vol; try { localStorage.setItem('pg.mute', muted ? '1' : '0'); } catch (e) {} return muted; },
     get muted() { return muted; },
     swing() { if (ok('sw', 60)) noise('bandpass', 900, 2600, 1.2, .16, .25); },
     hit(crit) { if (!ok('hit', 25)) return; tone('sine', crit ? 150 : 120, 45, .14, .6); noise('lowpass', 1800, 300, .7, .08, .35); if (crit) tone('square', 900, 1400, .08, .08, .01); },
@@ -1494,28 +1542,31 @@ function hurtEnemy(e, d, kb, src) {
   e.squash = .18; punchCam(e.x - player.x, e.z - player.z, crit ? .35 : .15); SFX.hit(crit); buzz(crit ? 25 : 12);
   flattenGrass(e.x, e.z, .9);
   log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
-  e.hp -= d; e.flash = .12;
+  e.hp -= d; e.flash = .12; e.myHit = now; e.tg = NET.id;
+  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d });
   if (stats.leech) player.hp = Math.min(player.maxHp, player.hp + d * stats.leech / 100);
   const big = e.big;
   if (stats.burn && src === 'Lijkkaars') e.burn = 3; dmgText(e.x, 2.4 * (big ? e.base * .8 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
   if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && !big) { e.kx += kb.x; e.kz += kb.z; }
-  if (e.kind === 'king' && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
-  if (e.hp <= 0) {
-    e.dead = .001; kills++;
+  if (e.kind === 'king' && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
+  if (e.hp <= 0) killEnemy(e);
+}
+function killEnemy(e) {
+  const big = e.big;
+    e.dead = .001; const credit = !e.camp || e.myHit > now - 20 || partyNear(e); if (credit) kills++;
     emit(e.x, 1, e.z, { n: e.boss ? 400 : big ? 260 : 70, color: big ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: big ? 6 : 4 });
     hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
     if (big && !e.boss) { shake = .9; slowmo = 1.2; vign = .8; }
     if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'De Veenkoning has fallen. The polder sleeps… for now.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
-    dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
-    if (stats.nova) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
+    if (credit) dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
+    if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
     SFX.die(e.kind); buzz(big ? [60, 40, 120] : 30);
-    if (!e.ghost) addCorpse(e); dropLoot(e);
+    if (!e.ghost) addCorpse(e); if (credit) dropLoot(e);
     const diff = lvl - e.lv, gx = Math.max(1, Math.round(e.xp * (diff > 3 ? Math.max(.1, 1 - (diff - 3) * .2) : 1)));
-    log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx); questKill(e);
+    if (credit) { log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx); questKill(e); }
     const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
-  }
 }
 function summon(k) {
   toast('De Veenkoning calls the drowned dead!'); SFX.rise(); shake = .5;
@@ -1635,6 +1686,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyT') toggleTal();
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'Escape') { toggleInv(false); closePanels(null); }
+  if (e.code === 'KeyO') toggleSet();
   if (e.code === 'Tab') toggleAscii();
   if (e.code === 'KeyP') togglePaper();
   if (e.code === 'BracketLeft') { cellAdj--; resize(); }
@@ -1651,15 +1703,91 @@ const joy = { on: false, dx: 0, dy: 0, id: null, cx: 0, cy: 0 };
   const end = ev => { if (ev.pointerId !== joy.id) return; joy.id = null; joy.on = false; joy.dx = joy.dy = 0; knob.style.transform = ''; };
   J.addEventListener('pointerup', end); J.addEventListener('pointercancel', end);
 }
-// ---------- other players: presence and chat over MQTT (monsters stay per player) ----------
+// ---------- other players: presence, chat, parties and shared monsters over MQTT ----------
 const Q = new URLSearchParams(location.search), TOP = 'poldergeist/v1/';
-const NET = { id: Math.random().toString(36).slice(2, 10), peers: new Map(), c: null, up: false, sendT: 0, chatT: 0, url: Q.get('mq') || 'wss://broker.emqx.io:8084/mqtt' };
+const NET = { pid: null, id: Math.random().toString(36).slice(2, 10), peers: new Map(), c: null, up: false, sendT: 0, chatT: 0, url: Q.get('mq') || (SRV ? SRV.replace(/^http/, 'ws') + '/mqtt' : 'wss://broker.emqx.io:8084/mqtt') };
+// players the monsters can see: you and the wanderers near you
+function nearestPlayer(x, z, max) {
+  let best = null, bd = max;
+  if (!player.dead && !inTown(player.x, player.z)) { const d = Math.hypot(player.x - x, player.z - z); if (d < bd) { bd = d; best = { id: NET.id, x: player.x, z: player.z, lv: lvl, me: true }; } }
+  for (const P of NET.peers.values()) { if (P.dead || now - P.seen > 3 || inTown(P.tx, P.tz)) continue; const d = Math.hypot(P.tx - x, P.tz - z); if (d < bd) { bd = d; best = { id: P.id, x: P.tx, z: P.tz, lv: P.lv || 1 }; } }
+  return best;
+}
+function playerById(id) {
+  if (!id) return null;
+  if (id === NET.id) return player.dead || inTown(player.x, player.z) ? null : { id, x: player.x, z: player.z, lv: lvl, me: true };
+  const P = NET.peers.get(id); return P && !P.dead && now - P.seen < 3 && !inTown(P.tx, P.tz) ? { id, x: P.tx, z: P.tz, lv: P.lv || 1 } : null;
+}
+const partyNear = e => !!NET.pid && Math.hypot(player.x - e.x, player.z - e.z) < 40 && [...NET.peers.values()].some(P => P.pid === NET.pid && Math.hypot(P.tx - e.x, P.tz - e.z) < 40);
+function netPub(o) { if (!NET.up) return; o.id = NET.id; NET.c.publish(TOP + 'm', JSON.stringify(o)); }
+const num = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
+function monMsg(o) {
+  if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
+  const from = o.id;
+  if (o.t === 's' && Array.isArray(o.cs)) {
+    for (const [ci, ms] of o.cs) {
+      const c = CAMPS[ci]; if (!c || !Array.isArray(ms)) continue;
+      if (c.active && !c.pup && NET.id < from) continue; // we are the authority here; they will yield
+      if (!c.active) { if (Math.hypot(c.x - player.x, c.z - player.z) > 78) continue; c.active = true; c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawnEnemy(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, false); }); }
+      c.pup = true; c.own = from; c.ownT = now;
+      ms.forEach((m, j) => {
+        if (!Array.isArray(m) || !num(m[0], 3000) || !num(m[1], 3000)) return;
+        let e = c.members[j];
+        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], c.boss ? 14 : c.lv, c, true); c.members.push(e); }
+        if (e.dead) return;
+        e.px = m[0]; e.pz = m[1]; if (num(m[4], 100)) e.face = m[4]; e.pak = num(m[5], 2) ? m[5] : 0;
+        if (num(m[2], 1e6)) e.hp = e.myHit > now - .6 ? Math.min(e.hp, m[2]) : Math.min(m[2], e.maxHp);
+        e.state = ['idle', 'chase', 'return'][m[3]] || 'idle';
+        if (m[6]) killEnemy(e);
+      });
+    }
+  } else if (o.t === 'd') {
+    const c = CAMPS[o.c], e = c && c.active && !c.pup && c.members[o.j];
+    if (!e || e.dead || !num(o.d, 5000)) return;
+    e.hp -= o.d; e.flash = .12; if (e.state === 'idle') { e.tg = from; aggro(e); }
+    dmgText(e.x, 2.2 * (e.big ? e.base * .8 : 1), e.z, Math.round(o.d), '#9fe0ff');
+    if (e.hp <= 0) killEnemy(e);
+  } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) c.pup = false; }
+  else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
+  else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
+  else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40) }); SFX.wail(); }
+  else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
+  else if (o.t === 'pc' && o.pid === NET.pid && typeof o.m === 'string') log(`[Party] ${cleanName(o.n) || 'Wanderer'}: ${o.m.slice(0, 120)}`, 'party');
+  else if (o.t === 'join' && o.pid === NET.pid) { const P = NET.peers.get(from); if (P) log(`${P.nm} joins the party.`, 'party'); }
+}
+function netSnap() {
+  const cs = [], r1 = v => Math.round(v * 10) / 10, near = c => [...NET.peers.values()].some(P => Math.hypot(P.tx - c.x, P.tz - c.z) < 85);
+  for (const c of CAMPS) if (c.active && !c.pup && c.members.length && near(c)) cs.push([c.i, c.members.map(e => [r1(e.x), r1(e.z), Math.max(0, Math.round(e.hp)), e.state === 'chase' ? 1 : e.state === 'return' ? 2 : 0, r1(e.face), r1(e.ak || 0), e.dead ? 1 : 0, e.kind])]);
+  if (cs.length) netPub({ t: 's', cs });
+}
+// parties: invite by clicking a wanderer or with /invite name
+function partyAsk(P, pid) {
+  const el = $('#pinv'); el.style.display = 'block';
+  el.innerHTML = `<div>${P.nm} invites you to a party.</div><button data-pa="yes">Join</button><button data-pa="no">No thanks</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes') { NET.pid = pid; netPub({ t: 'join', pid }); log(`You join ${P.nm}'s party. Kills nearby count for everyone.`, 'party'); NET.sendT = 0; } };
+  SFX.talk(); log(`${P.nm} invites you to a party.`, 'party');
+}
+function peerMenu(P) {
+  const el = $('#pinv'); el.style.display = 'block';
+  const inP = NET.pid && P.pid === NET.pid;
+  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}<button data-pa="no">Close</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); };
+}
+function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys'); if (!NET.pid) NET.pid = NET.id; netPub({ t: 'inv', to: P.id, pid: NET.pid }); NET.sendT = 0; log(`You invite ${P.nm} to your party.`, 'party'); }
+function command(txt) {
+  const [c, ...rest] = txt.slice(1).split(' '), arg = rest.join(' ').trim();
+  if (c === 'invite' || c === 'inv') { const P = [...NET.peers.values()].find(P => (P.nm || '').toLowerCase() === arg.toLowerCase()); if (P) invite(P); else log(`Nobody called "${arg}" is nearby.`, 'sys'); }
+  else if (c === 'leave') { if (NET.pid) { NET.pid = null; NET.sendT = 0; log('You leave the party.', 'party'); } }
+  else if (c === 'p') { if (!NET.pid) return log('You are not in a party.', 'sys'); log(`[Party] ${player.name}: ${arg}`, 'party'); netPub({ t: 'pc', pid: NET.pid, n: player.name, m: arg.slice(0, 120) }); }
+  else if (c === 'who') log(`Online: ${[player.name, ...[...NET.peers.values()].map(P => P.nm)].join(', ')}`, 'sys');
+  else log('Commands: /invite name · /leave · /p message (party chat) · /who', 'sys');
+}
 function netStart() {
   if (NET.c || NET.loading || Q.has('offline')) return; NET.loading = true;
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { if (!NET.up) log('Connected. Other wanderers in the polder can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat']); NET.sendT = 0; onlineTab(); });
+      c.on('connect', () => { if (!NET.up) log('Connected. Other wanderers in the polder can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'm']); NET.sendT = 0; onlineTab(); });
       c.on('close', () => { if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
@@ -1671,7 +1799,8 @@ function netStart() {
 function onlineTab() { const el = $('#onl'); if (el) el.textContent = NET.up ? `Online: ${NET.peers.size + 1}` : NET.c ? 'Connecting…' : 'Offline'; }
 const fin = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
 function netMsg(t, raw) {
-  if (raw.length > 400) return;
+  if (raw.length > 6000 || (t !== TOP + 'm' && raw.length > 400)) return;
+  if (t === TOP + 'm') return monMsg(JSON.parse(raw));
   if (t === TOP + 'chat') { const d = JSON.parse(raw); if (!d || d.id === NET.id || typeof d.t !== 'string') return; const n = cleanName(d.n) || 'Wanderer', txt = String(d.t).slice(0, 120); log(`${n}: ${txt}`, 'chat'); const P = NET.peers.get(d.id); if (P) { P.bub.textContent = txt; P.bubT = now + 6; } return; }
   const id = t.slice((TOP + 'p/').length); if (!id || id === NET.id || id.length > 16) return;
   if (!raw) return dropPeer(id);
@@ -1686,7 +1815,7 @@ function netMsg(t, raw) {
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the polder.`, 'sys'); onlineTab();
   }
-  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
+  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
@@ -1708,11 +1837,14 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - player.swingT < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0 }));
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - player.swingT < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined }));
+  }
+  NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
 }
 function say(txt) {
   txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!txt) return;
+  if (txt[0] === '/') return command(txt);
   if (now - NET.chatT < 1.2) { log('You are speaking too fast.', 'sys'); return; }
   NET.chatT = now; log(`${player.name}: ${txt}`, 'chat me'); meBub.textContent = txt; meBub.t = now + 6;
   if (NET.up) NET.c.publish(TOP + 'chat', JSON.stringify({ id: NET.id, n: player.name, t: txt })); else log('(nobody hears you: you are playing offline)', 'sys');
@@ -1723,11 +1855,53 @@ addEventListener('pagehide', () => { if (NET.up) NET.c.publish(TOP + 'p/' + NET.
   I.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { say(I.value); I.value = ''; I.blur(); } if (e.key === 'Escape') { I.value = ''; I.blur(); } });
   I.addEventListener('pointerdown', e => e.stopPropagation());
 }
+// ---------- settings ----------
+function toggleSet(force) {
+  const el = $('#set'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'set' : null); el.style.display = on ? 'block' : 'none'; if (!on) return;
+  const tok = localStorage.getItem('pg.token');
+  el.innerHTML = `<div class="ih"><b>SETTINGS</b><button data-a="close">✕</button></div>
+  <label>Sound <input type="range" min="0" max="1" step=".05" value="${SFX.vol}" data-s="vol"></label>
+  <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
+  <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
+  <div class="row">View <button data-v="ascii" class="${asciiOn ? 'on' : ''}">ASCII</button><button data-v="paper" class="${paper ? 'on' : ''}">Paper</button><button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button></div>
+  <div class="sec">CHARACTER</div>
+  ${SRV ? `<div class="dim">Your code (play on another device, keep it secret):</div><div class="code">${tok || '(made at your first save)'}</div>
+  <div class="row"><input id="setcode" placeholder="paste a code" maxlength="40" spellcheck="false"><button data-v="load">Load</button></div><div class="cloudst dim"></div>` : '<div class="dim">Saved in this browser.</div>'}
+  <div class="row"><button data-v="tut">Show the tips again</button><button data-v="newchar">Switch character</button></div>
+  <div class="dim keys">Keys: WASD move · Space swing · 1–2 skills · 3 heal · 4 mana · 5 return · Shift dodge · E talk · I bag · T talents · M map · Enter chat · /help</div>`;
+}
+{
+  const el = $('#set');
+  el.addEventListener('pointerdown', ev => {
+    ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.a === 'close') return toggleSet(false);
+    if (b.dataset.q) { setQuality(b.dataset.q); toast(`Graphics: ${b.dataset.q}`); }
+    const v = b.dataset.v;
+    if (v === 'ascii') toggleAscii(); if (v === 'paper') togglePaper(); if (v === 'mute') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
+    if (v === 'load') return cloudLoad($('#setcode').value);
+    if (v === 'tut') { tut = 0; tutShow(); }
+    if (v === 'newchar') { save(); sessionStorage.removeItem('pg.go'); location.href = location.pathname + location.search.replace(/[?&]play\b/, ''); return; }
+    toggleSet(true);
+  });
+  el.addEventListener('input', ev => { const r = ev.target; if (r.dataset.s === 'vol') SFX.setVol(+r.value); if (r.dataset.s === 'mvol') SFX.setMusic(+r.value); });
+  el.addEventListener('keydown', ev => ev.stopPropagation());
+}
+// ---------- first steps: a handful of tips for a new character ----------
+const TUT = [
+  { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : 'Walk with WASD, or click the ground.', done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
+  { t: () => 'Talk to Veldwachter Jelte (the ! on the plaza): tap him or press E.', done: () => quest.state !== 'none' },
+  { t: () => `Leave the village and fight. Click a monster or press Space; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`, done: () => kills > 0 },
+  { t: () => 'Monsters drop gear. Open your bag (I or ▣) to wear it; red ! potions heal (3).', done: () => $('#inv').style.display === 'block' || kills > 4 },
+  { t: () => 'Every level gives a talent point (T or ✦). Oude Trijntje has a story when you reach level 4.', done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
+];
+function tutShow() { const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
+function tutTick() { const T = TUT[tut]; if (!T) return; if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
+$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button')) { tut = 99; tutShow(); save(); } });
 // ---------- start screen: continue, or make a new character ----------
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); tutShow(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
   St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');
@@ -1746,6 +1920,7 @@ function startScreen() {
     try { localStorage.setItem('pg.save2', JSON.stringify({ fresh: true, name: nm, cls: pick })); localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {}
     sessionStorage.setItem('pg.go', '1'); location.reload();
   };
+  if (SRV) { $('#st-cloud').style.display = ''; $('#st-load').onclick = () => cloudLoad($('#st-code').value); $('#st-code').addEventListener('keydown', e => e.stopPropagation()); }
   $('#st-name').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('#st-new').click(); });
   St.addEventListener('pointerdown', e => e.stopPropagation());
 }
@@ -1781,19 +1956,21 @@ function pick(ev) {
   ndc.set(ev.clientX / W * 2 - 1, -(ev.clientY / H) * 2 + 1); ray.setFromCamera(ndc, camera);
   for (const e of enemies) { if (e.dead || e.rise < 1 || Math.hypot(e.x - player.x, e.z - player.z) > 45) continue; if (ray.intersectObject(e.h.g, true).length) return { e }; }
   for (const n of NPCS) if (Math.hypot(n.x - player.x, n.z - player.z) < 45 && ray.intersectObject(n.h.g, true).length) return { n };
+  for (const P of NET.peers.values()) if (Math.hypot(P.x - player.x, P.z - player.z) < 45 && ray.intersectObject(P.h.g, true).length) return { peer: P };
   for (const d of drops) if (d.landed && ray.intersectObject(d.g, true).length) return { p: new THREE.Vector3(d.x, 0, d.z) };
   const p = rayGround(); return p ? { p } : null;
 }
 const cv = renderer.domElement;
 cv.addEventListener('pointerdown', ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null;
+  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; $('#pinv').style.display = 'none';
+  if (p.peer) { mouseDown = false; peerMenu(p.peer); return; }
   if (p.e) { chase = p.e; moveTarget = null; walkTo = null; } else if (p.n) { walkTo = p.n; chase = null; moveTarget = null; } else { chase = null; walkTo = null; moveTarget = p.p; }
 });
 cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse' && !mouseDown && (hud.pk = (hud.pk || 0) + 1) % 2) return; const p = pick(ev); aimEnemy = p && p.e ? p.e : null; cv.style.cursor = p && p.n ? 'pointer' : 'crosshair'; if (mouseDown && p && p.p && !chase && !walkTo) moveTarget = p.p; });
 const up = () => { mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), dodge, hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, ascii: toggleAscii, paper: togglePaper, inv: () => toggleInv(), tal: () => toggleTal(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), dodge, hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0, campT = 0, saveT = 0;
@@ -1823,19 +2000,25 @@ function lightTick() {
   const k = (Math.sin(now / 960 * Math.PI * 2) + 1) / 2;
   moon.intensity = lerp(2.8, 3.6, k); hemi.intensity = lerp(2.3, 3, k); hemi.color.lerpColors(NIGHT, DUSK, k); scene.fog.color.lerpColors(FOGN, FOGD, k);
 }
-function enemyAttack(e, d) {
+function slamAt(ex, ez, rr, dmg, src, king, e) {
+  ring(ex, ez, rr, 0xff5030, 1.1, 0); ring(ex, ez, rr / 2, 0xff5030, 1.1, 0);
+  setTimeout(() => { if (e && e.dead) return; if (Math.hypot(player.x - ex, player.z - ez) < 40) { shake = king ? .8 : .5; SFX.slam(); buzz(70); } flattenGrass(ex, ez, rr + .4); emit(ex, .3, ez, { n: king ? 260 : 160, color: [.7, .65, .5], size: 18, life: .8, speed: king ? 8 : 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < rr + .2) hurtPlayer(dmg, src); }, 1100);
+}
+function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, reach = king ? 5 : 3.4;
   if (big && d < reach && now > e.slamCd) {
-    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = king ? 4.6 : 3.2;
-    ring(e.x, e.z, rr, 0xff5030, 1.1, 0); ring(e.x, e.z, rr / 2, 0xff5030, 1.1, 0);
-    const ex = e.x, ez = e.z;
-    setTimeout(() => { if (e.dead) return; shake = king ? .8 : .5; SFX.slam(); buzz(70); flattenGrass(ex, ez, rr + .4); emit(ex, .3, ez, { n: king ? 260 : 160, color: [.7, .65, .5], size: 18, life: .8, speed: king ? 8 : 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < rr + .2) hurtPlayer(ri(e.dmg[0], e.dmg[1]), king ? e.name : 'a ' + e.name); }, 1100);
+    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = king ? 4.6 : 3.2, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : 'a ' + e.name;
+    slamAt(e.x, e.z, rr, dmg, src, king, e); netPub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: rr, d: dmg, s: src, k: king ? 1 : 0 });
     return 0;
   }
   if (d > 1.2 + e.r && now > e.atkT) return e.speed;
   if (d <= 1.3 + e.r && now > e.cd && !big) {
     e.cd = now + 1.3; e.atkT = now + .3; const gh = e.ghost;
-    setTimeout(() => { if (!e.dead && Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), 'a ' + e.name); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }, 280);
+    setTimeout(() => {
+      if (e.dead) return;
+      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), 'a ' + e.name); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
+      else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
+    }, 280);
   }
   return 0;
 }
@@ -1878,7 +2061,7 @@ function update(dt) {
     player.x += fx * .25; player.z += fz * .25;
   }
   const town = inTown(player.x, player.z);
-  lightTick(); netTick(dt);
+  lightTick(); netTick(dt); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
   if (!player.dead && now > tpCool && !channel && !player.leap) {
     if (!inDun(player.x) && Math.hypot(player.x - ENT.tx, player.z - ENT.tz) < 1.2) { tpCool = now + 1.5; teleport(DEXIT.x, DEXIT.z + 3.5); log('You go down the stairs into De Turfkuil…', 'sys'); }
     else if (inDun(player.x) && Math.hypot(player.x - DEXIT.x, player.z - DEXIT.z) < 1.1) { tpCool = now + 1.5; teleport(ENT.x - ENTN.x * 3.6, ENT.z - ENTN.z * 3.6); log('You climb back up to the heath.', 'sys'); }
@@ -1898,11 +2081,16 @@ function update(dt) {
     const e = enemies[i], ghost = e.ghost;
     if (e.dead) { e.dead += dt; if (e.h.ghost) { e.h.g.position.y += dt * 2; e.h.mats[0].opacity = Math.max(0, .6 - e.dead); e.h.g.scale.setScalar(1.3 + e.dead); } else { e.h.g.position.y -= dt * 1.2; e.h.g.rotation.z += dt * .8; } if (e.dead > 1.2) removeEnemy(e); continue; }
     if (e.rise < 1) { if (e.rise === 0 && Math.hypot(e.x - player.x, e.z - player.z) < 14) SFX.rise(); e.rise = Math.min(1, e.rise + dt * .5); if (!ghost && R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
-    const dx = player.x - e.x, dz = player.z - e.z, d = Math.hypot(dx, dz), hd = Math.hypot(e.hx - e.x, e.hz - e.z);
+    const hd = Math.hypot(e.hx - e.x, e.hz - e.z), pup = e.camp && e.camp.pup;
     let spd = 0, tx = 0, tz = 0;
+    if (pup) {
+      const px = e.px ?? e.x, pz = e.pz ?? e.z, ox = e.x, oz = e.z, k = Math.min(1, dt * 8);
+      e.x = lerp(e.x, px, k); e.z = lerp(e.z, pz, k); if (Math.hypot(px - e.x, pz - e.z) > 12) { e.x = px; e.z = pz; }
+      e.pspd = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3);
+    } else {
     if (e.state === 'idle') {
-      const ag = KINDS[e.kind].aggro * (lvl - e.lv >= 6 ? .5 : 1);
-      if (e.rise >= 1 && !player.dead && !town && d < ag) aggro(e);
+      const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null;
+      if (T0 && (T0.lv - e.lv < 6 || Math.hypot(T0.x - e.x, T0.z - e.z) < KINDS[e.kind].aggro * .5)) { e.tg = T0.id; aggro(e); }
       else {
         if (now > e.wt) { e.wt = now + 3 + R() * 5; const a = R() * 6.28, r = R() * (e.boss ? 2 : 4); e.wx = e.hx + Math.cos(a) * r; e.wz = e.hz + Math.sin(a) * r; }
         const wx = e.wx - e.x, wz = e.wz - e.z, wd = Math.hypot(wx, wz);
@@ -1910,14 +2098,16 @@ function update(dt) {
       }
     }
     if (e.state === 'chase') {
-      const leash = e.kind === 'king' ? Math.hypot(player.x - ARENA.x, player.z - ARENA.z) > ARENA.r + 9 : hd > 28;
-      if (player.dead || town || leash) { e.state = 'return'; }
-      else if (e.rise >= 1) { e.face = Math.atan2(dx, dz); tx = dx / (d || 1); tz = dz / (d || 1); if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else spd = enemyAttack(e, d); }
+      let T = playerById(e.tg); if (!T) { T = nearestPlayer(e.x, e.z, 22); if (T) e.tg = T.id; }
+      const leash = e.kind === 'king' ? !T || Math.hypot(T.x - ARENA.x, T.z - ARENA.z) > ARENA.r + 9 : hd > 28;
+      if (!T || leash) { e.state = 'return'; e.tg = null; }
+      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else spd = enemyAttack(e, d, T); }
     }
     if (e.state === 'return') {
       const rx = e.hx - e.x, rz = e.hz - e.z;
       if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; }
       else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
+    }
     }
     if (spd) { const wob = ghost && e.state === 'chase' ? Math.sin(now * 2.3 + e.h.phase) * .9 : 0; e.x += (tx - tz * wob) * spd * dt; e.z += (tz + tx * wob) * spd * dt; }
     e.x += e.kx * dt * 4; e.z += e.kz * dt * 4; e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
@@ -1929,11 +2119,11 @@ function update(dt) {
     const ey = ghost ? Math.max(heightAt(e.x, e.z), WL) + .25 : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
     e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
     const big = e.big;
-    const ak = e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0;
-    animate(e.h, spd, dt, ak);
+    const ak = pup ? e.pak || 0 : e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0; e.ak = ak;
+    animate(e.h, pup ? e.pspd : spd, dt, ak);
     if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18; e.h.g.scale.set(e.base * (1 + q * .22), e.base * (1 - q * .2), e.base * (1 + q * .22)); }
     if (ghost && e.rise < 1) e.h.mats[0].opacity *= e.rise;
-    if (e.burn > 0) { e.burn -= dt; e.burnT = (e.burnT || 0) - dt; if (R() < dt * 25) emit(e.x + (R() - .5) * .6, .6 + R(), e.z + (R() - .5) * .6, { n: 1, color: [1, .5, .1], size: 10, life: .5, speed: .3, vy: 1.2 }); if (e.burnT <= 0) { e.burnT = .5; e.hp -= 4; dmgText(e.x, 2.2, e.z, 4, '#ff8a3a'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Burning'); } }
+    if (e.burn > 0) { e.burn -= dt; e.burnT = (e.burnT || 0) - dt; if (R() < dt * 25) emit(e.x + (R() - .5) * .6, .6 + R(), e.z + (R() - .5) * .6, { n: 1, color: [1, .5, .1], size: 10, life: .5, speed: .3, vy: 1.2 }); if (e.burnT <= 0) { e.burnT = .5; e.hp -= 4; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: 4 }); dmgText(e.x, 2.2, e.z, 4, '#ff8a3a'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Burning'); } }
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
   // villagers: idle, turn to face you, the smith hammers away
@@ -2028,6 +2218,7 @@ function renderReflection() {
 function hud() {
   const t = (aimEnemy && !aimEnemy.dead && aimEnemy) || (chase && !chase.dead && chase) || (lastHit && !lastHit.dead && now - lastHitT < 6 && lastHit);
   $('#party').innerHTML = frameHTML(player.name, player.hp, player.maxHp, player.mp, player.maxMp, `<b style="margin-left:0;text-align:left">${lvl} · <span style="color:#e8c060">${gold}g</span></b>`) +
+    (NET.pid ? [...NET.peers.values()].filter(P => P.pid === NET.pid).map(P => frameHTML(`<span style="color:#8fe08f">${P.nm} · ${P.lv || 1}</span>`, Math.round(P.hp * 100), 100, 0, 0)).join('') : '') +
     (t ? frameHTML(`<span style="color:${lvCol(t.lv)}">${t.name} · ${t.lv}</span>`, Math.max(0, t.hp), t.maxHp, 0, 0) : '');
   $('#xpt').textContent = lvl >= MAXLV ? `LV ${lvl} · max level` : `LV ${lvl} · ${xp.toLocaleString('en')} / ${xpNeed().toLocaleString('en')} XP`;
   $('.xpbar i').style.width = (lvl >= MAXLV ? 100 : xp / xpNeed() * 100) + '%';
@@ -2056,10 +2247,16 @@ function hud() {
   $('#stats').textContent = `FPS ${fps} · ${cols}×${rows} · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
-let slow = 0, qLevel = 0, reflOn = true;
+let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto';
+try { qMode = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
+function setQuality(m) {
+  qMode = m; try { localStorage.setItem('pg.q', m); } catch (e) {}
+  if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; }
+  else { qLevel = 0; slow = 0; grass.count = grassFull; reeds.count = reedFull; reflOn = true; moon.castShadow = true; }
+}
 const grassFull = grass.count, reedFull = reeds.count;
 function autoQuality() {
-  if (now < 3) return;
+  if (now < 3 || qMode !== 'auto') return;
   slow = fps < 32 ? slow + 1 : Math.max(0, slow - 1);
   if (slow < 5 || qLevel >= 3) return;
   slow = 0; qLevel++;
@@ -2138,4 +2335,4 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Veldwachter Jelte has work for you on the plaza (!), and Oude Trijntje has a story to tell.', 'sys');
 requestAnimationFrame(frame);
 startScreen();
-window.__v3 = { ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

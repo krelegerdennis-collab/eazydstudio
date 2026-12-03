@@ -1,0 +1,10 @@
+{
+  "name": "poldergeist-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "POLDERGEIST multiplayer relay and cloud saves",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "aedes": "0.51.3", "ws": "8.23.1" }
+}
