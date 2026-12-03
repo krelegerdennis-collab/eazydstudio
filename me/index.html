@@ -32,6 +32,7 @@
     "name": "EazyD Studio",
     "url": "https://eazydstudio.com/"
   },
+  "email": "krelegerdennis@gmail.com",
   "sameAs": [
     "https://eazydstudio.com/",
     "https://github.com/krelegerdennis-collab/agent-ops-playbook",
@@ -89,7 +90,7 @@ body:not(.is-photo) .credit{opacity:0}
 .wordmark i{font-family:var(--f-serif);font-weight:400;color:var(--amber);margin-left:6px;font-size:18px}
 .topbar .hint{text-align:right;margin-right:290px}
 #visited{color:var(--amber)}
-.contact-btn{position:fixed;z-index:5;top:max(14px,env(safe-area-inset-top,0px));right:calc(var(--pad-r) + 104px);font:600 12px var(--f-sans);color:var(--ink);background:var(--text);border:0;border-radius:999px;padding:9px 14px;cursor:pointer}
+.contact-btn{position:fixed;z-index:5;top:max(14px,env(safe-area-inset-top,0px));right:calc(var(--pad-r) + 104px);display:inline-flex;align-items:center;justify-content:center;min-height:44px;font:600 12px var(--f-sans);color:var(--ink);background:var(--text);border:0;border-radius:999px;padding:10px 16px;cursor:pointer;text-decoration:none;box-sizing:border-box}
 .contact-btn:hover{background:var(--amber-hi)}
 .loader{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--ink);transition:opacity .7s ease,visibility .7s}
 .loader b{font-weight:800;font-size:42px;letter-spacing:-.04em}
@@ -224,7 +225,9 @@ details.more[open]{padding-bottom:6px}
 .steps b{display:block;font-size:15px;margin-bottom:2px}
 .steps span{color:var(--muted);font-size:13.5px;line-height:1.55}
 .links{display:grid;gap:0}
-.links a{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--text);font-weight:600}
+.links a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--text);font-weight:600;box-sizing:border-box}
+.links a.mail-pri{color:#ff8c1a;background:rgba(10,30,74,.55);margin:0 -12px;padding:14px 12px;border-radius:12px;border:1px solid rgba(255,140,26,.45);border-bottom:1px solid rgba(255,140,26,.45)}
+.links a.mail-pri:hover{color:#ffc56a;border-color:#ff8c1a}
 .links a span{font-family:var(--f-mono);font-size:12px;color:var(--muted);font-weight:500}
 .links a:hover{color:var(--amber-hi)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--amber-hi);outline-offset:3px}
@@ -256,8 +259,13 @@ body.hire-open .hire-btn,body.hire-open .contact-btn,body.hire-open .sound{visib
 .hire p{color:#c9c5be;font-size:16px;line-height:1.65;margin:0 0 12px}
 .hire h2{font-size:13px;font-family:var(--f-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--amber);font-weight:500;margin:44px 0 14px}
 .hire-cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}
-.hire-cta a{font:600 14px var(--f-sans);color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:10px 16px}
-.hire-cta a.pri{background:var(--text);color:var(--ink);border-color:var(--text)}
+.hire-cta a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box;font:600 14px var(--f-sans);color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:10px 18px}
+.hire-cta a.pri{background:#0a1e4a;color:#ff8c1a;border-color:rgba(255,140,26,.65)}
+.hire-cta a.pri:hover{background:#0c2458;border-color:#ff8c1a;color:#ffc56a}
+.contact-email-line{margin:0 0 10px;font-size:14px;line-height:1.5;color:var(--muted)}
+.contact-email-line a{display:inline-flex;align-items:center;min-height:44px;padding:6px 4px;margin:-6px -4px;color:#ff8c1a;text-decoration:none;border-bottom:1px solid rgba(255,140,26,.4)}
+.contact-email-line a:hover{color:#ffc56a;border-color:#ff8c1a}
+.hire-foot .contact-email-line a{padding:8px 12px;margin:0 0 6px;border-radius:10px;background:rgba(10,30,74,.75);border:1px solid rgba(255,140,26,.45)}
 .hire-cta a:hover{border-color:var(--amber-hi)}
 .hire-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .hire-nums div{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--ink-2)}
@@ -283,6 +291,7 @@ body.hire-open .hire-btn,body.hire-open .contact-btn,body.hire-open .sound{visib
 .hire-tools{display:flex;flex-wrap:wrap;gap:8px}
 .hire-tools span{font:500 12px var(--f-mono);border:1px solid var(--line);border-radius:999px;padding:6px 11px;color:#c9c5be}
 .hire-foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.hire-foot p{margin:0}
 @media (max-width:760px){.hire-btn{right:calc(var(--pad-r) + 170px);padding:9px 12px}}
 @media (max-width:440px){.wordmark i{display:none}}
 @media (max-width:760px){.contact-btn{right:calc(var(--pad-r) + 96px);padding:9px 12px}.skip{bottom:max(70px,calc(env(safe-area-inset-bottom,0px) + 70px))}}
@@ -373,7 +382,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
 <div class="credit">Opening of my reel “The hunt” · AI composite</div>
 
 <button class="sound" id="sound" aria-pressed="false">Sound <span>off</span></button>
-<button class="contact-btn" id="contactBtn">Contact</button>
+<a class="contact-btn" id="contactBtn" href="mailto:krelegerdennis@gmail.com">Contact</a>
 <button class="hire-btn" id="hireBtn" aria-haspopup="dialog">Hire me</button>
 <div class="hire" id="hire" role="dialog" aria-modal="true" aria-labelledby="hire-h" hidden>
  <div class="hire-in">
@@ -383,7 +392,8 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   <p class="lede">I don't write the code. I set the goal, run the team of agents, and check that it works.</p>
   <p>In about a year and a half I went from my first prompt to my own game studio: twelve browser games (among them a 3D action RPG), a VRChat avatar, an anime short and shops with 200+ downloads. All of it built by AI agents that I plan, review and steer.</p>
   <div class="hire-cta">
-    <a class="pri" href="https://x.com/EazyDstudio" target="_blank" rel="noopener">Message me on X</a>
+    <a class="pri" href="mailto:krelegerdennis@gmail.com">Email me</a>
+    <a href="https://x.com/EazyDstudio" target="_blank" rel="noopener">Message me on X</a>
     <a href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener">Discord</a>
     <a href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play Star Zero</a>
     <a href="https://github.com/krelegerdennis-collab/agent-ops-playbook" target="_blank" rel="noopener">My agent playbook</a>
@@ -458,7 +468,10 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <a href="https://jinxxy.com/EazyDStudio" target="_blank" rel="noopener">Jinxxy</a>
     <a href="https://eazydstudio.itch.io/" target="_blank" rel="noopener">itch.io</a>
   </div>
-  <div class="hire-foot">Works in English and Dutch. Numbers as of 3 Dec 2026.</div>
+  <div class="hire-foot">
+    <p class="contact-email-line">Email: <a href="mailto:krelegerdennis@gmail.com">krelegerdennis@gmail.com</a></p>
+    <p>Works in English and Dutch. Numbers as of 3 Dec 2026.</p>
+  </div>
  </div>
 </div>
 <header class="topbar">
@@ -791,7 +804,9 @@ En de jager vormt mij</p>
 <template id="t-contact">
   <div class="eyebrow">Contact</div>
   <h2>Say hi</h2>
+  <p class="contact-email-line">Email: <a href="mailto:krelegerdennis@gmail.com">krelegerdennis@gmail.com</a></p>
   <div class="links">
+    <a class="mail-pri" href="mailto:krelegerdennis@gmail.com">Email <span>krelegerdennis@gmail.com</span></a>
     <a href="https://www.instagram.com/eazy_d667/" target="_blank" rel="noopener">Instagram <span>@eazy_d667</span></a>
     <a href="https://x.com/EazyDstudio" target="_blank" rel="noopener">X <span>@EazyDstudio</span></a>
     <a href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener">Discord <span>dev chat</span></a>
@@ -926,7 +941,6 @@ hireEl.addEventListener('click', e=>{ const g=e.target.closest('[data-hire-go]')
 addEventListener('keydown', e=>{ if(e.key==='Escape' && !hireEl.hidden) closeHire(); });
 addEventListener('hashchange', ()=>{ if(location.hash==='#hire') openHire(); });
 if(location.hash==='#hire') openHire();
-$('#contactBtn').addEventListener('click', ()=> story.on ? storyGoto('contact') : current==='contact' ? unfocus() : focus('contact'));
 cardBody.addEventListener('click', e=>{ const g=e.target.closest('[data-go]'); if(g){ e.preventDefault(); go(g.dataset.go); } });
 function focus(id){
   if(state==='photo'){ heroHooks.onEnter(); target=1; P = reduce?1:P; whoosh(true); }
