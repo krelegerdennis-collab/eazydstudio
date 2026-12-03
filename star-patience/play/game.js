@@ -6,11 +6,11 @@ import * as P from './peaks.js?v=2';
 import * as F from './freecell.js?v=1';
 import * as Lv from './levels.js?v=2';
 import * as X from './extras.js?v=2';
-import { initCanasta, openCanasta, openCanastaLevel, levelInProgress, _cn } from './canasta-ui.js?v=8';
+import { initCanasta, openCanasta, openCanastaLevel, levelInProgress, _cn } from './canasta-ui.js?v=9';
 import * as CN from './canasta.js?v=2';
 import * as M from './meta.js?v=3';
-import * as Sound from './sound.js?v=1';
-import { T, LANG, SETTINGS_KEY } from './lang.js?v=8';
+import * as Sound from './sound.js?v=2';
+import { T, LANG, SETTINGS_KEY } from './lang.js?v=9';
 import { WINNABLE } from './winnable.js?v=1';
 import { WINNABLE_PEAKS } from './winnable_peaks.js?v=1';
 import { WINNABLE_FREECELL } from './winnable_freecell.js?v=1';
@@ -565,6 +565,7 @@ async function win() {
   const milestonesBefore = X.milestoneBacks(bestProg());
   if (st.level && !st.goalFailed) {
     const r = Lv.complete(prog, st.level, Lv.starsFor(st));
+    if (r.first) walkFrom = { cj: false, n: st.level };
     prog = r.pr;
     saveProg();
     gain = r.gain;
@@ -652,13 +653,15 @@ function showWin() {
   if (failed) $('winExtra').textContent = T.goalFailed;
   else if (st.chest) $('winExtra').textContent = (X.isBoss(st.level) ? T.bossGot : T.chestGot)(rewardText(st.chest));
   if (lvl) $('winStars').innerHTML = starRow(st.levelStars || 1, true);
+  if (lvl && !failed) for (let k = 0; k < (st.levelStars || 1); k++) setTimeout(() => sfx.star(), 500 + k * 250);
   $('winWorld').hidden = !(lvl && st.worldDone);
   if (lvl && st.worldDone) {
     const w = Lv.world(st.level);
     $('winWorld').textContent = T.worldDone(w[LANG]);
   }
   $('winMoves').textContent = T.wonMoves(st.moves);
-  $('winDust').textContent = st.gain ? T.dustGain(st.gain) : '';
+  $('winDust').textContent = '';
+  if (st.gain) countUp($('winDust'), st.gain, T.dustGain);
   $('winDaily').textContent = st.dailyStreak ? T.dailyWon(st.dailyStreak) : '';
   $('winDaily').hidden = !st.dailyStreak;
   const sk = stats[kindOf(st)];
@@ -670,6 +673,21 @@ function showWin() {
   $('btnShare').hidden = !st.daily;
   $('dlgWin').hidden = false;
   updateBar(); // niet render(): dan vliegen de kaarten terug op tafel
+}
+
+// Getal dat rustig optelt (sterrenstof na een gewonnen pot).
+function countUp(el, to, fmt, ms = 1000, delay = 400) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return void (el.textContent = fmt(to));
+  el.textContent = fmt(0);
+  setTimeout(() => {
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms);
+      el.textContent = fmt(Math.round(to * (1 - (1 - k) ** 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, delay);
 }
 
 function showStuck() {
@@ -976,6 +994,8 @@ function renderMap() {
   $('mapStars').textContent = Lv.totalStars(JP());
   $('btnJourney').textContent = T.journey[isCJ() ? 'patience' : 'canasta'];
   $('mapGreet').textContent = T.greet[X.partOfDay()](settings.name.trim());
+  $('mapDays').textContent = T.daysRow(playDays);
+  $('mapDays').hidden = playDays < 2 || shotMode;
   const g = X.todayGoals(meta);
   $('btnGoals').textContent = T.goalsBtn(g.list.filter((x) => x.n >= x.target).length);
   $('btnGift').classList.toggle('ready', !X.rewardStatus(meta).claimed);
@@ -988,6 +1008,52 @@ function renderMap() {
 function scheduleMap() {
   if (!mapRaf) mapRaf = requestAnimationFrame(renderMap);
 }
+// Dagen op rij gespeeld (telt bij het openen van het spel).
+const DAYS_KEY = 'starpatience.days.v1';
+const playDays = (() => {
+  const today = M.dayKey();
+  const d = store_.get(DAYS_KEY) || {};
+  const n = d.last === today ? d.n || 1 : d.last === M.prevDay(today) ? (d.n || 1) + 1 : 1;
+  store_.set(DAYS_KEY, { last: today, n });
+  return n;
+})();
+
+// Net een level gehaald? Dan loopt het sterretje op de kaart naar het volgende level.
+let walkFrom = null; // { cj, n }
+function walkStar(n) {
+  const a = $('mapInner').querySelector(`.node[data-n="${n}"]`);
+  const b = $('mapInner').querySelector(`.node[data-n="${n + 1}"]`);
+  const pawn = b && b.querySelector('.pawn');
+  if (!a || !pawn || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ra = a.getBoundingClientRect(), rp = pawn.getBoundingClientRect();
+  const x0 = ra.left + ra.width / 2, y0 = ra.top - 21;
+  const dx = rp.left + rp.width / 2 - x0, dy = rp.top + rp.height / 2 - y0;
+  pawn.style.opacity = '0';
+  const w = document.createElement('div');
+  w.className = 'walker';
+  w.textContent = '✦';
+  w.style.left = x0 + 'px';
+  w.style.top = y0 + 'px';
+  document.body.appendChild(w);
+  const anim = w.animate(
+    [
+      { transform: 'translate(-50%, -50%) scale(1)' },
+      { offset: 0.5, transform: `translate(calc(-50% + ${dx / 2}px), calc(-50% + ${dy / 2 - 60}px)) scale(1.6)` },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1)` },
+    ],
+    { duration: 1100, easing: 'ease-in-out' },
+  );
+  anim.onfinish = () => {
+    w.remove();
+    const p = $('mapInner').querySelector(`.node[data-n="${n + 1}"] .pawn`);
+    if (p) {
+      p.style.opacity = '';
+      p.animate([{ transform: 'translateX(-50%) scale(1.8)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 400, easing: 'ease-out' });
+    }
+    sfx.star();
+  };
+}
+
 function openMap(focus = JP().cur) {
   clearHint();
   ['dlgWin', 'dlgStuck', 'dlgNew'].forEach((d) => ($(d).hidden = true));
@@ -997,6 +1063,8 @@ function openMap(focus = JP().cur) {
   $('mapInner').style.height = nodeY(1) + STEP + 'px'; // eerst de hoogte, dan kan er gescrold worden
   sc.scrollTop = nodeY(focus) - sc.clientHeight * 0.55;
   renderMap();
+  if (walkFrom && walkFrom.cj === isCJ() && JP().cur === walkFrom.n + 1) setTimeout(walkStar, 450, walkFrom.n);
+  walkFrom = null;
   if (!X.rewardStatus(meta).claimed && !shotMode) setTimeout(openReward, 400);
 }
 function closeMap() {
@@ -1503,6 +1571,7 @@ initCanasta({
     sc.bestStreak = Math.max(sc.bestStreak, sc.streak);
     const before = X.milestoneBacks(bestProg());
     const r = Lv.complete(cprog, n, res.stars);
+    if (r.first) walkFrom = { cj: true, n };
     cprog = r.pr;
     saveCProg();
     let gain = r.gain;

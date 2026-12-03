@@ -696,7 +696,45 @@ body {
 /* Terug naar de kaart in de menu's */
 .map-btn { width: 100%; }
 .map-btn .ico { font-size: 24px; }
-.settings .top-row { margin: 4px 0 14px; }
+.settings .top-row, #cnDlgMenu .top-row { margin: 4px 0 14px; }
+
+/* Gamefeel: vliegende kaarten, canasta-moment, sterretje op de kaart */
+.ccard { transform-origin: 0 0; }
+.cn-ghost { position: fixed; z-index: 70; margin: 0; pointer-events: none; transform-origin: 0 0; }
+.cn-banner {
+  position: absolute; left: 50%; top: 40%; z-index: 5; pointer-events: none;
+  transform: translate(-50%, -50%); text-align: center; white-space: nowrap;
+  padding: 18px clamp(16px, 4vw, 40px) 20px; border-radius: 26px;
+  background: radial-gradient(ellipse at center, rgba(11, 18, 48, 0.92), rgba(11, 18, 48, 0.75));
+  border: 2px solid rgba(255, 217, 138, 0.8);
+  box-shadow: 0 0 50px rgba(255, 180, 90, 0.55), 0 0 0 6px rgba(255, 154, 60, 0.15);
+}
+.cn-banner b {
+  display: block; font-size: clamp(30px, 8vw, 76px); font-weight: 900; line-height: 1.05;
+  background: linear-gradient(90deg, #ffd98a, #fff 45%, var(--orange));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.cn-banner span { display: block; margin-top: 4px; font-size: clamp(20px, 4vw, 30px); font-weight: 800; color: #ffd98a; }
+.cn-banner.ai { border-color: rgba(63, 224, 255, 0.6); box-shadow: 0 0 30px rgba(63, 224, 255, 0.35); padding: 12px 26px; }
+.cn-banner.ai b { font-size: clamp(20px, 4vw, 30px); background: none; color: var(--text); }
+.cn-banner.show { animation: bannerin 2.5s ease both; }
+.cn-banner.ai.show { animation-duration: 1.9s; }
+@keyframes bannerin {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  24% { transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -62%) scale(1); }
+}
+.meld.boom { animation: meldboom 1.4s ease; z-index: 2; }
+@keyframes meldboom {
+  20% { transform: scale(1.14); box-shadow: 0 0 0 4px #ffd98a, 0 0 40px 12px rgba(255, 180, 90, 0.9); }
+}
+.meld.fresh { box-shadow: 0 0 0 2px var(--cyan), 0 0 18px rgba(63, 224, 255, 0.7); transition: box-shadow 0.6s; }
+.cheer { color: #ffd98a !important; font-weight: 700; }
+.days-line { margin: 0 0 4px; text-align: center; font-size: 16px; font-weight: 700; color: #ffd98a; }
+.walker { position: fixed; z-index: 9500; pointer-events: none; font-size: 30px; color: var(--orange); text-shadow: 0 0 16px rgba(255, 154, 60, 1); }
+@media (prefers-reduced-motion: reduce) { .cn-banner.show, .meld.boom { animation: none; } }
 
 /* Tablet: alles groter en duidelijker (telefoon blijft zoals het was) */
 @media (min-width: 700px) and (min-height: 560px) {
@@ -739,4 +777,5 @@ body {
   .cn-bar .btn { max-width: 230px; min-height: 72px; font-size: 23px; }
   .cn-table { font-size: 19px; }
   #cnLevels button { font-size: 18px; padding: 12px 12px; }
+  .days-line { font-size: 20px; }
 }

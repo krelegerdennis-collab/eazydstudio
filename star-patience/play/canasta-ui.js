@@ -23,6 +23,20 @@ let hintIds = new Set();
 let hintTarget = null;
 let msgT;
 let lvMode = false; // true = level van de Canasta-reis
+const PREFS = 'starpatience.canasta.prefs.v1'; // tempo van de computer en trillen (geldt voor vrij spelen én levels)
+let prefs = { speed: 'calm', vib: true };
+let boom = null; // net gemaakte canasta: { p, r, t }
+let fresh = null; // combinatie waar de computer net iets op legde: { r, t }
+let bannerT;
+
+const calm = () => prefs.speed === 'calm';
+const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function vib(pattern) {
+  if (!prefs.vib || !navigator.vibrate) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {}
+}
 
 const word = (r) => WORD[D.LANG][r] || '';
 
@@ -51,11 +65,15 @@ const backHTML = (extra = '') => `<div class="ccard back ${extra}"></div>`;
 
 function meldHTML(m, mine) {
   const can = C.isCanasta(m);
+  const now = Date.now();
+  const fx =
+    (boom && boom.p === (mine ? 0 : 1) && boom.r === m.r && now - boom.t < 1500 ? ' boom' : '') +
+    (!mine && fresh && fresh.r === m.r && now - fresh.t < 1600 ? ' fresh' : '');
   const nat = C.isNaturalCanasta(m);
   const show = m.cards.slice(-4);
   const wild = m.cards.filter(C.isWild).length;
   return (
-    `<button class="meld${can ? (nat ? ' canasta nat' : ' canasta') : ''}${mine ? ' mine' : ''}${hintTarget === m.r && mine ? ' hint' : ''}" data-r="${m.r}" ${mine ? '' : 'tabindex="-1"'}>` +
+    `<button class="meld${can ? (nat ? ' canasta nat' : ' canasta') : ''}${mine ? ' mine' : ''}${hintTarget === m.r && mine ? ' hint' : ''}${fx}" data-r="${m.r}" ${mine ? '' : 'tabindex="-1"'}>` +
     `<span class="mstack">${show.map((c) => cardHTML(c, 'mini')).join('')}</span>` +
     `<span class="mcount">${m.cards.length}${wild ? `<small>${wild}★</small>` : ''}</span>` +
     `</button>`
@@ -145,6 +163,90 @@ function fitHeight() {
   }
 }
 
+// ---------- vliegende kaarten ----------
+// Voor het tekenen de plek van elke kaart onthouden; daarna vliegt elke kaart van zijn oude plek
+// (of van de stapel, de aflegstapel of de hand van de computer) naar zijn nieuwe plek.
+function snap() {
+  const m = new Map();
+  $('canasta').querySelectorAll('[data-id]').forEach((el) => m.set(el.dataset.id, el.getBoundingClientRect()));
+  m.set('@stock', $('cnStock').getBoundingClientRect());
+  m.set('@pile', $('cnPile').getBoundingClientRect());
+  m.set('@opp', $('cnOppHand').getBoundingClientRect());
+  return m;
+}
+function sourceOf(el, b, src) {
+  if (el.closest('#cnHand') || el.closest('#cnMyRed3')) return b.get(src === 'pile' ? '@pile' : '@stock');
+  if (el.closest('#cnOppRed3')) return b.get('@stock');
+  if (el.closest('#cnPile') || el.closest('#cnOppMelds')) return b.get('@opp');
+  if (el.closest('#cnMyMelds')) return b.get('@pile');
+  return null;
+}
+function fly(b, src, dur) {
+  if (!b || reduce()) return;
+  $('canasta').querySelectorAll('[data-id]').forEach((el) => {
+    const r = b.get(el.dataset.id) || sourceOf(el, b, src);
+    if (!r || !r.width) return;
+    const t = el.getBoundingClientRect();
+    if (!t.width) return;
+    const dx = r.left - t.left, dy = r.top - t.top, sc = r.width / t.width;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sc - 1) < 0.02) return;
+    el.animate([{ offset: 0, transform: `translate(${dx}px, ${dy}px) scale(${sc})` }], { duration: dur, easing: 'cubic-bezier(.25,.8,.3,1)' });
+  });
+}
+// Dichte kaarten die naar de hand van de computer vliegen (die kaarten zie je zelf niet).
+function ghosts(fromR, n, dur) {
+  if (reduce() || !fromR || !fromR.width) return;
+  const toR = $('cnOppHand').getBoundingClientRect();
+  for (let i = 0; i < Math.min(n, 3); i++) {
+    const g = document.createElement('div');
+    g.className = 'ccard back cn-ghost';
+    Object.assign(g.style, { left: fromR.left + 'px', top: fromR.top + 'px', width: fromR.width + 'px', height: fromR.height + 'px' });
+    document.body.appendChild(g);
+    const sc = Math.max(0.2, toR.height / fromR.height);
+    const dx = toR.left + toR.width / 2 - fromR.left - (fromR.width * sc) / 2, dy = toR.top - fromR.top;
+    const a = g.animate(
+      [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.3 }],
+      { duration: dur, delay: i * 120, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'both' },
+    );
+    a.onfinish = () => g.remove();
+  }
+}
+// Tekenen met vliegende kaarten.
+function show(src = null, dur = 360) {
+  const b = canastaOpen() ? snap() : null;
+  render();
+  fly(b, src, dur);
+  return b;
+}
+
+// ---------- canasta! ----------
+const canR = (s, p) => new Set(s.melds[p].filter(C.isCanasta).map((m) => m.r));
+function checkCanasta(prev, p) {
+  const old = canR(prev, p);
+  const m = st.melds[p].find((x) => C.isCanasta(x) && !old.has(x.r));
+  if (m) celebrate(p, m);
+}
+function celebrate(p, m) {
+  const T = D.T.cn;
+  boom = { p, r: m.r, t: Date.now() };
+  const el = $(p ? 'cnOppMelds' : 'cnMyMelds').querySelector(`.meld[data-r="${m.r}"]`);
+  if (el) el.classList.add('boom');
+  const nat = C.isNaturalCanasta(m);
+  const b = $('cnBanner');
+  b.innerHTML = p ? `<b>${T.aiCanasta}</b>` : `<b>${nat ? T.canastaNat : T.canastaBig}</b><span>${T.canastaPts(nat ? 500 : 300)}</span>`;
+  b.className = 'cn-banner' + (p ? ' ai' : '');
+  b.hidden = false;
+  void b.offsetWidth;
+  b.classList.add('show');
+  clearTimeout(bannerT);
+  bannerT = setTimeout(() => (b.hidden = true), p ? 1900 : 2500);
+  if (p) D.sfx.up(8);
+  else {
+    D.sfx.canasta();
+    vib([40, 60, 140]);
+  }
+}
+
 function msg(text, ms = 3500) {
   const el = $('cnMsg');
   el.textContent = text;
@@ -160,14 +262,16 @@ function clearHint() {
 }
 
 // ---------- jouw acties ----------
-function commit(ns, keepHist = false) {
+function commit(ns, keepHist = false, src = null) {
   if (!ns) return false;
   if (st.turn === 0 && st.phase === 'play' && !keepHist) turnHist.push(JSON.stringify(st));
+  const prev = st;
   st = ns;
   sel = new Set();
   clearHint();
   save();
-  render();
+  show(src);
+  checkCanasta(prev, 0);
   if (st.turn === 0 && st.phase === 'play' && !C.firstMeldShort(st, 0)) msg(D.T.cn.yourPlay, 0);
   after();
   return true;
@@ -190,7 +294,7 @@ function onStock() {
   if (busy || st.turn !== 0 || st.phase !== 'draw') return;
   D.sfx.draw();
   st.started = true;
-  commit(C.drawStock(st), true);
+  commit(C.drawStock(st), true, 'stock');
   turnHist = [];
   if (st.phase === 'play') msg(D.T.cn.yourPlay, 0);
 }
@@ -204,7 +308,8 @@ function onPile() {
   }
   D.sfx.up(5);
   ns.started = true;
-  commit(ns, true);
+  vib(30);
+  commit(ns, true, 'pile');
   turnHist = [];
   msg(D.T.cn.yourPlay, 0);
 }
@@ -237,6 +342,7 @@ function onMeld() {
     return msg(explainFail(cards), 6000);
   }
   D.sfx.place();
+  vib(25);
   commit(ns);
 }
 function onMeldTap(r) {
@@ -249,6 +355,7 @@ function onMeldTap(r) {
     return msg(explainFail(ids.map((id) => st.hands[0].find((c) => c.id === id))), 6000);
   }
   D.sfx.up(Math.min(8, C.meldOf(ns, 0, r) ? C.meldOf(ns, 0, r).cards.length : 7));
+  vib(25);
   commit(ns);
 }
 function onDiscard() {
@@ -264,6 +371,7 @@ function onDiscard() {
     return msg(T.noOut, 5000);
   }
   D.sfx.place();
+  vib(20);
   turnHist = [];
   commit(ns, true);
 }
@@ -274,7 +382,7 @@ function onUndo() {
   clearHint();
   D.sfx.place();
   save();
-  render();
+  show();
 }
 function onTakeBack() {
   const ns = C.undoTurnMelds(st);
@@ -283,7 +391,7 @@ function onTakeBack() {
   st = ns;
   sel = new Set();
   save();
-  render();
+  show();
   msg(D.T.cn.yourPlay, 0);
 }
 function onHint() {
@@ -323,32 +431,42 @@ async function aiPlay() {
   const T = D.T.cn;
   render();
   msg(T.aiThinks, 0);
-  await sleep(700);
+  await sleep(calm() ? 1100 : 700);
   const acts = C.aiTurn(st, lvMode ? st.ai : opts.level);
+  const dur = calm() ? 620 : 380;
   for (const a of acts) {
     let ns = null;
+    let toOpp = 0; // dichte kaarten naar de computer
     if (a.t === 'draw') {
       ns = C.drawStock(st);
       msg(T.aiDraw, 0);
       D.sfx.draw();
+      toOpp = 2;
     } else if (a.t === 'pile') {
       msg(T.aiPile(st.pile.length), 0);
+      toOpp = st.pile.length;
       ns = C.takePile(st);
       D.sfx.up(5);
     } else if (a.t === 'meld' || a.t === 'add') {
+      const r = a.t === 'meld' ? C.rankOf(a.ids.map((id) => st.hands[1].find((c) => c.id === id)).filter(Boolean)) : a.r;
       ns = a.t === 'meld' ? C.meld(st, a.ids) : C.addTo(st, a.r, a.ids);
-      msg(T.aiMeld, 0);
+      msg(r == null ? T.aiMeld : (a.t === 'meld' ? T.aiMeldR : T.aiAddR)(a.ids.length, word(r)), 0);
+      fresh = r == null ? null : { r, t: Date.now() };
       D.sfx.place();
     } else if (a.t === 'discard') {
+      const c = st.hands[1].find((x) => x.id === a.id);
       ns = C.discard(st, a.id);
-      msg(T.aiDiscard, 0);
+      msg(c ? T.aiDiscardC(T.cardName(c.r, c.s)) : T.aiDiscard, 0);
       D.sfx.place();
     }
     if (!ns) break;
+    const prev = st;
     st = ns;
     save();
-    render();
-    await sleep(a.t === 'discard' ? 500 : 750);
+    const b = show(null, dur);
+    if (toOpp && b) ghosts(b.get(a.t === 'pile' ? '@pile' : '@stock'), toOpp, dur);
+    checkCanasta(prev, 1);
+    await sleep(calm() ? (a.t === 'discard' ? 1200 : 1600) : a.t === 'discard' ? 500 : 750);
     if (st.phase === 'roundover' || st.phase === 'gameover') break;
   }
   busy = false;
@@ -381,6 +499,12 @@ function showRound() {
   $('cnRoundTable').innerHTML =
     `<tr><th></th><th>${T.you}</th><th>${T.ai}</th></tr>` +
     rows.map((r, i) => `<tr class="${i >= 5 ? 'tot' : ''}"><td>${T.rows[i]}</td><td>${i === 6 ? r[0] : cell(r[0])}</td><td>${i === 6 ? r[1] : cell(r[1])}</td></tr>`).join('');
+  // de totalen tellen op
+  [...$('cnRoundTable').querySelectorAll('tr.tot')].forEach((tr, k) => {
+    const row = rows[5 + k];
+    [...tr.querySelectorAll('td')].slice(1).forEach((td, j) => countUp(td, row[j], k === 0 ? cell : (x) => x));
+  });
+  $('cnCheer').hidden = true;
   $('cnNextRound').hidden = lvMode || st.phase === 'gameover';
   $('cnNewGame2').hidden = lvMode || st.phase !== 'gameover';
   $('cnRoundGain').textContent = '';
@@ -399,7 +523,10 @@ function showRound() {
       st.extra = out.extra;
       save();
     }
-    $('cnRoundGain').textContent = st.gain ? D.T.dustGain(st.gain) : '';
+    $('cnRoundGain').textContent = '';
+    if (st.gain) countUp($('cnRoundGain'), st.gain, D.T.dustGain, 1100, 500);
+    if (res.met) for (let k = 0; k < res.stars; k++) setTimeout(() => D.sfx.star(), 700 + k * 250);
+    else cheer(st.goal === 'win' ? res.ai - res.me + 1 : st.goal === 'points' ? C.POINTS_GOAL - res.me : 0);
     $('cnRoundWho').textContent = (st.wentOut >= 0 ? T.wentOut(st.wentOut === 0 ? T.you : T.ai) : T.stockEmpty) + (st.extra ? ' · ' + st.extra : '');
     if (res.met) D.sfx.win();
     $('cnDlgRound').hidden = false;
@@ -413,9 +540,36 @@ function showRound() {
     st.gain = gain;
     save();
   }
-  if (st.gain) $('cnRoundGain').textContent = D.T.dustGain(st.gain);
+  if (st.gain) countUp($('cnRoundGain'), st.gain, D.T.dustGain, 1100, 500);
   if (st.phase === 'gameover' && st.winner === 0) D.sfx.win();
+  if (st.phase === 'gameover' && st.winner === 1) cheer(st.scores[1] - st.scores[0] + 1);
   $('cnDlgRound').hidden = false;
+}
+
+// Getal dat rustig optelt (bv. de punten na een ronde).
+function countUp(el, to, fmt = (x) => x, ms = 900, delay = 0) {
+  if (reduce() || !to) {
+    el.textContent = fmt(to);
+    return;
+  }
+  el.textContent = fmt(0);
+  const go = () => {
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / ms);
+      el.textContent = fmt(Math.round(to * (1 - (1 - k) ** 3)));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  if (delay) setTimeout(go, delay);
+  else go();
+}
+// Niet gehaald of verloren: een vriendelijk woordje (bijna? dan hoeveel punten).
+function cheer(short) {
+  const T = D.T.cn;
+  $('cnCheer').textContent = short > 0 && short <= 600 ? T.almost(short) : T.tryAgain;
+  $('cnCheer').hidden = false;
 }
 
 function newGame() {
@@ -435,7 +589,16 @@ function newGame() {
 function openMenu() {
   const T = D.T.cn;
   // In een level kies je geen niveau of puntental: dat hoort bij het level.
-  document.querySelectorAll('#cnDlgMenu .opt').forEach((el) => (el.hidden = lvMode));
+  document.querySelectorAll('#cnDlgMenu .opt.free').forEach((el) => (el.hidden = lvMode));
+  document.querySelectorAll('#cnSpeed button').forEach((b) => {
+    b.textContent = T.speeds[b.dataset.v];
+    b.classList.toggle('on', b.dataset.v === prefs.speed);
+  });
+  document.querySelectorAll('#cnVib button').forEach((b) => {
+    b.textContent = T.vibs[b.dataset.v];
+    b.classList.toggle('on', (b.dataset.v === 'on') === prefs.vib);
+  });
+  $('cnVibOpt').hidden = !navigator.vibrate;
   $('cnMenuNew').textContent = lvMode ? D.T.retry : T.newGame;
   document.querySelectorAll('#cnLevels button').forEach((b) => {
     b.textContent = T.levels[b.dataset.v];
@@ -558,6 +721,22 @@ export function initCanasta(deps) {
     if (!b) return;
     opts.level = b.dataset.v;
     save();
+    openMenu();
+  });
+  prefs = { ...prefs, ...(D.store.get(PREFS) || {}) };
+  $('cnSpeed').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    prefs.speed = b.dataset.v;
+    D.store.set(PREFS, prefs);
+    openMenu();
+  });
+  $('cnVib').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    prefs.vib = b.dataset.v === 'on';
+    D.store.set(PREFS, prefs);
+    if (prefs.vib) vib(30);
     openMenu();
   });
   $('cnTargets').addEventListener('click', (e) => {

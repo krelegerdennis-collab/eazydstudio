@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Star Patience">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
   <canvas id="sky"></canvas>
@@ -51,6 +51,7 @@
       <button id="btnJourney" class="chip"></button>
     </div>
     <p id="mapShower" class="shower" data-t="shower" hidden></p>
+    <p id="mapDays" class="days-line" hidden></p>
     <div id="mapScroll"><div id="mapInner"></div></div>
     <nav class="map-bar">
       <button id="btnPlayLevel" class="btn hot big-play"></button>
@@ -93,6 +94,7 @@
       <button id="cnMeldBtn" class="btn hot" data-tc="meld"></button>
       <button id="cnDiscardBtn" class="btn hot" data-tc="discard"></button>
     </nav>
+    <div id="cnBanner" class="cn-banner" hidden></div>
   </section>
 
   <div id="cnDlgRound" class="overlay" hidden>
@@ -101,6 +103,7 @@
       <p id="cnLvStars" class="lvstars big" hidden></p>
       <p id="cnRoundWho"></p>
       <p id="cnLvGoal" class="daily-won" hidden></p>
+      <p id="cnCheer" class="cheer" hidden></p>
       <div class="tablewrap"><table id="cnRoundTable" class="cn-table"></table></div>
       <p id="cnRoundGain" class="gain"></p>
       <div class="row">
@@ -116,11 +119,15 @@
   <div id="cnDlgMenu" class="overlay" hidden>
     <div class="panel settings">
       <h2 data-tc="settings"></h2>
-      <div class="opt"><div class="lbl"><b data-tc="levelLabel"></b></div>
+      <div class="row top-row"><button id="cnMenuMap" class="btn wide map-btn"><span class="ico">←</span><span data-t="toMap"></span></button></div>
+      <div class="opt free"><div class="lbl"><b data-tc="levelLabel"></b></div>
         <div id="cnLevels" class="seg"><button data-v="easy"></button><button data-v="normal"></button><button data-v="hard"></button></div></div>
-      <div class="opt"><div class="lbl"><b data-tc="targetLabel"></b></div>
+      <div class="opt free"><div class="lbl"><b data-tc="targetLabel"></b></div>
         <div id="cnTargets" class="seg"><button data-v="2500">2500</button><button data-v="5000">5000</button></div></div>
-      <div class="row"><button id="cnMenuMap" class="btn wide map-btn"><span class="ico">←</span><span data-t="toMap"></span></button></div>
+      <div class="opt"><div class="lbl"><b data-tc="speedLabel"></b></div>
+        <div id="cnSpeed" class="seg"><button data-v="calm"></button><button data-v="normal"></button></div></div>
+      <div id="cnVibOpt" class="opt"><div class="lbl"><b data-tc="vibLabel"></b></div>
+        <div id="cnVib" class="seg"><button data-v="on"></button><button data-v="off"></button></div></div>
       <div class="row">
         <button id="cnMenuRules" class="btn wide" data-tc="rules"></button>
         <button id="cnMenuNew" class="btn wide" data-tc="newGame"></button>
@@ -326,6 +333,6 @@
     </div>
   </div>
 
-  <script type="module" src="game.js?v=15"></script>
+  <script type="module" src="game.js?v=16"></script>
 </body>
 </html>
