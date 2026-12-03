@@ -652,6 +652,13 @@ for (const n of NPCS) {
   n.h.g.position.set(x, heightAt(x, z), z); n.h.g.rotation.y = n.face; scene.add(n.h.g); markEntity(n.h.g);
   n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
   addBlocker({ x, z, r: .5 });
+  if (n.id === 'trijntje') {
+    const g = new THREE.Group(), wd = lam(0x4a3a2a), [bx, bz] = polar(SHOPS.trijntje + 9, 11.6);
+    g.add(box(2, .1, .55, wd, 0, .5, 0), box(.1, .5, .5, wd, -.85, .25, 0), box(.1, .5, .5, wd, .85, .25, 0), box(2, .5, .08, wd, 0, .85, -.25));
+    g.position.set(bx, heightAt(bx, bz), bz); g.rotation.y = n.face; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); addBlocker({ x: bx, z: bz, r: .9 });
+    const [lx, lz] = polar(SHOPS.trijntje - 8, 11.4), l = new THREE.Group(); l.add(box(.12, 2.2, .12, lam(0x2a2018), 0, 1.1, 0), box(.3, .34, .3, glowM(0x9fd0a0), 0, 2.35, 0));
+    l.position.set(lx, heightAt(lx, lz), lz); scene.add(l); LAMPS.push({ x: lx, y: 2.4, z: lz, c: 0x9fe0b0, i: 9 });
+  }
 }
 
 // ---------- monsters: kinds, levels and camps spread over the zones ----------
@@ -1078,7 +1085,7 @@ function storyAct(a) {
   if (a === 'turnin' && story.state === 'done') {
     gold += S0.gold; SFX.loot(3); toast(`${S0.t} complete! +${S0.gold} gold`); log(`Story quest complete: ${S0.t}. +${S0.gold} gold.`, 'loot');
     spawnDrop(player.x, player.z, S0.rar, 0, makeItem(S0.rar, lvl));
-    $('#npctxt').dataset.end = S0.end; story.i++; story.state = 'none'; story.have = 0; gainXp(Math.round(xpNeed() * .6));
+    banner(`CHAPTER ${story.i + 1} COMPLETE`, S0.t); $('#npctxt').dataset.end = S0.end; story.i++; story.state = 'none'; story.have = 0; gainXp(Math.round(xpNeed() * .6));
   }
   renderShop(); renderQuest(); save();
 }
@@ -1320,7 +1327,7 @@ function updateEshots(dt) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
     emit(b.x, b.y, b.z, { n: 3, color: [1, .92, .8], size: 13, life: .35, speed: .5 });
     if (Math.hypot(b.x - player.x, b.z - player.z) < .75 && !player.dead) { hurtPlayer(b.dmg, b.src); emit(b.x, b.y, b.z, { n: 30, color: [1, .9, .8], size: 12, life: .5, speed: 3 }); eshots.splice(i, 1); continue; }
-    if (b.t > 2.6) eshots.splice(i, 1);
+    if (b.t > 2.6 || (inDun(b.x) && dSolid(Math.floor((b.x - DUN.x0) / DUN.T), Math.floor((b.z - DUN.z0) / DUN.T)))) eshots.splice(i, 1);
   }
 }
 let boomT = 0; const boomP = new THREE.Vector3();
@@ -1375,6 +1382,7 @@ function worldMap() {
 }
 function toggleMap(force) { const el = $('#wmap'), on = force ?? el.style.display !== 'flex'; closePanels(on ? 'map' : null); el.style.display = on ? 'flex' : 'none'; if (on) worldMap(); }
 const pLabel = document.createElement('div'); pLabel.className = 'lbl me'; $('#labels').appendChild(pLabel);
+const meBub = document.createElement('div'); meBub.className = 'lbl'; meBub.innerHTML = ''; meBub.classList.add('mebub'); $('#labels').appendChild(meBub);
 let kills = 0, toastT = 0, xp = 0, lvl = 1;
 const MAXLV = 30;
 const xpNeed = () => Math.round(100 * Math.pow(lvl, 1.5) + 60);
@@ -1386,6 +1394,7 @@ function gainXp(n) {
 }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 let zoneI = -1, zoneT = 0;
+function banner(t, sub) { const el = $('#zone'); el.innerHTML = `${t}<small>${sub}</small>`; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function zoneBanner(i) { SFX.zone(i); const Z = zoneInfo(i), el = $('#zone'); el.innerHTML = `${Z.n}<small>${Z.sub}</small>`; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); log(`You enter ${Z.n}.`, 'sys'); }
 const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
@@ -1549,7 +1558,7 @@ function fireBolt(t) {
 }
 function useSkill(k) {
   const sk = CLASSES[cls].skills[k]; if (player.dead) return;
-  if (now >= (player.cd[sk.id] || 0) && player.mp < sk.mp) { if (now - (useSkill.t || 0) > 1) { useSkill.t = now; toast('Not enough mana'); } return; }
+  if (now >= (player.cd[sk.id] || 0) && player.mp < sk.mp) { const sl = $(`#hotbar [data-a="s${k + 1}"]`); sl.classList.remove('nomana'); void sl.offsetWidth; sl.classList.add('nomana'); if (now - (useSkill.t || 0) > 1) { useSkill.t = now; toast('Not enough mana'); } return; }
   ({ bolt: castBolt, sweep, leap, nova, shot, volley })[sk.id]();
 }
 function leap() {
@@ -1673,7 +1682,7 @@ function netMsg(t, raw) {
   if (!P) {
     if (NET.peers.size >= 40) return;
     const h = humanoid(CLASSES[c].look); scene.add(h.g); markEntity(h.g);
-    const label = document.createElement('div'); label.className = 'lbl peer'; label.innerHTML = '<div class="bub"></div><span class="pn"></span><div class="role"></div>'; $('#labels').appendChild(label);
+    const label = document.createElement('div'); label.className = 'lbl peer'; label.innerHTML = '<div class="bub"></div><span class="pn"></span><div class="role"></div><div class="hb"><i></i></div>'; $('#labels').appendChild(label);
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the polder.`, 'sys'); onlineTab();
   }
@@ -1693,7 +1702,7 @@ function netTick(dt) {
     const ak = now - P.atk < .4 ? (now - P.atk) / .4 : 0; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak);
     const pr = project(P.x, 3.4, P.z), dd = Math.hypot(P.x - player.x, P.z - player.z);
     P.label.style.left = pr.x + 'px'; P.label.style.top = pr.y + 'px'; P.label.style.display = pr.vis && dd < 45 ? '' : 'none';
-    P.bub.style.display = now < P.bubT ? '' : 'none';
+    P.bub.style.display = now < P.bubT ? '' : 'none'; P.label.lastChild.firstChild.style.width = P.hp * 100 + '%';
   }
   if (!NET.up) return;
   NET.sendT -= dt;
@@ -1705,22 +1714,22 @@ function netTick(dt) {
 function say(txt) {
   txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!txt) return;
   if (now - NET.chatT < 1.2) { log('You are speaking too fast.', 'sys'); return; }
-  NET.chatT = now; log(`${player.name}: ${txt}`, 'chat me');
+  NET.chatT = now; log(`${player.name}: ${txt}`, 'chat me'); meBub.textContent = txt; meBub.t = now + 6;
   if (NET.up) NET.c.publish(TOP + 'chat', JSON.stringify({ id: NET.id, n: player.name, t: txt })); else log('(nobody hears you: you are playing offline)', 'sys');
 }
 addEventListener('pagehide', () => { if (NET.up) NET.c.publish(TOP + 'p/' + NET.id, '{"bye":1}'); });
 {
-  const I = $('#say');
+  const I = $('#say'); if (matchMedia('(pointer:coarse)').matches) I.placeholder = 'tap to chat';
   I.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { say(I.value); I.value = ''; I.blur(); } if (e.key === 'Escape') { I.value = ''; I.blur(); } });
   I.addEventListener('pointerdown', e => e.stopPropagation());
 }
 // ---------- start screen: continue, or make a new character ----------
 function startScreen() {
-  const St = $('#start'); let pick = cls;
+  const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
-  St.style.display = 'flex';
+  St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');
   cards.innerHTML = Object.entries(CLASSES).map(([k, C]) => `<button data-c="${k}"><b>${C.n}</b><span>${C.d}</span><small>${C.skills.map(s => s.n).join(' · ')} · HP ${C.hp[0]} · MP ${C.mp[0]}</small></button>`).join('');
   const mark = () => cards.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === pick)); mark();
@@ -2025,6 +2034,7 @@ function hud() {
   $('#coords').textContent = zoneInfo(zoneI).n;
   if (!hud.mt || now - hud.mt > .1) { hud.mt = now; minimap(); if ($('#wmap').style.display === 'flex') worldMap(); }
   const pp = project(player.x, -.2, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = player.name; pLabel.style.display = player.dead ? 'none' : '';
+  if (now < (meBub.t || 0)) { const bp = project(player.x, 3.6, player.z); meBub.style.left = bp.x + 'px'; meBub.style.top = bp.y + 'px'; meBub.style.display = ''; } else meBub.style.display = 'none';
   for (const e of enemies) {
     const big = e.big, p = project(e.x, big ? e.base * 1.95 : e.kind === 'witte' ? 2.8 : 2.2, e.z);
     e.label.style.left = p.x + 'px'; e.label.style.top = p.y + 'px'; e.label.style.display = p.vis && !e.dead && e.rise > .8 && Math.hypot(e.x - player.x, e.z - player.z) < 22 ? '' : 'none';
@@ -2116,7 +2126,7 @@ function frame() {
 const fresh = !load();
 buildHero(cls);
 if (fresh) { const st = CLASSES[cls].start; gear.weapon = { id: itemId++, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }; gear.offhand = { id: itemId++, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } }; }
-CLASSES[cls].skills.forEach((sk, i) => { const b = $(`#hotbar [data-a="s${i + 1}"]`); b.title = sk.n; b.querySelector('.ic').textContent = sk.ic; b.querySelector('.ic').style.color = sk.col; });
+CLASSES[cls].skills.forEach((sk, i) => { const b = $(`#hotbar [data-a="s${i + 1}"]`); b.title = `${sk.n} · ${sk.mp} mana · ${sk.cd}s cooldown`; b.querySelector('.ic').textContent = sk.ic; b.querySelector('.ic').style.color = sk.col; });
 recalc(); player.hp = player.maxHp; player.mp = player.maxMp; applyLook(); renderInv(); renderPots(); renderTal(); renderQuest();
 player.h.g.rotation.y = player.face;
 camera.position.set(player.x, heightAt(player.x, player.z) + 27, player.z + 12);
