@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Stardust Ave">
 <meta name="theme-color" content="#05040d">
-<link rel="stylesheet" href="style.css?v=e9688056">
+<link rel="stylesheet" href="style.css?v=b635341b">
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
@@ -120,6 +120,7 @@
   <h2 class="green" id="winTitle">EVACUATED</h2>
   <p class="brief" id="winStats"></p>
   <div id="winBoard" class="dboard hidden"></div>
+  <button id="nextBtn" class="big hidden">FLY ON · LEVEL 2</button>
   <button data-act="hub">Back to Hub</button>
   <button data-act="restart">Play Again</button>
 </div>
@@ -136,6 +137,6 @@
 <div id="sticks" class="hidden"><div id="stickL" class="stick"><i></i></div><div id="stickR" class="stick"><i></i></div></div>
 
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
-<script type="module" src="game.js?v=e9688056"></script>
+<script type="module" src="game.js?v=b635341b"></script>
 </body>
 </html>
