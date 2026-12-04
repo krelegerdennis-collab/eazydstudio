@@ -41,10 +41,13 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     h.story = { i: int(s.i, 0, RU.STORY.length), state: ['none', 'active', 'done'].includes(s.state) ? s.state : 'none', have: int(s.have, 0, 50) };
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
     for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v) h.mats[k] = v; }
+    h.buffs = cleanBuffs(d.buffs);
     keep(h, d);
     h.itemId = 1 + Math.max(0, ...[...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean).map(it => it.id));
     return h;
   }
+  // buffs: when each one ends (seconds since 1970); never more than BUFF_T from now
+  function cleanBuffs(b) { const o = {}, t = clock(); for (const k of RU.BUFF_IDS) { const v = b && b[k]; if (Number.isFinite(v) && v > t) o[k] = Math.min(v, t + RU.BUFF_T); } return o; }
   function keep(h, d) { // harmless things only the game knows: where you stand, the tutorial, your portal
     if (Number.isFinite(d.x) && Number.isFinite(d.z) && Math.abs(d.x) < 3000 && Math.abs(d.z) < 3000) { h.x = d.x; h.z = d.z; }
     if (Number.isFinite(d.tut)) h.tut = int(d.tut, 0, 99);
@@ -56,7 +59,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, sk: {}, mats: {}, x: 0, z: 5, portal: null };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, sk: {}, mats: {}, buffs: {}, x: 0, z: 5, portal: null };
   }
 
   // ---- saving
@@ -88,7 +91,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   // skills: XP per skill, materials in the pouch
   function skillXp(h, sk, n) { h.sk ||= {}; h.sk[sk] = Math.min(RU.SKILL_XP_MAX, (h.sk[sk] || 0) + RU.skillGain(sk, h.cls, n)); }
   const addMats = (h, got) => { h.mats ||= {}; for (const m in got) h.mats[m] = Math.min(RU.MAT_MAX, (h.mats[m] || 0) + got[m]); };
-  const heroMsg = H => ({ t: 'hero', h: H.h, stock: H.stock });
+  const heroMsg = H => ({ t: 'hero', h: H.h, stock: H.stock, now: clock() }); // now: so a game with a wrong clock can still time its buffs
   const sendHero = H => { for (const id of H.ids) send(id, heroMsg(H)); };
   const changed = H => { H.dirty = true; H.seen = clock(); sendHero(H); };
 
@@ -114,7 +117,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; }
+      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; h.buffs = cleanBuffs(h.buffs); }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
@@ -180,7 +183,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         H.drops.delete(o.d); break;
       }
       case 'gather': { // work a gathering spot: you stand by it, have the level, it is not used up, and you took the time
-        const n = Number.isInteger(o.n) ? o.n : -1, a = (P && P.a) || '0_0', N = (nodes[a] || [])[n], T = N && RU.NODE_TYPES[N[0]]; if (!T) return no();
+        const n = Number.isInteger(o.n) ? o.n : -1, a = (P && P.a) || '0_0', N = (nodes[a] || [])[n], T = N && RU.NODE_TYPES[N[0]]; if (!T || T.fire) return no();
         if (!P || hyp(P.x - N[1], P.z - N[2]) > 6) return no('Too far away');
         if (RU.skillLv(h.sk && h.sk[T.sk]) < T.lv) return no(`You need ${RU.SKILLS[T.sk].n} level ${T.lv}`);
         const t = clock(), nk = a === '0_0' ? n : a + ':' + n, U = H.nodes.get(nk) || { u: T.uses, back: 0 }; if (U.u <= 0 && t >= U.back) U.u = T.uses;
@@ -190,14 +193,31 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         const got = RU.gatherRoll(R, N[0]); addMats(h, got); skillXp(h, T.sk, T.xp);
         send(id, { t: 'got', n, got, sk: T.sk, xp: RU.skillGain(T.sk, h.cls, T.xp) }); break;
       }
-      case 'craft': { // brew a draught or forge goods, in town
-        const C = RU.RECIPES.find(C => C.id === o.k); if (!inTown || !C || RU.skillLv(h.sk && h.sk[C.sk]) < C.lv || !RU.hasMats(h.mats || {}, C.need) || (C.pot && h.pots[C.pot] + C.n > 99)) return no();
-        RU.takeMats(h.mats, C.need); if (C.pot) h.pots[C.pot] += C.n; if (C.gold) h.gold += C.gold; skillXp(h, C.sk, C.xp); break;
+      case 'craft': { // brew a draught or forge goods, in town; cook at a fire (several at once, some may burn)
+        const C = RU.RECIPES.find(C => C.id === o.k), L = C && RU.skillLv(h.sk && h.sk[C.sk]); if (!C || L < C.lv) return no();
+        h.mats ||= {};
+        if (C.at === 'fire') {
+          const a = (P && P.a) || '0_0'; if (!P || !(nodes[a] || []).some(N => RU.isFire(N[0]) && hyp(P.x - N[1], P.z - N[2]) <= 9)) return no('Stand by a cooking fire'); // a little slack: the position we know lags behind
+          const t = clock(); if (t - (H.cookT || 0) < .5) return no();
+          let n = Math.min(RU.COOK_MAX, Number.isInteger(o.n) && o.n > 0 ? o.n : 1), ok = 0, burnt = 0; H.cookT = t;
+          while (n-- > 0 && RU.hasMats(h.mats, C.need) && (h.mats[C.mat] || 0) < RU.MAT_MAX) { RU.takeMats(h.mats, C.need); if (R() < RU.burnChance(L, C.lv)) burnt++; else { ok++; h.mats[C.mat] = (h.mats[C.mat] || 0) + 1; skillXp(h, 'cook', C.xp); } }
+          if (!ok && !burnt) return no();
+          send(id, { t: 'cooked', k: C.id, ok, burnt }); break;
+        }
+        if (!inTown || !RU.hasMats(h.mats, C.need) || (C.pot && h.pots[C.pot] + C.n > 99) || (C.mat && (h.mats[C.mat] || 0) + C.n > RU.MAT_MAX)) return no();
+        RU.takeMats(h.mats, C.need); if (C.pot) h.pots[C.pot] += C.n; if (C.mat) h.mats[C.mat] = (h.mats[C.mat] || 0) + C.n; if (C.gold) h.gold += C.gold; skillXp(h, C.sk, C.xp); break;
+      }
+      case 'use': { // eat cooked fish (healing over time, in the game) or drink a draught that makes you stronger for BUFF_T seconds
+        const M = RU.MATS[o.k]; if (!M || !(M.food || M.buff) || !(h.mats && h.mats[o.k] > 0)) return no();
+        const t = clock(); if (M.food) { if (t - (H.eatT || 0) < RU.EAT_CD * .5) return no(); H.eatT = t; }
+        if (--h.mats[o.k] <= 0) delete h.mats[o.k]; if (M.buff) { h.buffs ||= {}; for (const b of M.buff) h.buffs[b] = t + RU.BUFF_T; }
+        break;
       }
       case 'upgrade': { // smith a class-set piece (bag index i, or worn slot s) one step up
         const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], U = it && it.cs && RU.UPGRADES[it.up || 0];
-        if (!inTown || !U || RU.skillLv(h.sk && h.sk.smith) < U.lv || !RU.hasMats(h.mats || {}, U.need)) return no();
-        RU.takeMats(h.mats, U.need); const nu = RU.classSetPiece(null, it.cls, it.t, it.slot, it.id, U.up);
+        const need = U && RU.upgNeed(U, h.mats || {});
+        if (!inTown || !U || RU.skillLv(h.sk && h.sk.smith) < U.lv || !RU.hasMats(h.mats || {}, need)) return no();
+        RU.takeMats(h.mats, need); const nu = RU.classSetPiece(null, it.cls, it.t, it.slot, it.id, U.up);
         if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; skillXp(h, 'smith', U.xp); break;
       }
       case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo

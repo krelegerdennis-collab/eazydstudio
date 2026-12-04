@@ -187,6 +187,10 @@
   .skill b{font-size:15px;color:#ffd84a;font-weight:normal;min-width:22px;text-align:right}
   .skill .bar{height:4px;background:#222;margin-top:3px}.skill .bar i{display:block;height:100%;background:#7ac05a}
   .mats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.mat{border:1px solid #2e2e2e;background:#0a0a0a;padding:3px 6px;color:#c8c0a8;display:flex;gap:5px;align-items:center}.mat b{margin-left:auto;color:#e8dcc0;font-weight:normal}.mat.none{opacity:.4}
+  #skl .row{display:flex;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px dotted #2a2a2a}#skl .row .g{width:16px;text-align:center}#skl .row .nm{flex:1;color:#ddd}#skl .row small{display:block;color:#8a8678}
+  #skl button.mat{font:inherit;text-align:left;cursor:pointer}#skl button.mat:hover:not([disabled]){border-color:#8a7a50}
+  #buffs{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);display:flex;gap:6px;font:11px var(--mono);color:#ffd84a;pointer-events:none;z-index:4}#buffs span{background:#000a;border:1px solid #5a4a20;padding:1px 6px}
+  body.menu #buffs{visibility:hidden}
   .lbl.node{color:#c8e8a0;text-align:center}.lbl.node small{display:block;font-size:9px;opacity:.8}
   #taltrees{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
   #tal .sec{color:#8a8678;letter-spacing:.1em;margin-bottom:4px}
@@ -205,6 +209,7 @@
     #mm canvas{width:96px;height:72px}#stats{display:none}#mm .mmi span:last-child{display:none}
     #quest{top:100px;width:104px;font-size:9px}#quest .qw{display:none}
     #npc{left:4px;right:4px;width:auto;top:104px;max-height:52%}#inv{z-index:7}#tal{top:56px}#taltrees{grid-template-columns:1fr}
+    #hotbar .slot.nofood{display:none}#buffs{bottom:auto;top:96px;flex-direction:column;align-items:center}
     #prompt{bottom:auto;top:46%}#zone{font-size:17px}#cast{bottom:auto;top:52%}
     .pf{min-width:132px}.pf .row b{min-width:48px}
     #hotbar{bottom:auto;top:auto;left:auto;right:8px;transform:none;bottom:46px}
@@ -221,6 +226,7 @@
 <div id="stats"></div>
 <div id="mm" class="box"><canvas width="300" height="220"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
 <div id="quest" class="box"></div>
+<div id="buffs"></div>
 <div id="zone"></div>
 <div id="prompt" class="box"></div>
 <div id="cast"><i></i></div>
@@ -271,6 +277,7 @@
     <div class="slot" data-a="s3"><span class="k">3</span><span class="ic">#</span><i class="cd"></i><em>6</em></div>
     <div class="slot" data-a="s4"><span class="k">4</span><span class="ic">≈</span><i class="cd"></i><em>12</em></div>
     <div class="slot" data-a="hp"><span class="k">Q</span><span class="ic" style="color:#ff5a4a">!</span><b class="n" id="php">0</b><i class="cd"></i></div>
+    <div class="slot" data-a="food" title="Eat cooked fish (F)"><span class="k">F</span><span class="ic" style="color:#ffb060">♨</span><b class="n" id="pfood">0</b></div>
     <div class="slot" data-a="mp"><span class="k">R</span><span class="ic" style="color:#5a8aff">!</span><b class="n" id="pmp">0</b><i class="cd"></i></div>
     <div class="slot" data-a="ret"><span class="k">5</span><span class="ic" style="color:#9fd0ff">§</span><b class="n" id="pret">0</b></div>
     <div class="slot" data-a="swing"><span class="k">␣</span><span class="ic" style="color:#d8d8d8">/</span></div>
