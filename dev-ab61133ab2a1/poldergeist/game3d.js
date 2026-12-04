@@ -44,13 +44,13 @@ const SIZE = 360, HALF = SIZE / 2, GN = SIZE + 1, WL = -0.32, EDGE = HALF - 15;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ZONES = [
   { n: 'Millbrook', sub: 'village · safe haven', r1: 27, lv: [0, 0] },
-  { n: 'Greenmead', sub: 'monster level 1–5', r1: 74, lv: [1, 5] },
-  { n: 'Fenwood', sub: 'monster level 5–10', r1: 122, lv: [5, 10] },
-  { n: 'Barrowhill', sub: 'monster level 10–15', r1: 999, lv: [10, 15] },
+  { n: 'Greenmead', sub: 'monster level 1–4', r1: 74, lv: [1, 4] },
+  { n: 'Fenwood', sub: 'monster level 4–7', r1: 122, lv: [4, 7] },
+  { n: 'Barrowhill', sub: 'monster level 7–10', r1: 999, lv: [7, 10] },
 ];
 const ARENA = { x: 0, z: -146, r: 17 };
 const zoneAt = (x, z) => x > 500 ? (x > 1090 ? 6 : 5) : Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 6 ? 4 : ZONES.findIndex(Z => Math.hypot(x, z) < Z.r1);
-const ZONE_X = { 4: { n: 'Wyvern\'s Spire', sub: 'boss · level 16' }, 5: { n: 'The Undercroft', sub: 'crypt · level 9–13' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 14–18' } };
+const ZONE_X = { 4: { n: 'Wyvern\'s Spire', sub: 'boss · level 10' }, 5: { n: 'The Undercroft', sub: 'crypt · level 6–9' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 10–12' } };
 const zoneInfo = i => ZONE_X[i] || ZONES[Math.max(0, i)];
 // roads: from the village plaza out to the far corners of the polder
 const ROADS = [[0, -128], [150, 18], [-150, -42], [-110, 116], [96, 128]].map(([ex, ez], k) => {
@@ -849,16 +849,16 @@ for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   else { const u = S(); kinds = u < .3 ? ['giant', 'ghost', 'ghost'] : u < .5 ? ['giant', 'giant'] : u < .68 ? ['veenlijk', 'veenlijk', 'veenlijk'] : u < .84 ? ['giant', 'witte', 'witte'] : ['giant', 'drowned', 'drowned', 'ghost']; }
   CAMPS.push({ x, z, lv: clamp(lv, Z.lv[0], Z.lv[1]), kinds, active: false, respawn: 0, members: [] });
 }
-CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 16, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
+CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 10, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
 DUN2.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j, DUN2);
-  if (c === 'B') CAMPS.push({ x, z, lv: 18, kinds: ['klok'], active: false, respawn: 0, members: [], boss: true, dun: true });
-  else CAMPS.push({ x, z, lv: Math.round(14 + j / DUN2.map.length * 3), kinds: [['nekker', 'nekker', 'drowned'], ['witte', 'nekker', 'veenlijk'], ['nekker', 'nekker', 'nekker'], ['veenlijk', 'witte', 'witte']][(i + j) % 4], active: false, respawn: 0, members: [], dun: true });
+  if (c === 'B') CAMPS.push({ x, z, lv: 12, kinds: ['klok'], active: false, respawn: 0, members: [], boss: true, dun: true });
+  else CAMPS.push({ x, z, lv: Math.round(10 + j / DUN2.map.length * 1.4), kinds: [['nekker', 'nekker', 'drowned'], ['witte', 'nekker', 'veenlijk'], ['nekker', 'nekker', 'nekker'], ['veenlijk', 'witte', 'witte']][(i + j) % 4], active: false, respawn: 0, members: [], dun: true });
 }));
 DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j);
-  if (c === 'B') CAMPS.push({ x, z, lv: 13, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
-  else CAMPS.push({ x, z, lv: Math.round(9 + j / DUN.map.length * 3), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
+  if (c === 'B') CAMPS.push({ x, z, lv: 9, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
+  else CAMPS.push({ x, z, lv: Math.round(6 + j / DUN.map.length * 2.4), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
 }));
 if (ATILE) { CAMPS.length = 0; for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
 // ---------- gathering spots: peat banks, herb patches and snare runs, tier by zone (the same for everyone: the server has them in world.json)
@@ -1849,7 +1849,7 @@ function killEnemy(e) {
 }
 function summon(k) {
   const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Wolf-Men rise from the water!' : 'The Wyvern Lord calls his beasts!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
-  for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(kl ? 'nekker' : 'ghost', x, z, kl ? 17 : 14, k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
+  for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(kl ? 'nekker' : 'ghost', x, z, k.lv - (kl ? 1 : 2), k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
 }
 function hurtPlayer(d, src) {
   if (player.dead) return;
@@ -2157,7 +2157,7 @@ function monMsg(o) {
       ms.forEach((m, j) => {
         if (!Array.isArray(m) || !num(m[0], 3000) || !num(m[1], 3000)) return;
         let e = c.members[j];
-        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], num(m[10], 100) ? m[10] | 0 : c.boss ? 14 : c.lv, c, true); c.members.push(e); born.add(e); }
+        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], num(m[10], 100) ? m[10] | 0 : c.boss ? c.lv - 2 : c.lv, c, true); c.members.push(e); born.add(e); }
         if (e.dead) return;
         if (born.has(e)) {
           if (srv && m[6]) { e.dead = 2; removeEnemy(e); return; } // died before we got here: no loot, no corpse

@@ -92,7 +92,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const kl = k.kind === 'klok';
     for (let i = 0; i < 3 && k.camp.members.length < 12; i++) {
       const a = R() * 6.28; let x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; }
-      const g = spawn(kl ? 'nekker' : 'ghost', x, z, kl ? 17 : 14, k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
+      const g = spawn(kl ? 'nekker' : 'ghost', x, z, k.lv - (kl ? 1 : 2), k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
     }
   }
   function kill(e) {
