@@ -214,6 +214,8 @@
     #menu{top:8px;bottom:auto;right:172px;flex-direction:column;gap:4px;z-index:8}
     #menu button{width:38px;height:38px;font-size:16px}
     #menutog{display:block}#menu button:not(#menutog){display:none}#menu.open button:not(#menutog){display:block}
+    #menu.open{display:grid;grid-template-columns:repeat(2,38px);direction:rtl}#menu button{direction:ltr}
+    #joy{bottom:160px}
     #menu.open #menutog{color:#ffcf7a;border-color:#8a7430}
   }
   /* ---- small screens: panels fill the screen ---- */
@@ -223,14 +225,14 @@
     #inv .ih button,#npc .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
     #stats{display:none!important}#zone{font-size:17px}
     #mm canvas{width:96px;height:72px}#mm .mmi span:last-child{display:none}
-    #quest{top:100px;width:104px;font-size:9px}#quest .qw{display:none}
+    #quest{top:106px;width:104px;font-size:9px}#quest .qw{display:none}
     .pf{min-width:132px}.pf .row b{min-width:48px}
     #menu{right:118px}
     #taltrees{grid-template-columns:1fr}#inv{z-index:10;align-content:start}
     .talent{padding-right:48px}.talent button{width:36px;height:36px}#npc .row button,#skl .row button{min-height:32px}
   }
   /* ---- phone, upright ---- */
-  @media (max-width:760px){
+  @media (max-width:760px) and (orientation:portrait),(max-width:760px) and (pointer:fine){
     #inv{grid-template-columns:1fr}#inv .ih{grid-column:1}
     #gear{grid-template-columns:repeat(9,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
     #chat{width:max(104px,calc(100% - 241px))}#log{height:30px}#chat.open #log{height:62px}#chat .tabs b{padding:1px 4px}
@@ -243,6 +245,7 @@
     .slots{grid-template-columns:40px 40px 40px 54px;grid-template-rows:30px 46px 46px}
     #chat{width:max(104px,calc(100% - 215px))}
     #joy{left:12px;width:104px;height:104px}
+    #menu.open{display:flex}#menu button{width:34px;height:34px;font-size:15px}
   }
   /* ---- phone, on its side ---- */
   @media (pointer:coarse) and (max-height:500px) and (orientation:landscape){
@@ -250,9 +253,9 @@
     #chat{left:140px;bottom:8px;width:min(280px,calc(100% - 390px))}#log{height:30px}#chat.open #log{height:70px}#chat .tabs b{padding:1px 4px}
     #tut{top:8px;left:50%;transform:translateX(-50%);max-width:calc(100% - 340px);font-size:10px}
     #buffs{bottom:84px}
-    #prompt{bottom:auto;top:58%}#cast{bottom:auto;top:66%}
+    #prompt{bottom:auto;top:24%}#cast{bottom:auto;top:34%}
     #inv{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
-    #menu{flex-direction:row-reverse}
+    #menu.open{grid-template-columns:repeat(4,38px)}
   }
 </style>
 <script>window.PG_SERVER = 'https://poldergeist.fly.dev';</script>
