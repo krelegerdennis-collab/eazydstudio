@@ -91,10 +91,10 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && hyp(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
   }
   function summon(k) {
-    const kl = k.kind === 'klok';
+    const sk = W.kinds[k.kind].summon || 'ghost';
     for (let i = 0; i < 3 && k.camp.members.length < 12; i++) {
-      const a = R() * 6.28; let x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z, k.camp.A)) { x = k.x; z = k.z + 3; }
-      const g = spawn(kl ? 'nekker' : 'ghost', x, z, k.lv - (kl ? 1 : 2), k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
+      const a = R() * 6.28; let x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (wallAt(x, z, k.camp.A)) { x = k.x; z = k.z + 3; }
+      const g = spawn(sk, x, z, k.lv - (sk === 'ghost' ? 2 : 1), k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
     }
   }
   function kill(e) {
@@ -105,6 +105,12 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     for (const [id, t] of e.hits) if (now - t < 20) ids.add(id);
     for (const [id, P] of players) if (!ids.has(id) && P.p && near(P) && [...ids].some(q => { const Q = players.get(q); return Q && Q.p === P.p && near(Q); })) ids.add(id);
     heroes.onKill(ids, { c: c.i, a: c.a, j: c.members.indexOf(e), kind: e.kind, lv: e.lv, xp: e.xp, elite: e.elite >= 0, boss: e.boss, big: e.big, name: e.name, x: e.x, z: e.z });
+  }
+  // a boss's cone (the same as the game's bossCone): it stops, marks the ground ahead; each player checks whether they stood in it
+  function cone(e) {
+    const C = W.kinds[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
+    pub({ t: 'cn', x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
+    return 0;
   }
   function attack(e, d, T) {
     const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : 'a ' + e.name;
@@ -166,7 +172,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
             if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }, e.camp.a); }
-          } else spd = attack(e, d, T);
+          } else if (W.kinds[e.kind].cone && e.boss && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
+          else spd = attack(e, d, T);
         }
       }
       if (e.state === 'return') {
@@ -201,7 +208,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
     e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
-    if ((e.kind === 'king' || e.kind === 'klok' || e.kind === 'barrowking') && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
+    if (W.kinds[e.kind].summon && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
 

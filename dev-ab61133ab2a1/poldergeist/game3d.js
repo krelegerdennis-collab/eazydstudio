@@ -2,7 +2,7 @@
    A medieval countryside in real-time 3D (moonlight, shadows, wind in the grass, water reflections,
    spell lights). The world: one big seeded map with the village Millbrook at its heart (potion seller,
    smith, bounty board), the meadows of Greenmead, Fenwood and the barrows of Barrowhill, monster camps
-   that scale with distance, and the Wyvern Lord waiting in the northern ruins of Wyvern's Spire. */
+   that scale with distance, the Wyvern Herald waiting in the northern ruins, and his master the Wyvern Lord at the top of the Spire. */
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
@@ -460,7 +460,56 @@ const DUN2 = { x0: 1100, z0: 0, T: 4, map: [
   '###############'] };
 // a map tile can have its own crypt (tile.json entrances): it takes the place of The Undercroft (x 1000)
 const TILE_DUNS = {
-  barrowhalls: { n: 'The Barrow Halls', lv: [20, 24], boss: ['barrowking', 25], pal: { wall: 0x8a8a80, cap: 0xd8d4c4, torch: 0xb8ffd0, light: 0x8affc0, floor: [.95, 1, .95] },
+  // under Deepdelve Mine in the Iron Hills: propped tunnels, amber lamps, and the Basilisk Queen's nest at the bottom
+  basiliskslair: { n: "The Basilisk's Lair", lv: [36, 40], boss: ['basiliskqueen', 42], pal: { wall: 0x5a5048, cap: 0x7a6e60, torch: 0xffb060, light: 0xffb060, floor: [.9, .85, .8] },
+    kinds: [['veenlijk', 'veenlijk', 'nekker'], ['giant', 'veenlijk'], ['turfgraver', 'nekker', 'nekker'], ['giant', 'giant']],
+    map: ['###############',
+      '#...#..S..#...#',
+      '#.c.+.....+.c.#',
+      '#...#.....#...#',
+      '##+####.####+##',
+      '#.....#.#.....#',
+      '#..c..+.+..c..#',
+      '#.....#.#.....#',
+      '###.###.###.###',
+      '#.....#.#.....#',
+      '#..c..+.+..c..#',
+      '#.....#.#.....#',
+      '#####.#+#.#####',
+      '#.............#',
+      '#.....c.c.....#',
+      '######.#.######',
+      '#.............#',
+      '#......B......#',
+      '#.............#',
+      '###############'] },
+  // the twisted tower of Castle Wyvernrest: the end of the world's road, where the Wyvern Lord waits at the top
+  wyvernspire: { n: "The Wyvern's Spire", lv: [44, 48], boss: ['wyvernlord', 50], pal: { wall: 0x3a3442, cap: 0x5a4e66, torch: 0xc070ff, light: 0xc070ff, floor: [.85, .8, .95] },
+    kinds: [['giant', 'giant', 'veenlijk'], ['turfgraver', 'giant'], ['nekker', 'nekker', 'witte', 'witte'], ['giant', 'turfgraver', 'veenlijk']],
+    map: ['###############',
+      '######.S.######',
+      '#####.....#####',
+      '####..c.c..####',
+      '###.........###',
+      '###.###+###.###',
+      '#.....#.#.....#',
+      '#..c..+.+..c..#',
+      '#.....#.#.....#',
+      '##+#######+####',
+      '#.............#',
+      '#..c...c...c..#',
+      '#.............#',
+      '######.+.######',
+      '####.......####',
+      '###...c.c...###',
+      '###.........###',
+      '#####+###+#####',
+      '#.............#',
+      '#.............#',
+      '#......B......#',
+      '#.............#',
+      '###############'] },
+  barrowhalls: { n: 'The Barrow Halls', lv: [20, 24], boss: ['barrowking', 25], mound: true, pal: { wall: 0x8a8a80, cap: 0xd8d4c4, torch: 0xb8ffd0, light: 0x8affc0, floor: [.95, 1, .95] },
     kinds: [['ghost', 'ghost', 'witte'], ['veenlijk', 'veenlijk', 'ghost'], ['giant', 'ghost', 'ghost'], ['witte', 'witte', 'veenlijk']],
     map: ['###############',
       '#....#.S.#....#',
@@ -568,8 +617,9 @@ if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 
 function barrowDoor() {
   const l = Math.hypot(TENT.x, TENT.z) || 1, nx = TENT.x / l, nz = TENT.z / l, th = Math.atan2(-nx, -nz);
   Object.assign(ENT, { x: TENT.x, z: TENT.z }); ENTN.x = nx; ENTN.z = nz;
-  const y = heightAt(ENT.x, ENT.z), st = lam(0x8a887e), g = new THREE.Group();
-  const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x3e5a32)); mound.scale.set(4.2, 2.6, 6); mound.position.set(0, -.2, -5.2); g.add(mound);
+  const y = heightAt(ENT.x, ENT.z), st = lam(TDUN.mound ? 0x8a887e : TDUN.pal.cap), g = new THREE.Group();
+  if (TDUN.mound) { const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x3e5a32)); mound.scale.set(4.2, 2.6, 6); mound.position.set(0, -.2, -5.2); g.add(mound); }
+  else g.add(box(4, 2.9, .5, st, 0, 1.45, -1.6)); // no mound: a stone doorway with a wall behind it
   g.add(box(.9, 2.3, 1, st, -1.5, 1.15, 0), box(.9, 2.3, 1, st, 1.5, 1.15, 0), box(4, .6, 1.3, st, 0, 2.55, 0), box(2.1, .06, 2.2, glowM(0x020302), 0, .05, -.6));
   for (let s2 = 0; s2 < 3; s2++) g.add(box(2.1, .08, .3, lam(0x3a3834), 0, .1, -.2 - s2 * .6));
   g.position.set(ENT.x, y, ENT.z); g.rotation.y = th;
@@ -578,7 +628,7 @@ function barrowDoor() {
   const [cx, cz] = [ENT.x + nx * w9(DM) * .45, ENT.z + nz * w9(DM) * .45]; // its door at the way in, the mound behind it
   if (DM) placeModel({ ...DM, x: cx, z: cz, rot: th - MODEL_TURN, door: true }, () => { g.traverse(m => { m.castShadow = m.receiveShadow = true; }); scene.add(g); }); else bake(g);
   const lp = (lx, lz) => [ENT.x + Math.cos(th) * lx + Math.sin(th) * lz, ENT.z - Math.sin(th) * lx + Math.cos(th) * lz];
-  for (const [bx, bz, r] of [[-1.5, 0, .6], [1.5, 0, .6], [0, -5.6, 3.6], [-2.6, -3.2, 2], [2.6, -3.2, 2], [0, -9, 2.4]]) { const [x, z] = lp(bx, bz); addBlocker({ x, z, r }); }
+  for (const [bx, bz, r] of TDUN.mound ? [[-1.5, 0, .6], [1.5, 0, .6], [0, -5.6, 3.6], [-2.6, -3.2, 2], [2.6, -3.2, 2], [0, -9, 2.4]] : [[-1.5, 0, .6], [1.5, 0, .6], [-1, -1.7, .7], [1, -1.7, .7]]) { const [x, z] = lp(bx, bz); addBlocker({ x, z, r }); }
   for (const sd of [-1, 1]) { const [x, z] = lp(sd * 2.4, .6); LAMPS.push({ x, y: 1.9, z, c: TDUN.pal.light, i: 8 }); const t = new THREE.Group(); t.add(box(.12, 1.7, .12, lam(0x2a2018), 0, .85, 0), box(.22, .26, .22, glowM(TDUN.pal.torch), 0, 1.8, 0)); t.position.set(x, heightAt(x, z), z); bake(t); }
   const [tx, tz] = lp(0, -.6); ENT.tx = tx; ENT.tz = tz;
   buildCrypt(DUN, TDUN.pal); DEXIT = DUN.exit;
@@ -952,9 +1002,14 @@ const KINDS = {
   giant: { name: 'Giant', hp: 150, dmg: [20, 24], speed: 1.2, r: .9, xp: 110, aggro: 10, plural: 'Giants', base: 2.4, big: true, look: { skin: 0x7a7870, coat: 0x6a685e, coat2: 0x55534a, shoulder: 0x84826f, legs: 0x5a5850, boots: 0x4a483f, scale: 2.4, glow: .1 } },
   turfgraver: { name: 'The Black Boar', hp: 240, dmg: [24, 30], speed: 1.4, r: 1.1, xp: 140, aggro: 14, plural: 'Black Boars', base: 2.8, big: true, boss: true, look: { skin: 0x6a5a48, coat: 0x3a2a1c, coat2: 0x2a2016, hood: 0x2a2016, shoulder: 0x5a4a38, legs: 0x2a2016, boots: 0x1a1410, spade: true, scale: 2.8, glow: .12 } },
   nekker: { name: 'Wolf-Man', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Wolf-Men', base: 1.15, look: { skin: 0x4a7a6a, coat: 0x1e3a34, coat2: 0x18302a, hood: 0x1e3a34, legs: 0x18302a, boots: 0x10201c, hunch: true, glow: .25, scale: 1.15 } },
-  klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
-  king: { name: 'The Wyvern Lord', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Lords', base: 3.3, big: true, boss: true },
-  barrowking: { name: 'The King under the Hill', hp: 300, dmg: [34, 42], speed: 1.4, r: 1.2, xp: 220, aggro: 15, plural: 'Kings under the Hill', base: 3, big: true, boss: true },
+  klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', summon: 'nekker', call: 'The bell tolls: Wolf-Men rise from the water!', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
+  king: { name: 'The Wyvern Herald', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Heralds', summon: 'ghost', call: 'The Wyvern Herald calls his beasts!', base: 3.3, big: true, boss: true },
+  barrowking: { name: 'The King under the Hill', hp: 300, dmg: [34, 42], speed: 1.4, r: 1.2, xp: 220, aggro: 15, plural: 'Kings under the Hill', summon: 'ghost', call: 'The King under the Hill wakes his dead!', base: 3, big: true, boss: true },
+  // a crypt boss can hold a cone (cone: every s, wind s, deg, r, and dmg (share of its hit) and/or slow (s)): a mark on the ground, then it lands
+  basiliskqueen: { name: 'The Basilisk Queen', hp: 340, dmg: [36, 44], speed: 1.3, r: 1.3, xp: 260, aggro: 15, plural: 'Basilisk Queens', base: 3, big: true, boss: true, summon: 'veenlijk', call: 'The Basilisk Queen calls her brood!',
+    cone: { every: 8, wind: 1.5, deg: 60, r: 9, slow: 3, col: 0xffe040, n: 'stony gaze' } },
+  wyvernlord: { name: 'The Wyvern Lord', hp: 420, dmg: [40, 50], speed: 1.5, r: 1.5, xp: 320, aggro: 16, plural: 'Wyvern Lords', base: 3.5, big: true, boss: true, summon: 'nekker', call: 'The Wyvern Lord calls his beasts!',
+    cone: { every: 10, wind: 1.2, deg: 45, r: 10, dmg: .7, col: 0xff7020, n: 'fire breath' } },
   poacher: { name: 'Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
@@ -1210,7 +1265,7 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'hart' ? hartMesh() : humanoid(K.look);
+  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g);
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
@@ -1937,7 +1992,7 @@ const SFX = (() => {
     slam() { tone('sine', 70, 25, .9, .9); noise('lowpass', 600, 40, .5, .9, .7); },
     die(kind) { if (!ok('die' + kind, 40)) return; if (kind === 'ghost') { tone('sine', 900, 1800, .5, .12); tone('sine', 600, 1200, .6, .08, .05); } else { noise('lowpass', 800, 100, .6, .45, .4); tone('sine', 110, 40, .4, .3); } },
     orb() { if (ok('orb', 35)) tone('sine', 880 + Math.random() * 300, 1500, .09, .06); },
-    loot(rar) { const base = [520, 660, 780, 990][rar]; [0, .07, .14, .21].slice(0, rar + 2).forEach((d, i) => tone('triangle', base * [1, 1.25, 1.5, 2][i], base * [1, 1.25, 1.5, 2][i], .25, .1, d)); },
+    loot(rar) { const base = [520, 660, 780, 990, 1170][Math.min(Math.max(rar | 0, 0), 4)]; [0, .07, .14, .21].slice(0, rar + 2).forEach((d, i) => tone('triangle', base * [1, 1.25, 1.5, 2][i], base * [1, 1.25, 1.5, 2][i], .25, .1, d)); },
     pickup() { tone('square', 660, 990, .08, .05); tone('square', 990, 1320, .08, .04, .06); },
     dodge() { noise('highpass', 3000, 900, .8, .2, .2); },
     level() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .35, .12, i * .09)); },
@@ -2001,7 +2056,7 @@ function hurtEnemy(e, d, kb, src) {
   if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && !big) { e.kx += kb.x; e.kz += kb.z; }
-  if ((e.kind === 'king' || e.kind === 'klok' || e.kind === 'barrowking') && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
+  if (KINDS[e.kind].summon && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -2010,7 +2065,7 @@ function killEnemy(e) {
     emit(e.x, 1, e.z, { n: e.boss ? 400 : big ? 260 : 70, color: big ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: big ? 6 : 4 });
     hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
     if (big && !e.boss) { shake = .9; slowmo = 1.2; vign = .8; }
-    if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'The Wyvern Lord has fallen. Millbrook sleeps… for now.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
+    if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'The Wyvern Herald has fallen. His master stirs in the Spire…' : e.kind === 'wyvernlord' ? 'The Wyvern Lord has fallen. The Spire goes still, and the beasts have no master.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
     if (credit) dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
     if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
     SFX.die(e.kind); buzz(big ? [60, 40, 120] : 30);
@@ -2020,8 +2075,8 @@ function killEnemy(e) {
     const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
 }
 function summon(k) {
-  const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Wolf-Men rise from the water!' : k.kind === 'barrowking' ? 'The King under the Hill wakes his dead!' : 'The Wyvern Lord calls his beasts!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
-  for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(kl ? 'nekker' : 'ghost', x, z, k.lv - (kl ? 1 : 2), k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
+  const K = KINDS[k.kind], kl = k.kind === 'klok', sk = K.summon || 'ghost'; toast(K.call || `${K.name} calls for help!`); SFX.rise(); shake = .5; if (kl) SFX.slam();
+  for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(sk, x, z, k.lv - (sk === 'ghost' ? 2 : 1), k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
 }
 function hurtPlayer(d, src) {
   if (player.dead) return;
@@ -2276,7 +2331,7 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 // what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
-  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee }])),
+  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}) }])),
   npcs: NPCS.filter(n => n.quest).map(n => ({ id: n.tid, x: n.x, z: n.z, quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
@@ -2351,6 +2406,7 @@ function monMsg(o) {
     if (e.hp <= 0) killEnemy(e);
   } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
+  else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 7) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 2000) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40) }); SFX.wail(); }
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
@@ -2643,6 +2699,25 @@ function slamAt(ex, ez, rr, dmg, src, king, e) {
   ring(ex, ez, rr, 0xff5030, 1.1, 0); ring(ex, ez, rr / 2, 0xff5030, 1.1, 0);
   setTimeout(() => { if (e && e.dead) return; if (Math.hypot(player.x - ex, player.z - ez) < 40) { shake = king ? .8 : .5; SFX.slam(); buzz(70); } flattenGrass(ex, ez, rr + .4); emit(ex, .3, ez, { n: king ? 260 : 160, color: [.7, .65, .5], size: 18, life: .8, speed: king ? 8 : 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < rr + .2) hurtPlayer(dmg, src); }, 1100);
 }
+// a boss's cone (the Basilisk Queen's stony gaze, the Wyvern Lord's fire breath): it stops, marks the ground ahead, then it lands
+function bossCone(e) {
+  const C = KINDS[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
+  const o = { t: 'cn', x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name };
+  coneAt(o, e); netPub(o); return 0;
+}
+function coneAt(o, e) {
+  const g = new THREE.CircleGeometry(o.r, 24, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .32, depthWrite: false }));
+  m.position.set(o.x, (ATILE || o.x > 500 ? 0 : heightAt(o.x, o.z)) + .08, o.z); m.rotation.y = o.a + Math.PI; scene.add(m);
+  setTimeout(() => {
+    scene.remove(m); g.dispose(); m.material.dispose(); if (e && e.dead) return;
+    const dx = player.x - o.x, dz = player.z - o.z, dd = Math.hypot(dx, dz), da = Math.abs(((Math.atan2(dx, dz) - o.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    emit(o.x + Math.sin(o.a) * o.r * .5, .8, o.z + Math.cos(o.a) * o.r * .5, { n: 120, color: o.d ? [1, .5, .15] : [1, .9, .4], size: 18, life: .7, speed: 5 });
+    if (player.dead || dd > o.r || (dd > 1 && da > o.h)) return;
+    if (o.sl) { player.slowT = now + o.sl; toast(`${o.s}'s gaze turns your legs to stone!`); emit(player.x, 1, player.z, { n: 30, color: [.7, .7, .6], size: 12, life: .6, speed: 2 }); }
+    if (o.d) { log(`${o.s} breathes fire on you!`, 'dmg-in'); hurtPlayer(o.d, o.s); }
+  }, o.w * 1000);
+}
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, reach = king ? 5 : 3.4;
   if (big && d < reach && now > e.slamCd) {
@@ -2684,7 +2759,7 @@ function update(dt) {
   if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ; }
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) : 0;
+  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
@@ -2753,7 +2828,7 @@ function update(dt) {
       let T = playerById(e.tg); if (!T) { T = nearestPlayer(e.x, e.z, 22); if (T) e.tg = T.id; }
       const leash = e.kind === 'king' ? !T || Math.hypot(T.x - ARENA.x, T.z - ARENA.z) > ARENA.r + 9 : hd > 28;
       if (!T || leash) { e.state = 'return'; e.tg = null; }
-      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else spd = enemyAttack(e, d, T); }
+      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else if (KINDS[e.kind].cone && e.boss && now > (e.coneT ??= now + KINDS[e.kind].cone.every * .6)) spd = bossCone(e); else spd = enemyAttack(e, d, T); }
     }
     if (e.state === 'return') {
       const rx = e.hx - e.x, rz = e.hz - e.z;
