@@ -47,7 +47,7 @@ export function loadClass(c) {
 export let onTier = null; export const setOnTier = f => { onTier = f; };
 function loadTier(c, t) {
   const D = ready[c]; if (!D || D.tiers[t] || D.asked[t]) return; D.asked[t] = 1;
-  get(`${D.M.file}_${t}`).then(T => { if (!T) return; D.tiers[t] = tierPieces(T); for (const R of rigs) if (R.c === c) R.code = null; if (onTier) onTier(c); });
+  get(`${D.M.file}_${t}`).then(T => { if (!T) { D.asked[t] = 0; files.delete(`${D.M.file}_${t}`); return; } D.tiers[t] = tierPieces(T); for (const R of rigs) if (R.c === c) R.code = null; if (onTier) onTier(c); });
 }
 const rigs = new Set();
 
@@ -109,6 +109,7 @@ function piece(R, slot, t) {
   }
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } });
   m.layers.mask = R.g.layers.mask; m.traverse(o => { o.layers.mask = R.g.layers.mask; });
+  m.userData.tier = use;
   return R.pieces[key] = m;
 }
 
@@ -122,9 +123,9 @@ export function dressRig(h, code) {
   CODE_SLOTS.forEach((slot, i) => {
     const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon')) return;
     const m = piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
-    const own = D.M.tiers.includes(t), col = own || !t ? 0xffffff : TINT[t];
+    const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff; // a lower tier standing in (still loading) is tinted
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
-    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + t]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
+    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
     if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
   });
   R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern'); // a lantern in the hand replaces the one at the belt (the light still follows the belt)

@@ -2481,9 +2481,10 @@ const TUT = [
   { t: () => 'Brew draughts at Healer Helen and forge at Armsmaster Godric with what you gather. When you are ready, the road west leads to Greywood.', done: () => sk.brew > 0 || sk.smith > 0 || AREA !== '0_0' },
 ];
 const TUT_SKILLS = 5; // the first skills tip
+let newsDone = false; function newsSeen() { if (newsDone) return; newsDone = true; try { localStorage.setItem('pg.news.skills', '1'); } catch (e) {} } // seen the skills tips: no 'new' banner later
 function tutShow() { const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
-function tutTick() { const T = TUT[tut]; if (!T) return; if (lvl >= 6 && tut < TUT_SKILLS) { tut = TUT_SKILLS; tutShow(); save(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
-$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button')) { tut = 99; tutShow(); save(); } });
+function tutTick() { const T = TUT[tut]; if (!T) return; if (tut >= TUT_SKILLS) newsSeen(); if (lvl >= 6 && tut < TUT_SKILLS) { tut = TUT_SKILLS; tutShow(); save(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
+$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button')) { tut = 99; newsSeen(); tutShow(); save(); } });
 // ---------- start screen: continue, or make a new character ----------
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
@@ -2515,7 +2516,7 @@ const nearNpc = m => { let best = null, bd = m; for (const n of NPCS) { const d 
 // zoom: mouse wheel, - / = keys, or pinch
 let zoom = 1, zoomT = 1;
 const setZoom = z => { zoomT = clamp(z, .55, 1.6); };
-addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log,#help,#skl')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
 addEventListener('keydown', e => { if (e.code === 'Minus') setZoom(zoomT * 1.15); if (e.code === 'Equal') setZoom(zoomT / 1.15); });
 const touches = new Map(); let pinch0 = 0, pinchZ = 1;
 addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || e.target !== cv) return; touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); pinchZ = zoomT; } });
@@ -2943,8 +2944,8 @@ log('Welcome to Millbrook. The Bestiary remembers every name.', 'sys');
 log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to talk. Every button: ? (menu).' : 'WASD or click to walk, click a monster to fight, E to talk. Every key: H.', 'sys');
 if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sys');
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
-let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills');
-const showNews = () => { if (!news) return; news = false; try { localStorage.setItem('pg.news.skills', '1'); } catch (e) {} setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? 'the ⚒ button' : 'press J'}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
+let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
+const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? 'the ⚒ button' : 'press J'}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
 MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
 startScreen();
