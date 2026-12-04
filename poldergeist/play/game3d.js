@@ -536,15 +536,22 @@ for (let k = 0, made = 0; k < 200 && made < 7; k++) {
 MUTE = false;
 if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; }
 // ---------- gates: where a road leaves the map, a gate leads on to the next area
-const GATES = ATILE ? (ATILE.gates || []) : (() => { const rp = ROADS[2], [ax, az] = rp[rp.length - 2], [bx, bz] = rp[rp.length - 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
-  return [{ x: bx + dx * 2.6, z: bz + dz * 2.6, rot: Math.atan2(-dx, -dz), to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood' }]; })();
+// Millbrook's own gates come from the world builder's network (tile 0_0); a gate only opens when the area behind it is published
+const GATES = ATILE ? (ATILE.gates || []).slice() : [
+  { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood', road: 'West Road' },
+  { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven South-West', road: 'North Road' },
+  { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West', road: 'East Road' },
+  { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East', road: 'South Road' }];
+await Promise.all(GATES.map(async G => { G.open = G.to === '0_0' || await fetch(`./tiles/${G.to}/tile.json`, { method: 'HEAD' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || ''), () => false); })); // a host that answers every path with a page must not open a gate
 for (const G of GATES) {
   const g = new THREE.Group(), st = lam(0x6a665c), wd = lam(0x3a2a1c), ax = Math.cos(G.rot), az = -Math.sin(G.rot);
   g.add(box(.7, 3.4, .7, st, -2.3, 1.7, 0), box(.7, 3.4, .7, st, 2.3, 1.7, 0), box(5.6, .36, .5, wd, 0, 3.5, 0), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, .3), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, -.3));
-  for (const sd of [-1, 1]) g.add(box(.3, .34, .3, glowM(0xffc070), sd * 2.3, 3.62, 0));
+  if (!G.open) g.add(box(4.1, .22, .22, wd, 0, 1.25, 0), box(4.1, .22, .22, wd, 0, .65, 0), box(.9, .7, .08, lam(0x5a4632), 1.1, 1.75, .14)); // closed: two bars and a little sign
+  for (const sd of [-1, 1]) g.add(box(.3, .34, .3, glowM(G.open ? 0xffc070 : 0x8a6a40), sd * 2.3, 3.62, 0));
   g.position.set(G.x, heightAt(G.x, G.z), G.z); g.rotation.y = G.rot; bake(g);
-  for (const sd of [-1, 1]) { addBlocker({ x: G.x + ax * 2.3 * sd, z: G.z + az * 2.3 * sd, r: .5 }); LAMPS.push({ x: G.x + ax * 2.3 * sd, y: 3.7, z: G.z + az * 2.3 * sd, c: 0xffa050, i: 10 }); }
-  G.label = document.createElement('div'); G.label.className = 'lbl npc'; G.label.innerHTML = `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>`; $('#labels').appendChild(G.label);
+  for (const sd of [-1, 1]) { addBlocker({ x: G.x + ax * 2.3 * sd, z: G.z + az * 2.3 * sd, r: .5 }); if (G.open) LAMPS.push({ x: G.x + ax * 2.3 * sd, y: 3.7, z: G.z + az * 2.3 * sd, c: 0xffa050, i: 10 }); }
+  if (!G.open) addBlocker({ x: G.x, z: G.z, r: 1.9 }); // the bars: you cannot walk through
+  G.label = document.createElement('div'); G.label.className = 'lbl npc'; G.label.innerHTML = G.open ? `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>` : `${G.n}<div class="role">&lt;the road goes on… not yet open&gt;</div>`; $('#labels').appendChild(G.label);
 }
 buildStatic();
 
@@ -671,8 +678,42 @@ function ghostMesh(white) {
   g.scale.setScalar(1.3);
   return { g, body, mats: [mat], ghost: true, phase: R() * 6, tall: white ? 1.45 : 1 };
 }
+// the White Hart: a pale stag with a soft glow
+function hartMesh() {
+  const g = new THREE.Group(), mats = [], M = c => { const m = new THREE.MeshLambertMaterial({ color: c }); m.emissive.set(0xfff4e0).multiplyScalar(.32); m.userData.base = m.emissive.clone(); mats.push(m); return m; };
+  const white = M(0xf2eee4), horn = M(0xe6d8b8), dark = new THREE.MeshBasicMaterial({ color: 0x1a1410 });
+  const body = new THREE.Group(); body.position.y = 1.05; g.add(body);
+  const trunk = new THREE.Mesh(new THREE.CapsuleGeometry(.3, .85, 4, 10), white); trunk.rotation.x = Math.PI / 2; body.add(trunk);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(.09, .15, .62, 8), white); neck.position.set(0, .38, .55); neck.rotation.x = .55; body.add(neck);
+  const head = new THREE.Group(); head.position.set(0, .68, .72); body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), white); skull.scale.set(.9, .95, 1.1); head.add(skull);
+  const snout = new THREE.Mesh(new THREE.CylinderGeometry(.06, .09, .26, 8), white); snout.rotation.x = Math.PI / 2 + .35; snout.position.set(0, -.05, .17); head.add(snout);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.022, 6, 4), dark); eye.position.set(sx * .085, .03, .09); head.add(eye);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(.04, .14, 5), white); ear.position.set(sx * .12, .1, -.03); ear.rotation.z = -sx * 1.1; head.add(ear);
+    const ant = new THREE.Group(); ant.position.set(sx * .06, .12, -.02); ant.rotation.z = -sx * .45; head.add(ant);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.014, .024, .52, 5), horn); beam.position.y = .25; ant.add(beam);
+    for (const [y, a] of [[.16, .9], [.3, -.7], [.42, .8]]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(.008, .014, .2, 4), horn); t.position.set(0, y, .05); t.rotation.x = a; t.translateY(.08); ant.add(t); }
+  }
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 5), white); tail.position.set(0, .15, -.6); body.add(tail);
+  const legs = [];
+  for (const [lx, lz] of [[-.15, .4], [.15, .4], [-.15, -.42], [.15, -.42]]) {
+    const leg = new THREE.Group(); leg.position.set(lx, .95, lz); g.add(leg);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .78, 3, 6), white); m.position.y = -.45; leg.add(m);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, .07, 6), dark); hoof.position.y = -.9; leg.add(hoof); legs.push(leg);
+  }
+  g.traverse(m => { m.castShadow = true; });
+  return { g, mats, quad: true, body, head, legs, phase: R() * 6 };
+}
 function animate(h, speed, dt, attackK) {
   if (h.rig) return MD.animateRig(h, speed, dt, attackK);
+  if (h.quad) { // a trot that turns into a gallop
+    h.phase += Math.max(speed, .4) * dt * 2.4; const s = Math.sin(h.phase) * Math.min(1, speed / 2 + .05);
+    h.legs[0].rotation.x = h.legs[3].rotation.x = s * .7; h.legs[1].rotation.x = h.legs[2].rotation.x = -s * .7;
+    h.body.position.y = 1.05 + Math.abs(Math.cos(h.phase)) * .06 * Math.min(1, speed / 2); h.body.rotation.x = Math.sin(h.phase * 2) * .03 * Math.min(1, speed / 2);
+    h.head.rotation.x = speed < .3 ? .35 + Math.sin(h.phase * .3) * .25 : 0; // grazing when it stands still
+    return;
+  }
   if (h.ghost) {
     h.phase += dt * 3;
     h.body.position.y = .35 + Math.sin(h.phase) * .15;
@@ -799,8 +840,16 @@ const NPCS = [
   { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
+// people who live out in the wild come with their map tile; some of them have a task for you
+const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
+  _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
+if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
+  const tx = v => String(v || '').replace(/[<>&]/g, '').slice(0, 400), q = t.quest;
+  const Q = q && typeof q.kind === 'string' && q.need > 0 ? { t: tx(q.t), kind: q.kind, need: q.need | 0, lv: q.lv | 0, gold: q.gold | 0, rar: clamp(q.rar | 0, 0, 3), text: tx(q.text), done: tx(q.done) } : null;
+  NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
+}
 for (const n of NPCS) {
-  const [x, z] = polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
+  const [x, z] = n.tid !== undefined ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
   if (n.chest) {
     const g = new THREE.Group(), wd = lam(0x5a3a22), ir = lam(0x4a4a48);
     g.add(box(1.3, .7, .8, wd, 0, .35, 0), box(1.36, .22, .86, wd, 0, .8, 0), box(1.4, .08, .1, ir, 0, .5, .41), box(1.4, .08, .1, ir, 0, .5, -.41), box(.16, .2, .06, glowM(0xe8c060), 0, .62, .44));
@@ -835,7 +884,11 @@ const KINDS = {
   nekker: { name: 'Wolf-Man', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Wolf-Men', base: 1.15, look: { skin: 0x4a7a6a, coat: 0x1e3a34, coat2: 0x18302a, hood: 0x1e3a34, legs: 0x18302a, boots: 0x10201c, hunch: true, glow: .25, scale: 1.15 } },
   klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
   king: { name: 'The Wyvern Lord', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Lords', base: 3.3, big: true, boss: true },
+  poacher: { name: 'Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
+  // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
+  hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
 };
+for (const n of NPCS) if (n.quest && !Object.hasOwn(KINDS, n.quest.kind)) n.quest = null; // a task for a monster this game does not know
 const CAMPS = [];
 for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   const x = (S() - .5) * (SIZE - 44), z = (S() - .5) * (SIZE - 44), r = Math.hypot(x, z);
@@ -1082,11 +1135,11 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : humanoid(K.look);
+  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g);
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
-    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!K.boss, ghost, ranged: !!K.ranged };
+    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!K.boss, ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : '');
   e.label.innerHTML = `<span class="nm">${e.name}</span> <span class="lv">${lv}</span><div class="hb"><i></i></div>`; $('#labels').appendChild(e.label);
   enemies.push(e); return e;
@@ -1218,7 +1271,7 @@ const itemValue = RU.itemValue;
 const drops = [];
 let gold = 0;
 function dropLoot(e) {
-  for (const d of RU.lootRoll(R, { lv: e.lv, elite: e.elite !== undefined, boss: e.boss, big: e.big, king: e.kind === 'king', hero: lvl }, stats.gold))
+  for (const d of RU.lootRoll(R, { lv: e.lv, elite: e.elite !== undefined || e.kind === 'hart', boss: e.boss, big: e.big, king: e.kind === 'king', hero: lvl }, stats.gold))
     if (d.gold !== undefined) spawnDrop(e.x, e.z, -1, d.gold); else if (d.cset) spawnDrop(e.x, e.z, 4, 0, RU.classSetPiece(R, cls, d.cset, null, itemId++)); else spawnDrop(e.x, e.z, d.rar, 0, makeItem(d.rar, d.ilvl));
 }
 function spawnDrop(x, z, rar, goldAmt, it, did) {
@@ -1440,6 +1493,23 @@ const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of
 const STORY = RU.STORY;
 const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };
+// tasks from people out in the wild: tq[<area>:<person id>] = { s: 'active' | 'done' | 'paid', have, kind, need }
+const tq = {}, tqKey = n => AREA + ':' + n.tid, TQ_MAX = 5;
+const tqOpen = () => Object.values(tq).filter(t => t.s === 'active' || t.s === 'done').length;
+function setTq(src) {
+  for (const k in tq) delete tq[k];
+  for (const [k, T] of Object.entries(src && typeof src === 'object' ? src : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && ['active', 'done', 'paid'].includes(T.s) && Object.hasOwn(KINDS, T.kind)) tq[k] = { s: T.s, have: T.have | 0, kind: T.kind, need: T.need | 0 };
+}
+function tqAct(a) {
+  const n = talkTo, Q = n && n.quest; if (!Q) return; const k = tqKey(n), T = tq[k];
+  if (a === 'accept' && !T && lvl >= Q.lv && tqOpen() < TQ_MAX) { srvAct({ a: 'tq', v: a, k: n.tid }); tq[k] = { s: 'active', have: 0, kind: Q.kind, need: Q.need }; log(`New task: ${Q.t}.`, 'sys'); SFX.talk(); }
+  else if (a === 'turnin' && T && T.s === 'done') {
+    srvAct({ a: 'tq', v: a, k: n.tid }); T.s = 'paid'; gold += Q.gold; SFX.loot(3); toast(`${Q.t} complete! +${Q.gold} gold`); log(`Task complete: ${Q.t}. +${Q.gold} gold.`, 'loot');
+    if (!heroMode()) spawnDrop(player.x, player.z, clamp(Q.rar | 0, 0, 3), 0, makeItem(clamp(Q.rar | 0, 0, 3), lvl));
+    gainXp(Math.round(xpNeed() * .5));
+  } else return;
+  renderShop(); renderQuest(); save();
+}
 function storyAct(a) {
   const S0 = STORY[story.i]; if (!S0) return; srvAct({ a: 's', v: a });
   if (a === 'accept' && story.state === 'none' && lvl >= S0.lv) { story.state = 'active'; story.have = 0; log(`Story quest: ${S0.t}.`, 'sys'); SFX.talk(); }
@@ -1451,7 +1521,7 @@ function storyAct(a) {
   renderShop(); renderQuest(); save();
 }
 function openNpc(n) {
-  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
+  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
   if (n.id === 'wubbe') { renderShop.tier = 0; if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
@@ -1487,6 +1557,15 @@ function renderShop() {
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
+  } else if (n.tid !== undefined) {
+    const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 3)].n.toLowerCase()} item · XP`;
+    if (!Q) txt = 'Safe roads to you, traveller.';
+    else if (!T && lvl < Q.lv) { txt = `This is no work for a beginner. Come back when you are level ${Q.lv}.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>Requires level ${Q.lv}</span></div>`; }
+    else if (!T && tqOpen() >= TQ_MAX) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>You already carry ${TQ_MAX} tasks. Finish one first.</span></div>`; }
+    else if (!T) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}: slay ${Q.need} ${KINDS[Q.kind].plural}<br><span>${rew}</span></div><button class="wide" data-tq="accept">Accept</button>`; }
+    else if (T.s === 'active') { txt = `${Q.need - T.have} more to go. Be careful out there.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}: ${KINDS[Q.kind].plural} ${T.have} / ${Q.need}</div>`; }
+    else if (T.s === 'done') { txt = Q.done || 'You did it. Thank you.'; body = `<div class="qbox done"><b>TASK COMPLETE</b> ${Q.t}<br><span>${rew}</span></div><button class="wide" data-tq="turnin">Collect reward</button>`; }
+    else txt = 'You have my thanks, and the forest\'s. Safe roads to you.';
   } else if (n.id === 'trijntje') {
     const S0 = STORY[story.i], ended = $('#npctxt').dataset.end;
     if (!S0) { txt = ended || 'Millbrook sleeps easier for what you did, child. Go well, and mind the mist.'; body = `<div class="qbox done"><b>THE STORY IS TOLD</b> ${STORY.map(x => x.t).join(' · ')}</div>`; }
@@ -1545,7 +1624,8 @@ function questAct(a) {
 }
 function questKill(e) {
   const S0 = STORY[story.i];
-  if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Oude Trijntje`); log(`Story: return to Oude Trijntje in Zwartveen.`, 'sys'); SFX.level(); } }
+  if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Storyteller Sophia`); log(`Story: return to Storyteller Sophia in Millbrook.`, 'sys'); SFX.level(); } }
+  for (const T of Object.values(tq)) if (T.s === 'active' && T.kind === e.kind) { T.have++; if (T.have >= T.need) { T.s = 'done'; toast('Task complete! Return for your reward'); log('Task complete: return to whoever gave it to you for your reward.', 'sys'); SFX.level(); } renderQuest(); }
   if (quest.state !== 'active' || e.kind !== quest.kind) return;
   quest.have++; renderQuest();
   if (quest.have >= quest.need) { quest.state = 'done'; toast('Bounty complete! Return to Sheriff Thomas'); log('Bounty complete. Return to Sheriff Thomas in Millbrook.', 'sys'); SFX.level(); }
@@ -1553,15 +1633,16 @@ function questKill(e) {
 function renderQuest() {
   const el = $('#quest');
   const S0 = STORY[story.i]; let h = '';
-  if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Oude Trijntje</div>`);
-  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Jelte in Zwartveen</div>`);
+  if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Storyteller Sophia in Millbrook</div>`);
+  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Sheriff Thomas in Millbrook</div>`);
+  for (const [k, T] of Object.entries(tq)) if (T.s === 'active' || T.s === 'done') { const K = KINDS[T.kind], [a, id] = k.split(':'), N = a === AREA && NPCS.find(n => n.tid === +id); if (K) h += `<div class="qh">TASK${N && N.quest ? ' · ' + N.quest.t : ''}</div>` + (T.s === 'active' ? `<div>${K.plural} <b>${T.have} / ${T.need}</b></div>` : `<div class="qd">Complete! Return to ${N ? N.name : 'whoever gave it to you (another area)'}</div>`); }
   el.style.display = h ? 'block' : 'none'; el.innerHTML = h;
 }
 
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -1600,7 +1681,7 @@ function load() {
   try { const d = JSON.parse(localStorage.getItem('pg.save2')); if (!d) return false;
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
-    if (d.story) Object.assign(story, d.story); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
+    if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
     lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
@@ -1677,7 +1758,8 @@ function worldMap() {
   wmx.font = 'bold 13px "DejaVu Sans Mono", monospace'; wmx.textAlign = 'center';
   const lab = (t, x, z, c) => { wmx.fillStyle = '#000'; wmx.fillText(t, tx(x) + 1, tz(z) + 1); wmx.fillStyle = c; wmx.fillText(t, tx(x), tz(z)); };
   if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n)) lab(m.n, m.x, m.z - 4, '#c8e0a0'); }
-  for (const G of GATES) lab(G.x < 0 ? '‹ ' + G.n.toUpperCase() : G.n.toUpperCase() + ' ›', G.x - Math.sign(G.x) * 16, G.z - 4, '#ffcf7a');
+  for (const G of GATES) { const ew = Math.abs(G.x) > Math.abs(G.z), n = G.n.toUpperCase(), t = ew ? (G.x < 0 ? '‹ ' + n : n + ' ›') : (G.z < 0 ? '▴ ' + n : '▾ ' + n);
+    lab(G.open ? t : t + ' (closed)', ew ? G.x - Math.sign(G.x) * 16 : G.x, ew ? G.z - 4 : G.z - Math.sign(G.z) * 10, G.open ? '#ffcf7a' : '#8a8070'); }
   if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
   for (const c of CAMPS) if (!c.boss) { wmx.fillStyle = 'rgba(200,80,70,.55)'; wmx.fillRect(tx(c.x) - 1.5, tz(c.z) - 1.5, 3, 3); }
   mapMarks(wmx, tx, tz, sc);
@@ -1806,11 +1888,26 @@ addEventListener('keydown', () => SFX.init(), { capture: true });
 let shake = 0, hitstop = 0, slowmo = 0, combo = 0, comboT = 0, kick = { x: 0, z: 0 }, fov0 = 38, fovPunch = 0, vign = 0, lastHit = null, lastHitT = -9;
 const isCrit = () => R() < .15 + stats.crit / 100;
 const inTown = (x, z) => !ATILE && Math.hypot(x, z) < 28;
+// a shy beast (the White Hart): grazes near home, bolts from whoever comes close (or hits it), turns back toward home
+// when it strays too far, so you can corner it. Returns [speed, dir x, dir z]. The server does the same (world.js).
+function fleeStep(e, T, hd) {
+  if (T) { e.fleeT = Math.max(e.fleeT || 0, now + 1.5); e.fx = T.x; e.fz = T.z; }
+  if (now < (e.fleeT || 0) && e.fx !== undefined) {
+    let ax = e.x - e.fx, az = e.z - e.fz; const ad = Math.hypot(ax, az) || 1; ax /= ad; az /= ad;
+    if (hd > 16) { const k = Math.min(1, (hd - 16) / 9), hx = (e.hx - e.x) / hd, hz = (e.hz - e.z) / hd; ax += (hx - ax) * k; az += (hz - az) * k; const l = Math.hypot(ax, az) || 1; ax /= l; az /= l; }
+    e.face = Math.atan2(ax, az); return [e.speed, ax, az];
+  }
+  if (now > e.wt) { e.wt = now + 4 + R() * 6; const a = R() * 6.28, r = R() * 9; e.wx = e.hx + Math.cos(a) * r; e.wz = e.hz + Math.sin(a) * r; }
+  const wx = e.wx - e.x, wz = e.wz - e.z, wd = Math.hypot(wx, wz);
+  if (wd > .3) { e.face = Math.atan2(wx, wz); return [e.speed * .2, wx / wd, wz / wd]; }
+  return [0, 0, 0];
+}
 function punchCam(dx, dz, k) { const l = Math.hypot(dx, dz) || 1; kick.x += dx / l * k; kick.z += dz / l * k; }
 function aggro(e) {
   if (e.dead || e.state === 'return') return;
+  if (e.passive) { e.fleeT = now + 3; e.fx = player.x; e.fz = player.z; return; } // hit: it bolts
   e.state = 'chase';
-  if (e.camp) for (const o of e.camp.members) if (!o.dead && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
+  if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
 }
 function hurtEnemy(e, d, kb, src) {
   if (e.dead) return;
@@ -2104,7 +2201,8 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 // what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
-  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged }])),
+  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee }])),
+  npcs: NPCS.filter(n => n.quest).map(n => ({ id: n.tid, x: n.x, z: n.z, quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
@@ -2125,7 +2223,7 @@ function applyHero(h, st, srvNow) {
   for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
-  Object.assign(quest, h.quest); Object.assign(story, h.story); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
+  Object.assign(quest, h.quest); Object.assign(story, h.story); setTq(h.tq); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
   if (Array.isArray(st)) stock = st;
   renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
@@ -2540,7 +2638,8 @@ function update(dt) {
   if (!player.dead && !channel && !player.leap && !inDun(player.x)) for (const G of GATES) {
     const d = Math.hypot(player.x - G.x, player.z - G.z), p = d < 30 && project(G.x, heightAt(G.x, G.z) + 4.4, G.z);
     G.label.style.display = p && p.vis ? '' : 'none'; if (p) { G.label.style.left = p.x + 'px'; G.label.style.top = p.y + 'px'; }
-    if (d < 1.7) travel(G.to, G.tx, G.tz, G.n);
+    if (d < 1.7 && G.open) travel(G.to, G.tx, G.tz, G.n);
+    else if (d < 3.4 && !G.open && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} is not open yet`); }
   }
   if (town && R() < dt * .35) SFX.note();
   if (envDun && R() < dt * .5) SFX.drip();
@@ -2565,7 +2664,8 @@ function update(dt) {
       e.x = lerp(e.x, px, k); e.z = lerp(e.z, pz, k); if (Math.hypot(px - e.x, pz - e.z) > 12) { e.x = px; e.z = pz; }
       e.pspd = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3);
     } else {
-    if (e.state === 'idle') {
+    if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null, hd);
+    else if (e.state === 'idle') {
       const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null;
       if (T0 && (T0.lv - e.lv < 6 || Math.hypot(T0.x - e.x, T0.z - e.z) < KINDS[e.kind].aggro * .5)) { e.tg = T0.id; aggro(e); }
       else {
@@ -2716,6 +2816,7 @@ function hud() {
     const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : 3.1, n.z);
     n.label.style.left = p.x + 'px'; n.label.style.top = p.y + 'px'; n.label.style.display = p.vis && d < 40 ? '' : 'none';
     if (n.id === 'jelte') { const m = n.label.firstChild; if (m.textContent !== mk) m.textContent = mk; m.style.color = mc; }
+    if (n.quest) { const T = tq[tqKey(n)], m = n.label.firstChild, k = !T ? (lvl >= n.quest.lv ? '!' : '') : T.s === 'paid' ? '' : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = T && T.s === 'active' ? '#8a8a8a' : '#ffd84a'; }
     if (n.id === 'trijntje') { const S0 = STORY[story.i], m = n.label.firstChild, k = !S0 ? '' : story.state === 'none' ? (lvl >= S0.lv ? '!' : '') : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = story.state === 'active' ? '#8a8a8a' : '#ffd84a'; }
   }
   const near = !talkTo && !player.dead && nearNpc(3.6), pr = $('#prompt');
@@ -2795,7 +2896,7 @@ function frame() {
     if (row && !b && ev.pointerType === 'touch') { const it = stock[+row.dataset.stock]; if (it) showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); }
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[it.t - 1]); }
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s);
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq);
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
