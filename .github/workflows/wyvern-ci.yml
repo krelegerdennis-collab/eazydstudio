@@ -1,0 +1,26 @@
+name: Wyvern CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    name: Wyvern checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Code checks (syntax, shared rules, dev = live, /wyvern/, no secrets)
+        run: node .github/wyvern/check.mjs
+      - name: Install a headless browser
+        run: npm install --prefix .github/wyvern --no-save --no-audit --no-fund puppeteer@24
+      - name: Smoke test (game starts, tip, help, walking, phone in Greywood)
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 2
+          NODE_PATH=.github/wyvern/node_modules node .github/wyvern/smoke.cjs

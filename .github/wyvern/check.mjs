@@ -1,0 +1,48 @@
+// Wyvern Me Crazy: fast checks that every pull request must pass (run from the repo root: node .github/wyvern/check.mjs)
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+
+const DEV = 'dev-ab61133ab2a1/poldergeist', PLAY = 'poldergeist/play', SRV = 'dev-ab61133ab2a1/poldergeist-server';
+const fails = [];
+const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails.push(msg); };
+const read = f => readFileSync(f);
+const text = f => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p).map(x => join(n, x)) : [n]; });
+
+// 1. the game and server code parses
+for (const f of [`${PLAY}/game3d.js`, `${PLAY}/models.js`, `${PLAY}/rules.js`, `${SRV}/hero.js`, `${SRV}/server.js`, `${SRV}/world.js`, `${SRV}/rules.mjs`]) {
+  let err = '';
+  try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message).split('\n').slice(0, 4).join(' '); }
+  ok(!err, `syntax ${f}${err ? ': ' + err : ''}`);
+}
+
+// 2. client and server share one rules file
+ok(text(`${PLAY}/rules.js`) === text(`${SRV}/rules.mjs`), 'rules.js (game) equals rules.mjs (server)');
+
+// 3. the dev copy and the live copy of the game are the same (index.html aside: the live one is a redirect)
+const devFiles = walk(DEV).filter(f => f !== 'index.html').sort(), playFiles = walk(PLAY).filter(f => f !== 'index.html').sort();
+ok(JSON.stringify(devFiles) === JSON.stringify(playFiles), `same file list in ${DEV} and ${PLAY}`);
+for (const f of devFiles) if (existsSync(join(PLAY, f))) {
+  const a = read(join(DEV, f)), b = read(join(PLAY, f));
+  const same = /\.(js|mjs|json|html|css|txt)$/.test(f) ? text(join(DEV, f)) === text(join(PLAY, f)) : a.equals(b);
+  if (!same) ok(false, `dev and live differ: ${f}`);
+}
+ok(true, `${devFiles.length} game files compared`);
+
+// 4. /wyvern/ is the dev page plus its <base> line; the old address redirects there
+const dev = text(`${DEV}/index.html`).split('\n'), wy = text('wyvern/index.html').split('\n');
+const bi = wy.findIndex(l => l.includes('<base href="../poldergeist/play/">'));
+ok(bi > 0, 'wyvern/index.html has <base href="../poldergeist/play/">');
+ok(bi > 0 && wy.filter((l, i) => i !== bi && i !== bi - 1).join('\n') === dev.join('\n'), 'wyvern/index.html = dev index.html + base lines');
+const old = text(`${PLAY}/index.html`);
+ok(/location\.replace\('\.\.\/\.\.\/wyvern\/'/.test(old), 'poldergeist/play/ redirects to /wyvern/');
+
+// 5. things that must never be in the public site
+const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(f => /\.(html|js|mjs|json|md|txt|xml)$/.test(f) && !f.startsWith('.github/'));
+const bad = [[/hello@eazydstudio\.com/, 'hello@eazydstudio.com (this mailbox does not exist)'], [/discord(app)?\.com\/api\/webhooks\//, 'a Discord webhook URL']];
+for (const [re, what] of bad) { const hit = tracked.filter(f => existsSync(f) && re.test(readFileSync(f, 'utf8'))); ok(!hit.length, `no ${what}${hit.length ? ' in ' + hit.join(', ') : ''}`); }
+ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
+
+console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
+process.exit(fails.length ? 1 : 0);
