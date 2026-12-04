@@ -48,7 +48,9 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function keep(h, d) { // harmless things only the game knows: where you stand, the tutorial, your portal
     if (Number.isFinite(d.x) && Number.isFinite(d.z) && Math.abs(d.x) < 3000 && Math.abs(d.z) < 3000) { h.x = d.x; h.z = d.z; }
     if (Number.isFinite(d.tut)) h.tut = int(d.tut, 0, 99);
-    h.portal = d.portal && Number.isFinite(d.portal.x) && Number.isFinite(d.portal.z) ? { x: d.portal.x, z: d.portal.z } : null;
+    const ar = v => typeof v === 'string' && /^-?\d{1,2}_-?\d{1,2}$/.test(v) ? v : '0_0';
+    if (d.ar !== undefined) h.ar = ar(d.ar);
+    h.portal = d.portal && Number.isFinite(d.portal.x) && Number.isFinite(d.portal.z) ? { x: d.portal.x, z: d.portal.z, ar: ar(d.portal.ar) } : null;
   }
   function fresh(name, cls) {
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
@@ -130,7 +132,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   // ---- everything a player can do to their hero
   function act(id, o) {
     const H = sessions.get(id); if (!H) return;
-    const h = H.h, P = players.get(id), inTown = P && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
+    const h = H.h, P = players.get(id), inTown = P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
     const i = Number.isInteger(o.i) ? o.i : -1, free = () => h.bag.indexOf(null);
     switch (o.a) {
       case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
@@ -178,13 +180,13 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         H.drops.delete(o.d); break;
       }
       case 'gather': { // work a gathering spot: you stand by it, have the level, it is not used up, and you took the time
-        const n = Number.isInteger(o.n) ? o.n : -1, N = nodes[n], T = N && RU.NODE_TYPES[N[0]]; if (!T) return no();
+        const n = Number.isInteger(o.n) ? o.n : -1, a = (P && P.a) || '0_0', N = (nodes[a] || [])[n], T = N && RU.NODE_TYPES[N[0]]; if (!T) return no();
         if (!P || hyp(P.x - N[1], P.z - N[2]) > 6) return no('Too far away');
         if (RU.skillLv(h.sk && h.sk[T.sk]) < T.lv) return no(`You need ${RU.SKILLS[T.sk].n} level ${T.lv}`);
-        const t = clock(), U = H.nodes.get(n) || { u: T.uses, back: 0 }; if (U.u <= 0 && t >= U.back) U.u = T.uses;
+        const t = clock(), nk = a === '0_0' ? n : a + ':' + n, U = H.nodes.get(nk) || { u: T.uses, back: 0 }; if (U.u <= 0 && t >= U.back) U.u = T.uses;
         if (U.u <= 0) return no('It needs time to grow back');
         if (t - (H.gatherT || 0) < T.t * .8) return no();
-        H.gatherT = t; U.u--; if (U.u <= 0) U.back = t + T.back; H.nodes.set(n, U);
+        H.gatherT = t; U.u--; if (U.u <= 0) U.back = t + T.back; H.nodes.set(nk, U);
         const got = RU.gatherRoll(R, N[0]); addMats(h, got); skillXp(h, T.sk, T.xp);
         send(id, { t: 'got', n, got, sk: T.sk, xp: RU.skillGain(T.sk, h.cls, T.xp) }); break;
       }
