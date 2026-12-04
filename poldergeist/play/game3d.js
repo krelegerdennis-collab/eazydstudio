@@ -1339,7 +1339,7 @@ function renderInv() {
   $('#gear').innerHTML = Object.keys(SLOTS).map(s => slotHTML(gear[s], 'gear', s)).join('');
   $('#bag').innerHTML = bag.map((it, i) => slotHTML(it, 'bag', i)).join('');
   const tp = TOUCH() ? 'tap twice' : 'click';
-  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell' : 'click: equip · right-click: sell';
+  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
@@ -2818,7 +2818,7 @@ log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to
 if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sys');
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
-const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
+const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'Open ☰, then ⚒.' : `Press ${K('skl')}.`}`, 'sys'); }, 2500); };
 MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
 startScreen();

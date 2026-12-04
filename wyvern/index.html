@@ -183,6 +183,7 @@
   #help .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.04em}#help .ih button,#skl .allm{background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);cursor:pointer;padding:1px 6px}
   /* panels: one look, nearly solid, above the tips */
   #inv,#npc,#tal,#skl,#help,#set{background:rgba(6,6,6,.95);box-shadow:0 4px 24px rgba(0,0,0,.6)}
+  body:has(#menu.open) #tut{visibility:hidden}
   body:has(#help[style*="block"],#tal[style*="block"],#skl[style*="block"],#set[style*="block"],#npc[style*="block"],#inv[style*="grid"]) #tut{visibility:hidden}
   #help .sec{color:#8a8678;letter-spacing:.1em;margin:8px 0 4px}#help .hr{display:flex;gap:10px;padding:2px 0;border-bottom:1px dotted #222}#help .hr b{min-width:96px;color:#ffd84a;font-weight:normal}#help .hr span{color:#c8c0a8}
   #skl .row{display:flex;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px dotted #2a2a2a}#skl .row .g{width:16px;text-align:center}#skl .row .nm{flex:1;color:#ddd}#skl .row small{display:block;color:#8a8678}
@@ -234,8 +235,8 @@
   @media (max-width:760px){
     #inv{grid-template-columns:1fr}#inv .ih{grid-column:1}
     #gear{grid-template-columns:repeat(9,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
-    #chat{width:max(104px,calc(100% - 241px))}#log{height:30px}#chat.open #log{height:96px}#chat .tabs b{padding:1px 4px}
-    #joy{bottom:86px}
+    #chat{width:max(104px,calc(100% - 241px))}#log{height:30px}#chat.open #log{height:62px}#chat .tabs b{padding:1px 4px}
+    #joy{bottom:108px}
     #tut{top:auto;bottom:auto;top:160px;left:8px;right:8px;transform:none;max-width:none;font-size:10px}
     #buffs{bottom:auto;top:96px;flex-direction:column;align-items:center}
     #prompt{bottom:auto;top:40%}#cast{bottom:auto;top:52%}
