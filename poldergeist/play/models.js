@@ -1,4 +1,4 @@
-// POLDERGEIST 3D heroes: VRoid-based models (J_Bip skeleton) with clothing pieces per set tier, animated in code.
+// Wyvern Me Crazy 3D heroes: VRoid-based models (J_Bip skeleton) with clothing pieces per set tier, animated in code.
 // A rig looks like a blocky humanoid to the game: { g, mats, rig } and animateRig / dressRig instead of animate / dress.
 // Files (models/<file>.glb, models/<file>_<tier>.glb) are packed by the model pipeline: one atlas, meshopt geometry.
 import * as THREE from 'three';
