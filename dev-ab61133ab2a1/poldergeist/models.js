@@ -51,6 +51,17 @@ function loadTier(c, t) {
 }
 const rigs = new Set();
 
+// world props: an approved building from the world builder (models/<item id>.glb, Y up, any scale, one textured mesh, often without normals).
+// Loaded once per id; every use gets a clone that shares geometry and materials. null when the file is missing or broken.
+const props = new Map();
+export function propModel(m) {
+  if (!/^[\w-]+$/.test(m)) return Promise.resolve(null);
+  if (!props.has(m)) props.set(m, get(m).then(G => { if (!G) return null;
+    G.scene.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, .06); o.castShadow = o.receiveShadow = true; } });
+    return G.scene; }));
+  return props.get(m).then(s => s && s.clone(true));
+}
+
 // --- materials: the game is lit by a moon and lanterns; Lambert with a little self-light like the blocky heroes
 function toLambert(m, glow) {
   // a glow map (runes) lights up fully; otherwise the texture lights itself a little
