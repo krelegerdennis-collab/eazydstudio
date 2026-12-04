@@ -40,7 +40,7 @@ aedes.authorizeSubscribe = (client, sub, cb) => {
   cb(ok ? null : new Error('no'), sub);
 };
 aedes.authorizePublish = (client, packet, cb) => {
-  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'm' ? 'm' : t === TOP + 'srv' ? 'srv' : null;
+  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'm' || /^poldergeist\/v1\/a\/-?\d{1,2}_-?\d{1,2}\/m$/.test(t) ? 'm' : t === TOP + 'srv' ? 'srv' : null;
   if (!kind || packet.payload.length > LIMIT[kind] || packet.retain) return cb(new Error('no'));
   const now = Date.now(), r = client.rate ??= { chat: 0, n: 0, t: now };
   if (now - r.t > 1000) { r.t = now; r.n = 0; }

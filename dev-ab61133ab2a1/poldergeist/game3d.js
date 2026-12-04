@@ -11,6 +11,19 @@ import * as RU from './rules.js';
 import * as MD from './models.js';
 
 const $ = s => document.querySelector(s);
+
+// ---------- areas: the world is a grid of 360 m map tiles. Millbrook (0_0) is built from the seed below; every other
+// area comes from its tile (poldergeist/play/tiles/<id>/, made in the map editor) and is its own page load.
+const AREA_RE = /^-?\d{1,2}_-?\d{1,2}$/;
+let AREA = (() => { try { const q = new URLSearchParams(location.search).get('area'); if (q && AREA_RE.test(q)) return q; const d = JSON.parse(localStorage.getItem('pg.save2') || 'null'); return d && typeof d.ar === 'string' && AREA_RE.test(d.ar) ? d.ar : '0_0'; } catch (e) { return '0_0'; } })();
+const ATILE = AREA === '0_0' ? null : await (async () => {
+  try {
+    const b = `./tiles/${AREA}/`, ok = r => { if (!r.ok) throw new Error(r.status); return r; };
+    const [j, h, p] = await Promise.all([fetch(b + 'tile.json').then(ok).then(r => r.json()), fetch(b + 'height.bin').then(ok).then(r => r.arrayBuffer()), fetch(b + 'paint.bin').then(ok).then(r => r.arrayBuffer())]);
+    return { ...j, H: new Uint16Array(h), P: new Uint8Array(p) };
+  } catch (e) { console.warn('area', AREA, 'could not be loaded', e); return null; }
+})();
+if (!ATILE) AREA = '0_0';
 const R = Math.random;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -91,6 +104,11 @@ for (let z = -HALF; z <= HALF; z++) for (let x = -HALF; x <= HALF; x++) {
   h -= WET[i] * 1.7;
   HGT[i] = h;
 }
+const tileAt = (x, z) => gi(clamp(Math.round(x), -HALF, HALF), clamp(Math.round(z), -HALF, HALF)) * 4;
+if (ATILE) {
+  for (let i = 0; i < GN * GN; i++) { HGT[i] = ATILE.H[i] * .0005 - 16; WET[i] = ATILE.P[i * 4 + 1] / 255; const rd = ATILE.P[i * 4] / 255; RD[i] = rd > .01 ? 2.6 - rd * .9 : 99; }
+  ZONES.length = 0; ZONES.push(...ATILE.zones); ARENA.x = ARENA.z = 1e5; ARENA.r = 0;
+}
 function sampleGrid(A, x, z) {
   const fx = clamp(x + HALF, 0, SIZE - .001), fz = clamp(z + HALF, 0, SIZE - .001), ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = iz * GN + ix;
   return (A[i] * (1 - tx) + A[i + 1] * tx) * (1 - tz) + (A[i + GN] * (1 - tx) + A[i + GN + 1] * tx) * tz;
@@ -101,7 +119,8 @@ const pathD = (x, z) => x > 500 ? 99 : sampleGrid(RD, x, z);
 const inDun = x => x > 500;
 // colliders live in an 8-unit hash grid so a big map stays cheap
 const BG = 8, bgrid = new Map(), blockers = [];
-function addBlocker(b) {
+let MUTE = false; // while true, nothing seeded is built: an area from a tile places its own things
+function addBlocker(b) { if (MUTE) return;
   blockers.push(b); const e = b.r ?? Math.hypot(b.hw, b.hd);
   for (let cz = Math.floor((b.z - e) / BG); cz <= Math.floor((b.z + e) / BG); cz++) for (let cx = Math.floor((b.x - e) / BG); cx <= Math.floor((b.x + e) / BG); cx++) {
     const k = cx * 4096 + cz; let l = bgrid.get(k); if (!l) bgrid.set(k, l = []); l.push(b);
@@ -153,11 +172,13 @@ const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern)
 
 // ---------- ground ----------
 const tintAt = r => .5 * smooth(68, 80, r) + .5 * smooth(116, 130, r); // 0 meadow · .5 haunted fen · 1 heath
+const TINT = (x, z, r) => ATILE ? ATILE.P[tileAt(x, z) + 2] / 255 : tintAt(r); // a tile paints its own land
+const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a ? smooth(a, b, r) : 0; // cobbles
 {
   const g = new THREE.PlaneGeometry(SIZE, SIZE, SIZE, SIZE); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, cols = new Float32Array(pos.count * 3), c = new THREE.Color(), tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
-    const x = Math.round(pos.getX(i)), z = Math.round(pos.getZ(i)), k = gi(x, z), r = Math.hypot(x, z), tn = tintAt(r);
+    const x = Math.round(pos.getX(i)), z = Math.round(pos.getZ(i)), k = gi(x, z), r = Math.hypot(x, z), tn = TINT(x, z, r);
     pos.setY(i, HGT[k]);
     const moss = fbm(x * .09 + 3, z * .09 - 7), wet = WET[k], sp = .6 + vnoise(x * 1.7, z * 1.7) * .5 + hash2(x * 3.1, z * 2.7) * .35;
     c.setRGB(lerp(.05, .035, moss), lerp(.05, .07, moss), lerp(.04, .035, moss));
@@ -165,7 +186,7 @@ const tintAt = r => .5 * smooth(68, 80, r) + .5 * smooth(116, 130, r); // 0 mead
     c.multiplyScalar(sp * (1 - wet * .8));
     const pd = RD[k];
     if (pd < 2.6) { const kk = clamp((2.6 - pd) / .9, 0, 1), v = .09 + hash2(x * 5.3, z * 4.9) * .09; c.lerp(tmp.setRGB(v, v * .96, v * .9), kk); }
-    if (r < 13) { const v = (.055 + ((x + z) & 1) * .018 + hash2(x, z) * .035) * smooth(13, 10, r); c.lerp(tmp.setRGB(v * 1.05, v, v * .92), smooth(13, 11, r)); }
+    const pa = PLAZA(x, z, r, 13, 11); if (pa > 0) { const v = (.055 + ((x + z) & 1) * .018 + hash2(x, z) * .035) * (ATILE ? pa : smooth(13, 10, r)); c.lerp(tmp.setRGB(v * 1.05, v, v * .92), pa); }
     cols.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
@@ -177,9 +198,9 @@ const worldTex = (() => {
   const d = new Uint16Array(GN * GN * 4), H = THREE.DataUtils.toHalfFloat;
   for (let z = -HALF; z <= HALF; z++) for (let x = -HALF; x <= HALF; x++) {
     const k = gi(x, z), r = Math.hypot(x, z), wet = WET[k], moss = fbm(x * .09 + 3, z * .09 - 7);
-    const grassD = (wet < .03 ? 1 : 0) * smooth(1.7, 2.7, RD[k]) * clamp(.35 + moss * .9, 0, 1) * (r < 13 ? 0 : r < 27 ? .55 : 1);
+    const grassD = (wet < .03 ? 1 : 0) * smooth(1.7, 2.7, RD[k]) * clamp(.35 + moss * .9, 0, 1) * (ATILE ? 1 - PLAZA(x, z) : r < 13 ? 0 : r < 27 ? .55 : 1);
     const reedD = wet > .02 && wet < .45 ? .95 : 0;
-    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(tintAt(r));
+    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
   }
   const t = new THREE.DataTexture(d, GN, GN, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -260,7 +281,7 @@ function addStatic(geo, m, col, flat, glow) {
   for (let i = 0; i < p.length / 3; i++) b.col.push(col.r, col.g, col.b);
   g.dispose();
 }
-function bake(g) { g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) addStatic(o.geometry, o.matrixWorld, o.material.color, o.material.flatShading, o.material.isMeshBasicMaterial); }); }
+function bake(g) { if (MUTE) return; g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) addStatic(o.geometry, o.matrixWorld, o.material.color, o.material.flatShading, o.material.isMeshBasicMaterial); }); }
 function buildStatic() {
   const sm = new THREE.MeshLambertMaterial({ vertexColors: true }), gm = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const b of SB.values()) {
@@ -345,6 +366,7 @@ function placeHouse(g, x, z, L, D) {
 }
 
 // ---------- Zwartveen: the village on its terp ----------
+MUTE = !!ATILE;
 const polar = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
 const SHOPS = { aaltje: -41, wubbe: 93, jelte: -127, trijntje: 28, kist: -27 }; // angles (deg) around the plaza, between the roads
 const LAMPS = [];
@@ -389,7 +411,7 @@ const LAMPS = [];
 }
 // windmills: the polder's landmark, sails turning in the night wind
 const mills = [];
-function addMill(x, z) {
+function addMill(x, z) { if (MUTE) return;
   const g = new THREE.Group(), body = lam(0x5e564c);
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.5, 8, 8), body); tower.position.y = 4; g.add(tower);
   const gallery = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, .15, 8), lam(0x2a2420)); gallery.position.y = 3.2; g.add(gallery);
@@ -525,7 +547,47 @@ for (let k = 0, made = 0; k < 200 && made < 7; k++) {
   for (let i = 0; i < 14; i++) { const x = cx - 5 + (i % 5) * 1.9 + (S() - .5) * .5, z = cz - 3 + Math.floor(i / 5) * 2.1 + (S() - .5) * .5; if (okSpot(x, z, .4)) addGrave(x, z); }
   addTree(cx + 6, cz + 4);
 }
+MUTE = false;
+if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; }
+// ---------- gates: where a road leaves the map, a gate leads on to the next area
+const GATES = ATILE ? (ATILE.gates || []) : (() => { const rp = ROADS[2], [ax, az] = rp[rp.length - 2], [bx, bz] = rp[rp.length - 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+  return [{ x: bx + dx * 2.6, z: bz + dz * 2.6, rot: Math.atan2(-dx, -dz), to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood' }]; })();
+for (const G of GATES) {
+  const g = new THREE.Group(), st = lam(0x6a665c), wd = lam(0x3a2a1c), ax = Math.cos(G.rot), az = -Math.sin(G.rot);
+  g.add(box(.7, 3.4, .7, st, -2.3, 1.7, 0), box(.7, 3.4, .7, st, 2.3, 1.7, 0), box(5.6, .36, .5, wd, 0, 3.5, 0), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, .3), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, -.3));
+  for (const sd of [-1, 1]) g.add(box(.3, .34, .3, glowM(0xffc070), sd * 2.3, 3.62, 0));
+  g.position.set(G.x, heightAt(G.x, G.z), G.z); g.rotation.y = G.rot; bake(g);
+  for (const sd of [-1, 1]) { addBlocker({ x: G.x + ax * 2.3 * sd, z: G.z + az * 2.3 * sd, r: .5 }); LAMPS.push({ x: G.x + ax * 2.3 * sd, y: 3.7, z: G.z + az * 2.3 * sd, c: 0xffa050, i: 10 }); }
+  G.label = document.createElement('div'); G.label.className = 'lbl npc'; G.label.innerHTML = `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>`; $('#labels').appendChild(G.label);
+}
 buildStatic();
+
+function placeTile() {
+  const wood = lam(0x3a2a1c);
+  for (const o of ATILE.props) {
+    const x = o.x, z = o.z, rot = o.rot || 0, y = heightAt(x, z), put = (g, r) => { g.position.set(x, y, z); g.rotation.y = rot; bake(g); addBlocker({ x, z, r }); };
+    switch (o.t) {
+      case 'tree': addTree(x, z); break;
+      case 'willow': addWillow(x, z); break;
+      case 'boulder': addBoulder(x, z, o.s || 1); break;
+      case 'dolmen': addDolmen(x, z, rot); break;
+      case 'grave': addGrave(x, z); break;
+      case 'mill': addMill(x, z); break;
+      case 'house': {
+        const L = o.L || 6, D = o.D || 5, g = houseGroup(L, D, 2.6 + (o.id % 5) * .12, [0x7a7466, 0x5a3428, 0x6a6458][o.id % 3]);
+        g.position.set(x, y, z); g.rotation.y = rot; bake(g); const ax = Math.cos(rot), az = -Math.sin(rot);
+        for (const k of [-1, 0, 1]) addBlocker({ x: x + ax * k * L / 3, z: z + az * k * L / 3, r: D / 2 + .25 }); break;
+      }
+      case 'well': { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, .9, 14), lam(0x6a665c))); g.children[0].position.y = .45;
+        g.add(box(.15, 2.4, .15, wood, -1, 1.2, 0), box(.15, 2.4, .15, wood, 1, 1.2, 0), box(2.6, .1, 1.6, lam(0x2e2418), 0, 2.5, 0)); put(g, 1.3); break; }
+      case 'lamp': { const g = new THREE.Group(); g.add(box(.14, 2.6, .14, lam(0x1e1a16), 0, 1.3, 0), box(.32, .38, .32, glowM(0xffc070), 0, 2.75, 0)); put(g, .25); LAMPS.push({ x, y: 2.9, z, c: 0xffa050, i: 14 }); break; }
+      case 'forge': { const g = new THREE.Group(); g.add(box(1.6, .8, 1.2, lam(0x4a4440), 0, .4, 0), box(1.2, .12, .8, glowM(0xff6a20), 0, .82, 0), box(.5, .5, .3, lam(0x2a2a2c), 1.6, .55, .3)); put(g, 1); LAMPS.push({ x, y: 1.4, z, c: 0xff6a20, i: 12, forge: true }); break; }
+      case 'stall': { const g = new THREE.Group(); g.add(box(2.2, .08, .9, lam(0x4a3420), 0, .9, 0)); for (const [a, b] of [[-1, -.35], [1, .35], [-1, .35], [1, -.35]]) g.add(box(.1, .9, .1, wood, a, .45, b)); put(g, 1.1); break; }
+      case 'board': { const g = new THREE.Group(); g.add(box(.12, 2.2, .12, wood, -.9, 1.1, 0), box(.12, 2.2, .12, wood, .9, 1.1, 0), box(2, 1.1, .08, lam(0x4a3828), 0, 1.6, 0)); put(g, 1); break; }
+      case 'ruinwall': { const h = o.h || 3, b = box(3.6, h, 1.5, lam(0x5a5850), 0, h / 2, 0); b.position.set(x, y + h / 2, z); b.rotation.y = rot; bake(b); addBlocker({ x, z, r: 1.6 }); break; }
+    }
+  }
+}
 
 // ---------- water: one mirror plane under the whole polder, the land hides it except in ponds & ditches ----------
 const reflMatrix = new THREE.Matrix4();
@@ -750,6 +812,7 @@ const NPCS = [
   { id: 'kist', name: 'Storage Chest', role: 'Storage', chest: true },
   { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
+if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 for (const n of NPCS) {
   const [x, z] = polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
   if (n.chest) {
@@ -788,7 +851,7 @@ const KINDS = {
   king: { name: 'The Wyvern Lord', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Lords', base: 3.3, big: true, boss: true },
 };
 const CAMPS = [];
-for (let t = 0; t < 6000 && CAMPS.length < 74; t++) {
+for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   const x = (S() - .5) * (SIZE - 44), z = (S() - .5) * (SIZE - 44), r = Math.hypot(x, z);
   if (r < 38 || Math.max(Math.abs(x), Math.abs(z)) > EDGE - 8 || pathD(x, z) < 7 || pondDepth(x, z) > .25 || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 16) continue;
   if (CAMPS.some(c => Math.hypot(c.x - x, c.z - z) < 21)) continue;
@@ -811,11 +874,13 @@ DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c === 'B') CAMPS.push({ x, z, lv: 13, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
   else CAMPS.push({ x, z, lv: Math.round(9 + j / DUN.map.length * 3), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
 }));
+if (ATILE) { CAMPS.length = 0; for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
 // ---------- gathering spots: peat banks, herb patches and snare runs, tier by zone (the same for everyone: the server has them in world.json)
 const NODES = [];
 {
   const S2 = mulberry(4242), TIERS = [['peat', 'herb1', 'snare1'], ['iron', 'herb2', 'snare2'], ['deep', 'herb3', 'snare3']];
-  for (let k = 0; k < 4000 && NODES.length < 66; k++) {
+  if (ATILE) for (const [type, x, z] of ATILE.nodes || []) if (RU.NODE_TYPES[type]) NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
+  for (let k = 0; k < 4000 && NODES.length < 66 && !ATILE; k++) {
     const a = S2() * 6.28, r = 34 + S2() * (EDGE - 40), x = Math.cos(a) * r, z = Math.sin(a) * r, tier = r < 74 ? 0 : r < 122 ? 1 : 2;
     if (!okSpot(x, z, 1.2) || NODES.some(N => Math.hypot(N.x - x, N.z - z) < 9)) continue;
     const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [9, 7, 6][tier]) continue;
@@ -962,7 +1027,7 @@ function removeEnemy(e) { scene.remove(e.h.g); e.label.remove(); const i = enemi
 // ---------- wisps: will-o'-the-wisps drifting over the haunted fen ----------
 const wisps = [];
 const wispMat = new THREE.MeshBasicMaterial({ color: 0xcfffe8 });
-for (const p of PONDS) if (tintAt(Math.hypot(p.x, p.z)) > .3 && wisps.length < 16) {
+for (const p of ATILE ? [] : PONDS) if (tintAt(Math.hypot(p.x, p.z)) > .3 && wisps.length < 16) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(.09, 8, 6), wispMat); scene.add(m);
   wisps.push({ m, x: p.x, z: p.z, hx: p.x, hz: p.z, vx: 0, vz: 0, t: 0, ph: R() * 6 });
 }
@@ -1233,16 +1298,29 @@ function portalMesh(x, z) {
 }
 function readScroll() { work = null;
   if (player.dead || channel) return;
-  if (Math.hypot(player.x, player.z) < 30) { toast('You are already in Millbrook'); return; }
+  if (!ATILE && Math.hypot(player.x, player.z) < 30) { toast('You are already in Millbrook'); return; }
   if (!pots.ret) { toast('No Scroll of Return · Healer Helen sells them'); return; }
   channel = { t: 0, x: player.x, z: player.z }; moveTarget = null; chase = null; SFX.channel(); log('You read the Scroll of Return…', 'sys');
 }
 function finishScroll() {
   pots.ret--; srvAct({ a: 'ret' }); renderPots();
-  if (portal) { scene.remove(portal.a); scene.remove(portal.b); }
-  portal = { x: channel.x, z: channel.z, a: portalMesh(channel.x, channel.z), b: portalMesh(4, 6.5), cool: now + 1.5 };
+  dropPortal(); portal = makePortal(channel.x, channel.z, AREA); portal.cool = now + 1.5;
+  if (ATILE) { travel('0_0', 4, 4.5, 'Millbrook'); return; }
   teleport(4, 4.5); toast('Millbrook · the portal home stays open'); save();
 }
+// a portal pair: one end where you read the scroll (in whatever area that was), the other on Millbrook's plaza
+function makePortal(x, z, ar) { return { x, z, ar, a: ar === AREA ? portalMesh(x, z) : null, b: AREA === '0_0' ? portalMesh(4, 6.5) : null, cool: 0 }; }
+function dropPortal() { if (!portal) return; for (const g of [portal.a, portal.b]) if (g) scene.remove(g); portal = null; }
+// to another area: save where you will stand there, then load the page again for that area
+function travel(to, x, z, n) {
+  if (travel.go) return; travel.go = true; work = null; moveTarget = null; chase = null; channel = null;
+  player.x = x; player.z = z; saveArea = to; save(true);
+  toast(`The road to ${n}…`); SFX.portal(); vign = 1;
+  try { sessionStorage.setItem('pg.go', '1'); } catch (e) {}
+  const q = new URLSearchParams(location.search); q.delete('area');
+  setTimeout(() => { location.search = q.toString() || '?'; }, 700);
+}
+let saveArea = AREA;
 function teleport(x, z) { work = null;
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
   player.x = x; player.z = z; moveTarget = null; chase = null;
@@ -1381,10 +1459,11 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } });
-function save() {
+const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
-  if (heroMode()) { if (Date.now() - (save.keepT || 0) > 10000) { save.keepT = Date.now(); srvAct({ a: 'keep', x: +player.x.toFixed(1), z: +player.z.toFixed(1), tut, portal: portal && { x: portal.x, z: portal.z } }); } }
+  if (now_ && heroMode()) { save.keepT = 0; }
+  if (heroMode()) { if (Date.now() - (save.keepT || 0) > 10000) { save.keepT = Date.now(); srvAct({ a: 'keep', x: +player.x.toFixed(1), z: +player.z.toFixed(1), ar: saveArea, tut, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } }); } }
   else if (SRV && !noCloud() && hasCharOK() && Date.now() - (save.cloudT || 0) > 30000) { save.cloudT = Date.now(); cloudSave(); }
 }
 // the game server (when there is one) keeps a copy of your character under a secret code
@@ -1423,7 +1502,7 @@ function load() {
     lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
-    if (d.portal) portal = { x: d.portal.x, z: d.portal.z, a: portalMesh(d.portal.x, d.portal.z), b: portalMesh(4, 6.5), cool: 0 };
+    if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
     return true;
   } catch (e) { return false; }
 }
@@ -1583,10 +1662,10 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
 {
   const mx = MAPC.getContext('2d'), im = mx.createImageData(SIZE * 2, SIZE * 2);
   for (let py = 0; py < SIZE * 2; py++) for (let px = 0; px < SIZE * 2; px++) {
-    const x = px / 2 - HALF, z = py / 2 - HALF, k = gi(Math.round(x), Math.round(z)), r = Math.hypot(x, z), tn = tintAt(r), v = .8 + hash2(px * .7, py * .3) * .3;
+    const x = px / 2 - HALF, z = py / 2 - HALF, k = gi(Math.round(x), Math.round(z)), r = Math.hypot(x, z), tn = TINT(x, z, r), v = .8 + hash2(px * .7, py * .3) * .3;
     let c = tn < .5 ? [14, 22 + 6 * (1 - tn * 2), 13 + 8 * tn * 2] : [14 + 14 * (tn * 2 - 1), 20, 21 - 9 * (tn * 2 - 1)];
     if (Math.max(Math.abs(x), Math.abs(z)) > EDGE) c = [32, 34, 26];
-    if (r < 13) c = [44, 42, 38];
+    if (ATILE ? PLAZA(x, z) > .5 : r < 13) c = [44, 42, 38];
     if (RD[k] < 1.8) c = [70, 66, 54];
     if (WET[k] > .3) c = [16, 34, 56];
     const i = (py * SIZE * 2 + px) * 4; im.data[i] = c[0] * v; im.data[i + 1] = c[1] * v; im.data[i + 2] = c[2] * v; im.data[i + 3] = 255;
@@ -1599,7 +1678,7 @@ function mapMarks(ctx, tx, tz, sc) {
   for (const e of enemies) { if (e.dead) continue; ctx.fillStyle = e.ghost ? '#9fd0ff' : e.big ? '#e8c060' : '#d05050'; ctx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
   for (const P of NET.peers.values()) { ctx.fillStyle = NET.pid && P.pid === NET.pid ? '#8fe08f' : '#6ad0ff'; ctx.beginPath(); ctx.arc(tx(P.x), tz(P.z), 3, 0, 7); ctx.fill(); }
   for (const n of NPCS) { ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(tx(n.x), tz(n.z), 3, 0, 7); ctx.fill(); }
-  if (portal) for (const [x, z] of [[portal.x, portal.z], [4, 6.5]]) { ctx.strokeStyle = '#7ab8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), tz(z), 4, 0, 7); ctx.stroke(); }
+  if (portal) for (const [x, z] of [portal.a && [portal.x, portal.z], portal.b && [4, 6.5]].filter(Boolean)) { ctx.strokeStyle = '#7ab8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), tz(z), 4, 0, 7); ctx.stroke(); }
   ctx.save(); ctx.translate(tx(player.x), tz(player.z)); ctx.rotate(-player.face + Math.PI); ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 4); ctx.lineTo(-4, 4); ctx.fill(); ctx.restore();
 }
@@ -1614,10 +1693,12 @@ const wmc = $('#wmap canvas'), wmx = wmc.getContext('2d');
 function worldMap() {
   const N = wmc.width, sc = N / SIZE, tx = x => (x + HALF) * sc, tz = z => (z + HALF) * sc;
   wmx.drawImage(MAPC, 0, 0, N, N);
-  wmx.strokeStyle = 'rgba(255,255,255,.12)'; wmx.setLineDash([4, 6]); for (const Z of ZONES.slice(0, 3)) { wmx.beginPath(); wmx.arc(tx(0), tz(0), Z.r1 * sc, 0, 7); wmx.stroke(); } wmx.setLineDash([]);
+  wmx.strokeStyle = 'rgba(255,255,255,.12)'; wmx.setLineDash([4, 6]); for (const Z of ATILE ? [] : ZONES.slice(0, 3)) { wmx.beginPath(); wmx.arc(tx(0), tz(0), Z.r1 * sc, 0, 7); wmx.stroke(); } wmx.setLineDash([]);
   wmx.font = 'bold 13px "DejaVu Sans Mono", monospace'; wmx.textAlign = 'center';
   const lab = (t, x, z, c) => { wmx.fillStyle = '#000'; wmx.fillText(t, tx(x) + 1, tz(z) + 1); wmx.fillStyle = c; wmx.fillText(t, tx(x), tz(z)); };
-  lab('MILLBROOK', 0, -6, '#ffd84a'); lab('GREENMEAD', 0, 52, '#9fd08a'); lab('FENWOOD', 0, 100, '#9fc8e8'); lab('BARROWHILL', 0, 150, '#e8b880'); lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff');
+  if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n)) lab(m.n, m.x, m.z - 4, '#c8e0a0'); }
+  for (const G of GATES) lab(G.x < 0 ? '‹ ' + G.n.toUpperCase() : G.n.toUpperCase() + ' ›', G.x - Math.sign(G.x) * 16, G.z - 4, '#ffcf7a');
+  if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
   for (const c of CAMPS) if (!c.boss) { wmx.fillStyle = 'rgba(200,80,70,.55)'; wmx.fillRect(tx(c.x) - 1.5, tz(c.z) - 1.5, 3, 3); }
   mapMarks(wmx, tx, tz, sc);
 }
@@ -1744,7 +1825,7 @@ addEventListener('keydown', () => SFX.init(), { capture: true });
 // ---------- combat ----------
 let shake = 0, hitstop = 0, slowmo = 0, combo = 0, comboT = 0, kick = { x: 0, z: 0 }, fov0 = 38, fovPunch = 0, vign = 0, lastHit = null, lastHitT = -9;
 const isCrit = () => R() < .15 + stats.crit / 100;
-const inTown = (x, z) => Math.hypot(x, z) < 28;
+const inTown = (x, z) => !ATILE && Math.hypot(x, z) < 28;
 function punchCam(dx, dz, k) { const l = Math.hypot(dx, dz) || 1; kick.x += dx / l * k; kick.z += dz / l * k; }
 function aggro(e) {
   if (e.dead || e.state === 'return') return;
@@ -1799,7 +1880,7 @@ function hurtPlayer(d, src) {
   if (player.hp <= 0) {
     player.dead = true; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     log(`You were slain by ${src}.`, 'dmg-in');
-    setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; teleport(0, 5); save(); }, 2600);
+    setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
 }
 function swing() {
@@ -2019,7 +2100,8 @@ function playerById(id) {
   const P = NET.peers.get(id); return P && !P.dead && now - P.seen < 3 && !inTown(P.tx, P.tz) ? { id, x: P.tx, z: P.tz, lv: P.lv || 1 } : null;
 }
 const partyNear = e => !!NET.pid && Math.hypot(player.x - e.x, player.z - e.z) < 40 && [...NET.peers.values()].some(P => P.pid === NET.pid && Math.hypot(P.tx - e.x, P.tz - e.z) < 40);
-function netPub(o) { if (!NET.up) return; o.id = NET.id; NET.c.publish(TOP + 'm', JSON.stringify(o)); }
+const MT = AREA === '0_0' ? TOP + 'm' : TOP + 'a/' + AREA + '/m'; // monster news of this area
+function netPub(o) { if (!NET.up) return; o.id = NET.id; NET.c.publish(MT, JSON.stringify(o)); }
 const num = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
 // The game server can run the monsters itself, so everyone shares one world. It only does that when its
 // copy of the map matches ours: this fingerprint is compared with the one in its heartbeat.
@@ -2031,7 +2113,7 @@ function worldV() {
 }
 const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 // what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
-const worldDump = () => ({ v: worldV(), edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
+const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged }])),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
@@ -2146,7 +2228,7 @@ function netStart() {
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'm', TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
+      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
       c.on('close', () => { if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
@@ -2159,13 +2241,14 @@ function onlineTab() { const el = $('#onl'); if (el) el.textContent = NET.up ? `
 const fin = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
 function netMsg(t, raw) {
   if (t === TOP + 'u/' + NET.id) return raw.length < 70000 && heroMsg(JSON.parse(raw));
-  if (raw.length > 6000 || (t !== TOP + 'm' && raw.length > 400)) return;
-  if (t === TOP + 'm') return monMsg(JSON.parse(raw));
+  if (raw.length > 6000 || (t !== MT && raw.length > 400)) return;
+  if (t === MT) return monMsg(JSON.parse(raw));
   if (t === TOP + 'chat') { const d = JSON.parse(raw); if (!d || d.id === NET.id || typeof d.t !== 'string') return; const n = cleanName(d.n) || 'Wanderer', txt = String(d.t).slice(0, 120); log(`${n}: ${txt}`, 'chat'); const P = NET.peers.get(d.id); if (P) { P.bub.textContent = txt; P.bubT = now + 6; } return; }
   const id = t.slice((TOP + 'p/').length); if (!id || id === NET.id || id.length > 16) return;
   if (!raw) return dropPeer(id);
   const d = JSON.parse(raw); if (d.bye) return dropPeer(id);
   if (!fin(d.x, 3000) || !fin(d.z, 3000)) return;
+  if ((typeof d.ar === 'string' ? d.ar : '0_0') !== AREA) return NET.peers.has(id) && dropPeer(id); // in another area
   let P = NET.peers.get(id), c = CLASSES[d.c] ? d.c : 'turf';
   if (P && P.c !== c) { dropPeer(id); P = null; }
   if (!P) {
@@ -2198,7 +2281,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear) }));
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear) }));
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
@@ -2444,6 +2527,11 @@ function update(dt) {
       if (inDun(player.x) && dunOf(player.x) === D && Math.hypot(player.x - D.exit.x, player.z - D.exit.z) < 1.1) { tpCool = now + 1.5; teleport(E.x - N.x * 3.6, E.z - N.z * 3.6); log('You climb back up into the night air.', 'sys'); break; }
     }
   }
+  if (!player.dead && !channel && !player.leap && !inDun(player.x)) for (const G of GATES) {
+    const d = Math.hypot(player.x - G.x, player.z - G.z), p = d < 30 && project(G.x, heightAt(G.x, G.z) + 4.4, G.z);
+    G.label.style.display = p && p.vis ? '' : 'none'; if (p) { G.label.style.left = p.x + 'px'; G.label.style.top = p.y + 'px'; }
+    if (d < 1.7) travel(G.to, G.tx, G.tz, G.n);
+  }
   if (town && R() < dt * .35) SFX.note();
   if (envDun && R() < dt * .5) SFX.drip();
   player.hp = Math.min(player.maxHp, player.hp + (2 + stats.regen + (town ? player.maxHp * .05 : 0)) * dt); player.mp = Math.min(player.maxMp, player.mp + (4 + rank('well') * .8 + (town ? player.maxMp * .05 : 0)) * dt);
@@ -2493,7 +2581,7 @@ function update(dt) {
     if (!ghost) collide(e, e.r);
     else if (R() < dt * 6) emit(e.x, 1 + R() * .6, e.z, { n: 1, color: [.55, .8, 1], size: 9, life: .9, speed: .3, vy: .4 });
     // enemies never wander into the village
-    const er = Math.hypot(e.x, e.z); if (er < 30) { e.x *= 30 / er; e.z *= 30 / er; }
+    const er = Math.hypot(e.x, e.z); if (er < 30 && !ATILE) { e.x *= 30 / er; e.z *= 30 / er; }
     for (const o of enemies) if (o !== e && !o.dead) { const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
     const ey = ghost ? Math.max(heightAt(e.x, e.z), WL) + .25 : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
     e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
@@ -2519,8 +2607,8 @@ function update(dt) {
   for (const s of mills) s.rotation.z -= dt * .5;
   // portal home
   if (portal) {
-    for (const g of [portal.a, portal.b]) { g.rotation.y += dt * .8; const p = g.position; wantLight(p.x, p.y + 1.4, p.z, 0x6aa8ff, 8, 7); if (R() < dt * 20) emit(p.x + (R() - .5), p.y + .2, p.z + (R() - .5), { n: 1, color: [.5, .75, 1], size: 9, life: 1, speed: .2, vy: 1.6, drag: 0 }); }
-    if (now > portal.cool && Math.hypot(player.x - 4, player.z - 6.5) < 1.1) { const { x, z } = portal; scene.remove(portal.a); scene.remove(portal.b); portal = null; teleport(x + 1.4, z + 1.4); toast('Back through the portal'); save(); }
+    for (const g of [portal.a, portal.b]) if (g) { g.rotation.y += dt * .8; const p = g.position; wantLight(p.x, p.y + 1.4, p.z, 0x6aa8ff, 8, 7); if (R() < dt * 20) emit(p.x + (R() - .5), p.y + .2, p.z + (R() - .5), { n: 1, color: [.5, .75, 1], size: 9, life: 1, speed: .2, vy: 1.6, drag: 0 }); }
+    if (portal.b && now > portal.cool && Math.hypot(player.x - 4, player.z - 6.5) < 1.1) { const { x, z, ar } = portal; dropPortal(); if (ar !== AREA) travel(ar, x + 1.4, z + 1.4, 'the portal'); else { teleport(x + 1.4, z + 1.4); toast('Back through the portal'); save(); } }
   }
   // wisps
   for (const w of wisps) {
@@ -2620,7 +2708,7 @@ function hud() {
     if (n.id === 'trijntje') { const S0 = STORY[story.i], m = n.label.firstChild, k = !S0 ? '' : story.state === 'none' ? (lvl >= S0.lv ? '!' : '') : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = story.state === 'active' ? '#8a8a8a' : '#ffd84a'; }
   }
   const near = !talkTo && !player.dead && nearNpc(3.6), pr = $('#prompt');
-  const ptxt = near ? `E · Talk to ${near.name}` : portal && Math.hypot(player.x - 4, player.z - 6.5) < 4 ? 'Step into the portal to return' : channel ? 'Reading the Scroll of Return…' : '';
+  const ptxt = near ? `E · Talk to ${near.name}` : portal && portal.b && Math.hypot(player.x - 4, player.z - 6.5) < 4 ? 'Step into the portal to return' : channel ? 'Reading the Scroll of Return…' : '';
   if (pr.textContent !== ptxt) { pr.textContent = ptxt; pr.style.display = ptxt ? 'block' : 'none'; }
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });

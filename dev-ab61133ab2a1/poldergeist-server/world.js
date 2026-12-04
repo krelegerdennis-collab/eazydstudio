@@ -9,25 +9,31 @@ const W = require('./world.json');
 
 const TICK = .1, SNAP = .2, BEAT = 2;
 const R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ri = (a, b) => a + Math.floor(R() * (b - a + 1));
-const hyp = Math.hypot, inTown = (x, z) => hyp(x, z) < 28, inDun = x => x > 500;
+// areas: Millbrook (with its two crypts far to the east) is the top level of world.json, other map tiles are in W.areas.
+// Every area has its own camps, obstacles and gathering spots, in its own coordinates.
+const MAIN = '0_0', AREAS = { [MAIN]: W, ...(W.areas || {}) };
+const hyp = Math.hypot, inTown = (x, z, a) => a === MAIN && hyp(x, z) < 28, inDun = x => x > 500;
 
-// trees, houses and other round blockers in an 8-unit grid, like the game
-const BG = 8, bgrid = new Map();
-for (const [x, z, r] of W.blockers) {
-  for (let cz = Math.floor((z - r) / BG); cz <= Math.floor((z + r) / BG); cz++) for (let cx = Math.floor((x - r) / BG); cx <= Math.floor((x + r) / BG); cx++) {
-    const k = cx * 4096 + cz; let l = bgrid.get(k); if (!l) bgrid.set(k, l = []); l.push({ x, z, r });
+// trees, houses and other round blockers in an 8-unit grid per area, like the game
+const BG = 8;
+for (const [id, A] of Object.entries(AREAS)) {
+  A.id = id; A.bgrid = new Map();
+  for (const [x, z, r] of A.blockers) {
+    for (let cz = Math.floor((z - r) / BG); cz <= Math.floor((z + r) / BG); cz++) for (let cx = Math.floor((x - r) / BG); cx <= Math.floor((x + r) / BG); cx++) {
+      const k = cx * 4096 + cz; let l = A.bgrid.get(k); if (!l) A.bgrid.set(k, l = []); l.push({ x, z, r });
+    }
   }
 }
 const dunOf = x => x > 1090 ? W.duns[1] : W.duns[0];
 const dSolid = (i, j, D) => ((D.map[j] || '')[i] || '#') === '#';
 const wallAt = (x, z) => { if (!inDun(x)) return false; const D = dunOf(x); return dSolid(Math.floor((x - D.x0) / D.T), Math.floor((z - D.z0) / D.T), D); };
-function collide(o, r) {
+function collide(o, r, A) {
   const cx = Math.floor(o.x / BG), cz = Math.floor(o.z / BG);
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-    const l = bgrid.get((cx + i) * 4096 + cz + j); if (!l) continue;
+    const l = A.bgrid.get((cx + i) * 4096 + cz + j); if (!l) continue;
     for (const b of l) { const dx = o.x - b.x, dz = o.z - b.z, d = hyp(dx, dz), m = b.r + r; if (d < m && d > 1e-4) { o.x = b.x + dx / d * m; o.z = b.z + dz / d * m; } }
   }
-  if (inDun(o.x)) {
+  if (A.id === MAIN && inDun(o.x)) {
     const D = dunOf(o.x), T = D.T, ci = Math.floor((o.x - D.x0) / T), cj = Math.floor((o.z - D.z0) / T);
     for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) if (dSolid(i, j, D)) {
       const x0 = D.x0 + i * T, z0 = D.z0 + j * T, nx = clamp(o.x, x0, x0 + T), nz = clamp(o.z, z0, z0 + T), dx = o.x - nx, dz = o.z - nz, d = hyp(dx, dz);
@@ -35,34 +41,36 @@ function collide(o, r) {
     }
     return;
   }
-  o.x = clamp(o.x, -W.edge, W.edge); o.z = clamp(o.z, -W.edge, W.edge);
+  o.x = clamp(o.x, -A.edge, A.edge); o.z = clamp(o.z, -A.edge, A.edge);
 }
 
 module.exports = function startWorld(aedes, TOP, opts = {}) {
   const t0 = process.hrtime.bigint(), clock = () => Number(process.hrtime.bigint() - t0) / 1e9;
   let now = 0;
-  const pub = o => { o.id = 'srv'; aedes.publish({ cmd: 'publish', topic: TOP + 'm', payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {}); };
+  const topicOf = a => a === MAIN ? TOP + 'm' : TOP + 'a/' + a + '/m';
+  const pub = (o, a = MAIN) => { o.id = 'srv'; aedes.publish({ cmd: 'publish', topic: topicOf(a), payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {}); };
 
   // ---- players, from their presence messages
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
-  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: W.nodes || [] }) : null;
+  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])) }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);
     if (!Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 3000 || Math.abs(d.z) > 3000) return;
     const P = players.get(id) || { dmgT: 0, dmgN: 0 };
-    P.x = d.x; P.z = d.z; P.l = Number.isFinite(d.l) ? d.l | 0 : 1; P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
+    P.x = d.x; P.z = d.z; P.a = typeof d.ar === 'string' && d.ar.length < 8 ? d.ar : MAIN; P.l = Number.isFinite(d.l) ? d.l | 0 : 1; P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
   }
-  const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z);
-  function nearestPlayer(x, z, max) {
+  const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z, P.a);
+  function nearestPlayer(x, z, max, a) {
     let best = null, bd = max;
-    for (const [id, P] of players) { if (!canSee(P)) continue; const d = hyp(P.x - x, P.z - z); if (d < bd) { bd = d; best = { id, x: P.x, z: P.z, lv: P.l }; } }
+    for (const [id, P] of players) { if (P.a !== a || !canSee(P)) continue; const d = hyp(P.x - x, P.z - z); if (d < bd) { bd = d; best = { id, x: P.x, z: P.z, lv: P.l }; } }
     return best;
   }
-  function playerById(id) { const P = id && players.get(id); return P && canSee(P) ? { id, x: P.x, z: P.z, lv: P.l } : null; }
+  function playerById(id, a) { const P = id && players.get(id); return P && P.a === a && canSee(P) ? { id, x: P.x, z: P.z, lv: P.l } : null; }
 
   // ---- camps and monsters, same rules as the game
-  const camps = W.camps.map((c, i) => ({ ...c, i, active: false, respawn: 0, members: [], clearAt: 0 }));
+  const camps = [];
+  for (const A of Object.values(AREAS)) A.list = A.camps.map((c, i) => { const C = { ...c, i, a: A.id, A, active: false, respawn: 0, members: [], clearAt: 0 }; camps.push(C); return C; });
   function spawn(kind, x, z, lv, camp, rising) {
     const K = W.kinds[kind], hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
     return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)),
@@ -91,32 +99,32 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     e.dead = true; const c = e.camp; if (c.members.every(m => m.dead)) c.clearAt = now + 1; // the dead stay in the snapshots for a second
     if (!heroes) return;
     // who earned it: everyone who hit it in the last 20 s, and their party members close by
-    const ids = new Set(), near = P => P && hyp(P.x - e.x, P.z - e.z) < 40;
+    const ids = new Set(), near = P => P && P.a === c.a && hyp(P.x - e.x, P.z - e.z) < 40;
     for (const [id, t] of e.hits) if (now - t < 20) ids.add(id);
     for (const [id, P] of players) if (!ids.has(id) && P.p && near(P) && [...ids].some(q => { const Q = players.get(q); return Q && Q.p === P.p && near(Q); })) ids.add(id);
-    heroes.onKill(ids, { c: c.i, j: c.members.indexOf(e), kind: e.kind, lv: e.lv, xp: e.xp, elite: e.elite >= 0, boss: e.boss, big: e.big, name: e.name, x: e.x, z: e.z });
+    heroes.onKill(ids, { c: c.i, a: c.a, j: c.members.indexOf(e), kind: e.kind, lv: e.lv, xp: e.xp, elite: e.elite >= 0, boss: e.boss, big: e.big, name: e.name, x: e.x, z: e.z });
   }
   function attack(e, d, T) {
     const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : 'a ' + e.name;
     if (e.big && d < reach && now > e.slamCd) {
       e.slamCd = now + (e.boss ? 3.2 : 4.5); e.atkT = now + 1.1;
-      pub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 });
+      pub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
       return 0;
     }
     if (d > 1.2 + e.r && now > e.atkT) return e.speed;
     if (d <= 1.3 + e.r && now > e.cd && !e.big) {
       e.cd = now + 1.3; e.atkT = now + .3;
-      setTimeout(() => { if (e.dead) return; const P = playerById(T.id); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: src }); }, 280);
+      setTimeout(() => { if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, 280);
     }
     return 0;
   }
   function step(dt) {
     // camps wake up near players and sleep when everyone has gone
     for (const c of camps) {
-      let d = 1e9; for (const P of players.values()) if (now - P.seen < 9) d = Math.min(d, hyp(c.x - P.x, c.z - P.z));
+      let d = 1e9; for (const P of players.values()) if (P.a === c.a && now - P.seen < 9) d = Math.min(d, hyp(c.x - P.x, c.z - P.z));
       if (c.active && c.clearAt && now > c.clearAt) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); continue; }
       if (!c.active && d < 58 && now > c.respawn) activate(c, c.respawn > 0 && d < 34);
-      else if (c.active && !c.clearAt && d > 78 && c.members.every(e => e.state !== 'chase')) { c.active = false; c.members = []; pub({ t: 'rel', c: c.i }); }
+      else if (c.active && !c.clearAt && d > 78 && c.members.every(e => e.state !== 'chase')) { c.active = false; c.members = []; pub({ t: 'rel', c: c.i }, c.a); }
     }
     const live = [];
     for (const c of camps) if (c.active) for (const e of c.members) if (!e.dead) live.push(e);
@@ -125,7 +133,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       const hd = hyp(e.hx - e.x, e.hz - e.z);
       let spd = 0, tx = 0, tz = 0;
       if (e.state === 'idle') {
-        const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR) : null;
+        const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null;
         if (T0 && (T0.lv - e.lv < 6 || hyp(T0.x - e.x, T0.z - e.z) < e.aggroR * .5)) { e.tg = T0.id; aggro(e); }
         else {
           if (now > e.wt) { e.wt = now + 3 + R() * 5; const a = R() * 6.28, r = R() * (e.boss ? 2 : 4); e.wx = e.hx + Math.cos(a) * r; e.wz = e.hz + Math.sin(a) * r; }
@@ -134,14 +142,14 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
         }
       }
       if (e.state === 'chase') {
-        let T = playerById(e.tg); if (!T) { T = nearestPlayer(e.x, e.z, 22); if (T) e.tg = T.id; }
+        let T = playerById(e.tg, e.camp.a); if (!T) { T = nearestPlayer(e.x, e.z, 22, e.camp.a); if (T) e.tg = T.id; }
         const leash = e.kind === 'king' ? !T || hyp(T.x - W.arena.x, T.z - W.arena.z) > W.arena.r + 9 : hd > 28;
         if (!T || leash) { e.state = 'return'; e.tg = null; }
         else if (e.rise >= 1) {
           const dx = T.x - e.x, dz = T.z - e.z, d = hyp(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d;
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
-            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }); }
+            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }, e.camp.a); }
           } else spd = attack(e, d, T);
         }
       }
@@ -151,29 +159,29 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
         else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
       }
       if (spd) { e.x += tx * spd * dt; e.z += tz * spd * dt; }
-      if (!e.ghost) collide(e, e.r);
-      const er = hyp(e.x, e.z); if (er < 30) { e.x *= 30 / er; e.z *= 30 / er; } // never into the village
+      if (!e.ghost) collide(e, e.r, e.camp.A);
+      const er = hyp(e.x, e.z); if (er < 30 && e.camp.a === MAIN) { e.x *= 30 / er; e.z *= 30 / er; } // never into the village
     }
-    for (const e of live) for (const o of live) if (o !== e) { const ox = e.x - o.x, oz = e.z - o.z, od = hyp(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
+    for (const e of live) for (const o of live) if (o !== e && o.camp.a === e.camp.a) { const ox = e.x - o.x, oz = e.z - o.z, od = hyp(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
   }
   const r1 = v => Math.round(v * 10) / 10;
   function snapshot() {
-    const cs = [];
+    const cs = {};
     for (const c of camps) {
       if (!c.active || !c.members.length) continue;
-      let near = false; for (const P of players.values()) if (now - P.seen < 9 && hyp(P.x - c.x, P.z - c.z) < 85) { near = true; break; }
+      let near = false; for (const P of players.values()) if (P.a === c.a && now - P.seen < 9 && hyp(P.x - c.x, P.z - c.z) < 85) { near = true; break; }
       if (!near) continue;
-      cs.push([c.i, c.members.map(e => {
+      (cs[c.a] ||= []).push([c.i, c.members.map(e => {
         const ak = e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (e.big ? 1.1 : .3), 0, 1) : 0;
         return [r1(e.x), r1(e.z), Math.max(0, Math.round(e.hp)), e.state === 'chase' ? 1 : e.state === 'return' ? 2 : 0, r1(e.face), r1(ak), e.dead ? 1 : 0, e.kind, e.elite, e.rise < 1 ? 1 : 0, e.lv];
       })]);
     }
-    if (cs.length) pub({ t: 's', cs });
+    for (const a in cs) pub({ t: 's', cs: cs[a] }, a);
   }
 
   // ---- damage from players: checked, then applied
-  function onDamage(id, o) {
-    const P = players.get(id), c = camps[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
+  function onDamage(id, o, a) {
+    const P = players.get(id), c = P && P.a === a && AREAS[a] && AREAS[a].list[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
     e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e);
@@ -185,7 +193,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!client) return;
     const t = packet.topic;
     if (t.startsWith(TOP + 'p/')) onPresence(t.slice(TOP.length + 2), packet.payload.toString());
-    else if (t === TOP + 'm') { let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o); }
+    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); }
     else if (t === TOP + 'srv' && heroes) {
       let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (!o || typeof o.id !== 'string') return;
       if (o.t === 'hello') heroes.hello(o.id, o, String((client.req && client.req.headers && client.req.headers['fly-client-ip']) || (client.req && client.req.socket && client.req.socket.remoteAddress) || '?'));
@@ -200,7 +208,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     for (const [id, P] of players) if (now - P.seen > 12) players.delete(id);
     step(dt);
     if ((snapT -= dt) <= 0) { snapT = SNAP; snapshot(); }
-    if ((beatT -= dt) <= 0) { beatT = BEAT; pub({ t: 'w', v: W.v, rv: heroes ? opts.RU.RULES_V : 0 }); }
+    if ((beatT -= dt) <= 0) { beatT = BEAT; for (const A of Object.values(AREAS)) pub({ t: 'w', v: A.v, rv: heroes ? opts.RU.RULES_V : 0 }, A.id); }
   }, TICK * 1000);
-  return { v: W.v, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0) }) };
+  return { v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0) }) };
 };
