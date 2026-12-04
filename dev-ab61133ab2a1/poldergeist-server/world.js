@@ -5,6 +5,7 @@
 // world.json is the game's own map (camps, monster kinds, trees and walls); tools/world-dump.js
 // writes it from the game, and its fingerprint (v) must match the game's or the game ignores us.
 'use strict';
+function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 const W = require('./world.json');
 
 const TICK = .1, SNAP = .2, BEAT = 2;
@@ -113,7 +114,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     return 0;
   }
   function attack(e, d, T) {
-    const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : 'a ' + e.name;
+    const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : aName(e.name);
     if (e.big && d < reach && now > e.slamCd) {
       e.slamCd = now + (e.boss ? 3.2 : 4.5); e.atkT = now + 1.1;
       pub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
@@ -171,7 +172,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
           const dx = T.x - e.x, dz = T.z - e.z, d = hyp(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d;
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
-            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }, e.camp.a); }
+            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
           } else if (W.kinds[e.kind].cone && e.boss && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
           else spd = attack(e, d, T);
         }
