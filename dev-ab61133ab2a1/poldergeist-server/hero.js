@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew, importUntil, nodes = [] }) {
+module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew, importUntil, nodes = [], people = {} }) {
   const R = Math.random, hyp = Math.hypot;
   const send = (id, o) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {});
   const heroes = new Map();   // code -> { h, code, dirty, ids: Set, drops: Map, stock, stockLvl, stockT }
@@ -16,7 +16,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
 
   // ---- checking what a game sends us (old saves, imports)
   const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-À-ſ]/g, '').trim().slice(0, 14);
-  const CLS = Object.keys(RU.CLASS_START), KINDS = ['drowned', 'ghost', 'witte', 'veenlijk', 'giant', 'turfgraver', 'nekker', 'klok', 'king'];
+  const CLS = Object.keys(RU.CLASS_START), KINDS = ['drowned', 'ghost', 'witte', 'veenlijk', 'giant', 'turfgraver', 'nekker', 'klok', 'king', 'poacher', 'hart'];
   const int = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
   function cleanItem(it) {
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
@@ -42,6 +42,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
     for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v) h.mats[k] = v; }
     h.buffs = cleanBuffs(d.buffs);
+    // tasks from people in the wild: a moved hero keeps only the ones already paid (so they can't be paid twice)
+    for (const [k, T] of Object.entries(d.tq && typeof d.tq === 'object' ? d.tq : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && T.s === 'paid' && Object.keys(h.tq).length < 200) h.tq[k] = { s: 'paid', have: 0, kind: KINDS.includes(T.kind) ? T.kind : 'nekker', need: 0 };
     keep(h, d);
     h.itemId = 1 + Math.max(0, ...[...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean).map(it => it.id));
     return h;
@@ -59,7 +61,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, sk: {}, mats: {}, buffs: {}, x: 0, z: 5, portal: null };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, x: 0, z: 5, portal: null };
   }
 
   // ---- saving
@@ -77,6 +79,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const S0 = RU.STORY[h.story.i];
     if (S0 && h.story.state === 'active' && (kind === S0.kind || (S0.kind === 'elite' && elite))) { h.story.have++; if (h.story.have >= S0.need) h.story.state = 'done'; }
     if (h.quest.state === 'active' && kind === h.quest.kind) { h.quest.have++; if (h.quest.have >= h.quest.need) h.quest.state = 'done'; }
+    for (const T of Object.values(h.tq || {})) if (T.s === 'active' && T.kind === kind) { T.have++; if (T.have >= T.need) T.s = 'done'; }
   }
   let dropId = 1;
   function addDrops(H, x, z, list) {
@@ -101,7 +104,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       const H = sessions.get(id); if (!H) continue;
       const h = H.h, xp = RU.killXp(h.lvl, m.lv, m.xp);
       h.kills++; gainXp(h, xp); questKill(h, m.kind, m.elite);
-      const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite, boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
+      const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite || m.kind === 'hart', boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
       send(id, { t: 'kill', c: m.c, j: m.j, name: m.name, kind: m.kind, elite: m.elite ? 1 : 0, xp, ds });
       changed(H);
     }
@@ -117,7 +120,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; h.buffs = cleanBuffs(h.buffs); }
+      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
@@ -173,6 +176,17 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         else if (o.v === 'turnin' && h.story.state === 'done') {
           h.gold += S0.gold; send(id, { t: 'gift', ds: addDrops(H, P.x, P.z, [{ rar: S0.rar, ilvl: h.lvl }]) });
           const xp = Math.round(RU.xpNeed(h.lvl) * .6); h.story.i++; h.story.state = 'none'; h.story.have = 0; gainXp(h, xp);
+        } else return no();
+        break;
+      }
+      case 'tq': { // a task from someone out in the wild (world.json: areas[a].npcs); you stand by them
+        const a = (P && P.a) || '0_0', N = (people[a] || []).find(N => N.id === o.k), Q = N && N.quest, key = a + ':' + o.k;
+        if (!Q || !P || hyp(P.x - N.x, P.z - N.z) > 10) return no();
+        h.tq ||= {}; const T = h.tq[key], open = Object.values(h.tq).filter(T => T.s === 'active' || T.s === 'done').length;
+        if (o.v === 'accept' && !T && h.lvl >= Q.lv && open < 5) h.tq[key] = { s: 'active', have: 0, kind: Q.kind, need: Q.need };
+        else if (o.v === 'turnin' && T && T.s === 'done') {
+          T.s = 'paid'; h.gold += Q.gold; send(id, { t: 'gift', ds: addDrops(H, P.x, P.z, [{ rar: Math.max(0, Math.min(4, Q.rar | 0)), ilvl: h.lvl }]) });
+          gainXp(h, Math.round(RU.xpNeed(h.lvl) * .5));
         } else return no();
         break;
       }

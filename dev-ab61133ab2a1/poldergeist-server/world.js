@@ -52,7 +52,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
 
   // ---- players, from their presence messages
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
-  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])) }) : null;
+  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);
@@ -74,7 +74,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   function spawn(kind, x, z, lv, camp, rising) {
     const K = W.kinds[kind], hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
     return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)),
-      xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: K.boss, ranged: K.ranged,
+      xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: K.boss, ranged: K.ranged, passive: !!K.passive, flee: !!K.flee,
       ghost: kind === 'ghost' || kind === 'witte', elite: -1, tg: null, sums: 0 };
   }
   function makeElite(e, k) { if (e.elite >= 0 || e.boss) return; e.elite = k; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4; }
@@ -85,8 +85,9 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   }
   function aggro(e) {
     if (e.dead || e.state === 'return') return;
+    if (e.passive) { e.fleeT = now + 3; return; } // the White Hart never fights back: it bolts
     e.state = 'chase';
-    for (const o of e.camp.members) if (!o.dead && o.state === 'idle' && hyp(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
+    for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && hyp(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
   }
   function summon(k) {
     const kl = k.kind === 'klok';
@@ -118,6 +119,19 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     }
     return 0;
   }
+  // a shy beast: grazes near home, bolts from whoever comes close (or hits it), turns back toward home when it strays (same as the game)
+  function fleeStep(e, T, hd) {
+    if (T) { e.fleeT = Math.max(e.fleeT || 0, now + 1.5); e.fx = T.x; e.fz = T.z; }
+    if (now < (e.fleeT || 0) && e.fx !== undefined) {
+      let ax = e.x - e.fx, az = e.z - e.fz; const ad = hyp(ax, az) || 1; ax /= ad; az /= ad;
+      if (hd > 16) { const k = Math.min(1, (hd - 16) / 9), hx = (e.hx - e.x) / hd, hz = (e.hz - e.z) / hd; ax += (hx - ax) * k; az += (hz - az) * k; const l = hyp(ax, az) || 1; ax /= l; az /= l; }
+      e.face = Math.atan2(ax, az); return [e.speed, ax, az];
+    }
+    if (now > e.wt) { e.wt = now + 4 + R() * 6; const a = R() * 6.28, r = R() * 9; e.wx = e.hx + Math.cos(a) * r; e.wz = e.hz + Math.sin(a) * r; }
+    const wx = e.wx - e.x, wz = e.wz - e.z, wd = hyp(wx, wz);
+    if (wd > .3) { e.face = Math.atan2(wx, wz); return [e.speed * .2, wx / wd, wz / wd]; }
+    return [0, 0, 0];
+  }
   function step(dt) {
     // camps wake up near players and sleep when everyone has gone
     for (const c of camps) {
@@ -132,7 +146,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       if (e.rise < 1) e.rise = Math.min(1, e.rise + dt * .5);
       const hd = hyp(e.hx - e.x, e.hz - e.z);
       let spd = 0, tx = 0, tz = 0;
-      if (e.state === 'idle') {
+      if (e.flee) [spd, tx, tz] = fleeStep(e, nearestPlayer(e.x, e.z, e.aggroR, e.camp.a), hd);
+      else if (e.state === 'idle') {
         const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null;
         if (T0 && (T0.lv - e.lv < 6 || hyp(T0.x - e.x, T0.z - e.z) < e.aggroR * .5)) { e.tg = T0.id; aggro(e); }
         else {
@@ -184,7 +199,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const P = players.get(id), c = P && P.a === a && AREAS[a] && AREAS[a].list[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
-    e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e);
+    e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
     if ((e.kind === 'king' || e.kind === 'klok') && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
