@@ -187,6 +187,10 @@
   .skill b{font-size:15px;color:#ffd84a;font-weight:normal;min-width:22px;text-align:right}
   .skill .bar{height:4px;background:#222;margin-top:3px}.skill .bar i{display:block;height:100%;background:#7ac05a}
   .mats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.mat{border:1px solid #2e2e2e;background:#0a0a0a;padding:3px 6px;color:#c8c0a8;display:flex;gap:5px;align-items:center}.mat b{margin-left:auto;color:#e8dcc0;font-weight:normal}.mat.none{opacity:.4}
+  #help{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:460px;max-width:calc(100% - 16px);max-height:calc(100% - 160px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:11px}
+  #help .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.04em}#help .ih button,#skl .allm{background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);cursor:pointer;padding:1px 6px}
+  body:has(#help[style*="block"]) #tut{visibility:hidden}
+  #help .sec{color:#8a8678;letter-spacing:.1em;margin:8px 0 4px}#help .hr{display:flex;gap:10px;padding:2px 0;border-bottom:1px dotted #222}#help .hr b{min-width:96px;color:#ffd84a;font-weight:normal}#help .hr span{color:#c8c0a8}
   #skl .row{display:flex;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px dotted #2a2a2a}#skl .row .g{width:16px;text-align:center}#skl .row .nm{flex:1;color:#ddd}#skl .row small{display:block;color:#8a8678}
   #skl button.mat{font:inherit;text-align:left;cursor:pointer}#skl button.mat:hover:not([disabled]){border-color:#8a7a50}
   #buffs{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);display:flex;gap:6px;font:11px var(--mono);color:#ffd84a;pointer-events:none;z-index:4}#buffs span{background:#000a;border:1px solid #5a4a20;padding:1px 6px}
@@ -205,7 +209,7 @@
   @media (max-width:760px){
     #inv{left:4px;right:4px;top:60px;grid-template-columns:1fr;max-height:calc(100% - 120px);overflow:auto}#inv .ih{grid-column:1}
     #gear{grid-template-columns:repeat(9,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
-    #chat{width:200px}#log{height:58px}#chat .tabs b{padding:1px 4px}
+    #chat{width:200px}#log{height:30px}#chat.open #log{height:110px}#chat .tabs b{padding:1px 4px}
     #mm canvas{width:96px;height:72px}#stats{display:none}#mm .mmi span:last-child{display:none}
     #quest{top:100px;width:104px;font-size:9px}#quest .qw{display:none}
     #npc{left:4px;right:4px;width:auto;top:104px;max-height:52%}#inv{z-index:7}#tal{top:56px}#taltrees{grid-template-columns:1fr}
@@ -242,6 +246,7 @@
 </div>
 <div id="tip" class="box"></div>
 <div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
+<div id="help" class="box"><div class="ih"><b>HELP</b><button data-a="close">✕</button></div><div id="helplist"></div></div>
 <div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
 <div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
@@ -284,7 +289,7 @@
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
   </div>
 </div>
-<div id="menu"><button class="box" id="invbtn" data-a="inv" title="Bag (I)">▣</button><button class="box" id="talbtn" data-a="tal" title="Talents (T)">✦</button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)">⚒</button><button class="box" data-a="map" title="World map (M)">◎</button><button class="box" data-a="mute" title="Sound (K)">♪</button><button class="box" data-a="set" title="Settings (O)">⚙</button></div>
+<div id="menu"><button class="box" id="invbtn" data-a="inv" title="Bag (I)">▣</button><button class="box" id="talbtn" data-a="tal" title="Talents (T)">✦</button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)">⚒</button><button class="box" id="helpbtn" data-a="help" title="Help (H)">?</button><button class="box" data-a="map" title="World map (M)">◎</button><button class="box" data-a="mute" title="Sound (K)">♪</button><button class="box" data-a="set" title="Settings (O)">⚙</button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>
