@@ -458,6 +458,30 @@ const DUN2 = { x0: 1100, z0: 0, T: 4, map: [
   '#......B......#',
   '#.............#',
   '###############'] };
+// a map tile can have its own crypt (tile.json entrances): it takes the place of The Undercroft (x 1000)
+const TILE_DUNS = {
+  barrowhalls: { n: 'The Barrow Halls', lv: [20, 24], boss: ['barrowking', 25], pal: { wall: 0x8a8a80, cap: 0xd8d4c4, torch: 0xb8ffd0, light: 0x8affc0, floor: [.95, 1, .95] },
+    kinds: [['ghost', 'ghost', 'witte'], ['veenlijk', 'veenlijk', 'ghost'], ['giant', 'ghost', 'ghost'], ['witte', 'witte', 'veenlijk']],
+    map: ['###############',
+      '#....#.S.#....#',
+      '#..c.+...+.c..#',
+      '#....#...#....#',
+      '##+###.#.###+##',
+      '#....#...#....#',
+      '#..c.+.c.+.c..#',
+      '#....#...#....#',
+      '#####+#.#+#####',
+      '#.............#',
+      '#..c.......c..#',
+      '#.............#',
+      '#######+#######',
+      '#.............#',
+      '#......B......#',
+      '#.............#',
+      '###############'] },
+};
+const TENT = ATILE && (ATILE.entrances || []).find(e => e && Object.hasOwn(TILE_DUNS, e.id) && Number.isFinite(e.x) && Number.isFinite(e.z)), TDUN = TENT ? TILE_DUNS[TENT.id] : null;
+if (TDUN) { DUN.map = TDUN.map; ZONE_X[5] = { n: TDUN.n, sub: `crypt · level ${TDUN.lv[0]}–${TDUN.boss[1]}` }; }
 const dSolid = (i, j, D = DUN) => ((D.map[j] || '')[i] || '#') === '#';
 const dPos = (i, j, D = DUN) => [D.x0 + (i + .5) * D.T, D.z0 + (j + .5) * D.T];
 const dunOf = x => x > 1090 ? DUN2 : DUN;
@@ -478,6 +502,8 @@ let ENT, ENTN, DEXIT, ENT2, ENTN2;
   buildCrypt(DUN, { wall: 0x7a7262, cap: 0xc8bea0, torch: 0xffa040, light: 0xff8a30, floor: [1.05, 1, .9] }); DEXIT = DUN.exit;
 }
 function buildCrypt(D, P) {
+  D.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'S') { const [x, z] = dPos(i, j, D); D.exit = { x, z }; } }));
+  if (MUTE) return; // an area from a tile builds only its own crypt
   // the crypt: low walls (so the camera can look in), torches, bones
   const T = D.T, HW = 2.4, wall = lam(P.wall), cap = lam(P.cap), bone = lam(0x8a8478);
   D.map.forEach((row, j) => [...row].forEach((c, i) => {
@@ -488,7 +514,7 @@ function buildCrypt(D, P) {
       if (!dSolid(i, j + 1, D) && (i * 7 + j) % 3 === 0) { bake(box(.2, .3, .2, glowM(P.torch), x, 1.6, z + T / 2 + .1)); LAMPS.push({ x, y: 1.6, z: z + T / 2 + .6, c: P.light, i: 10, forge: true }); }
       return;
     }
-    if (c === 'S') { D.exit = { x, z }; for (let s = 0; s < 3; s++) bake(box(2.6, .2 + s * .25, .9, lam(0x3a3834), x, .1 + s * .12, z - 1.3 + s * .9 * 0)); bake(box(2.4, .05, 2.4, glowM(0x10284a), x, .04, z)); LAMPS.push({ x, y: 1.2, z, c: 0x6aa8ff, i: 6 }); }
+    if (c === 'S') { for (let s = 0; s < 3; s++) bake(box(2.6, .2 + s * .25, .9, lam(0x3a3834), x, .1 + s * .12, z - 1.3 + s * .9 * 0)); bake(box(2.4, .05, 2.4, glowM(0x10284a), x, .04, z)); LAMPS.push({ x, y: 1.2, z, c: 0x6aa8ff, i: 6 }); }
     if (c === '.' && hash2(i * 3.1, j * 7.7) < .22) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .4, 2, 4), bone); b.position.set(x + (hash2(i, j) - .5) * 2.5, .07, z + (hash2(j, i) - .5) * 2.5); b.rotation.set(Math.PI / 2, 0, hash2(i + j, j) * 6); bake(b); }
     if (c === '.' && hash2(i * 5.3, j * 2.9) < .06) { const cof = box(1, .5, 2.2, lam(0x3a2a1c), x + 1, .25, z); cof.rotation.y = hash2(i, j * 2) * 3; bake(cof); addBlocker({ x: x + 1, z, r: .9 }); }
   }));
@@ -534,7 +560,22 @@ for (let k = 0, made = 0; k < 200 && made < 7; k++) {
   addTree(cx + 6, cz + 4);
 }
 MUTE = false;
-if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; }
+if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; if (TDUN) barrowDoor(); }
+// the way down into a tile's own crypt: a long grassy barrow with a stone doorway, its mouth toward the middle of the map
+function barrowDoor() {
+  const l = Math.hypot(TENT.x, TENT.z) || 1, nx = TENT.x / l, nz = TENT.z / l, th = Math.atan2(-nx, -nz);
+  Object.assign(ENT, { x: TENT.x, z: TENT.z }); ENTN.x = nx; ENTN.z = nz;
+  const y = heightAt(ENT.x, ENT.z), st = lam(0x8a887e), g = new THREE.Group();
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x3e5a32)); mound.scale.set(4.2, 2.6, 6); mound.position.set(0, -.2, -5.2); g.add(mound);
+  g.add(box(.9, 2.3, 1, st, -1.5, 1.15, 0), box(.9, 2.3, 1, st, 1.5, 1.15, 0), box(4, .6, 1.3, st, 0, 2.55, 0), box(2.1, .06, 2.2, glowM(0x020302), 0, .05, -.6));
+  for (let s2 = 0; s2 < 3; s2++) g.add(box(2.1, .08, .3, lam(0x3a3834), 0, .1, -.2 - s2 * .6));
+  g.position.set(ENT.x, y, ENT.z); g.rotation.y = th; bake(g);
+  const lp = (lx, lz) => [ENT.x + Math.cos(th) * lx + Math.sin(th) * lz, ENT.z - Math.sin(th) * lx + Math.cos(th) * lz];
+  for (const [bx, bz, r] of [[-1.5, 0, .6], [1.5, 0, .6], [0, -5.6, 3.6], [-2.6, -3.2, 2], [2.6, -3.2, 2], [0, -9, 2.4]]) { const [x, z] = lp(bx, bz); addBlocker({ x, z, r }); }
+  for (const sd of [-1, 1]) { const [x, z] = lp(sd * 2.4, .6); LAMPS.push({ x, y: 1.9, z, c: TDUN.pal.light, i: 8 }); const t = new THREE.Group(); t.add(box(.12, 1.7, .12, lam(0x2a2018), 0, .85, 0), box(.22, .26, .22, glowM(TDUN.pal.torch), 0, 1.8, 0)); t.position.set(x, heightAt(x, z), z); bake(t); }
+  const [tx, tz] = lp(0, -.6); ENT.tx = tx; ENT.tz = tz;
+  buildCrypt(DUN, TDUN.pal); DEXIT = DUN.exit;
+}
 // ---------- gates: where a road leaves the map, a gate leads on to the next area
 // Millbrook's own gates come from the world builder's network (tile 0_0); a gate only opens when the area behind it is published
 const GATES = ATILE ? (ATILE.gates || []).slice() : [
@@ -884,6 +925,7 @@ const KINDS = {
   nekker: { name: 'Wolf-Man', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Wolf-Men', base: 1.15, look: { skin: 0x4a7a6a, coat: 0x1e3a34, coat2: 0x18302a, hood: 0x1e3a34, legs: 0x18302a, boots: 0x10201c, hunch: true, glow: .25, scale: 1.15 } },
   klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
   king: { name: 'The Wyvern Lord', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Lords', base: 3.3, big: true, boss: true },
+  barrowking: { name: 'The King under the Hill', hp: 300, dmg: [34, 42], speed: 1.4, r: 1.2, xp: 220, aggro: 15, plural: 'Kings under the Hill', base: 3, big: true, boss: true },
   poacher: { name: 'Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
@@ -913,7 +955,11 @@ DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c === 'B') CAMPS.push({ x, z, lv: 9, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
   else CAMPS.push({ x, z, lv: Math.round(6 + j / DUN.map.length * 2.4), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
 }));
-if (ATILE) { CAMPS.length = 0; for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
+if (ATILE) { CAMPS.length = 0; let k = 0; if (TDUN) DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
+  if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j);
+  if (c === 'B') CAMPS.push({ x, z, lv: TDUN.boss[1], kinds: [TDUN.boss[0]], active: false, respawn: 0, members: [], boss: true, dun: true });
+  else CAMPS.push({ x, z, lv: Math.round(lerp(TDUN.lv[0], TDUN.lv[1], clamp((j - 1) / (DUN.map.length - 7), 0, 1))), kinds: TDUN.kinds[k++ % TDUN.kinds.length].slice(), active: false, respawn: 0, members: [], dun: true });
+})); for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
 // ---------- gathering spots: peat banks, herb patches and snare runs, tier by zone (the same for everyone: the server has them in world.json)
 const NODES = [];
 {
@@ -1135,7 +1181,7 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'hart' ? hartMesh() : humanoid(K.look);
+  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g);
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
@@ -1145,9 +1191,9 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
   enemies.push(e); return e;
 }
 // De Veenkoning: a giant crowned in bog-iron with a tattered peat cloak
-function kingMesh() {
-  const h = humanoid({ skin: 0x5a6a5e, coat: 0x2a2420, coat2: 0x1e1a16, hood: 0x1a1814, shoulder: 0x4a4038, legs: 0x2a2420, cape: 0x3a1a14, glow: .15, scale: 3.3 });
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .14, .12, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc040, side: THREE.DoubleSide }));
+function kingMesh(look, gold = 0xffc040) {
+  const h = humanoid(look || { skin: 0x5a6a5e, coat: 0x2a2420, coat2: 0x1e1a16, hood: 0x1a1814, shoulder: 0x4a4038, legs: 0x2a2420, cape: 0x3a1a14, glow: .15, scale: 3.3 });
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .14, .12, 8, 1, true), new THREE.MeshBasicMaterial({ color: gold, side: THREE.DoubleSide }));
   crown.position.y = .3; h.hips.children.find(o => o.children.length && o.position.y > .7).add(crown);
   return h;
 }
@@ -1757,7 +1803,7 @@ function worldMap() {
   wmx.strokeStyle = 'rgba(255,255,255,.12)'; wmx.setLineDash([4, 6]); for (const Z of ATILE ? [] : ZONES.slice(0, 3)) { wmx.beginPath(); wmx.arc(tx(0), tz(0), Z.r1 * sc, 0, 7); wmx.stroke(); } wmx.setLineDash([]);
   wmx.font = 'bold 13px "DejaVu Sans Mono", monospace'; wmx.textAlign = 'center';
   const lab = (t, x, z, c) => { wmx.fillStyle = '#000'; wmx.fillText(t, tx(x) + 1, tz(z) + 1); wmx.fillStyle = c; wmx.fillText(t, tx(x), tz(z)); };
-  if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n)) lab(m.n, m.x, m.z - 4, '#c8e0a0'); }
+  if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n) && !(TDUN && m.n.startsWith(TDUN.n))) lab(m.n, m.x, m.z - 4, '#c8e0a0'); if (TDUN) lab('▼ ' + TDUN.n.toUpperCase(), ENT.x, ENT.z - 5, '#c8a0ff'); }
   for (const G of GATES) { const ew = Math.abs(G.x) > Math.abs(G.z), n = G.n.toUpperCase(), t = ew ? (G.x < 0 ? '‹ ' + n : n + ' ›') : (G.z < 0 ? '▴ ' + n : '▾ ' + n);
     lab(G.open ? t : t + ' (closed)', ew ? G.x - Math.sign(G.x) * 16 : G.x, ew ? G.z - 4 : G.z - Math.sign(G.z) * 10, G.open ? '#ffcf7a' : '#8a8070'); }
   if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
@@ -1926,7 +1972,7 @@ function hurtEnemy(e, d, kb, src) {
   if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && !big) { e.kx += kb.x; e.kz += kb.z; }
-  if ((e.kind === 'king' || e.kind === 'klok') && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
+  if ((e.kind === 'king' || e.kind === 'klok' || e.kind === 'barrowking') && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -1945,7 +1991,7 @@ function killEnemy(e) {
     const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
 }
 function summon(k) {
-  const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Wolf-Men rise from the water!' : 'The Wyvern Lord calls his beasts!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
+  const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Wolf-Men rise from the water!' : k.kind === 'barrowking' ? 'The King under the Hill wakes his dead!' : 'The Wyvern Lord calls his beasts!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
   for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(kl ? 'nekker' : 'ghost', x, z, k.lv - (kl ? 1 : 2), k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
 }
 function hurtPlayer(d, src) {
@@ -2204,7 +2250,7 @@ const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, elit
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee }])),
   npcs: NPCS.filter(n => n.quest).map(n => ({ id: n.tid, x: n.x, z: n.z, quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
-  duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
+  duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
 const heroMode = () => !!NET.hero && srvWorld();
 function srvAct(o) { if (heroMode()) NET.c.publish(TOP + 'srv', JSON.stringify({ id: NET.id, t: 'act', ...o })); }
@@ -2630,7 +2676,7 @@ function update(dt) {
   const town = inTown(player.x, player.z);
   lightTick(); netTick(dt); wispTick(dt); trapTick(); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
   if (!player.dead && now > tpCool && !channel && !player.leap) {
-    for (const [E, N, D, nm] of [[ENT, ENTN, DUN, 'The Undercroft'], [ENT2, ENTN2, DUN2, 'The Sunken Chapel']]) {
+    for (const [E, N, D, nm] of [[ENT, ENTN, DUN, TDUN ? TDUN.n : 'The Undercroft'], [ENT2, ENTN2, DUN2, 'The Sunken Chapel']]) {
       if (!inDun(player.x) && Math.hypot(player.x - E.tx, player.z - E.tz) < 1.2) { tpCool = now + 1.5; teleport(D.exit.x, D.exit.z + 3.5); log(`You go down the stairs into ${nm}…`, 'sys'); break; }
       if (inDun(player.x) && dunOf(player.x) === D && Math.hypot(player.x - D.exit.x, player.z - D.exit.z) < 1.1) { tpCool = now + 1.5; teleport(E.x - N.x * 3.6, E.z - N.z * 3.6); log('You climb back up into the night air.', 'sys'); break; }
     }

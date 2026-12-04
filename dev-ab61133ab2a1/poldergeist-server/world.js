@@ -24,17 +24,18 @@ for (const [id, A] of Object.entries(AREAS)) {
     }
   }
 }
-const dunOf = x => x > 1090 ? W.duns[1] : W.duns[0];
+// crypts: Millbrook has two (x 1000 and 1100); a map tile can have one of its own at x 1000 (areas[a].duns)
+const dunOf = (x, A = W) => (x > 1090 && A.duns[1]) || A.duns[0];
 const dSolid = (i, j, D) => ((D.map[j] || '')[i] || '#') === '#';
-const wallAt = (x, z) => { if (!inDun(x)) return false; const D = dunOf(x); return dSolid(Math.floor((x - D.x0) / D.T), Math.floor((z - D.z0) / D.T), D); };
+const wallAt = (x, z, A = W) => { if (!inDun(x) || !(A.duns || []).length) return false; const D = dunOf(x, A); return dSolid(Math.floor((x - D.x0) / D.T), Math.floor((z - D.z0) / D.T), D); };
 function collide(o, r, A) {
   const cx = Math.floor(o.x / BG), cz = Math.floor(o.z / BG);
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
     const l = A.bgrid.get((cx + i) * 4096 + cz + j); if (!l) continue;
     for (const b of l) { const dx = o.x - b.x, dz = o.z - b.z, d = hyp(dx, dz), m = b.r + r; if (d < m && d > 1e-4) { o.x = b.x + dx / d * m; o.z = b.z + dz / d * m; } }
   }
-  if (A.id === MAIN && inDun(o.x)) {
-    const D = dunOf(o.x), T = D.T, ci = Math.floor((o.x - D.x0) / T), cj = Math.floor((o.z - D.z0) / T);
+  if ((A.duns || []).length && inDun(o.x)) {
+    const D = dunOf(o.x, A), T = D.T, ci = Math.floor((o.x - D.x0) / T), cj = Math.floor((o.z - D.z0) / T);
     for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) if (dSolid(i, j, D)) {
       const x0 = D.x0 + i * T, z0 = D.z0 + j * T, nx = clamp(o.x, x0, x0 + T), nz = clamp(o.z, z0, z0 + T), dx = o.x - nx, dz = o.z - nz, d = hyp(dx, dz);
       if (d < r) { if (d > 1e-4) { o.x = nx + dx / d * r; o.z = nz + dz / d * r; } else { const ex = o.x - x0 - T / 2, ez = o.z - z0 - T / 2; if (Math.abs(ex) > Math.abs(ez)) o.x = x0 + T / 2 + Math.sign(ex || 1) * (T / 2 + r); else o.z = z0 + T / 2 + Math.sign(ez || 1) * (T / 2 + r); } }
@@ -92,7 +93,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   function summon(k) {
     const kl = k.kind === 'klok';
     for (let i = 0; i < 3 && k.camp.members.length < 12; i++) {
-      const a = R() * 6.28; let x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; }
+      const a = R() * 6.28; let x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z, k.camp.A)) { x = k.x; z = k.z + 3; }
       const g = spawn(kl ? 'nekker' : 'ghost', x, z, k.lv - (kl ? 1 : 2), k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
     }
   }
@@ -200,7 +201,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
     e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
-    if ((e.kind === 'king' || e.kind === 'klok') && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
+    if ((e.kind === 'king' || e.kind === 'klok' || e.kind === 'barrowking') && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
 
