@@ -1,11 +1,11 @@
-/* POLDERGEIST: an ASCII action-MMO look test.
-   A haunted polder is rendered as a real 3D scene (moonlight, shadows, wind in the grass, water
+/* Wyvern Me Crazy (formerly POLDERGEIST): an ASCII action-MMO.
+   A medieval countryside is rendered as a real 3D scene (moonlight, shadows, wind in the grass, water
    reflections, spell lights), then a post-process turns every small screen cell into a glyph:
    thin lines become | / - \ along their direction, surfaces become a density ramp, particles
    become sparks (* + % #), and each glyph keeps the muted colour of what is under it.
-   The world: one big seeded polder with the village Zwartveen at its heart (potion seller, smith,
-   bounty board), meadows, a haunted fen and the hunebed heath, monster camps that scale with distance,
-   and De Veenkoning waiting in the northern ruins. */
+   The world: one big seeded map with the village Millbrook at its heart (potion seller, smith,
+   bounty board), the meadows of Greenmead, Fenwood and the barrows of Barrowhill, monster camps that scale
+   with distance, and the Wyvern Lord waiting in the northern ruins of Wyvern's Spire. */
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
@@ -31,14 +31,14 @@ const S = mulberry(20261203);
 const SIZE = 360, HALF = SIZE / 2, GN = SIZE + 1, WL = -0.32, EDGE = HALF - 15;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ZONES = [
-  { n: 'Zwartveen', sub: 'village · safe haven', r1: 27, lv: [0, 0] },
-  { n: 'De Lage Weiden', sub: 'monster level 1–5', r1: 74, lv: [1, 5] },
-  { n: 'Het Spookveen', sub: 'monster level 5–10', r1: 122, lv: [5, 10] },
-  { n: 'De Hunebedden', sub: 'monster level 10–15', r1: 999, lv: [10, 15] },
+  { n: 'Millbrook', sub: 'village · safe haven', r1: 27, lv: [0, 0] },
+  { n: 'Greenmead', sub: 'monster level 1–5', r1: 74, lv: [1, 5] },
+  { n: 'Fenwood', sub: 'monster level 5–10', r1: 122, lv: [5, 10] },
+  { n: 'Barrowhill', sub: 'monster level 10–15', r1: 999, lv: [10, 15] },
 ];
 const ARENA = { x: 0, z: -146, r: 17 };
 const zoneAt = (x, z) => x > 500 ? (x > 1090 ? 6 : 5) : Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 6 ? 4 : ZONES.findIndex(Z => Math.hypot(x, z) < Z.r1);
-const ZONE_X = { 4: { n: 'Ruins of the Veenkoning', sub: 'boss · level 16' }, 5: { n: 'De Turfkuil', sub: 'crypt · level 9–13' }, 6: { n: 'De Verdronken Kerk', sub: 'drowned church · level 14–18' } };
+const ZONE_X = { 4: { n: 'Wyvern\'s Spire', sub: 'boss · level 16' }, 5: { n: 'The Undercroft', sub: 'crypt · level 9–13' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 14–18' } };
 const zoneInfo = i => ZONE_X[i] || ZONES[Math.max(0, i)];
 // roads: from the village plaza out to the far corners of the polder
 const ROADS = [[0, -128], [150, 18], [-150, -42], [-110, 116], [96, 128]].map(([ex, ez], k) => {
@@ -87,7 +87,7 @@ for (let z = -HALF; z <= HALF; z++) for (let x = -HALF; x <= HALF; x++) {
   let h = fbm(x * .05 + 10, z * .05) * .7 + fbm(x * .013 + 4, z * .013 - 2) * 2.6 * smooth(105, 150, r);
   h = lerp(h, .3, smooth(30, 17, r));                                 // flat village terp
   h = lerp(h, h * .5 + .1, smooth(4, 1, RD[i]));                      // roads are smoothed out
-  h += smooth(EDGE - 6, HALF - 4, e) * 6;                             // the dyke ringing the polder
+  h += smooth(EDGE - 6, HALF - 4, e) * 6;                             // the bank ringing the map
   h -= WET[i] * 1.7;
   HGT[i] = h;
 }
@@ -698,20 +698,20 @@ function flushLights() {
 }
 
 // ---------- the player ----------
-const player = { iframe: 0, roll: 0, rollX: 0, rollZ: 0, x: 0, z: 5, vx: 0, vz: 0, face: Math.PI, hp: 100, maxHp: 100, mp: 50, maxMp: 50, swingT: -9, swingHit: false, cd: { bolt: 0, sweep: 0, roll: 0, pot: 0 }, dead: false, name: 'Geert' };
+const player = { iframe: 0, roll: 0, rollX: 0, rollZ: 0, x: 0, z: 5, vx: 0, vz: 0, face: Math.PI, hp: 100, maxHp: 100, mp: 50, maxMp: 50, swingT: -9, swingHit: false, cd: { bolt: 0, sweep: 0, roll: 0, pot: 0 }, dead: false, name: 'Wat' };
 const CLASSES = {
-  turf: { n: 'Turfsteker', d: 'Peat-cutter. A heavy spade and a thick hide: wade in and swing.', hp: [110, 16], mp: [45, 4], melee: 1.1, cape: 0x8a2a22, tree: 0,
+  turf: { n: 'Man-at-Arms', d: 'Knight of the Realm. A heavy axe and a suit of armor: wade into battle with honor.', hp: [110, 16], mp: [45, 4], melee: 1.1, cape: 0x8a2a22, tree: 0,
     look: { skin: 0xc8a488, coat: 0x6a5c4a, coat2: 0x4e4436, hood: 0x3a3e46, shoulder: 0x7a7468, sleeve: 0x5a4e40, legs: 0x3a3228, cape: 0x8a2a22, spade: true, lantern: true, glow: .35, scale: 1.4 },
-    skills: [{ id: 'sweep', n: 'Spade Sweep', ic: '@', col: '#e8d090', mp: 15, cd: 2.5 }, { id: 'leap', n: 'Peat Leap', ic: '^', col: '#e8a060', mp: 12, cd: 4 }, { id: 'guard', n: 'Bog Shield', ic: '#', col: '#a8c870', mp: 18, cd: 12, lv: 6 }, { id: 'quake', n: 'Earthquake', ic: '≈', col: '#d89a50', mp: 30, cd: 10, lv: 12 }],
-    start: { name: 'Peat Spade', g: '/', stats: { dmg: 2 } } },
-  herb: { n: 'Kruidenvrouw', d: 'Herb-witch. Corpse candles and marsh fire, from a safe distance.', hp: [85, 11], mp: [70, 7], melee: .75, cape: 0x4a3a5a, tree: 1,
+    skills: [{ id: 'sweep', n: 'Battle Swing', ic: '@', col: '#e8d090', mp: 15, cd: 2.5 }, { id: 'leap', n: 'Warrior\'s Leap', ic: '^', col: '#e8a060', mp: 12, cd: 4 }, { id: 'guard', n: 'Shield Wall', ic: '#', col: '#a8c870', mp: 18, cd: 12, lv: 6 }, { id: 'quake', n: 'Seismic Strike', ic: '≈', col: '#d89a50', mp: 30, cd: 10, lv: 12 }],
+    start: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } } },
+  herb: { n: 'Alchemist', d: 'Apothecary. Herbal remedies and concoctions, used to heal and harm from afar.', hp: [85, 11], mp: [70, 7], melee: .75, cape: 0x4a3a5a, tree: 1,
     look: { skin: 0xd0a890, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, shoulder: 0x5a6a3a, sleeve: 0x3a4a2a, legs: 0x2a2a20, cape: 0x4a3a5a, staff: true, lantern: true, glow: .35, scale: 1.4 },
-    skills: [{ id: 'bolt', n: 'Lijkkaars', ic: '*', col: '#ffb040', mp: 6, cd: .5 }, { id: 'nova', n: 'Marsh Fire', ic: 'O', col: '#ff7a3a', mp: 20, cd: 3 }, { id: 'heal', n: 'Moonwort', ic: '+', col: '#8fe08f', mp: 25, cd: 8, lv: 6 }, { id: 'wisp', n: 'Will-o\'-Wisps', ic: '°', col: '#cfffe8', mp: 30, cd: 14, lv: 12 }],
-    start: { name: 'Rowan Staff', g: '|', stats: { dmg: 1, fire: 8 } } },
-  poach: { n: 'Stroper', d: 'Poacher. A quick knife and a crossbow; deadly critical hits.', hp: [95, 13], mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
+    skills: [{ id: 'bolt', n: 'Colourburst', ic: '*', col: '#ffb040', mp: 6, cd: .5 }, { id: 'nova', n: 'Blaze', ic: 'O', col: '#ff7a3a', mp: 20, cd: 3 }, { id: 'heal', n: 'Golden Balm', ic: '+', col: '#8fe08f', mp: 25, cd: 8, lv: 6 }, { id: 'wisp', n: 'Glimmer', ic: '°', col: '#cfffe8', mp: 30, cd: 14, lv: 12 }],
+    start: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } } },
+  poach: { n: 'Poacher', d: 'Poacher. A swift crossbow and a stealthy approach: deadly critical hits from the shadows.', hp: [95, 13], mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
     look: { skin: 0xc8a080, coat: 0x2e3a26, coat2: 0x26301e, hood: 0x22301e, shoulder: 0x4a4030, sleeve: 0x3a3020, legs: 0x2a2418, cape: 0x3a4a2a, skirt: false, bow: true, lantern: true, glow: .35, scale: 1.4 },
-    skills: [{ id: 'shot', n: 'Crossbow Shot', ic: '-', col: '#d8d8c0', mp: 4, cd: .35 }, { id: 'volley', n: 'Volley', ic: '%', col: '#d8c890', mp: 14, cd: 2.5 }, { id: 'trap', n: 'Bear Trap', ic: 'x', col: '#c8c8b0', mp: 12, cd: 6, lv: 6 }, { id: 'rain', n: 'Rain of Bolts', ic: '\'', col: '#e8e0b0', mp: 28, cd: 10, lv: 12 }],
-    start: { name: 'Old Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } },
+    skills: [{ id: 'shot', n: 'Crossbow Bolt', ic: '-', col: '#d8d8c0', mp: 4, cd: .35 }, { id: 'volley', n: 'Hail of Bolts', ic: '%', col: '#d8c890', mp: 14, cd: 2.5 }, { id: 'trap', n: 'Hunter\'s Trap', ic: 'x', col: '#c8c8b0', mp: 12, cd: 6, lv: 6 }, { id: 'rain', n: 'Rain of Arrows', ic: '\'', col: '#e8e0b0', mp: 28, cd: 10, lv: 12 }],
+    start: { name: 'Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } },
 };
 let cls = 'turf';
 // 3D heroes (models.js) where a class has a model, blocky ones otherwise; 'simple' turns models off
@@ -744,11 +744,11 @@ pRing.rotation.x = -Math.PI / 2; scene.add(pRing);
 
 // ---------- villagers ----------
 const NPCS = [
-  { id: 'aaltje', name: 'Moeder Aaltje', role: 'Potions', look: { skin: 0xd0a890, coat: 0x4a2a3a, coat2: 0x3a2230, hood: 0x6a5a4a, legs: 0x2a2020, glow: .3, scale: 1.3 } },
-  { id: 'wubbe', name: 'Smid Wubbe', role: 'Arms & Armour', look: { skin: 0xb88a6a, coat: 0x3a3430, coat2: 0x2a2420, shoulder: 0x5a4a3a, sleeve: 0xb88a6a, legs: 0x2a2420, skirt: false, glow: .3, scale: 1.55 } },
-  { id: 'jelte', name: 'Veldwachter Jelte', role: 'Bounties', look: { skin: 0xc09a80, coat: 0x2a3a4a, coat2: 0x223040, hood: 0x1e2a36, legs: 0x1e2a36, cape: 0x2a3a4a, glow: .3, scale: 1.4 } },
-  { id: 'kist', name: 'Village Chest', role: 'Stash', chest: true },
-  { id: 'trijntje', name: 'Oude Trijntje', role: 'Story', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
+  { id: 'aaltje', name: 'Healer Helen', role: 'Potions', look: { skin: 0xd0a890, coat: 0x4a2a3a, coat2: 0x3a2230, hood: 0x6a5a4a, legs: 0x2a2020, glow: .3, scale: 1.3 } },
+  { id: 'wubbe', name: 'Armsmaster Godric', role: 'Arms & Armour', look: { skin: 0xb88a6a, coat: 0x3a3430, coat2: 0x2a2420, shoulder: 0x5a4a3a, sleeve: 0xb88a6a, legs: 0x2a2420, skirt: false, glow: .3, scale: 1.55 } },
+  { id: 'jelte', name: 'Sheriff Thomas', role: 'Bounties', look: { skin: 0xc09a80, coat: 0x2a3a4a, coat2: 0x223040, hood: 0x1e2a36, legs: 0x1e2a36, cape: 0x2a3a4a, glow: .3, scale: 1.4 } },
+  { id: 'kist', name: 'Storage Chest', role: 'Storage', chest: true },
+  { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
 for (const n of NPCS) {
   const [x, z] = polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
@@ -777,15 +777,15 @@ for (const n of NPCS) {
 // The game server runs these monsters from a copy of the map (poldergeist-server/world.json). After changing
 // camps, monster stats or obstacles, run poldergeist-server/tools/world-dump.js and redeploy the server.
 const KINDS = {
-  drowned: { name: 'Drowned One', hp: 34, dmg: [4, 7], speed: 1.7, r: .4, xp: 20, aggro: 9, plural: 'Drowned Ones', base: 1, look: { skin: 0x8aa494, coat: 0x2c3a33, coat2: 0x223029, hood: 0x26302b, legs: 0x26302b, hunch: true, glow: .2 } },
-  ghost: { name: 'Polderspook', hp: 26, dmg: [4, 6], speed: 2.4, r: .45, xp: 24, aggro: 11, plural: 'Polderspoken', base: 1.3 },
-  witte: { name: 'Witte Wief', hp: 30, dmg: [6, 9], speed: 2.2, r: .45, xp: 34, aggro: 13, plural: 'Witte Wieven', base: 1.3, ranged: true },
-  veenlijk: { name: 'Veenlijk', hp: 64, dmg: [7, 11], speed: 1.3, r: .55, xp: 32, aggro: 8, plural: 'Veenlijken', base: 1.3, look: { skin: 0x5a4a34, coat: 0x2a2016, coat2: 0x221a12, hood: 0x1e1810, legs: 0x221a12, boots: 0x1a140e, hunch: true, glow: .15, scale: 1.3 } },
-  giant: { name: 'Hunebed Giant', hp: 150, dmg: [20, 24], speed: 1.2, r: .9, xp: 110, aggro: 10, plural: 'Hunebed Giants', base: 2.4, big: true, look: { skin: 0x7a7870, coat: 0x6a685e, coat2: 0x55534a, shoulder: 0x84826f, legs: 0x5a5850, boots: 0x4a483f, scale: 2.4, glow: .1 } },
-  turfgraver: { name: 'De Turfgraver', hp: 240, dmg: [24, 30], speed: 1.4, r: 1.1, xp: 140, aggro: 14, plural: 'Turfgravers', base: 2.8, big: true, boss: true, look: { skin: 0x6a5a48, coat: 0x3a2a1c, coat2: 0x2a2016, hood: 0x2a2016, shoulder: 0x5a4a38, legs: 0x2a2016, boots: 0x1a1410, spade: true, scale: 2.8, glow: .12 } },
-  nekker: { name: 'Nekker', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Nekkers', base: 1.15, look: { skin: 0x4a7a6a, coat: 0x1e3a34, coat2: 0x18302a, hood: 0x1e3a34, legs: 0x18302a, boots: 0x10201c, hunch: true, glow: .25, scale: 1.15 } },
-  klok: { name: 'De Klokkenluider', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Klokkenluiders', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
-  king: { name: 'De Veenkoning', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Veenkoningen', base: 3.3, big: true, boss: true },
+  drowned: { name: 'Wildman', hp: 34, dmg: [4, 7], speed: 1.7, r: .4, xp: 20, aggro: 9, plural: 'Wildmen', base: 1, look: { skin: 0x8aa494, coat: 0x2c3a33, coat2: 0x223029, hood: 0x26302b, legs: 0x26302b, hunch: true, glow: .2 } },
+  ghost: { name: 'Mirewight', hp: 26, dmg: [4, 6], speed: 2.4, r: .45, xp: 24, aggro: 11, plural: 'Mirewights', base: 1.3 },
+  witte: { name: 'Hedge Hag', hp: 30, dmg: [6, 9], speed: 2.2, r: .45, xp: 34, aggro: 13, plural: 'Hedge Hags', base: 1.3, ranged: true },
+  veenlijk: { name: 'Barghest', hp: 64, dmg: [7, 11], speed: 1.3, r: .55, xp: 32, aggro: 8, plural: 'Barghests', base: 1.3, look: { skin: 0x5a4a34, coat: 0x2a2016, coat2: 0x221a12, hood: 0x1e1810, legs: 0x221a12, boots: 0x1a140e, hunch: true, glow: .15, scale: 1.3 } },
+  giant: { name: 'Giant', hp: 150, dmg: [20, 24], speed: 1.2, r: .9, xp: 110, aggro: 10, plural: 'Giants', base: 2.4, big: true, look: { skin: 0x7a7870, coat: 0x6a685e, coat2: 0x55534a, shoulder: 0x84826f, legs: 0x5a5850, boots: 0x4a483f, scale: 2.4, glow: .1 } },
+  turfgraver: { name: 'The Black Boar', hp: 240, dmg: [24, 30], speed: 1.4, r: 1.1, xp: 140, aggro: 14, plural: 'Black Boars', base: 2.8, big: true, boss: true, look: { skin: 0x6a5a48, coat: 0x3a2a1c, coat2: 0x2a2016, hood: 0x2a2016, shoulder: 0x5a4a38, legs: 0x2a2016, boots: 0x1a1410, spade: true, scale: 2.8, glow: .12 } },
+  nekker: { name: 'Wolf-Man', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Wolf-Men', base: 1.15, look: { skin: 0x4a7a6a, coat: 0x1e3a34, coat2: 0x18302a, hood: 0x1e3a34, legs: 0x18302a, boots: 0x10201c, hunch: true, glow: .25, scale: 1.15 } },
+  klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
+  king: { name: 'The Wyvern Lord', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Lords', base: 3.3, big: true, boss: true },
 };
 const CAMPS = [];
 for (let t = 0; t < 6000 && CAMPS.length < 74; t++) {
@@ -831,7 +831,7 @@ function kingMesh() {
   return h;
 }
 CAMPS.forEach((c, i) => c.i = i);
-const ELITE_N = ['Grim Harm', 'Black Aukje', 'Lange Jaap', 'Mother Mud', 'Rotten Roelof', 'Weeping Wietske', 'Hollow Hendrik', 'Old Tjitske', 'Bleke Bart', 'Moldy Mient'];
+const ELITE_N = ['Grimbold', 'Raven Blackwood', 'Longley', 'Mother Margaret', 'Rotten Ralph', 'Weeping Winnie', 'Holloway', 'Old Mother Agnes', 'Pale Edward', 'Moldy Malcolm'];
 function makeElite(e, k) {
   if (e.elite !== undefined || e.boss) return; e.elite = k;
   e.name = `${ELITE_N[k % ELITE_N.length]} the ${KINDS[e.kind].name}`; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4;
@@ -1000,20 +1000,20 @@ function updateDrops(dt) {
 }
 
 // ---------- talents: three small trees, one point per level ----------
-const TREES = ['Turfsteker', 'Kruidenvrouw', 'Stroper'];
+const TREES = ['Man-at-Arms', 'Alchemist', 'Poacher'];
 const TALENTS = [
-  { id: 'spade', t: 0, n: 'Heavy Spade', d: r => `+${r * 6}% melee damage` },
-  { id: 'wide', t: 0, n: 'Wide Reach', d: r => `Sweep, Leap, Marsh Fire and Volley reach ${r * 10}% further` },
-  { id: 'hide', t: 0, n: 'Peat Hide', d: r => `+${r * 5} armour and +${r * 10} life` },
-  { id: 'after', t: 0, n: 'Aftershock', d: r => `Peat Leap and Spade Sweep shake the ground again for ${r * 20}% damage` },
-  { id: 'kaars', t: 1, n: 'Corpse Candle', d: r => `+${r * 10}% fire damage` },
-  { id: 'twin', t: 1, n: 'Twin Candles', d: r => `${r * 12}% chance to fire a second Lijkkaars or crossbow bolt` },
-  { id: 'well', t: 1, n: 'Deep Well', d: r => `+${r * 10} mana and +${(r * .8).toFixed(1)} mana per second` },
-  { id: 'wild', t: 1, n: 'Wildfire', d: r => `Marsh Fire and Lijkkaars set monsters burning for ${r} extra second${r > 1 ? 's' : ''}` },
-  { id: 'fleet', t: 2, n: 'Fleet Foot', d: r => `+${r * 4}% movement speed, dodge recovers ${r * 8}% faster` },
-  { id: 'eye', t: 2, n: 'Poacher\'s Eye', d: r => `+${r * 2}% critical chance` },
-  { id: 'gut', t: 2, n: 'Gutting', d: r => `Critical hits deal +${r * 15}% damage` },
-  { id: 'pierce', t: 2, n: 'Piercing Bolts', d: r => `Crossbow bolts pass through ${r} more monster${r > 1 ? 's' : ''}` },
+  { id: 'spade', t: 0, n: 'Battle Spirit', d: r => `+${r * 6}% combat damage` },
+  { id: 'wide', t: 0, n: 'Far Reach', d: r => `Battle Swing, Warrior's Leap, Blaze and Hail of Bolts reach ${r * 10}% further` },
+  { id: 'hide', t: 0, n: 'Thick Skin', d: r => `+${r * 5} protection and +${r * 10} vitality` },
+  { id: 'after', t: 0, n: 'Aftershock', d: r => `Warrior's Leap and Battle Swing shake the ground again for ${r * 20}% damage` },
+  { id: 'kaars', t: 1, n: 'Ember\'s Edge', d: r => `+${r * 10}% fire damage` },
+  { id: 'twin', t: 1, n: 'Dual Strike', d: r => `${r * 12}% chance to fire a second Colourburst or crossbow bolt` },
+  { id: 'well', t: 1, n: 'Mana Spring', d: r => `+${r * 10} mana and +${(r * .8).toFixed(1)} mana per second` },
+  { id: 'wild', t: 1, n: 'Wildfire', d: r => `Blaze and Colourburst set monsters burning for ${r} extra second${r > 1 ? 's' : ''}` },
+  { id: 'fleet', t: 2, n: 'Quickstep', d: r => `+${r * 4}% movement speed, dodge recovers ${r * 8}% faster` },
+  { id: 'eye', t: 2, n: 'Marksman\'s Eye', d: r => `+${r * 2}% critical chance` },
+  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 15}% damage` },
+  { id: 'pierce', t: 2, n: 'Piercing Shot', d: r => `Projectiles pass through ${r} more target${r > 1 ? 's' : ''}` },
 ];
 const tal = {};
 const rank = id => tal[id] || 0;
@@ -1072,7 +1072,7 @@ function renderInv() {
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
-    cls === 'poach' ? ['Crossbow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Lijkkaars', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
+    cls === 'poach' ? ['Crossbow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
@@ -1107,7 +1107,7 @@ const pots = { hp1: 3, hp2: 0, mp: 1, ret: 1 };
 function drink(kind) {
   if (player.dead || now < player.cd.pot) return;
   const id = kind === 'hp' ? (pots.hp2 && player.maxHp - player.hp > player.maxHp * .45 ? 'hp2' : pots.hp1 ? 'hp1' : pots.hp2 ? 'hp2' : null) : pots.mp ? 'mp' : null;
-  if (!id) { toast(kind === 'hp' ? 'No healing draughts left · Moeder Aaltje sells them' : 'No mana draughts left'); return; }
+  if (!id) { toast(kind === 'hp' ? 'No healing draughts left · Healer Helen sells them' : 'No mana draughts left'); return; }
   pots[id]--; player.cd.pot = now + 1; srvAct({ a: 'drink', k: id });
   if (kind === 'hp') { const a = Math.round(player.maxHp * (id === 'hp2' ? .75 : .35)); player.hp = Math.min(player.maxHp, player.hp + a); dmgText(player.x, 2.6, player.z, '+' + a, '#7aff7a'); emit(player.x, 1.2, player.z, { n: 40, color: [1, .4, .35], size: 14, life: .7, speed: 2, vy: 1.5 }); }
   else { player.mp = Math.min(player.maxMp, player.mp + player.maxMp * .6); emit(player.x, 1.2, player.z, { n: 40, color: [.4, .6, 1], size: 14, life: .7, speed: 2, vy: 1.5 }); }
@@ -1126,15 +1126,15 @@ function portalMesh(x, z) {
 }
 function readScroll() {
   if (player.dead || channel) return;
-  if (Math.hypot(player.x, player.z) < 30) { toast('You are already in Zwartveen'); return; }
-  if (!pots.ret) { toast('No Scroll of Return · Moeder Aaltje sells them'); return; }
+  if (Math.hypot(player.x, player.z) < 30) { toast('You are already in Millbrook'); return; }
+  if (!pots.ret) { toast('No Scroll of Return · Healer Helen sells them'); return; }
   channel = { t: 0, x: player.x, z: player.z }; moveTarget = null; chase = null; SFX.channel(); log('You read the Scroll of Return…', 'sys');
 }
 function finishScroll() {
   pots.ret--; srvAct({ a: 'ret' }); renderPots();
   if (portal) { scene.remove(portal.a); scene.remove(portal.b); }
   portal = { x: channel.x, z: channel.z, a: portalMesh(channel.x, channel.z), b: portalMesh(4, 6.5), cool: now + 1.5 };
-  teleport(4, 4.5); toast('Zwartveen · the portal home stays open'); save();
+  teleport(4, 4.5); toast('Millbrook · the portal home stays open'); save();
 }
 function teleport(x, z) {
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
@@ -1149,9 +1149,9 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of De Lage Weiden', ghost: 'over the graves of Het Spookveen', giant: 'among the stones of De Hunebedden', witte: 'in the mists of Het Spookveen and De Hunebedden', veenlijk: 'among the stones of De Hunebedden, and down in De Turfkuil', turfgraver: 'at the bottom of De Turfkuil: take the stair under the hunebed by the west road', king: 'in the Ruins of the Veenkoning, far to the north', nekker: 'in De Verdronken Kerk, under the chapel by the north-east road', klok: 'at the altar of De Verdronken Kerk: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in the ruins of Wyvern\'s Spire, far to the north', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
-const KN = k => KINDS[k] || { name: 'Bog Lord', plural: 'Bog Lords' };
+const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };
 function storyAct(a) {
   const S0 = STORY[story.i]; if (!S0) return; srvAct({ a: 's', v: a });
@@ -1178,7 +1178,7 @@ function renderShop() {
   const gl = `<div class="gold">You have <b>${gold}</b> gold</div>`;
   let txt = '', body = '';
   if (n.id === 'aaltje') {
-    txt = 'Draughts brewed from bog-myrtle and moonwort, dearie. Drink one when the dead get too close.';
+    txt = 'Draughts brewed from marigold and moonwort, dearie. Drink one when the beasts get too close.';
     body = POTS.map(p => `<div class="row"><span class="g" style="color:${p.css}">${p.g}</span><div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('');
   } else if (n.id === 'wubbe') {
     txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
@@ -1191,7 +1191,7 @@ function renderShop() {
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
   } else if (n.id === 'trijntje') {
     const S0 = STORY[story.i], ended = $('#npctxt').dataset.end;
-    if (!S0) { txt = ended || 'The polder sleeps easier for what you did, child. Go well, and mind the mist.'; body = `<div class="qbox done"><b>THE STORY IS TOLD</b> ${STORY.map(x => x.t).join(' · ')}</div>`; }
+    if (!S0) { txt = ended || 'Millbrook sleeps easier for what you did, child. Go well, and mind the mist.'; body = `<div class="qbox done"><b>THE STORY IS TOLD</b> ${STORY.map(x => x.t).join(' · ')}</div>`; }
     else if (story.state === 'none' && lvl < S0.lv) { txt = (ended ? ended + '<br><br>' : '') + `You are not ready for what comes next. Come back when you are level ${S0.lv}.`; body = `<div class="qbox"><b>STORY ${story.i + 1}/${STORY.length}</b> ${S0.t}<br><span>Requires level ${S0.lv}</span></div>`; }
     else if (story.state === 'none') { txt = (ended ? ended + '<br><br>' : '') + S0.intro; body = `<div class="qbox"><b>STORY ${story.i + 1}/${STORY.length}</b> ${S0.t}: slay ${S0.need > 1 ? S0.need + ' ' + KN(S0.kind).plural : KN(S0.kind).name}<br><span>Reward: ${S0.gold} gold · ${RARITY[S0.rar].n.toLowerCase()} item · XP</span></div><button class="wide" data-s="accept">Accept</button>`; }
     else if (story.state === 'active') { txt = `Go on. You will find them ${WHERE[S0.kind]}.`; body = `<div class="qbox"><b>STORY ${story.i + 1}/${STORY.length}</b> ${S0.t}: ${KN(S0.kind).plural} ${story.have} / ${S0.need}</div>`; }
@@ -1201,7 +1201,7 @@ function renderShop() {
     if (quest.state === 'none' && !quest.offer && heroMode()) { if (!renderShop.asked) { renderShop.asked = 1; srvAct({ a: 'offer' }); } txt = 'Let me see what is on the board tonight…'; }
     else if (quest.state === 'none') {
       quest.offer ??= bountyOffer(); const o = quest.offer;
-      txt = `The dead won't stay down in this polder, ${CLASSES[cls].n.toLowerCase()}. Put ${o.need} ${K(o).plural} back in the ground — they gather ${WHERE[o.kind]}.`;
+      txt = `The king's beasts won't leave Millbrook alone, ${CLASSES[cls].n.toLowerCase()}. Hunt down ${o.need} ${K(o).plural} — they gather ${WHERE[o.kind]}.`;
       body = `<div class="qbox"><b>BOUNTY</b> Slay ${o.need} ${K(o).plural}<br><span>Reward: ${o.gold} gold · ${o.xp} XP · a chance at a magic item</span></div><button class="wide" data-q="accept">Accept bounty</button>`;
     } else if (quest.state === 'active') {
       txt = `${quest.need - quest.have} more ${K(quest).plural} to go. They gather ${WHERE[quest.kind]}.`;
@@ -1250,13 +1250,13 @@ function questKill(e) {
   if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Oude Trijntje`); log(`Story: return to Oude Trijntje in Zwartveen.`, 'sys'); SFX.level(); } }
   if (quest.state !== 'active' || e.kind !== quest.kind) return;
   quest.have++; renderQuest();
-  if (quest.have >= quest.need) { quest.state = 'done'; toast('Bounty complete! Return to Veldwachter Jelte'); log('Bounty complete. Return to Veldwachter Jelte in Zwartveen.', 'sys'); SFX.level(); }
+  if (quest.have >= quest.need) { quest.state = 'done'; toast('Bounty complete! Return to Sheriff Thomas'); log('Bounty complete. Return to Sheriff Thomas in Millbrook.', 'sys'); SFX.level(); }
 }
 function renderQuest() {
   const el = $('#quest');
   const S0 = STORY[story.i]; let h = '';
   if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Oude Trijntje</div>`);
-  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Veldwachter Jelte</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Jelte in Zwartveen</div>`);
+  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Jelte in Zwartveen</div>`);
   el.style.display = h ? 'block' : 'none'; el.innerHTML = h;
 }
 
@@ -1299,10 +1299,10 @@ async function cloudLoad(code) {
 const setCloud = t => { const el = document.querySelector('#set .cloudst') || document.querySelector('#st-cloudst'); if (el) el.textContent = t; };
 function load() {
   try { const d = JSON.parse(localStorage.getItem('pg.save2')); if (!d) return false;
-    player.name = cleanName(d.name) || 'Geert'; cls = CLASSES[d.cls] ? d.cls : 'turf';
+    player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
-    if (d.story) Object.assign(story, d.story); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = it; }); tut = d.tut ?? 9;
-    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = it); Object.assign(gear, d.gear); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest);
+    if (d.story) Object.assign(story, d.story); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
+    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
     if (d.portal) portal = { x: d.portal.x, z: d.portal.z, a: portalMesh(d.portal.x, d.portal.z), b: portalMesh(4, 6.5), cool: 0 };
@@ -1499,7 +1499,7 @@ function worldMap() {
   wmx.strokeStyle = 'rgba(255,255,255,.12)'; wmx.setLineDash([4, 6]); for (const Z of ZONES.slice(0, 3)) { wmx.beginPath(); wmx.arc(tx(0), tz(0), Z.r1 * sc, 0, 7); wmx.stroke(); } wmx.setLineDash([]);
   wmx.font = 'bold 13px "DejaVu Sans Mono", monospace'; wmx.textAlign = 'center';
   const lab = (t, x, z, c) => { wmx.fillStyle = '#000'; wmx.fillText(t, tx(x) + 1, tz(z) + 1); wmx.fillStyle = c; wmx.fillText(t, tx(x), tz(z)); };
-  lab('ZWARTVEEN', 0, -6, '#ffd84a'); lab('DE LAGE WEIDEN', 0, 52, '#9fd08a'); lab('HET SPOOKVEEN', 0, 100, '#9fc8e8'); lab('DE HUNEBEDDEN', 0, 150, '#e8b880'); lab('☠ VEENKONING', ARENA.x, ARENA.z - 20, '#ff8a6a'); lab('▼ DE TURFKUIL', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ VERDRONKEN KERK', ENT2.x, ENT2.z - 5, '#9fd0ff');
+  lab('MILLBROOK', 0, -6, '#ffd84a'); lab('GREENMEAD', 0, 52, '#9fd08a'); lab('FENWOOD', 0, 100, '#9fc8e8'); lab('BARROWHILL', 0, 150, '#e8b880'); lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff');
   for (const c of CAMPS) if (!c.boss) { wmx.fillStyle = 'rgba(200,80,70,.55)'; wmx.fillRect(tx(c.x) - 1.5, tz(c.z) - 1.5, 3, 3); }
   mapMarks(wmx, tx, tz, sc);
 }
@@ -1646,7 +1646,7 @@ function hurtEnemy(e, d, kb, src) {
   if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d });
   if (stats.leech) player.hp = Math.min(player.maxHp, player.hp + d * stats.leech / 100);
   const big = e.big;
-  if (src === 'Lijkkaars' && (stats.burn || rank('wild'))) e.burn = Math.max(e.burn || 0, (stats.burn ? 3 : 0) + rank('wild')); dmgText(e.x, 2.4 * (big ? e.base * .8 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
+  if (src === 'Colourburst' && (stats.burn || rank('wild'))) e.burn = Math.max(e.burn || 0, (stats.burn ? 3 : 0) + rank('wild')); dmgText(e.x, 2.4 * (big ? e.base * .8 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
   if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && !big) { e.kx += kb.x; e.kz += kb.z; }
@@ -1659,7 +1659,7 @@ function killEnemy(e) {
     emit(e.x, 1, e.z, { n: e.boss ? 400 : big ? 260 : 70, color: big ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: big ? 6 : 4 });
     hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
     if (big && !e.boss) { shake = .9; slowmo = 1.2; vign = .8; }
-    if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'De Veenkoning has fallen. The polder sleeps… for now.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
+    if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'The Wyvern Lord has fallen. Millbrook sleeps… for now.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
     if (credit) dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
     if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
     SFX.die(e.kind); buzz(big ? [60, 40, 120] : 30);
@@ -1669,7 +1669,7 @@ function killEnemy(e) {
     const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
 }
 function summon(k) {
-  const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Nekkers rise from the water!' : 'De Veenkoning calls the drowned dead!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
+  const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Wolf-Men rise from the water!' : 'The Wyvern Lord calls his beasts!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
   for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(kl ? 'nekker' : 'ghost', x, z, kl ? 17 : 14, k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
 }
 function hurtPlayer(d, src) {
@@ -1679,7 +1679,7 @@ function hurtPlayer(d, src) {
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .5 + d / 50); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
-    player.dead = true; toast('Slain by ' + src + '. You wake up in Zwartveen…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
+    player.dead = true; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     log(`You were slain by ${src}.`, 'dmg-in');
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; teleport(0, 5); save(); }, 2600);
   }
@@ -1773,7 +1773,7 @@ function guard() {
   if (!spend('guard', 18, 12)) return;
   player.guard = now + 5; SFX.level(); ring(player.x, player.z, .5, 0xa8c870, .6, 3); emit(player.x, 1, player.z, { n: 60, color: [.6, .8, .4], size: 14, life: .8, speed: 2.5, vy: 1 });
   for (const e of enemies) if (!e.dead && Math.hypot(e.x - player.x, e.z - player.z) < 9) { e.tg = NET.id; aggro(e); }
-  log('Bog Shield: half damage for 5 seconds, and the dead come for you.', 'sys');
+  log('Shield Wall: half damage for 5 seconds, and the beasts come for you.', 'sys');
 }
 function quake() {
   if (!spend('quake', 30, 10)) return;
@@ -1943,7 +1943,7 @@ function applyHero(h, st) {
 const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
 function heroMsg(o) {
   if (!o) return;
-  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The polder keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock); }
+  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock); }
   else if (o.t === 'kill') { kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'herr') { if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); }
@@ -2026,7 +2026,7 @@ function netStart() {
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the polder can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'm', TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
+      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'm', TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
       c.on('close', () => { if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
@@ -2053,7 +2053,7 @@ function netMsg(t, raw) {
     const h = heroMesh(c); scene.add(h.g); markEntity(h.g); if (m3dOn && MD.hasModel(c) && !MD.isReady(c)) MD.loadClass(c).then(upgradePeers);
     const label = document.createElement('div'); label.className = 'lbl peer'; label.innerHTML = '<div class="bub"></div><span class="pn"></span><div class="role"></div><div class="hb"><i></i></div>'; $('#labels').appendChild(label);
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
-    log(`${cleanName(d.n) || 'A wanderer'} is in the polder.`, 'sys'); onlineTab();
+    log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
   P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
   if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g); }
@@ -2114,7 +2114,6 @@ function toggleSet(force) {
   <div class="row"><button data-v="cloudoff" class="${toggleSet.sure ? 'on' : ''}">${toggleSet.sure ? 'Sure? Click again to delete' : 'Delete my hero from the server'}</button></div>`}
   ${SRV ? `<div class="row"><input id="setcode" placeholder="paste a code" maxlength="40" spellcheck="false"><button data-v="load">Load</button></div><div class="cloudst dim"></div>` : ''}
   <div class="row"><button data-v="tut">Show the tips again</button><button data-v="newchar">Switch character</button></div>
-  <div class="dim">Names are Dutch: <a href="https://eazydstudio.com/poldergeist/#names" target="_blank" rel="noopener" style="color:#ffcf7a">what they mean</a></div>
   <div class="dim keys">Keys: WASD move · Space swing · 1–4 skills · Q heal · R mana · 5 return · Shift dodge · E talk · I bag · T talents · M map · Enter chat · /help</div>`;
 }
 {
@@ -2139,10 +2138,10 @@ function toggleSet(force) {
 // ---------- first steps: a handful of tips for a new character ----------
 const TUT = [
   { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : 'Walk with WASD, or click the ground.', done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
-  { t: () => 'Talk to Veldwachter Jelte (the ! on the plaza): tap him or press E.', done: () => quest.state !== 'none' || lvl >= 5 },
+  { t: () => 'Talk to Sheriff Thomas (the ! on the plaza): tap him or press E.', done: () => quest.state !== 'none' || lvl >= 5 },
   { t: () => cls === 'poach' ? (matchMedia('(pointer:coarse)').matches ? `Leave the village and fight. Tap a monster to shoot it; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.` : `Leave the village and fight. Click a monster to shoot it, or hold the right mouse button to shoot where you aim. ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`) : `Leave the village and fight. Click a monster or press Space; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`, done: () => kills > 0 },
   { t: () => 'Monsters drop gear. Open your bag (I or ▣) to wear it; red ! potions heal (Q).', done: () => $('#inv').style.display === 'block' || kills > 4 },
-  { t: () => 'Every level gives a talent point (T or ✦). Oude Trijntje has a story when you reach level 4.', done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
+  { t: () => 'Every level gives a talent point (T or ✦). Storyteller Sophia has a story when you reach level 4.', done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
 ];
 function tutShow() { const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
 function tutTick() { const T = TUT[tut]; if (!T) return; if (lvl >= 6) { tut = 99; tutShow(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
@@ -2158,8 +2157,8 @@ function startScreen() {
   cards.innerHTML = Object.entries(CLASSES).map(([k, C]) => `<button data-c="${k}"><b>${C.n}</b><span>${C.d}</span><small>${C.skills.map(s => s.n).join(' · ')} · HP ${C.hp[0]} · MP ${C.mp[0]}</small></button>`).join('');
   const mark = () => cards.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === pick)); mark();
   cards.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { pick = b.dataset.c; mark(); } });
-  const NAMES = ['Geert', 'Wietske', 'Harmke', 'Sjoerd', 'Trui', 'Klaas', 'Jantje', 'Fenna', 'Roelof', 'Grietje', 'Douwe', 'Aukje'];
-  $('#st-name').value = hasChar ? '' : player.name !== 'Geert' ? player.name : NAMES[Math.floor(Math.random() * NAMES.length)];
+  const NAMES = ['Wat', 'Agnes', 'Walter', 'Matilda', 'Godwin', 'Edith', 'Piers', 'Alys', 'Osric', 'Maud', 'Robin', 'Joan'];
+  $('#st-name').value = hasChar ? '' : player.name !== 'Wat' ? player.name : NAMES[Math.floor(Math.random() * NAMES.length)];
   if (!$('#st-name').value) $('#st-name').value = NAMES[Math.floor(Math.random() * NAMES.length)];
   const cont = $('#st-cont');
   if (hasChar) { cont.style.display = ''; cont.innerHTML = `Continue as <b>${player.name}</b> · ${CLASSES[cls].n} · level ${lvl}`; cont.onclick = begin; $('#st-warn').style.display = ''; }
@@ -2317,7 +2316,7 @@ function update(dt) {
   const town = inTown(player.x, player.z);
   lightTick(); netTick(dt); wispTick(dt); trapTick(); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
   if (!player.dead && now > tpCool && !channel && !player.leap) {
-    for (const [E, N, D, nm] of [[ENT, ENTN, DUN, 'De Turfkuil'], [ENT2, ENTN2, DUN2, 'De Verdronken Kerk']]) {
+    for (const [E, N, D, nm] of [[ENT, ENTN, DUN, 'The Undercroft'], [ENT2, ENTN2, DUN2, 'The Sunken Chapel']]) {
       if (!inDun(player.x) && Math.hypot(player.x - E.tx, player.z - E.tz) < 1.2) { tpCool = now + 1.5; teleport(D.exit.x, D.exit.z + 3.5); log(`You go down the stairs into ${nm}…`, 'sys'); break; }
       if (inDun(player.x) && dunOf(player.x) === D && Math.hypot(player.x - D.exit.x, player.z - D.exit.z) < 1.1) { tpCool = now + 1.5; teleport(E.x - N.x * 3.6, E.z - N.z * 3.6); log('You climb back up into the night air.', 'sys'); break; }
     }
@@ -2428,7 +2427,7 @@ function update(dt) {
     if (R() < .5) emit(b.x, b.y, b.z, { n: 1, color: [1, .9, .5], size: 9, life: .7, speed: .2, grav: -1 });
     wantLight(b.x, b.y, b.z, 0xff8a30, 18 + R() * 4, 10);
     let hit = b.t > 1.6 || wall;
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, dmgRoll(16, 23, true), { x: b.vx * .15, z: b.vz * .15 }, 'Lijkkaars'); hit = true; break; } }
+    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, dmgRoll(16, 23, true), { x: b.vx * .15, z: b.vz * .15 }, 'Colourburst'); hit = true; break; } }
     if (hit) { emit(b.x, b.y, b.z, { n: 70, color: [1, .6, .2], size: 18, life: .7, speed: 4.5 }); emit(b.x, b.y, b.z, { n: 25, color: [1, .9, .55], size: 12, life: 1, speed: 2, grav: -1.5 }); boomP.set(b.x, b.y, b.z); boomT = .45; SFX.boom(); flattenGrass(b.x, b.z, 2.2); scorch(b.x, b.z); bolts.splice(i, 1); }
   }
   boomT = Math.max(0, boomT - dt); if (boomT > 0) wantLight(boomP.x, boomP.y, boomP.z, 0xffa040, boomT * 70, 14);
@@ -2589,12 +2588,12 @@ CLASSES[cls].skills.forEach((sk, i) => { const b = $(`#hotbar [data-a="s${i + 1}
 recalc(); player.hp = player.maxHp; player.mp = player.maxMp; applyLook(); renderInv(); renderPots(); renderTal(); renderQuest();
 player.h.g.rotation.y = player.face;
 camera.position.set(player.x, heightAt(player.x, player.z) + 27, player.z + 12);
-toast('POLDERGEIST');
-log('Welcome to Zwartveen. The polder remembers every name.', 'sys');
+toast('WYVERN ME CRAZY');
+log('Welcome to Millbrook. The Bestiary remembers every name.', 'sys');
 log('WASD or click to move. Click a monster or Space to swing. Click a villager or press E to talk.', 'sys');
 log(`1 ${CLASSES[cls].skills[0].n} · 2 ${CLASSES[cls].skills[1].n} · 3–4 at level 6 and 12 · Q Heal · R Mana · 5 Return · Shift dodge · I bag · T talents · M map · Enter chat`, 'sys');
 if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sys');
-else log('Veldwachter Jelte has work for you on the plaza (!), and Oude Trijntje has a story to tell.', 'sys');
+else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 requestAnimationFrame(frame);
 startScreen();
 window.__v3 = { worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
