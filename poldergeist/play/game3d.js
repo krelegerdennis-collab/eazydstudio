@@ -2,7 +2,7 @@
    A medieval countryside in real-time 3D (moonlight, shadows, wind in the grass, water reflections,
    spell lights). The world: one big seeded map with the village Millbrook at its heart (potion seller,
    smith, bounty board), the meadows of Greenmead, Fenwood and the barrows of Barrowhill, monster camps
-   that scale with distance, and the Wyvern Lord waiting in the northern ruins of Wyvern's Spire. */
+   that scale with distance, the Wyvern Herald waiting in the northern ruins, and his master the Wyvern Lord at the top of the Spire. */
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
@@ -44,13 +44,13 @@ const SIZE = 360, HALF = SIZE / 2, GN = SIZE + 1, WL = -0.32, EDGE = HALF - 15;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const ZONES = [
   { n: 'Millbrook', sub: 'village · safe haven', r1: 27, lv: [0, 0] },
-  { n: 'Greenmead', sub: 'monster level 1–5', r1: 74, lv: [1, 5] },
-  { n: 'Fenwood', sub: 'monster level 5–10', r1: 122, lv: [5, 10] },
-  { n: 'Barrowhill', sub: 'monster level 10–15', r1: 999, lv: [10, 15] },
+  { n: 'Greenmead', sub: 'monster level 1–4', r1: 74, lv: [1, 4] },
+  { n: 'Fenwood', sub: 'monster level 4–7', r1: 122, lv: [4, 7] },
+  { n: 'Barrowhill', sub: 'monster level 7–10', r1: 999, lv: [7, 10] },
 ];
 const ARENA = { x: 0, z: -146, r: 17 };
 const zoneAt = (x, z) => x > 500 ? (x > 1090 ? 6 : 5) : Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 6 ? 4 : ZONES.findIndex(Z => Math.hypot(x, z) < Z.r1);
-const ZONE_X = { 4: { n: 'Wyvern\'s Spire', sub: 'boss · level 16' }, 5: { n: 'The Undercroft', sub: 'crypt · level 9–13' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 14–18' } };
+const ZONE_X = { 4: { n: 'The Herald\'s Ruins', sub: 'boss · level 10' }, 5: { n: 'The Undercroft', sub: 'crypt · level 6–9' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 10–12' } };
 const zoneInfo = i => ZONE_X[i] || ZONES[Math.max(0, i)];
 // roads: from the village plaza out to the far corners of the polder
 const ROADS = [[0, -128], [150, 18], [-150, -42], [-110, 116], [96, 128]].map(([ex, ez], k) => {
@@ -458,6 +458,79 @@ const DUN2 = { x0: 1100, z0: 0, T: 4, map: [
   '#......B......#',
   '#.............#',
   '###############'] };
+// a map tile can have its own crypt (tile.json entrances): it takes the place of The Undercroft (x 1000)
+const TILE_DUNS = {
+  // under Deepdelve Mine in the Iron Hills: propped tunnels, amber lamps, and the Basilisk Queen's nest at the bottom
+  basiliskslair: { n: "The Basilisk's Lair", lv: [36, 40], boss: ['basiliskqueen', 42], pal: { wall: 0x5a5048, cap: 0x7a6e60, torch: 0xffb060, light: 0xffb060, floor: [.9, .85, .8] },
+    kinds: [['veenlijk', 'veenlijk', 'nekker'], ['giant', 'veenlijk'], ['turfgraver', 'nekker', 'nekker'], ['giant', 'giant']],
+    map: ['###############',
+      '#...#..S..#...#',
+      '#.c.+.....+.c.#',
+      '#...#.....#...#',
+      '##+####.####+##',
+      '#.....#.#.....#',
+      '#..c..+.+..c..#',
+      '#.....#.#.....#',
+      '###.###.###.###',
+      '#.....#.#.....#',
+      '#..c..+.+..c..#',
+      '#.....#.#.....#',
+      '#####.#+#.#####',
+      '#.............#',
+      '#.....c.c.....#',
+      '######.#.######',
+      '#.............#',
+      '#......B......#',
+      '#.............#',
+      '###############'] },
+  // the twisted tower of Castle Wyvernrest: the end of the world's road, where the Wyvern Lord waits at the top
+  wyvernspire: { n: "The Wyvern's Spire", lv: [44, 48], boss: ['wyvernlord', 50], pal: { wall: 0x3a3442, cap: 0x5a4e66, torch: 0xc070ff, light: 0xc070ff, floor: [.85, .8, .95] },
+    kinds: [['giant', 'giant', 'veenlijk'], ['turfgraver', 'giant'], ['nekker', 'nekker', 'witte', 'witte'], ['giant', 'turfgraver', 'veenlijk']],
+    map: ['###############',
+      '######.S.######',
+      '#####.....#####',
+      '####..c.c..####',
+      '###.........###',
+      '###.###+###.###',
+      '#.....#.#.....#',
+      '#..c..+.+..c..#',
+      '#.....#.#.....#',
+      '##+#######+####',
+      '#.............#',
+      '#..c...c...c..#',
+      '#.............#',
+      '######.+.######',
+      '####.......####',
+      '###...c.c...###',
+      '###.........###',
+      '#####+###+#####',
+      '#.............#',
+      '#.............#',
+      '#......B......#',
+      '#.............#',
+      '###############'] },
+  barrowhalls: { n: 'The Barrow Halls', lv: [20, 24], boss: ['barrowking', 25], mound: true, pal: { wall: 0x8a8a80, cap: 0xd8d4c4, torch: 0xb8ffd0, light: 0x8affc0, floor: [.95, 1, .95] },
+    kinds: [['ghost', 'ghost', 'witte'], ['veenlijk', 'veenlijk', 'ghost'], ['giant', 'ghost', 'ghost'], ['witte', 'witte', 'veenlijk']],
+    map: ['###############',
+      '#....#.S.#....#',
+      '#..c.+...+.c..#',
+      '#....#...#....#',
+      '##+###.#.###+##',
+      '#....#...#....#',
+      '#..c.+.c.+.c..#',
+      '#....#...#....#',
+      '#####+#.#+#####',
+      '#.............#',
+      '#..c.......c..#',
+      '#.............#',
+      '#######+#######',
+      '#.............#',
+      '#......B......#',
+      '#.............#',
+      '###############'] },
+};
+const TENT = ATILE && (ATILE.entrances || []).find(e => e && Object.hasOwn(TILE_DUNS, e.id) && Number.isFinite(e.x) && Number.isFinite(e.z)), TDUN = TENT ? TILE_DUNS[TENT.id] : null;
+if (TDUN) { DUN.map = TDUN.map; ZONE_X[5] = { n: TDUN.n, sub: `crypt · level ${TDUN.lv[0]}–${TDUN.boss[1]}` }; }
 const dSolid = (i, j, D = DUN) => ((D.map[j] || '')[i] || '#') === '#';
 const dPos = (i, j, D = DUN) => [D.x0 + (i + .5) * D.T, D.z0 + (j + .5) * D.T];
 const dunOf = x => x > 1090 ? DUN2 : DUN;
@@ -478,6 +551,8 @@ let ENT, ENTN, DEXIT, ENT2, ENTN2;
   buildCrypt(DUN, { wall: 0x7a7262, cap: 0xc8bea0, torch: 0xffa040, light: 0xff8a30, floor: [1.05, 1, .9] }); DEXIT = DUN.exit;
 }
 function buildCrypt(D, P) {
+  D.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'S') { const [x, z] = dPos(i, j, D); D.exit = { x, z }; } }));
+  if (MUTE) return; // an area from a tile builds only its own crypt
   // the crypt: low walls (so the camera can look in), torches, bones
   const T = D.T, HW = 2.4, wall = lam(P.wall), cap = lam(P.cap), bone = lam(0x8a8478);
   D.map.forEach((row, j) => [...row].forEach((c, i) => {
@@ -488,7 +563,7 @@ function buildCrypt(D, P) {
       if (!dSolid(i, j + 1, D) && (i * 7 + j) % 3 === 0) { bake(box(.2, .3, .2, glowM(P.torch), x, 1.6, z + T / 2 + .1)); LAMPS.push({ x, y: 1.6, z: z + T / 2 + .6, c: P.light, i: 10, forge: true }); }
       return;
     }
-    if (c === 'S') { D.exit = { x, z }; for (let s = 0; s < 3; s++) bake(box(2.6, .2 + s * .25, .9, lam(0x3a3834), x, .1 + s * .12, z - 1.3 + s * .9 * 0)); bake(box(2.4, .05, 2.4, glowM(0x10284a), x, .04, z)); LAMPS.push({ x, y: 1.2, z, c: 0x6aa8ff, i: 6 }); }
+    if (c === 'S') { for (let s = 0; s < 3; s++) bake(box(2.6, .2 + s * .25, .9, lam(0x3a3834), x, .1 + s * .12, z - 1.3 + s * .9 * 0)); bake(box(2.4, .05, 2.4, glowM(0x10284a), x, .04, z)); LAMPS.push({ x, y: 1.2, z, c: 0x6aa8ff, i: 6 }); }
     if (c === '.' && hash2(i * 3.1, j * 7.7) < .22) { const b = new THREE.Mesh(new THREE.CapsuleGeometry(.06, .4, 2, 4), bone); b.position.set(x + (hash2(i, j) - .5) * 2.5, .07, z + (hash2(j, i) - .5) * 2.5); b.rotation.set(Math.PI / 2, 0, hash2(i + j, j) * 6); bake(b); }
     if (c === '.' && hash2(i * 5.3, j * 2.9) < .06) { const cof = box(1, .5, 2.2, lam(0x3a2a1c), x + 1, .25, z); cof.rotation.y = hash2(i, j * 2) * 3; bake(cof); addBlocker({ x: x + 1, z, r: .9 }); }
   }));
@@ -533,21 +608,72 @@ for (let k = 0, made = 0; k < 200 && made < 7; k++) {
   for (let i = 0; i < 14; i++) { const x = cx - 5 + (i % 5) * 1.9 + (S() - .5) * .5, z = cz - 3 + Math.floor(i / 5) * 2.1 + (S() - .5) * .5; if (okSpot(x, z, .4)) addGrave(x, z); }
   addTree(cx + 6, cz + 4);
 }
+const MODEL_TURN = Math.PI; // one fixed turn for every model from the 3D pipeline, should they face another way
+const doorModel = o => o.t === 'model' && TENT && Math.hypot(o.x - TENT.x, o.z - TENT.z) < 3;
+const modelW = o => Math.min(Math.max(+o.w || 6, 1), 40), w9 = o => o ? modelW(o) : 0;
 MUTE = false;
-if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; }
+if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; if (TDUN) barrowDoor(); }
+// the way down into a tile's own crypt: a long grassy barrow with a stone doorway, its mouth toward the middle of the map
+function barrowDoor() {
+  const l = Math.hypot(TENT.x, TENT.z) || 1, nx = TENT.x / l, nz = TENT.z / l, th = Math.atan2(-nx, -nz);
+  Object.assign(ENT, { x: TENT.x, z: TENT.z }); ENTN.x = nx; ENTN.z = nz;
+  const y = heightAt(ENT.x, ENT.z), st = lam(TDUN.mound ? 0x8a887e : TDUN.pal.cap), g = new THREE.Group();
+  if (TDUN.mound) { const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x3e5a32)); mound.scale.set(4.2, 2.6, 6); mound.position.set(0, -.2, -5.2); g.add(mound); }
+  else g.add(box(4, 2.9, .5, st, 0, 1.45, -1.6)); // no mound: a stone doorway with a wall behind it
+  g.add(box(.9, 2.3, 1, st, -1.5, 1.15, 0), box(.9, 2.3, 1, st, 1.5, 1.15, 0), box(4, .6, 1.3, st, 0, 2.55, 0), box(2.1, .06, 2.2, glowM(0x020302), 0, .05, -.6));
+  for (let s2 = 0; s2 < 3; s2++) g.add(box(2.1, .08, .3, lam(0x3a3834), 0, .1, -.2 - s2 * .6));
+  g.position.set(ENT.x, y, ENT.z); g.rotation.y = th;
+  // a door model from the world builder takes the place of this mound, turned so its front faces the way in; if it fails, the mound comes back
+  const DM = ATILE.props.find(doorModel);
+  const [cx, cz] = [ENT.x + nx * w9(DM) * .45, ENT.z + nz * w9(DM) * .45]; // its door at the way in, the mound behind it
+  if (DM) placeModel({ ...DM, x: cx, z: cz, rot: th - MODEL_TURN, door: true }, () => { g.traverse(m => { m.castShadow = m.receiveShadow = true; }); scene.add(g); }); else bake(g);
+  const lp = (lx, lz) => [ENT.x + Math.cos(th) * lx + Math.sin(th) * lz, ENT.z - Math.sin(th) * lx + Math.cos(th) * lz];
+  for (const [bx, bz, r] of TDUN.mound ? [[-1.5, 0, .6], [1.5, 0, .6], [0, -5.6, 3.6], [-2.6, -3.2, 2], [2.6, -3.2, 2], [0, -9, 2.4]] : [[-1.5, 0, .6], [1.5, 0, .6], [-1, -1.7, .7], [1, -1.7, .7]]) { const [x, z] = lp(bx, bz); addBlocker({ x, z, r }); }
+  for (const sd of [-1, 1]) { const [x, z] = lp(sd * 2.4, .6); LAMPS.push({ x, y: 1.9, z, c: TDUN.pal.light, i: 8 }); const t = new THREE.Group(); t.add(box(.12, 1.7, .12, lam(0x2a2018), 0, .85, 0), box(.22, .26, .22, glowM(TDUN.pal.torch), 0, 1.8, 0)); t.position.set(x, heightAt(x, z), z); bake(t); }
+  const [tx, tz] = lp(0, -.6); ENT.tx = tx; ENT.tz = tz;
+  buildCrypt(DUN, TDUN.pal); DEXIT = DUN.exit;
+}
 // ---------- gates: where a road leaves the map, a gate leads on to the next area
-const GATES = ATILE ? (ATILE.gates || []) : (() => { const rp = ROADS[2], [ax, az] = rp[rp.length - 2], [bx, bz] = rp[rp.length - 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
-  return [{ x: bx + dx * 2.6, z: bz + dz * 2.6, rot: Math.atan2(-dx, -dz), to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood' }]; })();
+// Millbrook's own gates come from the world builder's network (tile 0_0); a gate only opens when the area behind it is published
+const GATES = ATILE ? (ATILE.gates || []).slice() : [
+  { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood', road: 'West Road' },
+  { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven South-West', road: 'North Road' },
+  { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West', road: 'East Road' },
+  { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East', road: 'South Road' }];
+await Promise.all(GATES.map(async G => { G.open = G.to === '0_0' || await fetch(`./tiles/${G.to}/tile.json`, { method: 'HEAD' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || ''), () => false); })); // a host that answers every path with a page must not open a gate
 for (const G of GATES) {
   const g = new THREE.Group(), st = lam(0x6a665c), wd = lam(0x3a2a1c), ax = Math.cos(G.rot), az = -Math.sin(G.rot);
   g.add(box(.7, 3.4, .7, st, -2.3, 1.7, 0), box(.7, 3.4, .7, st, 2.3, 1.7, 0), box(5.6, .36, .5, wd, 0, 3.5, 0), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, .3), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, -.3));
-  for (const sd of [-1, 1]) g.add(box(.3, .34, .3, glowM(0xffc070), sd * 2.3, 3.62, 0));
+  if (!G.open) g.add(box(4.1, .22, .22, wd, 0, 1.25, 0), box(4.1, .22, .22, wd, 0, .65, 0), box(.9, .7, .08, lam(0x5a4632), 1.1, 1.75, .14)); // closed: two bars and a little sign
+  for (const sd of [-1, 1]) g.add(box(.3, .34, .3, glowM(G.open ? 0xffc070 : 0x8a6a40), sd * 2.3, 3.62, 0));
   g.position.set(G.x, heightAt(G.x, G.z), G.z); g.rotation.y = G.rot; bake(g);
-  for (const sd of [-1, 1]) { addBlocker({ x: G.x + ax * 2.3 * sd, z: G.z + az * 2.3 * sd, r: .5 }); LAMPS.push({ x: G.x + ax * 2.3 * sd, y: 3.7, z: G.z + az * 2.3 * sd, c: 0xffa050, i: 10 }); }
-  G.label = document.createElement('div'); G.label.className = 'lbl npc'; G.label.innerHTML = `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>`; $('#labels').appendChild(G.label);
+  for (const sd of [-1, 1]) { addBlocker({ x: G.x + ax * 2.3 * sd, z: G.z + az * 2.3 * sd, r: .5 }); if (G.open) LAMPS.push({ x: G.x + ax * 2.3 * sd, y: 3.7, z: G.z + az * 2.3 * sd, c: 0xffa050, i: 10 }); }
+  if (!G.open) addBlocker({ x: G.x, z: G.z, r: 1.9 }); // the bars: you cannot walk through
+  G.label = document.createElement('div'); G.label.className = 'lbl npc'; G.label.innerHTML = G.open ? `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>` : `${G.n}<div class="role">&lt;the road goes on… not yet open&gt;</div>`; $('#labels').appendChild(G.label);
 }
 buildStatic();
 
+// a building from the world builder (props {t:'model', m, w}): w across, centred, standing on the ground, turned like a house
+// (front to -z at rot 0). Its blocker stands at once (the server's walls match); the model itself comes when its file has loaded.
+// One that sits on a crypt's way in is the crypt's door: barrowDoor gives it the right blockers instead.
+function placeModel(o, onFail) {
+  const w = modelW(o), rot = (+o.rot || 0) + MODEL_TURN, gap = Math.min(Math.max(+o.gap || 0, 0), w * .8);
+  if (o.door) { /* a crypt's door: barrowDoor sets its blockers */ }
+  else if (!gap) addBlocker({ x: o.x, z: o.z, r: w * .45 });
+  else { // a gate: a way through the middle (gap m wide, front to back), blockers along both sides
+    const ax = Math.cos(rot), az = -Math.sin(rot), r = (w - gap) / 4;
+    for (const sd of [-1, 1]) for (const k of [-1, 0, 1]) { const d = gap / 2 + r, x = o.x + ax * sd * d, z = o.z + az * sd * d; addBlocker({ x: x - az * k * r * 1.2, z: z + ax * k * r * 1.2, r }); }
+  }
+  if (MUTE) return;
+  let y = heightAt(o.x, o.z); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, heightAt(o.x + a * w * .4, o.z + b * w * .4));
+  MD.propModel(o.m).then(s => {
+    if (!s) { console.warn('model', o.m, 'could not be shown'); if (onFail) onFail(); return; }
+    const b = new THREE.Box3().setFromObject(s), sz = b.getSize(new THREE.Vector3()), k = w / Math.max(sz.x, sz.z, .01);
+    s.scale.setScalar(k); s.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k);
+    const g = new THREE.Group(); g.add(s); g.position.set(o.x, y - .1, o.z); g.rotation.y = rot;
+    g.updateMatrixWorld(true); g.traverse(m => { m.matrixAutoUpdate = false; }); scene.add(g);
+  });
+}
 function placeTile() {
   const wood = lam(0x3a2a1c);
   for (const o of ATILE.props) {
@@ -570,6 +696,7 @@ function placeTile() {
       case 'forge': { const g = new THREE.Group(); g.add(box(1.6, .8, 1.2, lam(0x4a4440), 0, .4, 0), box(1.2, .12, .8, glowM(0xff6a20), 0, .82, 0), box(.5, .5, .3, lam(0x2a2a2c), 1.6, .55, .3)); put(g, 1); LAMPS.push({ x, y: 1.4, z, c: 0xff6a20, i: 12, forge: true }); break; }
       case 'stall': { const g = new THREE.Group(); g.add(box(2.2, .08, .9, lam(0x4a3420), 0, .9, 0)); for (const [a, b] of [[-1, -.35], [1, .35], [-1, .35], [1, -.35]]) g.add(box(.1, .9, .1, wood, a, .45, b)); put(g, 1.1); break; }
       case 'board': { const g = new THREE.Group(); g.add(box(.12, 2.2, .12, wood, -.9, 1.1, 0), box(.12, 2.2, .12, wood, .9, 1.1, 0), box(2, 1.1, .08, lam(0x4a3828), 0, 1.6, 0)); put(g, 1); break; }
+      case 'model': if (!doorModel(o)) placeModel(o); break; // a crypt's door model comes with barrowDoor
       case 'ruinwall': { const h = o.h || 3, b = box(3.6, h, 1.5, lam(0x5a5850), 0, h / 2, 0); b.position.set(x, y + h / 2, z); b.rotation.y = rot; bake(b); addBlocker({ x, z, r: 1.6 }); break; }
     }
   }
@@ -671,8 +798,42 @@ function ghostMesh(white) {
   g.scale.setScalar(1.3);
   return { g, body, mats: [mat], ghost: true, phase: R() * 6, tall: white ? 1.45 : 1 };
 }
+// the White Hart: a pale stag with a soft glow
+function hartMesh() {
+  const g = new THREE.Group(), mats = [], M = c => { const m = new THREE.MeshLambertMaterial({ color: c }); m.emissive.set(0xfff4e0).multiplyScalar(.32); m.userData.base = m.emissive.clone(); mats.push(m); return m; };
+  const white = M(0xf2eee4), horn = M(0xe6d8b8), dark = new THREE.MeshBasicMaterial({ color: 0x1a1410 });
+  const body = new THREE.Group(); body.position.y = 1.05; g.add(body);
+  const trunk = new THREE.Mesh(new THREE.CapsuleGeometry(.3, .85, 4, 10), white); trunk.rotation.x = Math.PI / 2; body.add(trunk);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(.09, .15, .62, 8), white); neck.position.set(0, .38, .55); neck.rotation.x = .55; body.add(neck);
+  const head = new THREE.Group(); head.position.set(0, .68, .72); body.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), white); skull.scale.set(.9, .95, 1.1); head.add(skull);
+  const snout = new THREE.Mesh(new THREE.CylinderGeometry(.06, .09, .26, 8), white); snout.rotation.x = Math.PI / 2 + .35; snout.position.set(0, -.05, .17); head.add(snout);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(.022, 6, 4), dark); eye.position.set(sx * .085, .03, .09); head.add(eye);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(.04, .14, 5), white); ear.position.set(sx * .12, .1, -.03); ear.rotation.z = -sx * 1.1; head.add(ear);
+    const ant = new THREE.Group(); ant.position.set(sx * .06, .12, -.02); ant.rotation.z = -sx * .45; head.add(ant);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.014, .024, .52, 5), horn); beam.position.y = .25; ant.add(beam);
+    for (const [y, a] of [[.16, .9], [.3, -.7], [.42, .8]]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(.008, .014, .2, 4), horn); t.position.set(0, y, .05); t.rotation.x = a; t.translateY(.08); ant.add(t); }
+  }
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 5), white); tail.position.set(0, .15, -.6); body.add(tail);
+  const legs = [];
+  for (const [lx, lz] of [[-.15, .4], [.15, .4], [-.15, -.42], [.15, -.42]]) {
+    const leg = new THREE.Group(); leg.position.set(lx, .95, lz); g.add(leg);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .78, 3, 6), white); m.position.y = -.45; leg.add(m);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, .07, 6), dark); hoof.position.y = -.9; leg.add(hoof); legs.push(leg);
+  }
+  g.traverse(m => { m.castShadow = true; });
+  return { g, mats, quad: true, body, head, legs, phase: R() * 6 };
+}
 function animate(h, speed, dt, attackK) {
   if (h.rig) return MD.animateRig(h, speed, dt, attackK);
+  if (h.quad) { // a trot that turns into a gallop
+    h.phase += Math.max(speed, .4) * dt * 2.4; const s = Math.sin(h.phase) * Math.min(1, speed / 2 + .05);
+    h.legs[0].rotation.x = h.legs[3].rotation.x = s * .7; h.legs[1].rotation.x = h.legs[2].rotation.x = -s * .7;
+    h.body.position.y = 1.05 + Math.abs(Math.cos(h.phase)) * .06 * Math.min(1, speed / 2); h.body.rotation.x = Math.sin(h.phase * 2) * .03 * Math.min(1, speed / 2);
+    h.head.rotation.x = speed < .3 ? .35 + Math.sin(h.phase * .3) * .25 : 0; // grazing when it stands still
+    return;
+  }
   if (h.ghost) {
     h.phase += dt * 3;
     h.body.position.y = .35 + Math.sin(h.phase) * .15;
@@ -799,8 +960,16 @@ const NPCS = [
   { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
+// people who live out in the wild come with their map tile; some of them have a task for you
+const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
+  _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
+if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
+  const tx = v => String(v || '').replace(/[<>&]/g, '').slice(0, 400), q = t.quest;
+  const Q = q && typeof q.kind === 'string' && q.need > 0 ? { t: tx(q.t), kind: q.kind, need: q.need | 0, lv: q.lv | 0, gold: q.gold | 0, rar: clamp(q.rar | 0, 0, 3), text: tx(q.text), done: tx(q.done) } : null;
+  NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
+}
 for (const n of NPCS) {
-  const [x, z] = polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
+  const [x, z] = n.tid !== undefined ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
   if (n.chest) {
     const g = new THREE.Group(), wd = lam(0x5a3a22), ir = lam(0x4a4a48);
     g.add(box(1.3, .7, .8, wd, 0, .35, 0), box(1.36, .22, .86, wd, 0, .8, 0), box(1.4, .08, .1, ir, 0, .5, .41), box(1.4, .08, .1, ir, 0, .5, -.41), box(.16, .2, .06, glowM(0xe8c060), 0, .62, .44));
@@ -833,9 +1002,19 @@ const KINDS = {
   giant: { name: 'Giant', hp: 150, dmg: [20, 24], speed: 1.2, r: .9, xp: 110, aggro: 10, plural: 'Giants', base: 2.4, big: true, look: { skin: 0x7a7870, coat: 0x6a685e, coat2: 0x55534a, shoulder: 0x84826f, legs: 0x5a5850, boots: 0x4a483f, scale: 2.4, glow: .1 } },
   turfgraver: { name: 'The Black Boar', hp: 240, dmg: [24, 30], speed: 1.4, r: 1.1, xp: 140, aggro: 14, plural: 'Black Boars', base: 2.8, big: true, boss: true, look: { skin: 0x6a5a48, coat: 0x3a2a1c, coat2: 0x2a2016, hood: 0x2a2016, shoulder: 0x5a4a38, legs: 0x2a2016, boots: 0x1a1410, spade: true, scale: 2.8, glow: .12 } },
   nekker: { name: 'Wolf-Man', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Wolf-Men', base: 1.15, look: { skin: 0x4a7a6a, coat: 0x1e3a34, coat2: 0x18302a, hood: 0x1e3a34, legs: 0x18302a, boots: 0x10201c, hunch: true, glow: .25, scale: 1.15 } },
-  klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
-  king: { name: 'The Wyvern Lord', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Lords', base: 3.3, big: true, boss: true },
+  klok: { name: 'The Cockatrice King', hp: 280, dmg: [32, 40], speed: 1.4, r: 1.2, xp: 200, aggro: 15, plural: 'Cockatrice Kings', summon: 'nekker', call: 'The bell tolls: Wolf-Men rise from the water!', base: 2.9, big: true, boss: true, look: { skin: 0x8a9a90, coat: 0x1a2a2a, coat2: 0x142020, hood: 0x0e1818, shoulder: 0x3a4a44, legs: 0x142020, boots: 0x0e1414, cape: 0x2a3a3a, scale: 2.9, glow: .15 } },
+  king: { name: 'The Wyvern Herald', hp: 260, dmg: [30, 36], speed: 1.5, r: 1.3, xp: 160, aggro: 16, plural: 'Wyvern Heralds', summon: 'ghost', call: 'The Wyvern Herald calls his beasts!', base: 3.3, big: true, boss: true },
+  barrowking: { name: 'The King under the Hill', hp: 300, dmg: [34, 42], speed: 1.4, r: 1.2, xp: 220, aggro: 15, plural: 'Kings under the Hill', summon: 'ghost', call: 'The King under the Hill wakes his dead!', base: 3, big: true, boss: true },
+  // a crypt boss can hold a cone (cone: every s, wind s, deg, r, and dmg (share of its hit) and/or slow (s)): a mark on the ground, then it lands
+  basiliskqueen: { name: 'The Basilisk Queen', hp: 340, dmg: [36, 44], speed: 1.3, r: 1.3, xp: 260, aggro: 15, plural: 'Basilisk Queens', base: 3, big: true, boss: true, summon: 'veenlijk', call: 'The Basilisk Queen calls her brood!',
+    cone: { every: 8, wind: 1.5, deg: 60, r: 9, slow: 3, col: 0xffe040, n: 'stony gaze' } },
+  wyvernlord: { name: 'The Wyvern Lord', hp: 420, dmg: [40, 50], speed: 1.5, r: 1.5, xp: 320, aggro: 16, plural: 'Wyvern Lords', base: 3.5, big: true, boss: true, summon: 'nekker', call: 'The Wyvern Lord calls his beasts!',
+    cone: { every: 10, wind: 1.2, deg: 45, r: 10, dmg: .7, col: 0xff7020, n: 'fire breath' } },
+  poacher: { name: 'Outlaw Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Outlaw Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
+  // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
+  hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
 };
+for (const n of NPCS) if (n.quest && !Object.hasOwn(KINDS, n.quest.kind)) n.quest = null; // a task for a monster this game does not know
 const CAMPS = [];
 for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   const x = (S() - .5) * (SIZE - 44), z = (S() - .5) * (SIZE - 44), r = Math.hypot(x, z);
@@ -849,18 +1028,22 @@ for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   else { const u = S(); kinds = u < .3 ? ['giant', 'ghost', 'ghost'] : u < .5 ? ['giant', 'giant'] : u < .68 ? ['veenlijk', 'veenlijk', 'veenlijk'] : u < .84 ? ['giant', 'witte', 'witte'] : ['giant', 'drowned', 'drowned', 'ghost']; }
   CAMPS.push({ x, z, lv: clamp(lv, Z.lv[0], Z.lv[1]), kinds, active: false, respawn: 0, members: [] });
 }
-CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 16, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
+CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 10, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
 DUN2.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j, DUN2);
-  if (c === 'B') CAMPS.push({ x, z, lv: 18, kinds: ['klok'], active: false, respawn: 0, members: [], boss: true, dun: true });
-  else CAMPS.push({ x, z, lv: Math.round(14 + j / DUN2.map.length * 3), kinds: [['nekker', 'nekker', 'drowned'], ['witte', 'nekker', 'veenlijk'], ['nekker', 'nekker', 'nekker'], ['veenlijk', 'witte', 'witte']][(i + j) % 4], active: false, respawn: 0, members: [], dun: true });
+  if (c === 'B') CAMPS.push({ x, z, lv: 12, kinds: ['klok'], active: false, respawn: 0, members: [], boss: true, dun: true });
+  else CAMPS.push({ x, z, lv: Math.round(10 + j / DUN2.map.length * 1.4), kinds: [['nekker', 'nekker', 'drowned'], ['witte', 'nekker', 'veenlijk'], ['nekker', 'nekker', 'nekker'], ['veenlijk', 'witte', 'witte']][(i + j) % 4], active: false, respawn: 0, members: [], dun: true });
 }));
 DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j);
-  if (c === 'B') CAMPS.push({ x, z, lv: 13, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
-  else CAMPS.push({ x, z, lv: Math.round(9 + j / DUN.map.length * 3), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
+  if (c === 'B') CAMPS.push({ x, z, lv: 9, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
+  else CAMPS.push({ x, z, lv: Math.round(6 + j / DUN.map.length * 2.4), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
 }));
-if (ATILE) { CAMPS.length = 0; for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
+if (ATILE) { CAMPS.length = 0; let k = 0; if (TDUN) DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
+  if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j);
+  if (c === 'B') CAMPS.push({ x, z, lv: TDUN.boss[1], kinds: [TDUN.boss[0]], active: false, respawn: 0, members: [], boss: true, dun: true });
+  else CAMPS.push({ x, z, lv: Math.round(lerp(TDUN.lv[0], TDUN.lv[1], clamp((j - 1) / (DUN.map.length - 7), 0, 1))), kinds: TDUN.kinds[k++ % TDUN.kinds.length].slice(), active: false, respawn: 0, members: [], dun: true });
+})); for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
 // ---------- gathering spots: peat banks, herb patches and snare runs, tier by zone (the same for everyone: the server has them in world.json)
 const NODES = [];
 {
@@ -1082,26 +1265,26 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : humanoid(K.look);
+  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g);
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
-    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!K.boss, ghost, ranged: !!K.ranged };
+    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!(K.boss && camp && camp.boss), ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : '');
   e.label.innerHTML = `<span class="nm">${e.name}</span> <span class="lv">${lv}</span><div class="hb"><i></i></div>`; $('#labels').appendChild(e.label);
   enemies.push(e); return e;
 }
 // De Veenkoning: a giant crowned in bog-iron with a tattered peat cloak
-function kingMesh() {
-  const h = humanoid({ skin: 0x5a6a5e, coat: 0x2a2420, coat2: 0x1e1a16, hood: 0x1a1814, shoulder: 0x4a4038, legs: 0x2a2420, cape: 0x3a1a14, glow: .15, scale: 3.3 });
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .14, .12, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc040, side: THREE.DoubleSide }));
+function kingMesh(look, gold = 0xffc040) {
+  const h = humanoid(look || { skin: 0x5a6a5e, coat: 0x2a2420, coat2: 0x1e1a16, hood: 0x1a1814, shoulder: 0x4a4038, legs: 0x2a2420, cape: 0x3a1a14, glow: .15, scale: 3.3 });
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .14, .12, 8, 1, true), new THREE.MeshBasicMaterial({ color: gold, side: THREE.DoubleSide }));
   crown.position.y = .3; h.hips.children.find(o => o.children.length && o.position.y > .7).add(crown);
   return h;
 }
 CAMPS.forEach((c, i) => c.i = i);
 const ELITE_N = ['Grimbold', 'Raven Blackwood', 'Longley', 'Mother Margaret', 'Rotten Ralph', 'Weeping Winnie', 'Holloway', 'Old Mother Agnes', 'Pale Edward', 'Moldy Malcolm'];
 function makeElite(e, k) {
-  if (e.elite !== undefined || e.boss) return; e.elite = k;
+  if (e.elite !== undefined || e.boss || KINDS[e.kind].boss) return; e.elite = k;   // a boss kind (The Black Boar in an ordinary camp) never turns elite
   e.name = `${ELITE_N[k % ELITE_N.length]} the ${KINDS[e.kind].name}`; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4;
   e.base *= 1.25; e.h.g.scale.setScalar(e.base); e.label.classList.add('elite'); e.label.querySelector('.nm').textContent = e.name;
 }
@@ -1218,7 +1401,7 @@ const itemValue = RU.itemValue;
 const drops = [];
 let gold = 0;
 function dropLoot(e) {
-  for (const d of RU.lootRoll(R, { lv: e.lv, elite: e.elite !== undefined, boss: e.boss, big: e.big, king: e.kind === 'king', hero: lvl }, stats.gold))
+  for (const d of RU.lootRoll(R, { lv: e.lv, elite: e.elite !== undefined || e.kind === 'hart', boss: e.boss, big: e.big, king: e.kind === 'king', hero: lvl }, stats.gold))
     if (d.gold !== undefined) spawnDrop(e.x, e.z, -1, d.gold); else if (d.cset) spawnDrop(e.x, e.z, 4, 0, RU.classSetPiece(R, cls, d.cset, null, itemId++)); else spawnDrop(e.x, e.z, d.rar, 0, makeItem(d.rar, d.ilvl));
 }
 function spawnDrop(x, z, rar, goldAmt, it, did) {
@@ -1239,7 +1422,7 @@ function spawnDrop(x, z, rar, goldAmt, it, did) {
   drops.push(d);
 }
 function pickUp(d, i) {
-  if (d.it && bag.filter(Boolean).length >= BAG_N) { if (!d.fullT || now - d.fullT > 3) { d.fullT = now; toast('Your bag is full (I)'); } return; }
+  if (d.it && bag.filter(Boolean).length >= BAG_N) { if (!d.fullT || now - d.fullT > 3) { d.fullT = now; toast(`Your bag is full (${TOUCH() ? '☰ then ▣' : K('inv')})`); } return; }
   scene.remove(d.g); if (d.label) d.label.remove(); drops.splice(i, 1);
   if (d.did) srvAct({ a: 'pick', d: d.did });
   if (d.it) { bag[bag.indexOf(null)] = d.it; renderInv(); save(); $('#invbtn').classList.add('new'); }
@@ -1338,7 +1521,8 @@ function renderInv() {
   const mm = (1 + stats.dmgPct / 100) * lvlMul();
   $('#gear').innerHTML = Object.keys(SLOTS).map(s => slotHTML(gear[s], 'gear', s)).join('');
   $('#bag').innerHTML = bag.map((it, i) => slotHTML(it, 'bag', i)).join('');
-  $('#baghint').textContent = shopOpen === 'kist' ? 'click: put in the chest' : shopOpen ? 'click: sell · shop is open' : 'click: equip · right-click: salvage';
+  const tp = TOUCH() ? 'tap twice' : 'click';
+  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
@@ -1357,7 +1541,8 @@ function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexO
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
-  const hint = where === 'stash' ? 'Click: take it out' : where === 'bag' && shopOpen === 'kist' ? 'Click: put in the chest' : where === 'bag' ? (shopOpen ? `Click: sell for ${itemValue(it)} gold` : 'Click: equip · Right-click: salvage') : where === 'shop' ? 'Click Buy to purchase' : 'Click: take off';
+  const T = TOUCH(), c = T ? 'Tap again' : 'Click';
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
@@ -1434,10 +1619,27 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in the ruins of Wyvern\'s Spire, far to the north', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
 const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };
+// tasks from people out in the wild: tq[<area>:<person id>] = { s: 'active' | 'done' | 'paid', have, kind, need }
+const tq = {}, tqKey = n => AREA + ':' + n.tid, TQ_MAX = 5;
+const tqOpen = () => Object.values(tq).filter(t => t.s === 'active' || t.s === 'done').length;
+function setTq(src) {
+  for (const k in tq) delete tq[k];
+  for (const [k, T] of Object.entries(src && typeof src === 'object' ? src : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && ['active', 'done', 'paid'].includes(T.s) && Object.hasOwn(KINDS, T.kind)) tq[k] = { s: T.s, have: T.have | 0, kind: T.kind, need: T.need | 0 };
+}
+function tqAct(a) {
+  const n = talkTo, Q = n && n.quest; if (!Q) return; const k = tqKey(n), T = tq[k];
+  if (a === 'accept' && !T && lvl >= Q.lv && tqOpen() < TQ_MAX) { srvAct({ a: 'tq', v: a, k: n.tid }); tq[k] = { s: 'active', have: 0, kind: Q.kind, need: Q.need }; log(`New task: ${Q.t}.`, 'sys'); SFX.talk(); }
+  else if (a === 'turnin' && T && T.s === 'done') {
+    srvAct({ a: 'tq', v: a, k: n.tid }); T.s = 'paid'; gold += Q.gold; SFX.loot(3); toast(`${Q.t} complete! +${Q.gold} gold`); log(`Task complete: ${Q.t}. +${Q.gold} gold.`, 'loot');
+    if (!heroMode()) spawnDrop(player.x, player.z, clamp(Q.rar | 0, 0, 3), 0, makeItem(clamp(Q.rar | 0, 0, 3), lvl));
+    gainXp(Math.round(xpNeed() * .5));
+  } else return;
+  renderShop(); renderQuest(); save();
+}
 function storyAct(a) {
   const S0 = STORY[story.i]; if (!S0) return; srvAct({ a: 's', v: a });
   if (a === 'accept' && story.state === 'none' && lvl >= S0.lv) { story.state = 'active'; story.have = 0; log(`Story quest: ${S0.t}.`, 'sys'); SFX.talk(); }
@@ -1449,7 +1651,7 @@ function storyAct(a) {
   renderShop(); renderQuest(); save();
 }
 function openNpc(n) {
-  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
+  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
   if (n.id === 'wubbe') { renderShop.tier = 0; if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
@@ -1485,6 +1687,15 @@ function renderShop() {
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
+  } else if (n.tid !== undefined) {
+    const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 3)].n.toLowerCase()} item · XP`;
+    if (!Q) txt = 'Safe roads to you, traveller.';
+    else if (!T && lvl < Q.lv) { txt = `This is no work for a beginner. Come back when you are level ${Q.lv}.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>Requires level ${Q.lv}</span></div>`; }
+    else if (!T && tqOpen() >= TQ_MAX) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>You already carry ${TQ_MAX} tasks. Finish one first.</span></div>`; }
+    else if (!T) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}: slay ${Q.need} ${KINDS[Q.kind].plural}<br><span>${rew}</span></div><button class="wide" data-tq="accept">Accept</button>`; }
+    else if (T.s === 'active') { txt = `${Q.need - T.have} more to go. Be careful out there.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}: ${KINDS[Q.kind].plural} ${T.have} / ${Q.need}</div>`; }
+    else if (T.s === 'done') { txt = Q.done || 'You did it. Thank you.'; body = `<div class="qbox done"><b>TASK COMPLETE</b> ${Q.t}<br><span>${rew}</span></div><button class="wide" data-tq="turnin">Collect reward</button>`; }
+    else txt = 'You have my thanks, and the forest\'s. Safe roads to you.';
   } else if (n.id === 'trijntje') {
     const S0 = STORY[story.i], ended = $('#npctxt').dataset.end;
     if (!S0) { txt = ended || 'Millbrook sleeps easier for what you did, child. Go well, and mind the mist.'; body = `<div class="qbox done"><b>THE STORY IS TOLD</b> ${STORY.map(x => x.t).join(' · ')}</div>`; }
@@ -1543,7 +1754,8 @@ function questAct(a) {
 }
 function questKill(e) {
   const S0 = STORY[story.i];
-  if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Oude Trijntje`); log(`Story: return to Oude Trijntje in Zwartveen.`, 'sys'); SFX.level(); } }
+  if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Storyteller Sophia`); log(`Story: return to Storyteller Sophia in Millbrook.`, 'sys'); SFX.level(); } }
+  for (const T of Object.values(tq)) if (T.s === 'active' && T.kind === e.kind) { T.have++; if (T.have >= T.need) { T.s = 'done'; toast('Task complete! Return for your reward'); log('Task complete: return to whoever gave it to you for your reward.', 'sys'); SFX.level(); } renderQuest(); }
   if (quest.state !== 'active' || e.kind !== quest.kind) return;
   quest.have++; renderQuest();
   if (quest.have >= quest.need) { quest.state = 'done'; toast('Bounty complete! Return to Sheriff Thomas'); log('Bounty complete. Return to Sheriff Thomas in Millbrook.', 'sys'); SFX.level(); }
@@ -1551,15 +1763,16 @@ function questKill(e) {
 function renderQuest() {
   const el = $('#quest');
   const S0 = STORY[story.i]; let h = '';
-  if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Oude Trijntje</div>`);
-  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Jelte in Zwartveen</div>`);
+  if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Storyteller Sophia in Millbrook</div>`);
+  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Sheriff Thomas in Millbrook</div>`);
+  for (const [k, T] of Object.entries(tq)) if (T.s === 'active' || T.s === 'done') { const K = KINDS[T.kind], [a, id] = k.split(':'), N = a === AREA && NPCS.find(n => n.tid === +id); if (K) h += `<div class="qh">TASK${N && N.quest ? ' · ' + N.quest.t : ''}</div>` + (T.s === 'active' ? `<div>${K.plural} <b>${T.have} / ${T.need}</b></div>` : `<div class="qd">Complete! Return to ${N ? N.name : 'whoever gave it to you (another area)'}</div>`); }
   el.style.display = h ? 'block' : 'none'; el.innerHTML = h;
 }
 
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -1598,7 +1811,7 @@ function load() {
   try { const d = JSON.parse(localStorage.getItem('pg.save2')); if (!d) return false;
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
-    if (d.story) Object.assign(story, d.story); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
+    if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
     lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
@@ -1618,7 +1831,8 @@ function ring(x, z, r, color, dur, grow) {
 }
 const bolts = [];
 const eshots = [];
-function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: 'a ' + e.name }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src }); }
+function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
+function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name) }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src }); }
 function updateEshots(dt) {
   for (let i = eshots.length - 1; i >= 0; i--) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
@@ -1630,9 +1844,10 @@ function updateEshots(dt) {
 let boomT = 0; const boomP = new THREE.Vector3();
 
 // ---------- HUD ----------
-function frameHTML(name, hp, maxHp, mp, maxMp, lv) {
+function frameHTML(name, hp, maxHp, mp, maxMp, lv, xpf, cl = '') {
   const bar = (v, m, c) => `<div class="bar ${c}"><i style="width:${clamp(v / m, 0, 1) * 100}%"></i></div>`;
-  return `<div class="pf box"><div class="nm">${name}</div><div class="row"><span>HP</span>${bar(hp, maxHp, '')}<b>${Math.ceil(hp)}/${maxHp}</b></div>${maxMp ? `<div class="row"><span>MP</span>${bar(mp, maxMp, 'mp')}<b>${Math.floor(mp)}/${maxMp}</b></div>` : ''}${lv ? `<div class="row"><span>LV</span>${lv}</div>` : ''}</div>`;
+  const lw = cl === 'me' && hp > 0 && hp < maxHp * .3 ? (.55 + .45 * Math.sin(performance.now() / 160)).toFixed(2) : 0; // low life: the frame pulses red
+  return `<div class="pf box ${cl}"${lw ? ` style="border-color:rgba(208,74,58,${lw});box-shadow:0 0 10px rgba(208,74,58,${(lw * .7).toFixed(2)})"` : ''}><div class="nm">${name}</div><div class="row"><span>HP</span>${bar(hp, maxHp, '')}<b>${Math.ceil(hp)}/${maxHp}</b></div>${maxMp ? `<div class="row"><span>MP</span>${bar(mp, maxMp, 'mp')}<b>${Math.floor(mp)}/${maxMp}</b></div>` : ''}${lv ? `<div class="row"><span>LV</span>${lv}</div>` : ''}${xpf !== undefined ? `<div class="xpl"><i style="width:${clamp(xpf, 0, 1) * 100}%"></i></div>` : ''}</div>`;
 }
 // the whole polder painted once into a canvas; the minimap and world map cut from it
 const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE * 2;
@@ -1673,9 +1888,10 @@ function worldMap() {
   wmx.strokeStyle = 'rgba(255,255,255,.12)'; wmx.setLineDash([4, 6]); for (const Z of ATILE ? [] : ZONES.slice(0, 3)) { wmx.beginPath(); wmx.arc(tx(0), tz(0), Z.r1 * sc, 0, 7); wmx.stroke(); } wmx.setLineDash([]);
   wmx.font = 'bold 13px "DejaVu Sans Mono", monospace'; wmx.textAlign = 'center';
   const lab = (t, x, z, c) => { wmx.fillStyle = '#000'; wmx.fillText(t, tx(x) + 1, tz(z) + 1); wmx.fillStyle = c; wmx.fillText(t, tx(x), tz(z)); };
-  if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n)) lab(m.n, m.x, m.z - 4, '#c8e0a0'); }
-  for (const G of GATES) lab(G.x < 0 ? '‹ ' + G.n.toUpperCase() : G.n.toUpperCase() + ' ›', G.x - Math.sign(G.x) * 16, G.z - 4, '#ffcf7a');
-  if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
+  if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n) && !(TDUN && m.n.startsWith(TDUN.n))) lab(m.n, m.x, m.z - 4, '#c8e0a0'); if (TDUN) lab('▼ ' + TDUN.n.toUpperCase(), ENT.x, ENT.z - 5, '#c8a0ff'); }
+  for (const G of GATES) { const ew = Math.abs(G.x) > Math.abs(G.z), n = G.n.toUpperCase(), t = ew ? (G.x < 0 ? '‹ ' + n : n + ' ›') : (G.z < 0 ? '▴ ' + n : '▾ ' + n);
+    lab(G.open ? t : t + ' (closed)', ew ? G.x - Math.sign(G.x) * 16 : G.x, ew ? G.z - 4 : G.z - Math.sign(G.z) * 10, G.open ? '#ffcf7a' : '#8a8070'); }
+  if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ THE HERALD'S RUINS", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
   for (const c of CAMPS) if (!c.boss) { wmx.fillStyle = 'rgba(200,80,70,.55)'; wmx.fillRect(tx(c.x) - 1.5, tz(c.z) - 1.5, 3, 3); }
   mapMarks(wmx, tx, tz, sc);
 }
@@ -1688,7 +1904,7 @@ const xpNeed = () => RU.xpNeed(lvl);
 function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); while (L.children.length > 12) L.firstChild.remove(); }
 function gainXp(n) {
   if (lvl >= MAXLV) return; xp += n;
-  while (xp >= xpNeed() && lvl < MAXLV) { xp -= xpNeed(); lvl++; toast('Level up! You are now level ' + lvl + ' · T: spend your talent point'); SFX.level(); buzz([30, 30, 30]); log('You reached level ' + lvl + '. You gain a talent point (T).', 'sys'); recalc(); player.hp = player.maxHp; player.mp = player.maxMp; renderInv(); renderTal(); ring(player.x, player.z, .5, 0xffd84a, .8, 6); emit(player.x, 1, player.z, { n: 120, color: [1, .85, .4], size: 16, life: 1.2, speed: 3, vy: 2 }); }
+  while (xp >= xpNeed() && lvl < MAXLV) { xp -= xpNeed(); lvl++; toast(`Level up! You are now level ${lvl} · ${TOUCH() ? '☰ then ✦' : K('tal')}: spend your talent point`); SFX.level(); buzz([30, 30, 30]); log(`You reached level ${lvl}. You gain a talent point (${TOUCH() ? '☰ then ✦' : K('tal')}).`, 'sys'); recalc(); player.hp = player.maxHp; player.mp = player.maxMp; renderInv(); renderTal(); ring(player.x, player.z, .5, 0xffd84a, .8, 6); emit(player.x, 1, player.z, { n: 120, color: [1, .85, .4], size: 16, life: 1.2, speed: 3, vy: 2 }); }
   save();
 }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
@@ -1777,7 +1993,7 @@ const SFX = (() => {
     slam() { tone('sine', 70, 25, .9, .9); noise('lowpass', 600, 40, .5, .9, .7); },
     die(kind) { if (!ok('die' + kind, 40)) return; if (kind === 'ghost') { tone('sine', 900, 1800, .5, .12); tone('sine', 600, 1200, .6, .08, .05); } else { noise('lowpass', 800, 100, .6, .45, .4); tone('sine', 110, 40, .4, .3); } },
     orb() { if (ok('orb', 35)) tone('sine', 880 + Math.random() * 300, 1500, .09, .06); },
-    loot(rar) { const base = [520, 660, 780, 990][rar]; [0, .07, .14, .21].slice(0, rar + 2).forEach((d, i) => tone('triangle', base * [1, 1.25, 1.5, 2][i], base * [1, 1.25, 1.5, 2][i], .25, .1, d)); },
+    loot(rar) { const base = [520, 660, 780, 990, 1170][Math.min(Math.max(rar | 0, 0), 4)]; [0, .07, .14, .21].slice(0, rar + 2).forEach((d, i) => tone('triangle', base * [1, 1.25, 1.5, 2][i], base * [1, 1.25, 1.5, 2][i], .25, .1, d)); },
     pickup() { tone('square', 660, 990, .08, .05); tone('square', 990, 1320, .08, .04, .06); },
     dodge() { noise('highpass', 3000, 900, .8, .2, .2); },
     level() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .35, .12, i * .09)); },
@@ -1803,11 +2019,26 @@ addEventListener('keydown', () => SFX.init(), { capture: true });
 let shake = 0, hitstop = 0, slowmo = 0, combo = 0, comboT = 0, kick = { x: 0, z: 0 }, fov0 = 38, fovPunch = 0, vign = 0, lastHit = null, lastHitT = -9;
 const isCrit = () => R() < .15 + stats.crit / 100;
 const inTown = (x, z) => !ATILE && Math.hypot(x, z) < 28;
+// a shy beast (the White Hart): grazes near home, bolts from whoever comes close (or hits it), turns back toward home
+// when it strays too far, so you can corner it. Returns [speed, dir x, dir z]. The server does the same (world.js).
+function fleeStep(e, T, hd) {
+  if (T) { e.fleeT = Math.max(e.fleeT || 0, now + 1.5); e.fx = T.x; e.fz = T.z; }
+  if (now < (e.fleeT || 0) && e.fx !== undefined) {
+    let ax = e.x - e.fx, az = e.z - e.fz; const ad = Math.hypot(ax, az) || 1; ax /= ad; az /= ad;
+    if (hd > 16) { const k = Math.min(1, (hd - 16) / 9), hx = (e.hx - e.x) / hd, hz = (e.hz - e.z) / hd; ax += (hx - ax) * k; az += (hz - az) * k; const l = Math.hypot(ax, az) || 1; ax /= l; az /= l; }
+    e.face = Math.atan2(ax, az); return [e.speed, ax, az];
+  }
+  if (now > e.wt) { e.wt = now + 4 + R() * 6; const a = R() * 6.28, r = R() * 9; e.wx = e.hx + Math.cos(a) * r; e.wz = e.hz + Math.sin(a) * r; }
+  const wx = e.wx - e.x, wz = e.wz - e.z, wd = Math.hypot(wx, wz);
+  if (wd > .3) { e.face = Math.atan2(wx, wz); return [e.speed * .2, wx / wd, wz / wd]; }
+  return [0, 0, 0];
+}
 function punchCam(dx, dz, k) { const l = Math.hypot(dx, dz) || 1; kick.x += dx / l * k; kick.z += dz / l * k; }
 function aggro(e) {
   if (e.dead || e.state === 'return') return;
+  if (e.passive) { e.fleeT = now + 3; e.fx = player.x; e.fz = player.z; return; } // hit: it bolts
   e.state = 'chase';
-  if (e.camp) for (const o of e.camp.members) if (!o.dead && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
+  if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
 }
 function hurtEnemy(e, d, kb, src) {
   if (e.dead) return;
@@ -1826,7 +2057,7 @@ function hurtEnemy(e, d, kb, src) {
   if (crit) emit(e.x, 1.2, e.z, { n: 30, color: [1, .9, .4], size: 16, life: .45, speed: 6 });
   emit(e.x, 1.1, e.z, { n: 10, color: [.6, .9, .6], size: 14, life: .5, speed: 3 });
   if (kb && !big) { e.kx += kb.x; e.kz += kb.z; }
-  if ((e.kind === 'king' || e.kind === 'klok') && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
+  if (KINDS[e.kind].summon && e.hp > 0 && !e.camp.pup) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !e['sum' + th]) { e['sum' + th] = 1; summon(e); }
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
@@ -1835,7 +2066,7 @@ function killEnemy(e) {
     emit(e.x, 1, e.z, { n: e.boss ? 400 : big ? 260 : 70, color: big ? [1, .8, .4] : [.5, 1, .7], size: 22, life: 1.1, speed: big ? 6 : 4 });
     hitstop = Math.max(hitstop, .07); vign = Math.max(vign, .25);
     if (big && !e.boss) { shake = .9; slowmo = 1.2; vign = .8; }
-    if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'The Wyvern Lord has fallen. Millbrook sleeps… for now.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
+    if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'The Wyvern Herald has fallen. His master stirs in the Spire…' : e.kind === 'wyvernlord' ? 'The Wyvern Lord has fallen. The Spire goes still, and the beasts have no master.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
     if (credit) dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
     if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
     SFX.die(e.kind); buzz(big ? [60, 40, 120] : 30);
@@ -1845,8 +2076,8 @@ function killEnemy(e) {
     const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
 }
 function summon(k) {
-  const kl = k.kind === 'klok'; toast(kl ? 'The bell tolls: Wolf-Men rise from the water!' : 'The Wyvern Lord calls his beasts!'); SFX.rise(); shake = .5; if (kl) SFX.slam();
-  for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (kl && wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(kl ? 'nekker' : 'ghost', x, z, kl ? 17 : 14, k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
+  const K = KINDS[k.kind], kl = k.kind === 'klok', sk = K.summon || 'ghost'; toast(K.call || `${K.name} calls for help!`); SFX.rise(); shake = .5; if (kl) SFX.slam();
+  for (let i = 0; i < 3; i++) { let a = R() * 6.28, x = k.x + Math.cos(a) * 5, z = k.z + Math.sin(a) * 5; if (wallAt(x, z)) { x = k.x; z = k.z + 3; } const g = spawnEnemy(sk, x, z, k.lv - (sk === 'ghost' ? 2 : 1), k.camp, true); g.state = 'chase'; k.camp.members.push(g); ring(x, z, 1.2, 0x9fd0ff, .8, 2); }
 }
 function hurtPlayer(d, src) {
   if (player.dead) return;
@@ -1867,8 +2098,8 @@ function swing() {
 function dodge() { work = null;
   if (player.dead || now < player.cd.roll) return;
   let dx = 0, dz = 0;
-  if (keys.has('KeyW') || keys.has('ArrowUp')) dz--; if (keys.has('KeyS') || keys.has('ArrowDown')) dz++;
-  if (keys.has('KeyA') || keys.has('ArrowLeft')) dx--; if (keys.has('KeyD') || keys.has('ArrowRight')) dx++;
+  if (held('up', 'ArrowUp')) dz--; if (held('down', 'ArrowDown')) dz++;
+  if (held('left', 'ArrowLeft')) dx--; if (held('right', 'ArrowRight')) dx++;
   if (!dx && !dz && moveTarget) { dx = moveTarget.x - player.x; dz = moveTarget.z - player.z; }
   if (!dx && !dz) { dx = Math.sin(player.face); dz = Math.cos(player.face); }
   const l = Math.hypot(dx, dz); player.rollX = dx / l; player.rollZ = dz / l; player.face = Math.atan2(dx, dz);
@@ -2022,33 +2253,44 @@ function sweep() {
 // ---------- input ----------
 const keys = new Set(); let moveTarget = null, chase = null, aimEnemy = null, mouseDown = false, walkTo = null;
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+// ---------- keys: one key per action; players change them under settings (saved in this browser) ----------
+const KEYDEF = [['up', 'Walk up', 'KeyW'], ['left', 'Walk left', 'KeyA'], ['down', 'Walk down', 'KeyS'], ['right', 'Walk right', 'KeyD'], ['swing', 'Swing', 'Space'], ['s1', 'Skill 1', 'Digit1'], ['s2', 'Skill 2', 'Digit2'], ['s3', 'Skill 3', 'Digit3'], ['s4', 'Skill 4', 'Digit4'], ['dodge', 'Dodge', 'ShiftLeft'], ['hp', 'Healing draught', 'KeyQ'], ['mp', 'Mana draught', 'KeyR'], ['food', 'Eat', 'KeyF'], ['ret', 'Scroll of Return', 'Digit5'], ['talk', 'Talk', 'KeyE'], ['inv', 'Bag', 'KeyI'], ['tal', 'Talents', 'KeyT'], ['skl', 'Skills', 'KeyJ'], ['map', 'World map', 'KeyM'], ['help', 'Help', 'KeyH'], ['mute', 'Sound on/off', 'KeyK'], ['set', 'Settings', 'KeyO'], ['zin', 'Zoom in', 'Equal'], ['zout', 'Zoom out', 'Minus']];
+const KEY = {}, KEYNO = ['Enter', 'NumpadEnter', 'Escape', 'Tab']; // Enter chats, Escape closes, Tab stays in the game: those stay fixed
+{ let s = {}; try { s = JSON.parse(localStorage.getItem('pg.keys') || '{}') || {}; } catch (e) {} for (const [id, , d] of KEYDEF) KEY[id] = typeof s[id] === 'string' && s[id] && !KEYNO.includes(s[id]) ? s[id] : d; }
+const keyNorm = c => c.replace(/^(Shift|Control|Alt|Meta)Right$/, '$1Left'); // left and right Shift are the same key
+const keyAct = c => { c = keyNorm(c); for (const id in KEY) if (KEY[id] === c) return id; return null; };
+const keyLbl = c => !c ? '–' : c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5) : c.startsWith('Numpad') ? 'Num' + c.slice(6) : ({ ShiftLeft: 'Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', MetaLeft: 'Meta', Minus: '-', Equal: '=', Backquote: '`', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', CapsLock: 'Caps', Backspace: 'Bksp', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[c] || c;
+const K = id => keyLbl(KEY[id]);
+const held = (id, arrow) => keys.has(KEY[id]) || (keys.has(arrow) && !keyAct(arrow)); // the arrows always walk, unless given to another action
+let binding = null; // the action waiting for a new key (settings)
+function setKey(id, code) { const other = keyAct(code); if (other && other !== id) KEY[other] = KEY[id]; KEY[id] = code; try { localStorage.setItem('pg.keys', JSON.stringify(KEY)); } catch (e) {} showKeys(); }
+function showKeys() {
+  const short = id => ({ Space: '␣', ShiftLeft: '⇧' })[KEY[id]] || K(id);
+  document.querySelectorAll('#hotbar [data-a]').forEach(b => { const k = b.querySelector('.k'); if (k && KEY[b.dataset.a]) k.textContent = short(b.dataset.a); });
+  const mm = $('#mm .mmi span:last-child'); if (mm) mm.textContent = `${K('map')}: map`;
+  const fd = $('#hotbar [data-a="food"]'); if (fd) fd.title = `Eat cooked fish (${K('food')})`;
+  document.querySelectorAll('#menu [data-a]').forEach(b => { const h = b.querySelector('.hk'), id = b.dataset.a; if (!h || !KEY[id]) return; h.textContent = K(id); b.title = `${KEYDEF.find(d => d[0] === id)[1]} (${K(id)})`; });
+}
+addEventListener('keydown', e => { // while a key is being set, the next key press is the new key
+  if (!binding || typing(e)) return; e.preventDefault(); e.stopImmediatePropagation();
+  if (!KEYNO.includes(e.code)) setKey(binding, keyNorm(e.code));
+  binding = null; toggleSet(true);
+}, { capture: true });
 addEventListener('keydown', e => {
   if (typing(e)) return;
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); keys.clear(); $('#say').focus(); return; }
-  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  keys.add(e.code);
+  const a = keyAct(e.code);
+  if (e.code.startsWith('Arrow') || e.code === 'Tab' || (a && !/^(Key|Digit)/.test(KEY[a]))) e.preventDefault();
+  keys.add(keyNorm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Space') swing();
-  if (e.code === 'Digit1') useSkill(0);
-  if (e.code === 'Digit2') useSkill(1);
-  if (e.code === 'Digit3') useSkill(2);
-  if (e.code === 'Digit4') useSkill(3);
-  if (e.code === 'KeyQ') drink('hp');
-  if (e.code === 'KeyR') drink('mp');
-  if (e.code === 'Digit5') readScroll();
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dodge();
-  if (e.code === 'KeyE') { const n = nearNpc(3.6); if (n) openNpc(n); }
-  if (e.code === 'KeyK') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
-  if (e.code === 'KeyI' || e.code === 'KeyB') toggleInv();
-  if (e.code === 'KeyT') toggleTal();
-  if (e.code === 'KeyJ') toggleSkl();
-  if (e.code === 'KeyF') eat();
-  if (e.code === 'KeyH') toggleHelp();
-  if (e.code === 'KeyM') toggleMap();
-  if (e.code === 'Escape') { toggleInv(false); closePanels(null); }
-  if (e.code === 'KeyO') toggleSet();
+  if (e.code === 'Escape') { toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
+  if ((e.ctrlKey || e.metaKey) && !/^(Control|Meta)/.test(keyNorm(e.code))) return; // Ctrl+R reloads, it does not drink
+  const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge, food: eat,
+    talk: () => { const n = nearNpc(3.6); if (n) openNpc(n); }, mute: muteToggle, inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), help: () => toggleHelp(), map: () => toggleMap(), set: () => toggleSet() };
+  if (a && A[a]) A[a]();
 });
-addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('keyup', e => keys.delete(keyNorm(e.code)));
+function muteToggle() { const m = SFX.toggle(), b = $('#menu [data-a="mute"] span'); if (b) b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); }
 // ---------- virtual joystick (touch screens) ----------
 const joy = { on: false, dx: 0, dy: 0, id: null, cx: 0, cy: 0 };
 {
@@ -2090,9 +2332,10 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 // what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
-  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged }])),
+  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}) }])),
+  npcs: NPCS.filter(n => n.quest).map(n => ({ id: n.tid, x: n.x, z: n.z, quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
-  duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
+  duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
 const heroMode = () => !!NET.hero && srvWorld();
 function srvAct(o) { if (heroMode()) NET.c.publish(TOP + 'srv', JSON.stringify({ id: NET.id, t: 'act', ...o })); }
@@ -2111,7 +2354,7 @@ function applyHero(h, st, srvNow) {
   for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
-  Object.assign(quest, h.quest); Object.assign(story, h.story); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
+  Object.assign(quest, h.quest); Object.assign(story, h.story); setTq(h.tq); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
   if (Array.isArray(st)) stock = st;
   renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
@@ -2143,7 +2386,7 @@ function monMsg(o) {
       ms.forEach((m, j) => {
         if (!Array.isArray(m) || !num(m[0], 3000) || !num(m[1], 3000)) return;
         let e = c.members[j];
-        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], num(m[10], 100) ? m[10] | 0 : c.boss ? 14 : c.lv, c, true); c.members.push(e); born.add(e); }
+        if (!e) { if (!KINDS[m[7]] || c.members.length > 12) return; e = spawnEnemy(m[7], m[0], m[1], num(m[10], 100) ? m[10] | 0 : c.boss ? c.lv - 2 : c.lv, c, true); c.members.push(e); born.add(e); }
         if (e.dead) return;
         if (born.has(e)) {
           if (srv && m[6]) { e.dead = 2; removeEnemy(e); return; } // died before we got here: no loot, no corpse
@@ -2164,6 +2407,7 @@ function monMsg(o) {
     if (e.hp <= 0) killEnemy(e);
   } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
+  else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40) }); SFX.wail(); }
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
@@ -2277,14 +2521,15 @@ addEventListener('pagehide', () => { if (NET.up) NET.c.publish(TOP + 'p/' + NET.
 }
 // ---------- settings ----------
 function toggleSet(force) {
-  const el = $('#set'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'set' : null); el.style.display = on ? 'block' : 'none'; if (!on) return;
+  const el = $('#set'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'set' : null); el.style.display = on ? 'block' : 'none'; if (!on) { binding = null; return; }
+  const top = el.scrollTop;
   const tok = localStorage.getItem('pg.token');
   el.innerHTML = `<div class="ih"><b>SETTINGS</b><button data-a="close">✕</button></div>
   <label>Sound <input type="range" min="0" max="1" step=".05" value="${SFX.vol}" data-s="vol"></label>
   <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
   <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">Heroes ${['auto', '3d', 'simple'].map(m => `<button data-m3d="${m}" class="${m3dMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
-  <div class="row">View <button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button></div>
+  <div class="row">View <button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button><button data-v="fps" class="${showFps ? 'on' : ''}">Show FPS</button></div>
   <div class="sec">CHARACTER</div>
   ${!SRV ? '<div class="dim">Saved in this browser.</div>' : noCloud()
     ? `<div class="dim">Your hero is only saved in this browser. The server keeps no copy.</div>
@@ -2293,7 +2538,10 @@ function toggleSet(force) {
   <div class="row"><button data-v="cloudoff" class="${toggleSet.sure ? 'on' : ''}">${toggleSet.sure ? 'Sure? Click again to delete' : 'Delete my hero from the server'}</button></div>`}
   ${SRV ? `<div class="row"><input id="setcode" placeholder="paste a code" maxlength="40" spellcheck="false"><button data-v="load">Load</button></div><div class="cloudst dim"></div>` : ''}
   <div class="row"><button data-v="tut">Show the tips again</button><button data-v="newchar">Switch character</button></div>
-  <div class="dim keys">Keys: WASD move · Space swing · 1–4 skills · Q heal · R mana · 5 return · Shift dodge · E talk · I bag · T talents · M map · Enter chat · /help</div>`;
+  ${TOUCH() ? '' : `<div class="sec">KEYS <button data-v="keyreset">reset all</button></div>
+  <div class="kgrid">${KEYDEF.map(([id, n]) => `<div class="kr"><span>${n}</span><button data-key="${id}" class="${binding === id ? 'on' : ''}">${binding === id ? 'press a key…' : K(id)}</button></div>`).join('')}</div>
+  <div class="dim keys">Click a key, then press the new one (Esc cancels). A key that is taken swaps places. Enter chats, Esc closes, Tab stays put, the arrows also walk.</div>`}`;
+  el.scrollTop = top;
 }
 {
   const el = $('#set');
@@ -2303,7 +2551,10 @@ function toggleSet(force) {
     if (b.dataset.q) { setQuality(b.dataset.q); toast(`Graphics: ${b.dataset.q}`); }
     if (b.dataset.m3d) { setModels(b.dataset.m3d); toast(`Heroes: ${b.dataset.m3d}`); }
     const v = b.dataset.v;
-    if (v === 'mute') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
+    if (v === 'mute') muteToggle();
+    if (v === 'fps') { showFps = !showFps; document.body.classList.toggle('fps', showFps); try { localStorage.setItem('pg.fps', showFps ? '1' : '0'); } catch (e) {} }
+    if (b.dataset.key) { binding = binding === b.dataset.key ? null : b.dataset.key; b.blur(); }
+    if (v === 'keyreset') { for (const [id, , d] of KEYDEF) KEY[id] = d; try { localStorage.removeItem('pg.keys'); } catch (e) {} showKeys(); toast('Keys reset'); }
     if (v === 'load') return cloudLoad($('#setcode').value);
     if (v === 'cloudoff') { if (!toggleSet.sure) { toggleSet.sure = true; clearTimeout(toggleSet.sureT); toggleSet.sureT = setTimeout(() => { toggleSet.sure = false; if ($('#set').style.display === 'block') toggleSet(true); }, 8000); return toggleSet(true); } toggleSet.sure = false; return cloudDelete(); }
     if (v === 'cloudon') { localStorage.removeItem('pg.nocloud'); save.cloudT = 0; save(); toggleSet(true); return setCloud('Saving on the server again'); }
@@ -2319,22 +2570,22 @@ const TOUCH = () => matchMedia('(pointer:coarse)').matches;
 // ---------- help (H or ?): every key and button, and what there is to do
 function helpHTML() {
   const t = TOUCH(), S = CLASSES[cls].skills, row = (k, d) => `<div class="hr"><b>${k}</b><span>${d}</span></div>`;
-  const keys = t ? [['stick', 'walk'], ['tap', 'fight a monster, talk to a villager, work a spot, pick up loot'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['!', 'healing draught · blue ! mana'], ['♨', 'eat cooked food'], ['§', 'Scroll of Return: a portal home and back'], ['»', 'dodge'], ['▣ ✦ ⚒ ◎', 'bag · talents · skills · world map'], ['⚙', 'settings, your save code, quality']]
-    : [['WASD / click', 'walk'], ['click / Space', 'fight (Space swings at what is near)'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['Q · R', 'healing draught · mana draught'], ['F', 'eat cooked food'], ['5', 'Scroll of Return: a portal home and back'], ['Shift', 'dodge'], ['E', 'talk to a villager'], ['I · T · J · M', 'bag · talents · skills · world map'], ['O', 'settings, your save code, quality'], ['Enter', 'chat'], ['- / +', 'zoom']];
+  const keys = t ? [['stick', 'walk'], ['tap', 'fight a monster, talk to a villager, work a spot, pick up loot'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['!', 'healing draught · blue ! mana'], ['♨', 'eat cooked food'], ['§', 'Scroll of Return: a portal home and back'], ['»', 'dodge'], ['☰', 'menu: bag ▣ · talents ✦ · skills ⚒ · help ? · world map ◎ · sound ♪ · settings ⚙'], ['bag', 'tap an item to see it, tap again to wear it, hold to sell it (rare and up: at a shop)']]
+    : [[`${K('up')}${K('left')}${K('down')}${K('right')} / click`, 'walk'], [`click / ${K('swing')}`, `fight (${K('swing')} swings at what is near)`], [`${K('s1')} ${K('s2')} ${K('s3')} ${K('s4')}`, `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], [`${K('hp')} · ${K('mp')}`, 'healing draught · mana draught'], [K('food'), 'eat cooked food'], [K('ret'), 'Scroll of Return: a portal home and back'], [K('dodge'), 'dodge'], [K('talk'), 'talk to a villager'], [`${K('inv')} · ${K('tal')} · ${K('skl')} · ${K('map')}`, 'bag · talents · skills · world map'], [K('set'), 'settings, your save code, quality, your own keys'], ['Enter', 'chat'], [`${K('zout')} / ${K('zin')}`, 'zoom']];
   return `<div class="sec">${t ? 'BUTTONS' : 'KEYS'}</div>${keys.map(([k, d]) => row(k, d)).join('')}<div class="sec">WHAT TO DO</div>` +
     row('fight', 'Monster camps outside the village; the further out, the stronger. Sheriff Thomas pays bounties.') + row('gear', 'Monsters drop gear and class sets; Armsmaster Godric sells sets of your class.') +
     row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('Greywood', 'The road west leads through a gate to Greywood (monster level 10–20).') + row('save', 'Online, the realm keeps your hero. Your save code is under settings.');
 }
 function toggleHelp(force) { const el = $('#help'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'help' : null); el.style.display = on ? 'block' : 'none'; if (on) $('#helplist').innerHTML = helpHTML(); }
 const TUT = [
-  { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : 'Walk with WASD, or click the ground.', done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
-  { t: () => 'Talk to Sheriff Thomas (the ! on the plaza): tap him or press E.', done: () => quest.state !== 'none' || lvl >= 5 },
-  { t: () => cls === 'poach' ? (matchMedia('(pointer:coarse)').matches ? `Leave the village and fight. Tap a monster to shoot it; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.` : `Leave the village and fight. Click a monster to shoot it, or hold the right mouse button to shoot where you aim. ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`) : `Leave the village and fight. Click a monster or press Space; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`, done: () => kills > 0 },
-  { t: () => 'Monsters drop gear. Open your bag (I or ▣) to wear it; red ! potions heal (Q).', done: () => $('#inv').style.display === 'block' || kills > 4 },
-  { t: () => 'Every level gives a talent point (T or ✦). Storyteller Sophia has a story when you reach level 4.', done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
+  { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : `Walk with ${K('up')}${K('left')}${K('down')}${K('right')}, or click the ground.`, done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
+  { t: () => `Talk to Sheriff Thomas (the ! on the plaza): ${TOUCH() ? 'tap him' : `click him or press ${K('talk')}`}.`, done: () => quest.state !== 'none' || lvl >= 5 },
+  { t: () => cls === 'poach' ? (matchMedia('(pointer:coarse)').matches ? `Leave the village and fight. Tap a monster to shoot it; ${CLASSES[cls].skills[0].n} and ${CLASSES[cls].skills[1].n} are the buttons next to the big one.` : `Leave the village and fight. Click a monster to shoot it, or hold the right mouse button to shoot where you aim. ${CLASSES[cls].skills[0].n} is on ${K('s1')}, ${CLASSES[cls].skills[1].n} on ${K('s2')}.`) : `Leave the village and fight. Click a monster or press ${K('swing')}; ${CLASSES[cls].skills[0].n} is on ${K('s1')}, ${CLASSES[cls].skills[1].n} on ${K('s2')}.`, done: () => kills > 0 },
+  { t: () => TOUCH() ? 'Monsters drop gear. Open your bag (☰ then ▣) to wear it; the red ! potion heals.' : `Monsters drop gear. Open your bag (${K('inv')} or ▣) to wear it; red ! potions heal (${K('hp')}).`, done: () => $('#inv').style.display === 'grid' || kills > 4 },
+  { t: () => `Every level gives a talent point (${TOUCH() ? '☰ then ✦' : `${K('tal')} or ✦`}). Storyteller Sophia has a story when you reach level 4.`, done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
   // skills: these come after the fighting tips, also for heroes past level 6
-  { t: () => `Out in the wild you can gather: ${TOUCH() ? 'tap' : 'click'} a peat bank, herb patch, snare run or fishing spot. Your skills are under ${TOUCH() ? '⚒' : 'J (⚒)'}.`, done: () => ['dig', 'forage', 'trap', 'fish'].some(k => sk[k] > 0) },
-  { t: () => `Cook fish at the fire on the village green (${TOUCH() ? 'tap' : 'click'} it). Cooked food heals you slowly, even in a fight: ${TOUCH() ? 'the ♨ button' : 'press F'}.`, done: () => sk.cook > 0 },
+  { t: () => `Out in the wild you can gather: ${TOUCH() ? 'tap' : 'click'} a peat bank, herb patch, snare run or fishing spot. Your skills are under ${TOUCH() ? '☰ then ⚒' : `${K('skl')} (⚒)`}.`, done: () => ['dig', 'forage', 'trap', 'fish'].some(k => sk[k] > 0) },
+  { t: () => `Cook fish at the fire on the village green (${TOUCH() ? 'tap' : 'click'} it). Cooked food heals you slowly, even in a fight: ${TOUCH() ? 'the ♨ button' : `press ${K('food')}`}.`, done: () => sk.cook > 0 },
   { t: () => 'Brew draughts at Healer Helen and forge at Armsmaster Godric with what you gather. When you are ready, the road west leads to Greywood.', done: () => sk.brew > 0 || sk.smith > 0 || AREA !== '0_0' },
 ];
 const TUT_SKILLS = 5; // the first skills tip
@@ -2374,7 +2625,7 @@ const nearNpc = m => { let best = null, bd = m; for (const n of NPCS) { const d 
 let zoom = 1, zoomT = 1; const CAM_H = 19, CAM_B = 10; // camera height and distance behind the hero at zoom 1
 const setZoom = z => { zoomT = clamp(z, .55, 1.6); };
 addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log,#help,#skl')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
-addEventListener('keydown', e => { if (e.code === 'Minus') setZoom(zoomT * 1.15); if (e.code === 'Equal') setZoom(zoomT / 1.15); });
+addEventListener('keydown', e => { if (typing(e)) return; const a = keyAct(e.code); if (a === 'zout') setZoom(zoomT * 1.15); if (a === 'zin') setZoom(zoomT / 1.15); });
 const touches = new Map(); let pinch0 = 0, pinchZ = 1;
 addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || e.target !== cv) return; touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); pinchZ = zoomT; } });
 addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, e); if (touches.size === 2 && pinch0) { const [a, b] = [...touches.values()]; setZoom(pinchZ * pinch0 / Math.max(20, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))); moveTarget = null; } });
@@ -2413,7 +2664,9 @@ cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') aimXY
 const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = false; if (ev.type === 'pointercancel') rightHeld = mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, help: () => toggleHelp(), ret: readScroll, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); if (b.dataset.a === 'menu') { $('#menu').classList.toggle('open'); return; } if (b.closest('#menu')) $('#menu').classList.remove('open'); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, help: () => toggleHelp(), ret: readScroll, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: muteToggle })[b.dataset.a](); }));
+addEventListener('pointerdown', ev => { if (!ev.target.closest('#menu')) $('#menu').classList.remove('open'); }, { capture: true }); // the touch menu folds away on any other tap
+showKeys();
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0, campT = 0, saveT = 0;
@@ -2447,10 +2700,29 @@ function slamAt(ex, ez, rr, dmg, src, king, e) {
   ring(ex, ez, rr, 0xff5030, 1.1, 0); ring(ex, ez, rr / 2, 0xff5030, 1.1, 0);
   setTimeout(() => { if (e && e.dead) return; if (Math.hypot(player.x - ex, player.z - ez) < 40) { shake = king ? .8 : .5; SFX.slam(); buzz(70); } flattenGrass(ex, ez, rr + .4); emit(ex, .3, ez, { n: king ? 260 : 160, color: [.7, .65, .5], size: 18, life: .8, speed: king ? 8 : 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < rr + .2) hurtPlayer(dmg, src); }, 1100);
 }
+// a boss's cone (the Basilisk Queen's stony gaze, the Wyvern Lord's fire breath): it stops, marks the ground ahead, then it lands
+function bossCone(e) {
+  const C = KINDS[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
+  const o = { t: 'cn', x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name };
+  coneAt(o, e); netPub(o); return 0;
+}
+function coneAt(o, e) {
+  const g = new THREE.CircleGeometry(o.r, 24, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .32, depthWrite: false }));
+  m.position.set(o.x, (ATILE || o.x > 500 ? 0 : heightAt(o.x, o.z)) + .08, o.z); m.rotation.y = o.a + Math.PI; scene.add(m);
+  setTimeout(() => {
+    scene.remove(m); g.dispose(); m.material.dispose(); if (e && e.dead) return;
+    const dx = player.x - o.x, dz = player.z - o.z, dd = Math.hypot(dx, dz), da = Math.abs(((Math.atan2(dx, dz) - o.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    emit(o.x + Math.sin(o.a) * o.r * .5, .8, o.z + Math.cos(o.a) * o.r * .5, { n: 120, color: o.d ? [1, .5, .15] : [1, .9, .4], size: 18, life: .7, speed: 5 });
+    if (player.dead || dd > o.r || (dd > 1 && da > o.h)) return;
+    if (o.sl) { player.slowT = now + o.sl; toast(`${o.s}'s gaze turns your legs to stone!`); emit(player.x, 1, player.z, { n: 30, color: [.7, .7, .6], size: 12, life: .6, speed: 2 }); }
+    if (o.d) { log(`${o.s} breathes fire on you!`, 'dmg-in'); hurtPlayer(o.d, o.s); }
+  }, o.w * 1000);
+}
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, reach = king ? 5 : 3.4;
   if (big && d < reach && now > e.slamCd) {
-    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = king ? 4.6 : 3.2, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : 'a ' + e.name;
+    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = king ? 4.6 : 3.2, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : aName(e.name);
     slamAt(e.x, e.z, rr, dmg, src, king, e); netPub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: rr, d: dmg, s: src, k: king ? 1 : 0 });
     return 0;
   }
@@ -2459,8 +2731,8 @@ function enemyAttack(e, d, T) {
     e.cd = now + 1.3; e.atkT = now + .3; const gh = e.ghost;
     setTimeout(() => {
       if (e.dead) return;
-      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), 'a ' + e.name); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
-      else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
+      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name)); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
+      else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
     }, 280);
   }
   return 0;
@@ -2470,8 +2742,8 @@ function update(dt) {
   // player movement
   let mx = 0, mz = 0;
   if (!player.dead) {
-    if (keys.has('KeyW') || keys.has('ArrowUp')) mz--; if (keys.has('KeyS') || keys.has('ArrowDown')) mz++;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) mx--; if (keys.has('KeyD') || keys.has('ArrowRight')) mx++;
+    if (held('up', 'ArrowUp')) mz--; if (held('down', 'ArrowDown')) mz++;
+    if (held('left', 'ArrowLeft')) mx--; if (held('right', 'ArrowRight')) mx++;
     if (mx || mz) { moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
     if (rightHeld && cls === 'poach') basicShot(cursorDir());
     if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
@@ -2488,7 +2760,7 @@ function update(dt) {
   if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ; }
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) : 0;
+  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
@@ -2509,7 +2781,7 @@ function update(dt) {
   const town = inTown(player.x, player.z);
   lightTick(); netTick(dt); wispTick(dt); trapTick(); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
   if (!player.dead && now > tpCool && !channel && !player.leap) {
-    for (const [E, N, D, nm] of [[ENT, ENTN, DUN, 'The Undercroft'], [ENT2, ENTN2, DUN2, 'The Sunken Chapel']]) {
+    for (const [E, N, D, nm] of [[ENT, ENTN, DUN, TDUN ? TDUN.n : 'The Undercroft'], [ENT2, ENTN2, DUN2, 'The Sunken Chapel']]) {
       if (!inDun(player.x) && Math.hypot(player.x - E.tx, player.z - E.tz) < 1.2) { tpCool = now + 1.5; teleport(D.exit.x, D.exit.z + 3.5); log(`You go down the stairs into ${nm}…`, 'sys'); break; }
       if (inDun(player.x) && dunOf(player.x) === D && Math.hypot(player.x - D.exit.x, player.z - D.exit.z) < 1.1) { tpCool = now + 1.5; teleport(E.x - N.x * 3.6, E.z - N.z * 3.6); log('You climb back up into the night air.', 'sys'); break; }
     }
@@ -2517,7 +2789,8 @@ function update(dt) {
   if (!player.dead && !channel && !player.leap && !inDun(player.x)) for (const G of GATES) {
     const d = Math.hypot(player.x - G.x, player.z - G.z), p = d < 30 && project(G.x, heightAt(G.x, G.z) + 4.4, G.z);
     G.label.style.display = p && p.vis ? '' : 'none'; if (p) { G.label.style.left = p.x + 'px'; G.label.style.top = p.y + 'px'; }
-    if (d < 1.7) travel(G.to, G.tx, G.tz, G.n);
+    if (d < 1.7 && G.open) travel(G.to, G.tx, G.tz, G.n);
+    else if (d < 3.4 && !G.open && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} is not open yet`); }
   }
   if (town && R() < dt * .35) SFX.note();
   if (envDun && R() < dt * .5) SFX.drip();
@@ -2542,7 +2815,8 @@ function update(dt) {
       e.x = lerp(e.x, px, k); e.z = lerp(e.z, pz, k); if (Math.hypot(px - e.x, pz - e.z) > 12) { e.x = px; e.z = pz; }
       e.pspd = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3);
     } else {
-    if (e.state === 'idle') {
+    if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null, hd);
+    else if (e.state === 'idle') {
       const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null;
       if (T0 && (T0.lv - e.lv < 6 || Math.hypot(T0.x - e.x, T0.z - e.z) < KINDS[e.kind].aggro * .5)) { e.tg = T0.id; aggro(e); }
       else {
@@ -2555,7 +2829,7 @@ function update(dt) {
       let T = playerById(e.tg); if (!T) { T = nearestPlayer(e.x, e.z, 22); if (T) e.tg = T.id; }
       const leash = e.kind === 'king' ? !T || Math.hypot(T.x - ARENA.x, T.z - ARENA.z) > ARENA.r + 9 : hd > 28;
       if (!T || leash) { e.state = 'return'; e.tg = null; }
-      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else spd = enemyAttack(e, d, T); }
+      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else if (KINDS[e.kind].cone && e.boss && now > (e.coneT ??= now + KINDS[e.kind].cone.every * .6)) spd = bossCone(e); else spd = enemyAttack(e, d, T); }
     }
     if (e.state === 'return') {
       const rx = e.hx - e.x, rz = e.hz - e.z;
@@ -2673,13 +2947,13 @@ function renderReflection() {
 }
 function hud() {
   const t = (aimEnemy && !aimEnemy.dead && aimEnemy) || (chase && !chase.dead && chase) || (lastHit && !lastHit.dead && now - lastHitT < 6 && lastHit);
-  $('#party').innerHTML = frameHTML(player.name, player.hp, player.maxHp, player.mp, player.maxMp, `<b style="margin-left:0;text-align:left">${lvl} · <span style="color:#e8c060">${gold}g</span></b>`) +
+  $('#party').innerHTML = frameHTML(player.name, player.hp, player.maxHp, player.mp, player.maxMp, `<b style="margin-left:0;text-align:left">${lvl} · <span style="color:#e8c060">${gold}g</span></b>`, lvl >= MAXLV ? 1 : xp / xpNeed(), 'me') +
     (NET.pid ? [...NET.peers.values()].filter(P => P.pid === NET.pid).map(P => frameHTML(`<span style="color:#8fe08f">${P.nm} · ${P.lv || 1}</span>`, Math.round(P.hp * 100), 100, 0, 0)).join('') : '') +
-    (t ? frameHTML(`<span style="color:${lvCol(t.lv)}">${t.name} · ${t.lv}</span>`, Math.max(0, t.hp), t.maxHp, 0, 0) : '');
+    (t ? frameHTML(`<span style="color:${lvCol(t.lv)}">${t.name} · ${t.lv}</span>`, Math.max(0, t.hp), t.maxHp, 0, 0, 0, undefined, 'tg') : '');
   $('#xpt').textContent = lvl >= MAXLV ? `LV ${lvl} · max level` : `LV ${lvl} · ${xp.toLocaleString('en')} / ${xpNeed().toLocaleString('en')} XP`;
   $('.xpbar i').style.width = (lvl >= MAXLV ? 100 : xp / xpNeed() * 100) + '%';
   $('#coords').textContent = zoneInfo(zoneI).n;
-  if (!hud.mt || now - hud.mt > .1) { hud.mt = now; minimap(); if ($('#wmap').style.display === 'flex') worldMap(); }
+  if (!hud.mt || now - hud.mt > .1) { hud.mt = now; minimap(); $('#menutog').classList.toggle('new', !!$('#menu .new')); if ($('#wmap').style.display === 'flex') worldMap(); }
   const pp = project(player.x, -.2, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = player.name; pLabel.style.display = player.dead ? 'none' : '';
   if (now < (meBub.t || 0)) { const bp = project(player.x, 3.6, player.z); meBub.style.left = bp.x + 'px'; meBub.style.top = bp.y + 'px'; meBub.style.display = ''; } else meBub.style.display = 'none';
   for (const e of enemies) {
@@ -2693,17 +2967,20 @@ function hud() {
     const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : 3.1, n.z);
     n.label.style.left = p.x + 'px'; n.label.style.top = p.y + 'px'; n.label.style.display = p.vis && d < 40 ? '' : 'none';
     if (n.id === 'jelte') { const m = n.label.firstChild; if (m.textContent !== mk) m.textContent = mk; m.style.color = mc; }
+    if (n.quest) { const T = tq[tqKey(n)], m = n.label.firstChild, k = !T ? (lvl >= n.quest.lv ? '!' : '') : T.s === 'paid' ? '' : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = T && T.s === 'active' ? '#8a8a8a' : '#ffd84a'; }
     if (n.id === 'trijntje') { const S0 = STORY[story.i], m = n.label.firstChild, k = !S0 ? '' : story.state === 'none' ? (lvl >= S0.lv ? '!' : '') : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = story.state === 'active' ? '#8a8a8a' : '#ffd84a'; }
   }
   const near = !talkTo && !player.dead && nearNpc(3.6), pr = $('#prompt');
-  const ptxt = near ? `E · Talk to ${near.name}` : portal && portal.b && Math.hypot(player.x - 4, player.z - 6.5) < 4 ? 'Step into the portal to return' : channel ? 'Reading the Scroll of Return…' : '';
+  const ptxt = near ? (TOUCH() ? `Tap ${near.name} to talk` : `${K('talk')} · Talk to ${near.name}`) : portal && portal.b && Math.hypot(player.x - 4, player.z - 6.5) < 4 ? 'Step into the portal to return' : channel ? 'Reading the Scroll of Return…' : '';
   if (pr.textContent !== ptxt) { pr.textContent = ptxt; pr.style.display = ptxt ? 'block' : 'none'; }
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });
   $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
-let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto';
+let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto', showFps = false;
+try { showFps = localStorage.getItem('pg.fps') === '1'; } catch (e) {}
+document.body.classList.toggle('fps', showFps); // the FPS line: off unless the player turns it on (settings)
 try { qMode = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
 function setQuality(m) {
   qMode = m; try { localStorage.setItem('pg.q', m); } catch (e) {}
@@ -2742,21 +3019,27 @@ function frame() {
   const inv = $('#inv');
   const hit = ev => ev.target.closest('.is');
   const itOf = el => el.dataset.w === 'bag' ? bag[+el.dataset.i] : gear[el.dataset.i];
-  inv.addEventListener('pointermove', ev => { const el = hit(ev); const it = el && itOf(el); if (it) showTip(it, ev.clientX, ev.clientY, el.dataset.w); else hideTip(); });
-  inv.addEventListener('pointerleave', hideTip);
-  let lastTap = { el: null, t: 0 };
+  inv.addEventListener('pointermove', ev => { if (ev.pointerType === 'touch') return; const el = hit(ev); const it = el && itOf(el); if (it) showTip(it, ev.clientX, ev.clientY, el.dataset.w); else hideTip(); });
+  inv.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); }); // a finger 'leaves' as it lifts: keep its tooltip
+  let lastTap = { it: null, t: 0 }, hold = null; const HOLD_MS = 650;
   inv.addEventListener('pointerdown', ev => {
-    ev.stopPropagation(); const el = hit(ev); if (!el) { if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
-    const it = itOf(el); if (!it) return;
-    if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts
-      if (lastTap.el !== el || performance.now() - lastTap.t > 1500) { lastTap = { el, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
-      lastTap = { el: null, t: 0 };
+    ev.stopPropagation(); const el = hit(ev); if (!el) { hideTip(); if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
+    const it = itOf(el); if (!it) { hideTip(); return; }
+    if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts, holding a bag item sells it
+      if (el.dataset.w === 'bag' && shopOpen !== 'kist' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
+      if (lastTap.it !== it || performance.now() - lastTap.t > 1500) { lastTap = { it, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
+      endHold();
+      lastTap = { it: null, t: 0 };
     }
     if (el.dataset.w === 'bag' && shopOpen === 'kist') { stashPut(+el.dataset.i); return; }
     if (el.dataset.w === 'bag' && (ev.button === 2 || shopOpen)) { sell(+el.dataset.i); return; }
     el.dataset.w === 'bag' ? equip(+el.dataset.i) : unequip(el.dataset.i);
   });
   inv.addEventListener('contextmenu', e => e.preventDefault());
+  // holding a bag item (touch) sells it: timed on the finger's own clock, so a slow frame never turns a tap into a sale
+  const endHold = () => { if (hold) hold.el.classList.remove('hold'); hold = null; };
+  inv.addEventListener('pointerup', ev => { const H = hold; endHold(); if (H && ev.timeStamp - H.t >= HOLD_MS && bag[H.i] === H.it) { lastTap = { it: null, t: 0 }; buzz(25); sell(H.i); } });
+  inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
@@ -2764,10 +3047,10 @@ function frame() {
     if (row && !b && ev.pointerType === 'touch') { const it = stock[+row.dataset.stock]; if (it) showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); }
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[it.t - 1]); }
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s);
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq);
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
-  npc.addEventListener('pointerleave', hideTip);
+  npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
   $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
   $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.a === 'allm') { renderSkl.all = !renderSkl.all; renderSkl(); } else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
@@ -2783,11 +3066,11 @@ player.h.g.rotation.y = player.face;
 camera.position.set(player.x, heightAt(player.x, player.z) + CAM_H * camFit, player.z + CAM_B * camFit);
 toast('WYVERN ME CRAZY');
 log('Welcome to Millbrook. The Bestiary remembers every name.', 'sys');
-log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to talk. Every button: ? (menu).' : 'WASD or click to walk, click a monster to fight, E to talk. Every key: H.', 'sys');
+log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to talk. Every button: ☰ then ?.' : `${K('up')}${K('left')}${K('down')}${K('right')} or click to walk, click a monster to fight, ${K('talk')} to talk. Every key: ${K('help')}; change them under settings (${K('set')}).`, 'sys');
 if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sys');
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
-const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? 'the ⚒ button' : 'press J'}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
+const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'Open ☰, then ⚒.' : `Press ${K('skl')}.`}`, 'sys'); }, 2500); };
 MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
 startScreen();

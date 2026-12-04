@@ -19,8 +19,8 @@ const puppeteer = require('puppeteer-core'), fs = require('fs'), path = require(
     console.log(ar, 'v', d.v, 'camps', d.camps.length, 'blockers', d.blockers.length, 'nodes', d.nodes.length);
     return d;
   };
-  const main = await dump('0_0'); delete main.ar; main.areas = {};
-  for (const id of ids) { const d = await dump(id); main.areas[id] = { v: d.v, edge: d.edge, camps: d.camps, blockers: d.blockers, nodes: d.nodes }; }
+  const main = await dump('0_0'); delete main.ar; delete main.npcs; main.areas = {}; // (Millbrook's villagers have no tile tasks)
+  for (const id of ids) { const d = await dump(id); main.areas[id] = { v: d.v, edge: d.edge, camps: d.camps, blockers: d.blockers, nodes: d.nodes, ...(d.npcs.length ? { npcs: d.npcs } : {}), ...(d.duns.length ? { duns: d.duns } : {}) }; }
   fs.writeFileSync(out, JSON.stringify(main));
   console.log('written', out, JSON.stringify(main).length, 'bytes');
   await b.close();

@@ -52,6 +52,17 @@ function loadTier(c, t) {
 const rigs = new Set();
 
 
+
+const props = new Map();
+export function propModel(m) {
+  if (typeof m !== 'string' || !/^[\w-]+$/.test(m)) return Promise.resolve(null);
+  if (!props.has(m)) props.set(m, get(m).then(G => { if (!G) return null;
+    G.scene.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, .06); o.castShadow = o.receiveShadow = true; } });
+    return G.scene; }));
+  return props.get(m).then(s => s && s.clone(true));
+}
+
+
 function toLambert(m, glow) {
 
   const L = new THREE.MeshLambertMaterial({ map: m.map, color: 0xffffff, transparent: m.transparent, alphaTest: m.alphaTest || (m.transparent ? .5 : 0), side: m.side, emissive: m.emissiveMap ? new THREE.Color(1, 1, 1) : new THREE.Color(glow, glow, glow), emissiveMap: m.emissiveMap || m.map });
