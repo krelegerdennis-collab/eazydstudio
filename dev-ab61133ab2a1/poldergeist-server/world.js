@@ -45,7 +45,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
 
   // ---- players, from their presence messages
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
-  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players }) : null;
+  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: W.nodes || [] }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);

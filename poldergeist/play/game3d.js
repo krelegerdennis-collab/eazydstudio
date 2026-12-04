@@ -811,6 +811,112 @@ DUN.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c === 'B') CAMPS.push({ x, z, lv: 13, kinds: ['turfgraver'], active: false, respawn: 0, members: [], boss: true, dun: true });
   else CAMPS.push({ x, z, lv: Math.round(9 + j / DUN.map.length * 3), kinds: [['veenlijk', 'veenlijk', 'drowned'], ['witte', 'veenlijk', 'ghost'], ['drowned', 'drowned', 'veenlijk', 'ghost']][(i + j) % 3], active: false, respawn: 0, members: [], dun: true });
 }));
+// ---------- gathering spots: peat banks, herb patches and snare runs, tier by zone (the same for everyone: the server has them in world.json)
+const NODES = [];
+{
+  const S2 = mulberry(4242), TIERS = [['peat', 'herb1', 'snare1'], ['iron', 'herb2', 'snare2'], ['deep', 'herb3', 'snare3']];
+  for (let k = 0; k < 4000 && NODES.length < 66; k++) {
+    const a = S2() * 6.28, r = 34 + S2() * (EDGE - 40), x = Math.cos(a) * r, z = Math.sin(a) * r, tier = r < 74 ? 0 : r < 122 ? 1 : 2;
+    if (!okSpot(x, z, 1.2) || NODES.some(N => Math.hypot(N.x - x, N.z - z) < 9)) continue;
+    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [9, 7, 6][tier]) continue;
+    NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
+  }
+  const M = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0x000000 });
+  const LOOK = {
+    dig: [[0x4a3424, 0x2a1c12], [0x6a3a1e, 0xc0602a], [0x1c1e26, 0x6a8ad0]],
+    forage: [[0x3a6a2a, 0xffb040], [0x3a5a4a, 0xd8eef8], [0x2a2a3a, 0xb070ff]],
+    trap: [[0x3e3a24, 0xc8a070], [0x3a3220, 0xe8803a], [0x26261c, 0x5ad0a0]],
+  };
+  for (const N of NODES) {
+    const g = new THREE.Group(), tier = N.T.lv >= 20 ? 2 : N.T.lv >= 10 ? 1 : 0, [c0, c1] = LOOK[N.T.sk][tier], glow = tier === 2 ? c1 : 0;
+    if (N.T.sk === 'dig') { // a cut bank of peat with a heap of sods, or a rusty bog with stones, or black rock with a blue glint
+      const bank = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.25, .55, 7), M(c0)); bank.position.y = .2; g.add(bank);
+      for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.38, .2, .24), M(i % 2 ? c0 : c1, i % 2 ? 0 : glow)); b.position.set(Math.cos(i * 1.7) * .55, .55 + (i % 2) * .12, Math.sin(i * 1.7) * .55); b.rotation.y = i; g.add(b); }
+    } else if (N.T.sk === 'forage') { // a low bush full of flowers
+      for (let i = 0; i < 5; i++) { const b = new THREE.Mesh(new THREE.IcosahedronGeometry(.42 + (i % 2) * .1, 0), M(c0)); b.position.set(Math.cos(i * 1.26) * .45, .3, Math.sin(i * 1.26) * .45); g.add(b); }
+      for (let i = 0; i < 9; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(.09, 5, 4), M(c1, tier ? c1 : 0)); f.position.set(Math.cos(i * 2.4) * .6, .55 + (i % 3) * .1, Math.sin(i * 2.4) * .6); g.add(f); }
+    } else { // a beaten run through the grass with a stake and a snare
+      const run = new THREE.Mesh(new THREE.CylinderGeometry(.75, .75, .04, 10), M(c0)); run.position.y = .03; g.add(run);
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .8, 5), M(0x5a4028)); st.position.set(.3, .4, 0); g.add(st);
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(.2, .025, 4, 10), M(c1, glow)); loop.position.set(-.05, .25, 0); loop.rotation.y = Math.PI / 2; g.add(loop);
+      for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(.12, .3, 4), M(c1, glow)); t.position.set(-.5 + i * .25, .1, .5); t.rotation.z = 1.4; g.add(t); }
+    }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    g.position.set(N.x, heightAt(N.x, N.z), N.z); g.rotation.y = N.i * 2.3; scene.add(g); N.g = g;
+  }
+}
+// numbers from a save or the server, only known keys, clamped
+function setNums(dst, src, keys, max) { for (const k in dst) delete dst[k]; for (const k of keys) { const v = src && src[k]; if (Number.isFinite(v) && v > 0) dst[k] = Math.min(max, Math.round(v)); } }
+const skLv = id => RU.skillLv(sk[id]);
+function gainSkill(id, n) {
+  const before = skLv(id); sk[id] = Math.min(RU.SKILL_XP_MAX, (sk[id] || 0) + n); const L = skLv(id);
+  if (L > before) { banner(`${RU.SKILLS[id].n.toUpperCase()} LEVEL ${L}`, RU.SKILLS[id].d); SFX.level(); buzz([30, 30, 30]); log(`Your ${RU.SKILLS[id].n} is now level ${L}.`, 'sys'); ring(player.x, player.z, .5, 0x8ae05a, .8, 5); }
+  renderSkl();
+}
+// working a gathering spot: walk there, work for a few seconds (the swing animation), get materials and XP, repeat until it is used up
+let work = null;
+function startWork(N) {
+  if (player.dead) return;
+  const T = N.T; if (skLv(T.sk) < T.lv) { toast(`You need ${RU.SKILLS[T.sk].n} level ${T.lv} for the ${T.n}`); SFX.clank(); return; }
+  if (N.u <= 0 && now < N.back) { toast(`The ${T.n} needs ${Math.ceil(N.back - now)}s to grow back`); return; }
+  if (N.u <= 0) N.u = T.uses;
+  work = { N, t: 0, beat: 0 }; moveTarget = null; chase = null; channel = null;
+}
+function workTick(dt) {
+  const N = work.N; player.face = Math.atan2(N.x - player.x, N.z - player.z); work.t += dt; work.beat -= dt;
+  if (work.beat <= 0) { work.beat = .75; player.swingT = now; player.swingHit = true; SFX.swing(); emit(N.x, .5, N.z, { n: 8, color: N.T.sk === 'forage' ? [.5, .8, .3] : N.T.sk === 'dig' ? [.35, .25, .15] : [.7, .6, .4], size: 9, life: .5, speed: 1.5, vy: 1.5 }); }
+  if (work.t < N.T.t) return;
+  N.u--; if (N.u <= 0) N.back = now + N.T.back;
+  if (heroMode()) srvAct({ a: 'gather', n: N.i }); else gotMats(N.i, RU.gatherRoll(R, N.type), N.T.sk, RU.skillGain(N.T.sk, cls, N.T.xp));
+  if (N.u > 0) { work.t = 0; } else { work = null; log(`The ${N.T.n} is used up for now.`, 'sys'); }
+}
+function gotMats(n, got, skId, gxp) {
+  const N = NODES[n], names = [];
+  for (const m in got) { if (!RU.MATS[m]) continue; mats[m] = Math.min(RU.MAT_MAX, (mats[m] || 0) + got[m]); names.push(`${got[m]} ${RU.MATS[m].n}`); }
+  if (names.length) { log(`You gather ${names.join(' and ')}. +${gxp} ${RU.SKILLS[skId].n} XP`, 'loot'); dmgText(player.x, 2.8, player.z, '+' + names.join(', '), RU.MATS[Object.keys(got)[0]].css); SFX.pickup(); }
+  if (RU.SKILLS[skId]) gainSkill(skId, gxp); save();
+}
+// the spots near you: a name tag on the nearest, a used-up spot sinks a little
+function nodeTick() {
+  let best = null, bd = 9;
+  for (const N of NODES) {
+    const d = Math.hypot(N.x - player.x, N.z - player.z); if (d > 60) continue;
+    const used = N.u <= 0 && now < N.back; if (N.used !== used) { N.used = used; N.g.scale.setScalar(used ? .55 : 1); }
+    if (d < bd) { bd = d; best = N; }
+  }
+  const el = nodeTick.el ||= Object.assign(document.createElement('div'), { className: 'lbl node' }); if (!el.parentNode) $('#labels').appendChild(el);
+  if (!best) { el.style.display = 'none'; return; }
+  const T = best.T, ok = skLv(T.sk) >= T.lv, p = project(best.x, heightAt(best.x, best.z) + 1.5, best.z);
+  const html = `${T.n}<small>${ok ? (best.used ? `grows back in ${Math.ceil(best.back - now)}s` : `${RU.SKILLS[T.sk].n} · click to work`) : `needs ${RU.SKILLS[T.sk].n} level ${T.lv}`}</small>`; if (el.innerHTML !== html) el.innerHTML = html;
+  el.style.color = ok ? '#c8e8a0' : '#ff8a6a'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.display = p.vis ? '' : 'none';
+}
+// ---------- skills panel (J): levels, XP and the materials pouch
+function renderSkl() {
+  const el = $('#skllist'); if (!el) return;
+  el.innerHTML = RU.SKILL_IDS.map(id => { const S1 = RU.SKILLS[id], L = skLv(id), base = RU.skillXpAt(L), need = L >= RU.SKILL_MAX ? 1 : RU.skillNeed(L), have = L >= RU.SKILL_MAX ? 1 : (sk[id] || 0) - base;
+    return `<div class="skill"><span class="g">${S1.g}</span><div class="nm">${S1.n}${S1.cls === cls ? ' <i class="mine">+20% XP</i>' : ''}<small>${S1.d}</small><div class="bar"><i style="width:${Math.round(have / need * 100)}%"></i></div></div><b>${L}</b></div>`; }).join('') +
+    `<div class="sec">MATERIALS</div><div class="mats">${RU.MAT_IDS.map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
+    `<div class="dim2">Gather at peat banks, herb patches and snare runs out in the wild (click them). Brew at Healer Helen, smith at the blacksmith.</div>`;
+}
+function toggleSkl(force) { const el = $('#skl'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'skl' : null); el.style.display = on ? 'block' : 'none'; if (on) renderSkl(); }
+// making things in town
+const needHTML = need => Object.entries(need).map(([m, n]) => `<span style="color:${(mats[m] || 0) >= n ? RU.MATS[m].css : '#ff6a5a'}">${n} ${RU.MATS[m].n}</span>`).join(', ');
+function craft(k) {
+  const C = RU.RECIPES.find(C => C.id === k); if (!C) return;
+  if (skLv(C.sk) < C.lv) return toast(`You need ${RU.SKILLS[C.sk].n} level ${C.lv}`); if (C.pot && pots[C.pot] + C.n > 99) return toast('You cannot carry more of those'); if (!RU.hasMats(mats, C.need)) return toast('You do not have the materials');
+  RU.takeMats(mats, C.need); srvAct({ a: 'craft', k });
+  if (C.pot) { pots[C.pot] += C.n; renderPots(); log(`You brew ${C.n > 1 ? C.n + ' × ' : 'a '}${RU.POTS.find(p => p.id === C.pot).n}.`, 'loot'); SFX.drink(); }
+  if (C.gold) { gold += C.gold; log(`You forge ${C.name.toLowerCase()} and earn ${C.gold} gold.`, 'loot'); SFX.clank(); SFX.coin(); }
+  gainSkill(C.sk, RU.skillGain(C.sk, cls, C.xp)); renderShop(); renderInv(); save();
+}
+const upgItems = () => [...Object.entries(gear).filter(([, it]) => it && it.cs).map(([s, it]) => ({ it, s })), ...bag.map((it, i) => ({ it, i })).filter(o => o.it && o.it.cs)];
+function upgrade(key) {
+  const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, U = o.it && o.it.cs && RU.UPGRADES[o.it.up || 0]; if (!U) return;
+  if (skLv('smith') < U.lv) return toast(`You need Smithing level ${U.lv}`); if (!RU.hasMats(mats, U.need)) return toast('You do not have the materials');
+  RU.takeMats(mats, U.need); const nu = RU.classSetPiece(null, o.it.cls, o.it.t, o.it.slot, o.it.id, U.up);
+  if (o.s) gear[o.s] = nu; else bag[o.i] = nu; srvAct(o.s ? { a: 'upgrade', s: o.s } : { a: 'upgrade', i: o.i });
+  log(`You forge ${nu.name}.`, 'loot'); toast(`${nu.name}!`); SFX.clank(); SFX.loot(4); gainSkill('smith', RU.skillGain('smith', cls, U.xp)); recalc(); renderShop(); renderInv(); save();
+}
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
@@ -1104,6 +1210,7 @@ function applyLook() {
 // ---------- potions & scrolls ----------
 const POTS = RU.POTS.map(p => ({ ...p, price: () => p.price(lvl) }));
 const pots = { hp1: 3, hp2: 0, mp: 1, ret: 1 };
+const sk = {}, mats = {}; // skill XP per skill, materials in the pouch
 function drink(kind) {
   if (player.dead || now < player.cd.pot) return;
   const id = kind === 'hp' ? (pots.hp2 && player.maxHp - player.hp > player.maxHp * .45 ? 'hp2' : pots.hp1 ? 'hp1' : pots.hp2 ? 'hp2' : null) : pots.mp ? 'mp' : null;
@@ -1124,7 +1231,7 @@ function portalMesh(x, z) {
   const fill = new THREE.Mesh(new THREE.CircleGeometry(.95, 24), new THREE.MeshBasicMaterial({ color: 0x2a5a9a, transparent: true, opacity: .45, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); fill.scale.set(.85, 1.25, 1); fill.position.y = 1.4; g.add(fill);
   g.position.set(x, heightAt(x, z), z); g.rotation.y = R() * 6; scene.add(g); return g;
 }
-function readScroll() {
+function readScroll() { work = null;
   if (player.dead || channel) return;
   if (Math.hypot(player.x, player.z) < 30) { toast('You are already in Millbrook'); return; }
   if (!pots.ret) { toast('No Scroll of Return · Healer Helen sells them'); return; }
@@ -1136,7 +1243,7 @@ function finishScroll() {
   portal = { x: channel.x, z: channel.z, a: portalMesh(channel.x, channel.z), b: portalMesh(4, 6.5), cool: now + 1.5 };
   teleport(4, 4.5); toast('Millbrook · the portal home stays open'); save();
 }
-function teleport(x, z) {
+function teleport(x, z) { work = null;
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
   player.x = x; player.z = z; moveTarget = null; chase = null;
   camera.position.set(x, heightAt(x, z) + 27 * zoom, z + 12 * zoom); vign = .6;
@@ -1172,20 +1279,31 @@ function openNpc(n) {
   SFX.talk(); renderShop();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
-function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; }
+function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; }
+function craftHTML(skId) {
+  const L = skLv(skId);
+  return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot && RU.POTS.find(p => p.id === C.pot), lock = L < C.lv;
+    return `<div class="row"><span class="g" style="color:${P ? P.css : '#d0743a'}">${P ? P.g : '⚒'}</span><div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
+}
+function upgradeHTML() {
+  const L = skLv('smith'), list = upgItems();
+  return '<div class="sec">UPGRADE YOUR SET PIECES</div>' + (list.length ? list.map(o => { const U = RU.UPGRADES[o.it.up || 0];
+    if (!U) return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
+    const lock = L < U.lv; return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(U.need)} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, U.need) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
+}
 function renderShop() {
   const n = talkTo; if (!n) return;
   const gl = `<div class="gold">You have <b>${gold}</b> gold</div>`;
   let txt = '', body = '';
   if (n.id === 'aaltje') {
     txt = 'Draughts brewed from marigold and moonwort, dearie. Drink one when the beasts get too close.';
-    body = POTS.map(p => `<div class="row"><span class="g" style="color:${p.css}">${p.g}</span><div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('');
+    body = POTS.map(p => `<div class="row"><span class="g" style="color:${p.css}">${p.g}</span><div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
   } else if (n.id === 'wubbe') {
     txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
     const tiers = RU.CLASS_SETS.filter(S => S.cls === cls), top = tiers.filter(S => S.req <= lvl).length || 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.SET_PRICE[tv - 1];
     const setBody = `<div class="sec">${CLASSES[cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
-      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.name === P.n); return `<div class="row" data-setp="${S.id}:${P.slot}"><span class="g" style="color:${RARITY[4].css}">${P.g}</span><div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
-    body = setBody + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span><div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}"><span class="g" style="color:${RARITY[4].css}">${P.g}</span><div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
+    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span><div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
@@ -1263,7 +1381,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } });
+const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, quest: { ...quest, offer: null }, x: player.x, z: player.z, portal: portal && { x: portal.x, z: portal.z } });
 function save() {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (heroMode()) { if (Date.now() - (save.keepT || 0) > 10000) { save.keepT = Date.now(); srvAct({ a: 'keep', x: +player.x.toFixed(1), z: +player.z.toFixed(1), tut, portal: portal && { x: portal.x, z: portal.z } }); } }
@@ -1302,7 +1420,7 @@ function load() {
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
     if (d.story) Object.assign(story, d.story); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
-    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest);
+    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
     if (d.portal) portal = { x: d.portal.x, z: d.portal.z, a: portalMesh(d.portal.x, d.portal.z), b: portalMesh(4, 6.5), cool: 0 };
@@ -1688,7 +1806,7 @@ function swing() {
   if (player.dead || player.leap || now - player.swingT < (cls === 'poach' ? .34 : .45)) return;
   player.swingT = now; player.swingHit = false; SFX.swing(); channel = null;
 }
-function dodge() {
+function dodge() { work = null;
   if (player.dead || now < player.cd.roll) return;
   let dx = 0, dz = 0;
   if (keys.has('KeyW') || keys.has('ArrowUp')) dz--; if (keys.has('KeyS') || keys.has('ArrowDown')) dz++;
@@ -1707,7 +1825,7 @@ function fireBolt(t) {
   fovPunch = 1.2; punchCam(-dir.x, -dir.y, .15); SFX.fire();
   bolts.push({ x: player.x + dir.x * .6, y: 1.5, z: player.z + dir.y * .6, vx: dir.x * 11, vz: dir.y * 11, t: 0, target: t });
 }
-function useSkill(k) {
+function useSkill(k) { work = null;
   const sk = CLASSES[cls].skills[k]; if (!sk || player.dead) return;
   if (sk.lv && lvl < sk.lv) { if (now - (useSkill.t || 0) > 1) { useSkill.t = now; toast(`${sk.n} unlocks at level ${sk.lv}`); } return; }
   if (now >= (player.cd[sk.id] || 0) && player.mp < sk.mp) { const sl = $(`#hotbar [data-a="s${k + 1}"]`); sl.classList.remove('nomana'); void sl.offsetWidth; sl.classList.add('nomana'); if (now - (useSkill.t || 0) > 1) { useSkill.t = now; toast('Not enough mana'); } return; }
@@ -1752,7 +1870,7 @@ function cursorDir() {
   const dx = aimPt.x - player.x, dz = aimPt.z - player.z, l = Math.hypot(dx, dz); return l > .3 ? [dx / l, dz / l] : null;
 }
 function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }); }
-function basicShot(dir) {
+function basicShot(dir) { work = null;
   if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
   player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
 }
@@ -1865,6 +1983,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyK') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
   if (e.code === 'KeyI' || e.code === 'KeyB') toggleInv();
   if (e.code === 'KeyT') toggleTal();
+  if (e.code === 'KeyJ') toggleSkl();
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'Escape') { toggleInv(false); closePanels(null); }
   if (e.code === 'KeyO') toggleSet();
@@ -1906,7 +2025,7 @@ const num = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
 // copy of the map matches ours: this fingerprint is compared with the one in its heartbeat.
 function worldV() {
   if (worldV.v) return worldV.v;
-  const s = JSON.stringify([CAMPS.map(c => [Math.round(c.x * 10), Math.round(c.z * 10), c.lv, c.kinds.join()]), blockers.filter(b => b.r).length, Object.values(KINDS).map(K => [K.hp, K.speed, K.dmg])]);
+  const s = JSON.stringify([CAMPS.map(c => [Math.round(c.x * 10), Math.round(c.z * 10), c.lv, c.kinds.join()]), blockers.filter(b => b.r).length, Object.values(KINDS).map(K => [K.hp, K.speed, K.dmg]), NODES.map(N => [N.type, Math.round(N.x * 10), Math.round(N.z * 10)])]);
   let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return worldV.v = (h >>> 0).toString(36);
 }
@@ -1916,7 +2035,7 @@ const worldDump = () => ({ v: worldV(), edge: EDGE, arena: ARENA, eliteN: ELITE_
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged }])),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
-  duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })) });
+  duns: [DUN, DUN2].map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
 const heroMode = () => !!NET.hero && srvWorld();
 function srvAct(o) { if (heroMode()) NET.c.publish(TOP + 'srv', JSON.stringify({ id: NET.id, t: 'act', ...o })); }
@@ -1935,7 +2054,7 @@ function applyHero(h, st) {
   for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
-  Object.assign(quest, h.quest); Object.assign(story, h.story);
+  Object.assign(quest, h.quest); Object.assign(story, h.story); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); renderSkl();
   if (Array.isArray(st)) stock = st;
   renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
@@ -1946,6 +2065,7 @@ function heroMsg(o) {
   if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock); }
   else if (o.t === 'kill') { kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
+  else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
   else if (o.t === 'herr') { if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); }
 }
 function monMsg(o) {
@@ -2205,6 +2325,7 @@ function pick(ev) {
   ndc.set(ev.clientX / W * 2 - 1, -(ev.clientY / H) * 2 + 1); ray.setFromCamera(ndc, camera);
   for (const e of enemies) { if (e.dead || e.rise < 1 || Math.hypot(e.x - player.x, e.z - player.z) > 45) continue; if (ray.intersectObject(e.h.g, true).length) return { e }; }
   for (const n of NPCS) if (Math.hypot(n.x - player.x, n.z - player.z) < 45 && ray.intersectObject(n.h.g, true).length) return { n };
+  for (const N of NODES) if (Math.hypot(N.x - player.x, N.z - player.z) < 45 && ray.intersectObject(N.g, true).length) return { n: N };
   for (const P of NET.peers.values()) if (Math.hypot(P.x - player.x, P.z - player.z) < 45 && ray.intersectObject(P.h.g, true).length) return { peer: P };
   for (const d of drops) if (d.landed && ray.intersectObject(d.g, true).length) return { p: new THREE.Vector3(d.x, 0, d.z) };
   const p = rayGround(); return p ? { p } : null;
@@ -2214,7 +2335,7 @@ cv.addEventListener('pointerdown', ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (ev.pointerType === 'mouse') aimXY = { clientX: ev.clientX, clientY: ev.clientY };
   if (ev.button === 2 && cls === 'poach') { rightHeld = true; cv.setPointerCapture(ev.pointerId); $('#pinv').style.display = 'none'; basicShot(cursorDir()); return; }
-  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; $('#pinv').style.display = 'none';
+  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; work = null; $('#pinv').style.display = 'none';
   if (p.peer) { mouseDown = false; peerMenu(p.peer); return; }
   if (p.e) { chase = p.e; moveTarget = null; walkTo = null; } else if (p.n) { walkTo = p.n; chase = null; moveTarget = null; } else { chase = null; walkTo = null; moveTarget = p.p; }
 });
@@ -2222,7 +2343,7 @@ cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') aimXY
 const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = false; if (ev.type === 'pointercancel') rightHeld = mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0, campT = 0, saveT = 0;
@@ -2281,19 +2402,20 @@ function update(dt) {
   if (!player.dead) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) mz--; if (keys.has('KeyS') || keys.has('ArrowDown')) mz++;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) mx--; if (keys.has('KeyD') || keys.has('ArrowRight')) mx++;
-    if (mx || mz) { moveTarget = null; chase = null; walkTo = null; channel = null; }
+    if (mx || mz) { moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
     if (rightHeld && cls === 'poach') basicShot(cursorDir());
     if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
-    else if (walkTo) { const dx = walkTo.x - player.x, dz = walkTo.z - player.z, d = Math.hypot(dx, dz); if (d > 2.4) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); openNpc(walkTo); walkTo = null; } }
+    else if (walkTo) { const dx = walkTo.x - player.x, dz = walkTo.z - player.z, d = Math.hypot(dx, dz); if (d > 2.4) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); if (walkTo.node) startWork(walkTo); else openNpc(walkTo); walkTo = null; } }
     else if (moveTarget) { const dx = moveTarget.x - player.x, dz = moveTarget.z - player.z, d = Math.hypot(dx, dz); if (d < .2) moveTarget = null; else { mx = dx / d; mz = dz / d; } }
   }
+  if (work) { if (player.dead || chase) work = null; else { mx = mz = 0; workTick(dt); } }
   if (channel) { mx = mz = 0; channel.t += dt; if (R() < dt * 40) { const a = R() * 6.28; emit(player.x + Math.cos(a) * 1.2, .2, player.z + Math.sin(a) * 1.2, { n: 1, color: [.5, .75, 1], size: 12, life: .8, speed: .2, vy: 2.5, drag: 0 }); } if (channel.t > 1.3) { finishScroll(); channel = null; } }
   if (player.leap) {
     const L = player.leap; L.t = Math.min(1, L.t + dt / .45); mx = mz = 0;
     player.x = lerp(L.x0, L.x1, L.t); player.z = lerp(L.z0, L.z1, L.t);
     if (L.t >= 1) { player.leap = null; landLeap(); }
   }
-  if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; }
+  if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ; }
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
   const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) : 0;
@@ -2305,6 +2427,7 @@ function update(dt) {
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
   hg.rotation.x = player.roll > 0 ? (1 - player.roll / .38) * Math.PI * 2 : 0; if (player.roll > 0) hg.position.y += Math.sin((1 - player.roll / .38) * Math.PI) * .4; if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const sk = (now - player.swingT) / .3, ak = (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots
+  player.h.work = !!work;
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel ? .5 : 0);
   if (sk > .45 && !player.swingHit && !player.dead) {
     player.swingHit = true;
@@ -2445,7 +2568,7 @@ function update(dt) {
   pMat.uniforms.scale.value = (asciiOn ? rows * SY : H * dpr) / 30;
   // rings
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
-  updateOrbs(dt); updateRemains(dt); updateDrops(dt); updateEshots(dt); flushLights();
+  updateOrbs(dt); updateRemains(dt); updateDrops(dt); nodeTick(); updateEshots(dt); flushLights();
   comboT -= dt; if (comboT <= 0 && combo) { combo = 0; }
   // camera
   kick.x *= Math.max(0, 1 - dt * 10); kick.z *= Math.max(0, 1 - dt * 10);
@@ -2574,10 +2697,11 @@ function frame() {
     if (row && !b && ev.pointerType === 'touch') { const it = stock[+row.dataset.stock]; if (it) showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); }
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[it.t - 1]); }
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s);
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s);
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', hideTip);
+  $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleSkl(false); });
   $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); });
   $('#wmap').addEventListener('pointerdown', ev => { ev.stopPropagation(); toggleMap(false); });
 }
@@ -2596,4 +2720,4 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 requestAnimationFrame(frame);
 startScreen();
-window.__v3 = { worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { NODES, sk, mats, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

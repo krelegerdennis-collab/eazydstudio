@@ -178,6 +178,16 @@
   #npc .gold{margin-top:7px;color:#8a8678;text-align:right}#npc .gold b{color:#e8c060;font-weight:normal}
   #tal{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:640px;max-width:calc(100% - 16px);max-height:calc(100% - 160px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:10px}
   #talpts{color:#ffd84a;font-size:10px;letter-spacing:0}
+  #skl{position:fixed;left:50%;top:70px;transform:translateX(-50%);width:460px;max-width:calc(100% - 16px);max-height:calc(100% - 160px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:10px}
+  #skl .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.04em}
+  #skl button{background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);cursor:pointer;padding:1px 6px}
+  #skl .sec{color:#8a8678;letter-spacing:.1em;margin:8px 0 4px}#skl .dim2{color:#6a6658;margin-top:6px}
+  .skill{display:flex;align-items:center;gap:8px;border:1px solid #2e2e2e;background:#0a0a0a;padding:5px 8px;margin-top:5px}
+  .skill .g{font-size:16px;width:20px;text-align:center;color:#c8e8a0}.skill .nm{flex:1;color:#e8dcc0}.skill .nm small{display:block;color:#8a8678}.skill .mine{color:#ffd84a;font-style:normal}
+  .skill b{font-size:15px;color:#ffd84a;font-weight:normal;min-width:22px;text-align:right}
+  .skill .bar{height:4px;background:#222;margin-top:3px}.skill .bar i{display:block;height:100%;background:#7ac05a}
+  .mats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.mat{border:1px solid #2e2e2e;background:#0a0a0a;padding:3px 6px;color:#c8c0a8;display:flex;gap:5px;align-items:center}.mat b{margin-left:auto;color:#e8dcc0;font-weight:normal}.mat.none{opacity:.4}
+  .lbl.node{color:#c8e8a0;text-align:center}.lbl.node small{display:block;font-size:9px;opacity:.8}
   #taltrees{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
   #tal .sec{color:#8a8678;letter-spacing:.1em;margin-bottom:4px}
   .talent{position:relative;border:1px solid #2e2e2e;padding:5px 32px 5px 6px;margin-bottom:5px;background:#0a0a0a}.talent.has{border-color:#6a5a2a}
@@ -226,6 +236,7 @@
 </div>
 <div id="tip" class="box"></div>
 <div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
+<div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
 <div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
 <div id="chat" class="box">
@@ -266,7 +277,7 @@
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
   </div>
 </div>
-<div id="menu"><button class="box" id="invbtn" data-a="inv" title="Bag (I)">▣</button><button class="box" id="talbtn" data-a="tal" title="Talents (T)">✦</button><button class="box" data-a="map" title="World map (M)">◎</button><button class="box" data-a="mute" title="Sound (K)">♪</button><button class="box" data-a="set" title="Settings (O)">⚙</button></div>
+<div id="menu"><button class="box" id="invbtn" data-a="inv" title="Bag (I)">▣</button><button class="box" id="talbtn" data-a="tal" title="Talents (T)">✦</button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)">⚒</button><button class="box" data-a="map" title="World map (M)">◎</button><button class="box" data-a="mute" title="Sound (K)">♪</button><button class="box" data-a="set" title="Settings (O)">⚙</button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>

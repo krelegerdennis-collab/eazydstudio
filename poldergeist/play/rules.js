@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 3;
+export const RULES_V = 4;
 export const MAXLV = 30, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -86,11 +86,15 @@ export const ALL_SETS = [...SETS, ...CLASS_SETS];
 export const setById = id => ALL_SETS.find(S => S.id === id);
 // one class-set piece. R = null gives the exact shop version; with R a drop rolls 90-110% stats.
 // slot = null: a random piece of that set
-export function classSetPiece(R, cls, t, slot, id) {
+// up: smithing upgrade 0-3, each +12% stats and ' +n' in the name
+export function classSetPiece(R, cls, t, slot, id, up = 0) {
   const S = CLASS_SETS.find(S => S.cls === cls && S.t === t), P = S && (slot ? S.pieces.find(P => P.slot === slot) : R && S.pieces[Math.floor(R() * S.pieces.length)]);
   if (!P) return null;
-  const stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * (R ? .9 + R() * .2 : 1)));
-  return { id, name: P.n, slot: P.slot, g: P.g, rar: 4, ilvl: S.req, stats, set: S.id, cs: 1, t, cls, req: S.req };
+  up = Math.max(0, Math.min(3, up | 0));
+  const stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * (R ? .9 + R() * .2 : 1) * (1 + up * UPGRADE_STEP)));
+  const it = { id, name: P.n + (up ? ' +' + up : ''), slot: P.slot, g: P.g, rar: 4, ilvl: S.req, stats, set: S.id, cs: 1, t, cls, req: S.req };
+  if (up) it.up = up;
+  return it;
 }
 export const setTierFor = lv => lv >= 20 ? 3 : lv >= 10 ? 2 : 1;
 export const classSetDrop = (R, cls, lv, id) => classSetPiece(R, cls, setTierFor(lv), null, id);
@@ -119,11 +123,11 @@ export const LEGACY_NAMES = {"Old Harm's Spade":"Thorne's Axe","Old Harm's Hood"
 const LEGACY_RE = new RegExp("(^|[^\\w'-])(Lantern of the Last Dyke|Spade of the First Cut|White Woman's Lantern|De Veenkoning's Crown|White Woman's Shawl|Bell-Ringer's Boots|Peat-cutter's Smock|White Woman's Ring|Bell-Ringer's Rope|Bell-Ringer's Coat|Witte Wief's Veil|Old Harm's Spade|Old Harm's Clogs|Old Harm's Hood|of the Drowned|Moonwort Ring|Hollowwhisper|Oilskin Coat|Old Crossbow|of the Heron|Dreadwhisper|Nightwhisper|Ghostwhisper|Turf Cutter|Dyke Shield|Rowan Staff|of Breaking|of the Wisp|of the Dyke|of Whispers|of the Peat|of the Wind|Grimwhisper|Mistwhisper|Dykewhisper|Peat Spade|Bone Charm|Whispering|Peat-bound|Bogwhisper|Hollowbane|Hollowcall|Hollowgrip|Hollowsong|Hollowward|Hollowmark|Hollowfall|Wool Hood|Dreadbane|Dreadcall|Dreadgrip|Dreadsong|Dreadward|Dreadmark|Dreadfall|Nightbane|Nightcall|Nightgrip|Nightsong|Nightward|Nightmark|Nightfall|Ghostbane|Ghostcall|Ghostgrip|Ghostsong|Ghostward|Ghostmark|Ghostfall|of Greed|Wisp-lit|Grimbane|Grimcall|Grimgrip|Grimsong|Grimward|Grimmark|Grimfall|Mistbane|Mistcall|Mistgrip|Mistsong|Mistward|Mistmark|Mistfall|Dykebane|Dykecall|Dykegrip|Dykesong|Dykeward|Dykemark|Dykefall|of Moss|Drowned|Bogbane|Bogcall|Boggrip|Bogsong|Bogward|Bogmark|Bogfall|Brutal|Savage|Sturdy|Greedy|Clogs|Mossy|Keen)(?=$|[^\\w'-])", 'g');
 export function renameItem(it) {
   if (!it || typeof it !== 'object') return it;
-  if (it.cs) { const S = CLASS_SETS.find(S => S.id === it.set), P = S && S.pieces.find(P => P.slot === it.slot); if (P) it.name = P.n; return it; }
+  if (it.cs) { const S = CLASS_SETS.find(S => S.id === it.set), P = S && S.pieces.find(P => P.slot === it.slot); if (P) it.name = P.n + (it.up ? ' +' + it.up : ''); return it; }
   if (typeof it.name === 'string') it.name = it.name.replace(LEGACY_RE, (m, a, o) => a + LEGACY_NAMES[o]);
   return it;
 }
-export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
+export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
 export const priceOf = it => itemValue(it) * 3;
 // what a slain monster drops: a list of { gold } and { rar, ilvl } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
@@ -178,3 +182,61 @@ export const STORY = [
     intro: 'Some beasts have their names written in the Bestiary, and a name makes them strong. Find three of them, anywhere in Millbrook or below it, and send them back to the pages.',
     end: 'Three names written back into the Bestiary. You have given Millbrook back its quiet, child. Stay a while. There are always more bounties on Sheriff Thomas\' board, and the beasts never stop trying.' },
 ];
+
+// ---- Skills, RuneScape-style: three to gather out in the world, two to make in town. Every class can learn every skill;
+// each class learns its own gathering skill 20% faster. Skill XP is kept as a total per skill; the level follows from it.
+export const SKILLS = {
+  dig: { n: 'Digging', g: '⛏', cls: 'turf', d: 'Cut peat and dig bog iron from the banks and bogs.' },
+  forage: { n: 'Foraging', g: '✿', cls: 'herb', d: 'Pick herbs from the patches in the wild.' },
+  trap: { n: 'Trapping', g: '◗', cls: 'poach', d: 'Set snares on the runs and trails of beasts.' },
+  smith: { n: 'Smithing', g: '⚒', d: 'Forge goods and upgrade class-set pieces at the blacksmith.' },
+  brew: { n: 'Brewing', g: '⚗', d: 'Brew draughts from herbs at the healer.' },
+};
+export const SKILL_IDS = Object.keys(SKILLS), SKILL_MAX = 30, CLASS_SKILL_BONUS = .2, UPGRADE_STEP = .12;
+export const skillNeed = L => Math.round(30 * Math.pow(L, 1.5) + 20); // XP from level L to L+1
+export function skillLv(xp) { let L = 1; xp = xp || 0; while (L < SKILL_MAX && xp >= skillNeed(L)) { xp -= skillNeed(L); L++; } return L; }
+export const skillXpAt = L => { let t = 0; for (let k = 1; k < L; k++) t += skillNeed(k); return t; }; // total XP to reach level L
+export const SKILL_XP_MAX = skillXpAt(SKILL_MAX);
+export const skillGain = (sk, cls, xp) => Math.round(xp * (SKILLS[sk].cls === cls ? 1 + CLASS_SKILL_BONUS : 1));
+// materials: they stack in the materials pouch (not in the bag)
+export const MATS = {
+  peat: { n: 'Peat', g: '▬', css: '#a8825a' }, iron: { n: 'Bog Iron', g: '◆', css: '#d0743a' }, blackiron: { n: 'Black Iron', g: '◆', css: '#8a9ac0' },
+  marigold: { n: 'Marigold', g: '✿', css: '#ffb040' }, silverleaf: { n: 'Silverleaf', g: '✿', css: '#cfe6f2' }, nightshade: { n: 'Nightshade', g: '✿', css: '#b97aff' },
+  hide: { n: 'Rabbit Hide', g: '◗', css: '#c8a070' }, pelt: { n: 'Fox Pelt', g: '◗', css: '#e8803a' }, scale: { n: 'Wyvern Scale', g: '◗', css: '#5ad0a0' },
+};
+export const MAT_IDS = Object.keys(MATS), MAT_MAX = 999;
+// gathering spots. get: [mat, min, max] always, [mat, chance] sometimes. uses: harvests before it must regrow (back, seconds); t: seconds of work
+export const NODE_TYPES = {
+  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 4, back: 25, get: [['peat', 1, 2], ['iron', .25]] },
+  iron: { n: 'Iron Bog', sk: 'dig', lv: 10, xp: 25, t: 3, uses: 3, back: 35, get: [['iron', 1, 2], ['peat', .5]] },
+  deep: { n: 'Deep Seam', sk: 'dig', lv: 20, xp: 50, t: 3.5, uses: 3, back: 45, get: [['blackiron', 1, 1], ['iron', .3]] },
+  herb1: { n: 'Marigold Patch', sk: 'forage', lv: 1, xp: 10, t: 2, uses: 4, back: 25, get: [['marigold', 1, 2]] },
+  herb2: { n: 'Silverleaf Patch', sk: 'forage', lv: 10, xp: 25, t: 2.5, uses: 3, back: 35, get: [['silverleaf', 1, 1], ['marigold', .4]] },
+  herb3: { n: 'Nightshade Patch', sk: 'forage', lv: 20, xp: 50, t: 3, uses: 3, back: 45, get: [['nightshade', 1, 1], ['silverleaf', .3]] },
+  snare1: { n: 'Rabbit Run', sk: 'trap', lv: 1, xp: 10, t: 2.5, uses: 4, back: 25, get: [['hide', 1, 1], ['hide', .3]] },
+  snare2: { n: 'Fox Trail', sk: 'trap', lv: 10, xp: 25, t: 3, uses: 3, back: 35, get: [['pelt', 1, 1], ['hide', .4]] },
+  snare3: { n: 'Wyvern Nest', sk: 'trap', lv: 20, xp: 50, t: 3.5, uses: 3, back: 45, get: [['scale', 1, 1], ['pelt', .3]] },
+};
+export function gatherRoll(R, type) {
+  const T = NODE_TYPES[type], got = {}; if (!T) return got;
+  for (const [m, a, b] of T.get) { const n = b === undefined ? (R() < a ? 1 : 0) : ri(R, a, b); if (n) got[m] = (got[m] || 0) + n; }
+  return got;
+}
+// making things in town: draughts at the healer (brew), goods for the village at the blacksmith (smith)
+export const RECIPES = [
+  { id: 'hp1', sk: 'brew', lv: 1, xp: 25, need: { marigold: 2 }, pot: 'hp1', n: 1 },
+  { id: 'mp', sk: 'brew', lv: 5, xp: 35, need: { marigold: 3 }, pot: 'mp', n: 1 },
+  { id: 'hp2', sk: 'brew', lv: 10, xp: 120, need: { silverleaf: 2, marigold: 1 }, pot: 'hp2', n: 1 },
+  { id: 'hp2x', sk: 'brew', lv: 20, xp: 180, need: { nightshade: 1, silverleaf: 1 }, pot: 'hp2', n: 3 },
+  { id: 'shoes', sk: 'smith', lv: 1, xp: 30, need: { peat: 2, iron: 1 }, gold: 12, name: 'Horseshoes for the stable' },
+  { id: 'tools', sk: 'smith', lv: 10, xp: 100, need: { peat: 2, iron: 3 }, gold: 45, name: 'Tools for the farmers' },
+  { id: 'blades', sk: 'smith', lv: 20, xp: 200, need: { peat: 3, blackiron: 2 }, gold: 120, name: 'Blades for the guard' },
+];
+// smithing a class-set piece to +1, +2, +3
+export const UPGRADES = [
+  { up: 1, lv: 5, xp: 80, need: { peat: 3, iron: 3, hide: 3 } },
+  { up: 2, lv: 15, xp: 250, need: { peat: 6, iron: 6, pelt: 4 } },
+  { up: 3, lv: 25, xp: 600, need: { peat: 8, blackiron: 5, scale: 4 } },
+];
+export const hasMats = (mats, need) => Object.entries(need).every(([m, n]) => (mats[m] || 0) >= n);
+export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) mats[m] -= n; };
