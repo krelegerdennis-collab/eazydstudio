@@ -55,7 +55,7 @@ const rigs = new Set();
 // Loaded once per id; every use gets a clone that shares geometry and materials. null when the file is missing or broken.
 const props = new Map();
 export function propModel(m) {
-  if (!/^[\w-]+$/.test(m)) return Promise.resolve(null);
+  if (typeof m !== 'string' || !/^[\w-]+$/.test(m)) return Promise.resolve(null);
   if (!props.has(m)) props.set(m, get(m).then(G => { if (!G) return null;
     G.scene.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, .06); o.castShadow = o.receiveShadow = true; } });
     return G.scene; }));

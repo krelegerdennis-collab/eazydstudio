@@ -657,7 +657,7 @@ buildStatic();
 // (front to -z at rot 0). Its blocker stands at once (the server's walls match); the model itself comes when its file has loaded.
 // One that sits on a crypt's way in is the crypt's door: barrowDoor gives it the right blockers instead.
 function placeModel(o, onFail) {
-  const w = modelW(o), rot = (o.rot || 0) + MODEL_TURN, gap = Math.min(+o.gap || 0, w * .8);
+  const w = modelW(o), rot = (+o.rot || 0) + MODEL_TURN, gap = Math.min(Math.max(+o.gap || 0, 0), w * .8);
   if (o.door) { /* a crypt's door: barrowDoor sets its blockers */ }
   else if (!gap) addBlocker({ x: o.x, z: o.z, r: w * .45 });
   else { // a gate: a way through the middle (gap m wide, front to back), blockers along both sides
