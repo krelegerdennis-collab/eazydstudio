@@ -27,17 +27,29 @@ const files = new Map(), ready = {}, pending = {};
 const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
 export const isReady = c => !!ready[c];
+// a tier file: its pieces by slot
+const tierPieces = T => { const P = {}; T.scene.updateMatrixWorld(true);
+  T.scene.traverse(o => { const m = /_(\d)_([a-z]+)$/.exec(o.name); if (!m) return; const slot = Object.keys(VAK).find(k => VAK[k] === m[2]); if (slot && (o.isSkinnedMesh || HELD[slot])) P[slot] = o; }); return P; };
+// start downloading a class's body early (while the game builds its world); loadClass picks it up
+export const prefetch = c => { const M = MODELS[c]; if (M) { get(M.file); get(`${M.file}_${M.tiers[0]}`); } };
+// the body and the first tier (every hero shows at least the tier-1 weapon); higher tiers come when someone wears them
 export function loadClass(c) {
   const M = MODELS[c]; if (!M) return Promise.resolve(null);
   if (ready[c]) return Promise.resolve(ready[c]);
-  return pending[c] ??= Promise.all([get(M.file), ...M.tiers.map(t => get(`${M.file}_${t}`))]).then(([b, ...ts]) => {
+  const t0 = M.tiers[0];
+  return pending[c] ??= Promise.all([get(M.file), get(`${M.file}_${t0}`)]).then(([b, T]) => {
     if (!b) return null;
-    const tiers = {};
-    M.tiers.forEach((t, i) => { const T = ts[i]; if (!T) return; const P = tiers[t] = {}; T.scene.updateMatrixWorld(true);
-      T.scene.traverse(o => { const m = /_(\d)_([a-z]+)$/.exec(o.name); if (!m) return; const slot = Object.keys(VAK).find(k => VAK[k] === m[2]); if (slot && (o.isSkinnedMesh || HELD[slot])) P[slot] = o; }); });
-    return ready[c] = { M, base: b, tiers, rest: null };
+    const tiers = {}; if (T) tiers[t0] = tierPieces(T);
+    return ready[c] = { M, base: b, tiers, rest: null, asked: {} };
   });
 }
+// a higher tier: load it once, then tell the game so it can dress its heroes again
+export let onTier = null; export const setOnTier = f => { onTier = f; };
+function loadTier(c, t) {
+  const D = ready[c]; if (!D || D.tiers[t] || D.asked[t]) return; D.asked[t] = 1;
+  get(`${D.M.file}_${t}`).then(T => { if (!T) { D.asked[t] = 0; files.delete(`${D.M.file}_${t}`); return; } D.tiers[t] = tierPieces(T); for (const R of rigs) if (R.c === c) R.code = null; if (onTier) onTier(c); });
+}
+const rigs = new Set();
 
 // --- materials: the game is lit by a moon and lanterns; Lambert with a little self-light like the blocky heroes
 function toLambert(m, glow) {
@@ -97,6 +109,7 @@ function piece(R, slot, t) {
   }
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } });
   m.layers.mask = R.g.layers.mask; m.traverse(o => { o.layers.mask = R.g.layers.mask; });
+  m.userData.tier = use;
   return R.pieces[key] = m;
 }
 
@@ -104,14 +117,15 @@ function piece(R, slot, t) {
 export function dressRig(h, code) {
   const R = h.rig; if (!R || R.code === code) return; R.code = code;
   const D = ready[R.c];
-  for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null;
+  for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; rigs.add(R);
+  for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
     const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon')) return;
     const m = piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
-    const own = D.M.tiers.includes(t), col = own || !t ? 0xffffff : TINT[t];
+    const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff; // a lower tier standing in (still loading) is tinted
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
-    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + t]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
+    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
     if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
   });
   R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern'); // a lantern in the hand replaces the one at the belt (the light still follows the belt)
@@ -133,7 +147,7 @@ function reach(R, side, target) {
 // speed in m/s, attackK 0..1 while an attack plays; roll and death are done by the game on h.g
 // free what one rig owns (its materials, bone textures, the lantern and the click capsule); the glTF geometry is shared
 export function disposeRig(h) {
-  const R = h && h.rig; if (!R) return;
+  const R = h && h.rig; if (!R) return; rigs.delete(R);
   R.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh) o.material.dispose(); });
   R.hit.geometry.dispose(); if (R.g.userData.lantern) R.g.userData.lantern.geometry.dispose();
 }

@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
+// your hero's 3D model starts downloading now, while the world below is being built
+try { const c0 = (JSON.parse(localStorage.getItem('pg.save2') || '{}') || {}).cls || 'turf'; if (localStorage.getItem('pg.m3d') !== 'simple') MD.prefetch(c0); } catch (e) {}
 
 const $ = s => document.querySelector(s);
 
@@ -1017,8 +1019,8 @@ function renderSkl() {
   el.innerHTML = RU.SKILL_IDS.map(id => { const S1 = RU.SKILLS[id], L = skLv(id), base = RU.skillXpAt(L), need = L >= RU.SKILL_MAX ? 1 : RU.skillNeed(L), have = L >= RU.SKILL_MAX ? 1 : (sk[id] || 0) - base;
     return `<div class="skill"><span class="g">${S1.g}</span><div class="nm">${S1.n}${S1.cls === cls ? ' <i class="mine">+20% XP</i>' : ''}<small>${S1.d}</small><div class="bar"><i style="width:${Math.round(have / need * 100)}%"></i></div></div><b>${L}</b></div>`; }).join('') +
     buffHTML() +
-    `<div class="sec">MATERIALS</div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
-    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => RU.MATS[m].food || RU.MATS[m].buff).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}"><span style="color:${M.css}">${M.g}</span>${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
+    `<div class="sec">MATERIALS <button class="allm" data-a="allm">${renderSkl.all ? 'only mine' : 'show all'}</button></div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff && (renderSkl.all || mats[m])).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
+    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => (RU.MATS[m].food || RU.MATS[m].buff) && (renderSkl.all || mats[m])).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}"><span style="color:${M.css}">${M.g}</span>${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
     `<div class="dim2">Gather at peat banks, herb patches, snare runs and fishing spots out in the wild (click them). Cook at a fire, brew at Healer Helen, smith at the blacksmith. F eats your food.</div>`;
   if (F) el.insertAdjacentHTML('afterbegin', cookHTML());
 }
@@ -1471,7 +1473,7 @@ function openNpc(n) {
   SFX.talk(); renderShop();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
-function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; }
+function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; }
 function craftHTML(skId) {
   const L = skLv(skId);
   return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot ? RU.POTS.find(p => p.id === C.pot) : C.mat ? RU.MATS[C.mat] : null, lock = L < C.lv;
@@ -2180,6 +2182,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyT') toggleTal();
   if (e.code === 'KeyJ') toggleSkl();
   if (e.code === 'KeyF') eat();
+  if (e.code === 'KeyH') toggleHelp();
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'Escape') { toggleInv(false); closePanels(null); }
   if (e.code === 'KeyO') toggleSet();
@@ -2455,21 +2458,38 @@ function toggleSet(force) {
   el.addEventListener('keydown', ev => ev.stopPropagation());
 }
 // ---------- first steps: a handful of tips for a new character ----------
+const TOUCH = () => matchMedia('(pointer:coarse)').matches;
+// ---------- help (H or ?): every key and button, and what there is to do
+function helpHTML() {
+  const t = TOUCH(), S = CLASSES[cls].skills, row = (k, d) => `<div class="hr"><b>${k}</b><span>${d}</span></div>`;
+  const keys = t ? [['stick', 'walk'], ['tap', 'fight a monster, talk to a villager, work a spot, pick up loot'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['!', 'healing draught · blue ! mana'], ['♨', 'eat cooked food'], ['§', 'Scroll of Return: a portal home and back'], ['»', 'dodge'], ['▣ ✦ ⚒ ◎', 'bag · talents · skills · world map'], ['⚙', 'settings, your save code, quality']]
+    : [['WASD / click', 'walk'], ['click / Space', 'fight (Space swings at what is near)'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['Q · R', 'healing draught · mana draught'], ['F', 'eat cooked food'], ['5', 'Scroll of Return: a portal home and back'], ['Shift', 'dodge'], ['E', 'talk to a villager'], ['I · T · J · M', 'bag · talents · skills · world map'], ['O', 'settings, your save code, quality'], ['Enter', 'chat'], ['- / +', 'zoom']];
+  return `<div class="sec">${t ? 'BUTTONS' : 'KEYS'}</div>${keys.map(([k, d]) => row(k, d)).join('')}<div class="sec">WHAT TO DO</div>` +
+    row('fight', 'Monster camps outside the village; the further out, the stronger. Sheriff Thomas pays bounties.') + row('gear', 'Monsters drop gear and class sets; Armsmaster Godric sells sets of your class.') +
+    row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('Greywood', 'The road west leads through a gate to Greywood (monster level 10–20).') + row('save', 'Online, the realm keeps your hero. Your save code is under settings.');
+}
+function toggleHelp(force) { const el = $('#help'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'help' : null); el.style.display = on ? 'block' : 'none'; if (on) $('#helplist').innerHTML = helpHTML(); }
 const TUT = [
   { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : 'Walk with WASD, or click the ground.', done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
   { t: () => 'Talk to Sheriff Thomas (the ! on the plaza): tap him or press E.', done: () => quest.state !== 'none' || lvl >= 5 },
   { t: () => cls === 'poach' ? (matchMedia('(pointer:coarse)').matches ? `Leave the village and fight. Tap a monster to shoot it; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.` : `Leave the village and fight. Click a monster to shoot it, or hold the right mouse button to shoot where you aim. ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`) : `Leave the village and fight. Click a monster or press Space; ${CLASSES[cls].skills[0].n} is on 1, ${CLASSES[cls].skills[1].n} on 2.`, done: () => kills > 0 },
   { t: () => 'Monsters drop gear. Open your bag (I or ▣) to wear it; red ! potions heal (Q).', done: () => $('#inv').style.display === 'block' || kills > 4 },
   { t: () => 'Every level gives a talent point (T or ✦). Storyteller Sophia has a story when you reach level 4.', done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
+  // skills: these come after the fighting tips, also for heroes past level 6
+  { t: () => `Out in the wild you can gather: ${TOUCH() ? 'tap' : 'click'} a peat bank, herb patch, snare run or fishing spot. Your skills are under ${TOUCH() ? '⚒' : 'J (⚒)'}.`, done: () => ['dig', 'forage', 'trap', 'fish'].some(k => sk[k] > 0) },
+  { t: () => `Cook fish at the fire on the village green (${TOUCH() ? 'tap' : 'click'} it). Cooked food heals you slowly, even in a fight: ${TOUCH() ? 'the ♨ button' : 'press F'}.`, done: () => sk.cook > 0 },
+  { t: () => 'Brew draughts at Healer Helen and forge at Armsmaster Godric with what you gather. When you are ready, the road west leads to Greywood.', done: () => sk.brew > 0 || sk.smith > 0 || AREA !== '0_0' },
 ];
+const TUT_SKILLS = 5; // the first skills tip
+let newsDone = false; function newsSeen() { if (newsDone) return; newsDone = true; try { localStorage.setItem('pg.news.skills', '1'); } catch (e) {} } // seen the skills tips: no 'new' banner later
 function tutShow() { const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
-function tutTick() { const T = TUT[tut]; if (!T) return; if (lvl >= 6) { tut = 99; tutShow(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
-$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button')) { tut = 99; tutShow(); save(); } });
+function tutTick() { const T = TUT[tut]; if (!T) return; if (tut >= TUT_SKILLS) newsSeen(); if (lvl >= 6 && tut < TUT_SKILLS) { tut = TUT_SKILLS; tutShow(); save(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
+$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button')) { tut = 99; newsSeen(); tutShow(); save(); } });
 // ---------- start screen: continue, or make a new character ----------
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); tutShow(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
   St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');
@@ -2496,7 +2516,7 @@ const nearNpc = m => { let best = null, bd = m; for (const n of NPCS) { const d 
 // zoom: mouse wheel, - / = keys, or pinch
 let zoom = 1, zoomT = 1;
 const setZoom = z => { zoomT = clamp(z, .55, 1.6); };
-addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log,#help,#skl')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
 addEventListener('keydown', e => { if (e.code === 'Minus') setZoom(zoomT * 1.15); if (e.code === 'Equal') setZoom(zoomT / 1.15); });
 const touches = new Map(); let pinch0 = 0, pinchZ = 1;
 addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || e.target !== cv) return; touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); pinchZ = zoomT; } });
@@ -2542,7 +2562,7 @@ cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') aimXY
 const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = false; if (ev.type === 'pointercancel') rightHeld = mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, help: () => toggleHelp(), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0, campT = 0, saveT = 0;
@@ -2906,7 +2926,9 @@ function frame() {
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', hideTip);
-  $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
+  $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
+  $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
+  $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.a === 'allm') { renderSkl.all = !renderSkl.all; renderSkl(); } else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
   $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); });
   $('#wmap').addEventListener('pointerdown', ev => { ev.stopPropagation(); toggleMap(false); });
 }
@@ -2919,10 +2941,12 @@ player.h.g.rotation.y = player.face;
 camera.position.set(player.x, heightAt(player.x, player.z) + 27, player.z + 12);
 toast('WYVERN ME CRAZY');
 log('Welcome to Millbrook. The Bestiary remembers every name.', 'sys');
-log('WASD or click to move. Click a monster or Space to swing. Click a villager or press E to talk.', 'sys');
-log(`1 ${CLASSES[cls].skills[0].n} · 2 ${CLASSES[cls].skills[1].n} · 3–4 at level 6 and 12 · Q Heal · R Mana · 5 Return · Shift dodge · I bag · T talents · M map · Enter chat`, 'sys');
+log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to talk. Every button: ? (menu).' : 'WASD or click to walk, click a monster to fight, E to talk. Every key: H.', 'sys');
 if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sys');
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
+let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
+const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? 'the ⚒ button' : 'press J'}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
+MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
 startScreen();
 window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
