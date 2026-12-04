@@ -887,7 +887,7 @@ function nodeTick() {
   const el = nodeTick.el ||= Object.assign(document.createElement('div'), { className: 'lbl node' }); if (!el.parentNode) $('#labels').appendChild(el);
   if (!best) { el.style.display = 'none'; return; }
   const T = best.T, ok = skLv(T.sk) >= T.lv, p = project(best.x, heightAt(best.x, best.z) + 1.5, best.z);
-  el.innerHTML = `${T.n}<small>${ok ? (best.used ? `grows back in ${Math.ceil(best.back - now)}s` : `${RU.SKILLS[T.sk].n} · click to work`) : `needs ${RU.SKILLS[T.sk].n} level ${T.lv}`}</small>`;
+  const html = `${T.n}<small>${ok ? (best.used ? `grows back in ${Math.ceil(best.back - now)}s` : `${RU.SKILLS[T.sk].n} · click to work`) : `needs ${RU.SKILLS[T.sk].n} level ${T.lv}`}</small>`; if (el.innerHTML !== html) el.innerHTML = html;
   el.style.color = ok ? '#c8e8a0' : '#ff8a6a'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.display = p.vis ? '' : 'none';
 }
 // ---------- skills panel (J): levels, XP and the materials pouch
@@ -903,7 +903,7 @@ function toggleSkl(force) { const el = $('#skl'), on = force ?? el.style.display
 const needHTML = need => Object.entries(need).map(([m, n]) => `<span style="color:${(mats[m] || 0) >= n ? RU.MATS[m].css : '#ff6a5a'}">${n} ${RU.MATS[m].n}</span>`).join(', ');
 function craft(k) {
   const C = RU.RECIPES.find(C => C.id === k); if (!C) return;
-  if (skLv(C.sk) < C.lv) return toast(`You need ${RU.SKILLS[C.sk].n} level ${C.lv}`); if (!RU.hasMats(mats, C.need)) return toast('You do not have the materials');
+  if (skLv(C.sk) < C.lv) return toast(`You need ${RU.SKILLS[C.sk].n} level ${C.lv}`); if (C.pot && pots[C.pot] + C.n > 99) return toast('You cannot carry more of those'); if (!RU.hasMats(mats, C.need)) return toast('You do not have the materials');
   RU.takeMats(mats, C.need); srvAct({ a: 'craft', k });
   if (C.pot) { pots[C.pot] += C.n; renderPots(); log(`You brew ${C.n > 1 ? C.n + ' × ' : 'a '}${RU.POTS.find(p => p.id === C.pot).n}.`, 'loot'); SFX.drink(); }
   if (C.gold) { gold += C.gold; log(`You forge ${C.name.toLowerCase()} and earn ${C.gold} gold.`, 'loot'); SFX.clank(); SFX.coin(); }
@@ -1231,7 +1231,7 @@ function portalMesh(x, z) {
   const fill = new THREE.Mesh(new THREE.CircleGeometry(.95, 24), new THREE.MeshBasicMaterial({ color: 0x2a5a9a, transparent: true, opacity: .45, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); fill.scale.set(.85, 1.25, 1); fill.position.y = 1.4; g.add(fill);
   g.position.set(x, heightAt(x, z), z); g.rotation.y = R() * 6; scene.add(g); return g;
 }
-function readScroll() {
+function readScroll() { work = null;
   if (player.dead || channel) return;
   if (Math.hypot(player.x, player.z) < 30) { toast('You are already in Millbrook'); return; }
   if (!pots.ret) { toast('No Scroll of Return · Healer Helen sells them'); return; }
@@ -1243,7 +1243,7 @@ function finishScroll() {
   portal = { x: channel.x, z: channel.z, a: portalMesh(channel.x, channel.z), b: portalMesh(4, 6.5), cool: now + 1.5 };
   teleport(4, 4.5); toast('Millbrook · the portal home stays open'); save();
 }
-function teleport(x, z) {
+function teleport(x, z) { work = null;
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
   player.x = x; player.z = z; moveTarget = null; chase = null;
   camera.position.set(x, heightAt(x, z) + 27 * zoom, z + 12 * zoom); vign = .6;
@@ -1302,7 +1302,7 @@ function renderShop() {
     txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
     const tiers = RU.CLASS_SETS.filter(S => S.cls === cls), top = tiers.filter(S => S.req <= lvl).length || 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.SET_PRICE[tv - 1];
     const setBody = `<div class="sec">${CLASSES[cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
-      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.name === P.n); return `<div class="row" data-setp="${S.id}:${P.slot}"><span class="g" style="color:${RARITY[4].css}">${P.g}</span><div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
+      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}"><span class="g" style="color:${RARITY[4].css}">${P.g}</span><div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
     body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span><div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
@@ -1806,7 +1806,7 @@ function swing() {
   if (player.dead || player.leap || now - player.swingT < (cls === 'poach' ? .34 : .45)) return;
   player.swingT = now; player.swingHit = false; SFX.swing(); channel = null;
 }
-function dodge() {
+function dodge() { work = null;
   if (player.dead || now < player.cd.roll) return;
   let dx = 0, dz = 0;
   if (keys.has('KeyW') || keys.has('ArrowUp')) dz--; if (keys.has('KeyS') || keys.has('ArrowDown')) dz++;
@@ -1825,7 +1825,7 @@ function fireBolt(t) {
   fovPunch = 1.2; punchCam(-dir.x, -dir.y, .15); SFX.fire();
   bolts.push({ x: player.x + dir.x * .6, y: 1.5, z: player.z + dir.y * .6, vx: dir.x * 11, vz: dir.y * 11, t: 0, target: t });
 }
-function useSkill(k) {
+function useSkill(k) { work = null;
   const sk = CLASSES[cls].skills[k]; if (!sk || player.dead) return;
   if (sk.lv && lvl < sk.lv) { if (now - (useSkill.t || 0) > 1) { useSkill.t = now; toast(`${sk.n} unlocks at level ${sk.lv}`); } return; }
   if (now >= (player.cd[sk.id] || 0) && player.mp < sk.mp) { const sl = $(`#hotbar [data-a="s${k + 1}"]`); sl.classList.remove('nomana'); void sl.offsetWidth; sl.classList.add('nomana'); if (now - (useSkill.t || 0) > 1) { useSkill.t = now; toast('Not enough mana'); } return; }
@@ -1870,7 +1870,7 @@ function cursorDir() {
   const dx = aimPt.x - player.x, dz = aimPt.z - player.z, l = Math.hypot(dx, dz); return l > .3 ? [dx / l, dz / l] : null;
 }
 function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }); }
-function basicShot(dir) {
+function basicShot(dir) { work = null;
   if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
   player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
 }

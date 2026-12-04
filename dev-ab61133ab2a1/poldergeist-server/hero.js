@@ -189,8 +189,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         send(id, { t: 'got', n, got, sk: T.sk, xp: RU.skillGain(T.sk, h.cls, T.xp) }); break;
       }
       case 'craft': { // brew a draught or forge goods, in town
-        const C = RU.RECIPES.find(C => C.id === o.k); if (!inTown || !C || RU.skillLv(h.sk && h.sk[C.sk]) < C.lv || !RU.hasMats(h.mats || {}, C.need)) return no();
-        RU.takeMats(h.mats, C.need); if (C.pot) h.pots[C.pot] = Math.min(99, h.pots[C.pot] + C.n); if (C.gold) h.gold += C.gold; skillXp(h, C.sk, C.xp); break;
+        const C = RU.RECIPES.find(C => C.id === o.k); if (!inTown || !C || RU.skillLv(h.sk && h.sk[C.sk]) < C.lv || !RU.hasMats(h.mats || {}, C.need) || (C.pot && h.pots[C.pot] + C.n > 99)) return no();
+        RU.takeMats(h.mats, C.need); if (C.pot) h.pots[C.pot] += C.n; if (C.gold) h.gold += C.gold; skillXp(h, C.sk, C.xp); break;
       }
       case 'upgrade': { // smith a class-set piece (bag index i, or worn slot s) one step up
         const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], U = it && it.cs && RU.UPGRADES[it.up || 0];
