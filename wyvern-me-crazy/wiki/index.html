@@ -144,6 +144,8 @@ function mapView(a, hi = {}) {
 document.addEventListener('change', e => { const k = e.target.dataset.k, box = e.target.closest('.layers'); if (!k || !box) return; document.querySelectorAll(`#${box.dataset.for} [data-l="${k}"]`).forEach(g => g.style.display = e.target.checked ? '' : 'none'); });
 
 // ---------- where things are
+// boss: the kind itself, or a boss camp in the world (the White Hart is an ordinary kind in a boss camp)
+const bossK = k => !!(K[k].boss || D.areas.some(a => a.camps.some(c => c.boss && c.kinds.includes(k))));
 function campsOf(kind) { const out = []; for (const a of D.areas) { const cs = a.camps.filter(c => c.kinds.includes(kind)); if (cs.length) { const lv = cs.map(c => c.lv), d = cs.filter(c => dunCamps(a).includes(c)); out.push({ a, n: cs.length, lo: Math.min(...lv), hi: Math.max(...lv), dun: d.length, cnt: cs.reduce((s, c) => s + c.kinds.filter(k => k === kind).length, 0) }); } } return out; }
 function nodesOf(t) { return D.areas.map(a => ({ a, n: a.nodes.filter(n => n[0] === t).length })).filter(x => x.n); }
 
@@ -168,7 +170,7 @@ const LIST = {
   regions: () => `<h1>Wereldplan</h1><p>De gebieden die gepland zijn, van makkelijk naar moeilijk. Wat er al speelbaar is, heeft een gouden rand.</p>${planGrid()}
     ${table(['Gebied', 'Level', 'Wat is het', 'Status'], D.regions.map(r => [L('region', r.id, r.n), r.lv[1] ? rng(...r.lv) : 'veilig', esc(r.sub), r.live ? tag('in het spel', 'live') : tag('gepland', 'plan')]))}`,
   monsters: () => `<h1>Monsters</h1><p>Base values: the same monster is stronger in a higher-level camp. Click a column header to sort.</p>
-    ${table(['Monster', 'Life', 'Damage', 'Speed', 'Sees you at', 'XP', 'Where', ''], Object.entries(K).map(([k, m]) => [MON(k), m.hp, rng(...m.dmg), m.speed, m.aggro + ' m', m.xp, campsOf(k).map(x => L('area', x.a.id, x.a.n)).join(', ') || (N['where.' + k] ? esc(N['where.' + k]) : '–'), (m.boss ? tag('boss', 'boss') : '') + (m.ranged ? tag('ranged') : '') + (m.big ? tag('large') : '')]))}
+    ${table(['Monster', 'Life', 'Damage', 'Speed', 'Sees you at', 'XP', 'Where', ''], Object.entries(K).map(([k, m]) => [MON(k), m.hp, rng(...m.dmg), m.speed, m.aggro + ' m', m.xp, campsOf(k).map(x => L('area', x.a.id, x.a.n)).join(', ') || (N['where.' + k] ? esc(N['where.' + k]) : '–'), (bossK(k) ? tag('boss', 'boss') : '') + (m.ranged ? tag('ranged') : '') + (m.big ? tag('large') : '') + (m.passive ? tag('peaceful') : '')]))}
     <h2>Named elites</h2><p>Sometimes an elite with its own name roams the land: stronger, and with better loot. There are ${D.eliteN || '–'}.</p>
     <p>${Array.from({ length: D.eliteN || 0 }, (_, i) => N['elite.' + i]).filter(Boolean).map(n => tag(n)).join(' ')}</p>`,
   skills: () => `<h1>Skills</h1><h2>Gathering and crafting</h2>
@@ -249,14 +251,14 @@ P.region = id => {
 P.monster = k => {
   const m = K[k]; if (!m) return notFound();
   const where = campsOf(k), story = R.STORY.map((s, i) => [s, i]).filter(([s]) => s.kind === k);
-  return `<div class="crumb"><a href="#/list/monsters">Monsters</a> › ${esc(m.name)}</div><h1>${esc(m.name)} ${m.boss ? tag('boss', 'boss') : ''}</h1>
+  return `<div class="crumb"><a href="#/list/monsters">Monsters</a> › ${esc(m.name)}</div><h1>${esc(m.name)} ${bossK(k) ? tag('boss', 'boss') : ''}</h1>
   <div class="cols"><div class="grow">
     ${N['where.' + k] ? `<p class="lead">You find ${esc(N[`monster.${k}.pl`] || m.name)} ${esc(N['where.' + k])}.</p>` : ''}
     <h2>Where</h2>${table(['Area', 'Camps', 'Number', 'Camp levels'], where.map(x => [L('area', x.a.id, x.a.n), x.n + (x.dun ? ` (${x.dun} underground)` : ''), x.cnt, rng(x.lo, x.hi)]))}
     ${where.filter(x => x.n > x.dun).map(x => `<h3>${esc(x.a.n)}</h3>${mapView(x.a, { kind: k })}`).join('')}
     ${story.length ? `<h2>In the story</h2><ul>${story.map(([s, i]) => `<li>${L('story', i, s.t)}: defeat ${s.need}</li>`).join('')}</ul>` : ''}
     <h2>XP</h2><p>${m.xp} XP each while your level is at most 3 above the camp's; above that, 20% less per level, down to 10%.</p></div>
-  ${infobox(m.name, '', [['Plural', esc(N[`monster.${k}.pl`] || '')], ['Life', m.hp], ['Damage', rng(...m.dmg)], ['Speed', m.speed], ['Sees you at', m.aggro + ' m'], ['XP', m.xp], ['Attack', m.ranged ? 'ranged' : 'melee'], ['Size', m.big ? 'large' : 'normal'], ['Boss', m.boss ? 'yes' : 'no']])}</div>
+  ${infobox(m.name, '', [['Plural', esc(N[`monster.${k}.pl`] || '')], ['Life', m.hp], ['Damage', m.passive ? 'none' : rng(...m.dmg)], ['Speed', m.speed], [m.flee ? 'Runs from you at' : 'Sees you at', m.aggro + ' m'], ['XP', m.xp], ['Attack', m.passive ? 'never attacks' + (m.flee ? ', runs away' : '') : m.ranged ? 'ranged' : 'melee'], ['Size', m.big ? 'large' : 'normal'], ['Boss', bossK(k) ? 'yes' : 'no']])}</div>
   <p class="note">Base values. In a higher-level camp the same monster has more life and deals more damage.</p>`;
 };
 P.skill = k => {
