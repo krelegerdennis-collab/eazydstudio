@@ -217,7 +217,7 @@
     #menu.open #menutog{color:#ffcf7a;border-color:#8a7430}
   }
   /* ---- small screens: panels fill the screen ---- */
-  @media (max-width:760px),(pointer:coarse) and (max-height:500px){
+  @media (max-width:760px),(pointer:coarse) and (max-height:500px) and (orientation:landscape){
     #inv,#npc,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0;background:#060606}
     #inv .ih,#npc .ih,#tal .ih,#skl .ih,#help .ih,#set .ih{position:sticky;top:-8px;background:#060606;z-index:1;padding-top:4px}
     #inv .ih button,#npc .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
@@ -234,7 +234,7 @@
     #inv{grid-template-columns:1fr}#inv .ih{grid-column:1}
     #gear{grid-template-columns:repeat(9,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
     #chat{width:max(104px,calc(100% - 241px))}#log{height:30px}#chat.open #log{height:62px}#chat .tabs b{padding:1px 4px}
-    #joy{bottom:108px}
+    #joy{bottom:116px}
     #tut{top:auto;bottom:auto;top:160px;left:8px;right:8px;transform:none;max-width:none;font-size:10px}
     #buffs{bottom:auto;top:96px;flex-direction:column;align-items:center}
     #prompt{bottom:auto;top:40%}#cast{bottom:auto;top:52%}
@@ -245,7 +245,7 @@
     #joy{left:12px;width:104px;height:104px}
   }
   /* ---- phone, on its side ---- */
-  @media (pointer:coarse) and (max-height:500px){
+  @media (pointer:coarse) and (max-height:500px) and (orientation:landscape){
     #joy{left:16px;bottom:16px;width:104px;height:104px}
     #chat{left:140px;bottom:8px;width:min(280px,calc(100% - 390px))}#log{height:30px}#chat.open #log{height:70px}#chat .tabs b{padding:1px 4px}
     #tut{top:8px;left:50%;transform:translateX(-50%);max-width:calc(100% - 340px);font-size:10px}
