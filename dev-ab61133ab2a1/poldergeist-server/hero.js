@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew, importUntil }) {
+module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew, importUntil, nodes = [] }) {
   const R = Math.random, hyp = Math.hypot;
   const send = (id, o) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {});
   const heroes = new Map();   // code -> { h, code, dirty, ids: Set, drops: Map, stock, stockLvl, stockT }
@@ -21,7 +21,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function cleanItem(it) {
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
     const CS = RU.CLASS_SETS.find(S => S.id === it.set); // a class-set piece is rebuilt from the rules
-    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1));
+    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, 3, 0));
     const stats = {};
     for (const k of Object.keys(it.stats || {})) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.stats[k]) && it.stats[k] > 0) stats[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.stats[k]));
     const o = { id: int(it.id, 1, 1e9, 1), name: RU.renameItem({ name: String(it.name || 'Item') }).name.slice(0, 60), slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, 40, 1), stats };
@@ -39,6 +39,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     h.quest = { state: ['none', 'active', 'done'].includes(q.state) && KINDS.includes(q.kind) ? q.state : 'none', kind: KINDS.includes(q.kind) ? q.kind : null, need: int(q.need, 0, 50), have: int(q.have, 0, 50), done: int(q.done, 0, 1e6), gold: int(q.gold, 0, 5000), xp: int(q.xp, 0, 1e6), offer: null };
     const s = d.story || {};
     h.story = { i: int(s.i, 0, RU.STORY.length), state: ['none', 'active', 'done'].includes(s.state) ? s.state : 'none', have: int(s.have, 0, 50) };
+    for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
+    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v) h.mats[k] = v; }
     keep(h, d);
     h.itemId = 1 + Math.max(0, ...[...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean).map(it => it.id));
     return h;
@@ -52,7 +54,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, x: 0, z: 5, portal: null };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, sk: {}, mats: {}, x: 0, z: 5, portal: null };
   }
 
   // ---- saving
@@ -81,6 +83,9 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     for (const [k, D] of H.drops) if (t - D.t > 600) H.drops.delete(k);
     return out;
   }
+  // skills: XP per skill, materials in the pouch
+  function skillXp(h, sk, n) { h.sk ||= {}; h.sk[sk] = Math.min(RU.SKILL_XP_MAX, (h.sk[sk] || 0) + RU.skillGain(sk, h.cls, n)); }
+  const addMats = (h, got) => { h.mats ||= {}; for (const m in got) h.mats[m] = Math.min(RU.MAT_MAX, (h.mats[m] || 0) + got[m]); };
   const heroMsg = H => ({ t: 'hero', h: H.h, stock: H.stock });
   const sendHero = H => { for (const id of H.ids) send(id, heroMsg(H)); };
   const changed = H => { H.dirty = true; H.seen = clock(); sendHero(H); };
@@ -107,12 +112,12 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) h = file;
+      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
       h.srv = 1;
-      if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
+      if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), nodes: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
       write(H);
     }
     const old = sessions.get(id); if (old && old !== H) old.ids.delete(id);
@@ -171,6 +176,27 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (!P || hyp(P.x - D.x, P.z - D.z) > 12) return no('Too far away');
         if (D.it) { const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = D.it; } else h.gold += D.gold;
         H.drops.delete(o.d); break;
+      }
+      case 'gather': { // work a gathering spot: you stand by it, have the level, it is not used up, and you took the time
+        const n = Number.isInteger(o.n) ? o.n : -1, N = nodes[n], T = N && RU.NODE_TYPES[N[0]]; if (!T) return no();
+        if (!P || hyp(P.x - N[1], P.z - N[2]) > 6) return no('Too far away');
+        if (RU.skillLv(h.sk && h.sk[T.sk]) < T.lv) return no(`You need ${RU.SKILLS[T.sk].n} level ${T.lv}`);
+        const t = clock(), U = H.nodes.get(n) || { u: T.uses, back: 0 }; if (U.u <= 0 && t >= U.back) U.u = T.uses;
+        if (U.u <= 0) return no('It needs time to grow back');
+        if (t - (H.gatherT || 0) < T.t * .8) return no();
+        H.gatherT = t; U.u--; if (U.u <= 0) U.back = t + T.back; H.nodes.set(n, U);
+        const got = RU.gatherRoll(R, N[0]); addMats(h, got); skillXp(h, T.sk, T.xp);
+        send(id, { t: 'got', n, got, sk: T.sk, xp: RU.skillGain(T.sk, h.cls, T.xp) }); break;
+      }
+      case 'craft': { // brew a draught or forge goods, in town
+        const C = RU.RECIPES.find(C => C.id === o.k); if (!inTown || !C || RU.skillLv(h.sk && h.sk[C.sk]) < C.lv || !RU.hasMats(h.mats || {}, C.need)) return no();
+        RU.takeMats(h.mats, C.need); if (C.pot) h.pots[C.pot] = Math.min(99, h.pots[C.pot] + C.n); if (C.gold) h.gold += C.gold; skillXp(h, C.sk, C.xp); break;
+      }
+      case 'upgrade': { // smith a class-set piece (bag index i, or worn slot s) one step up
+        const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], U = it && it.cs && RU.UPGRADES[it.up || 0];
+        if (!inTown || !U || RU.skillLv(h.sk && h.sk.smith) < U.lv || !RU.hasMats(h.mats || {}, U.need)) return no();
+        RU.takeMats(h.mats, U.need); const nu = RU.classSetPiece(null, it.cls, it.t, it.slot, it.id, U.up);
+        if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; skillXp(h, 'smith', U.xp); break;
       }
       case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;

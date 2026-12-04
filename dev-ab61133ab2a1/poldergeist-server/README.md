@@ -20,6 +20,9 @@ One small Node process for the game:
   move over from the server's copy and everyone else starts fresh.
 - **Class sets** (rules v2): 3 sets per class (level 1 / 10 / 20; the Stroper's have 6 pieces, the others 7). The server only lets a hero
   wear pieces of their own class and level, sells them at Wubbe (`buyset`) and drops them (3%, elites 20%, bosses 50%).
+- **Skills** (rules v4): Digging, Foraging and Trapping at gathering spots (`nodes` in world.json), Smithing and Brewing in town.
+  `gather` checks that you stand by the spot, have the level, waited the work time and that the spot is not used up (per hero);
+  the server rolls what you get and answers `got`. `craft` and `upgrade` (class-set pieces +1..+3) take materials from the pouch.
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on

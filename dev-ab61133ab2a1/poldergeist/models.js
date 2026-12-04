@@ -139,6 +139,7 @@ export function disposeRig(h) {
 }
 export function animateRig(h, speed, dt, attackK) {
   const R = h.rig; R.phase += speed * dt * 2.2; if (R.poseK != null) attackK = R.poseK; // poseK: hold one attack frame (testing)
+  const W = h.work ? 1 : 0; if (W && R.hold === 'aim') attackK = 0; // gathering: bend over the work; the crossbow stays down
   const run = Math.min(1, speed / 3), s = Math.sin(R.phase) * run, c = Math.cos(R.phase);
   R.aim = R.hold === "hand" ? 0 : attackK > 0 ? 1 : Math.max(0, R.aim - dt * 1.6);
   const aimK = Math.min(1, R.aim * 1.5), rec = attackK > 0 ? Math.sin(Math.min(1, attackK * 2.5) * Math.PI) : 0, br = Math.sin(performance.now() / 700) * (1 - run);
@@ -148,8 +149,8 @@ export function animateRig(h, speed, dt, attackK) {
   rot(R, 'J_Bip_L_LowerLeg', Math.max(0, -Math.cos(R.phase)) * .9 * run + .05); rot(R, 'J_Bip_R_LowerLeg', Math.max(0, Math.cos(R.phase)) * .9 * run + .05);
   rot(R, 'J_Bip_L_Foot', s * .2); rot(R, 'J_Bip_R_Foot', -s * .2);
   // body: lean into the run, sway, breathe; turn the shoulders to the crossbow when aiming
-  rot(R, 'J_Bip_C_Spine', .08 * run + .02 * br, s * .12 * (1 - aimK)); rot(R, 'J_Bip_C_Chest', .03 * br, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run, .2 * aimK);
-  R.b.J_Bip_C_Hips.position.y = R.hips0 - .02 * run + Math.abs(c) * .035 * run + .004 * br;
+  rot(R, 'J_Bip_C_Spine', .08 * run + .02 * br + W * (.45 + .08 * Math.sin(performance.now() / 160)), s * .12 * (1 - aimK)); rot(R, 'J_Bip_C_Chest', .03 * br, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run, .2 * aimK);
+  R.b.J_Bip_C_Hips.position.y = R.hips0 - .05 * W - .02 * run + Math.abs(c) * .035 * run + .004 * br;
   if (R.hold === 'hand') return armsMelee(R, h, s, run, attackK, br);
   // arms down first, then reach for the weapon's grips
   rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
