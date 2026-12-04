@@ -249,9 +249,9 @@ function loreBlock(r) {
 }
 P.region = id => {
   const r = regionOf(id); if (!r) return notFound();
-  const a = D.areas.find(a => a.region === id); if (a && r.live && id === 'millbrook') return P.area(a.id);
+  const as = D.areas.filter(a => a.region === id), a = as[0]; if (a && r.live && id === 'millbrook') return P.area(a.id);
   return `<div class="crumb"><a href="#/list/regions">Wereldplan</a> › ${esc(r.n)}</div><h1>${esc(r.n)} ${r.live ? tag('in het spel', 'live') : tag('gepland', 'plan')}</h1>
-  <div class="cols"><div class="grow"><p class="lead">${esc(r.sub)}</p>${a ? `<p>Speelbaar deel: ${L('area', a.id, a.n)}.</p>` : '<p class="note">Dit gebied is nog niet gebouwd.</p>'}${loreBlock(r) || '<p class="note">Er is nog geen lore voor dit gebied.</p>'}</div>
+  <div class="cols"><div class="grow"><p class="lead">${esc(r.sub)}</p>${as.length ? `<p>Speelbaar ${as.length > 1 ? `(${as.length} gebieden)` : 'deel'}: ${as.map(a => `${L('area', a.id, a.n)} <small class="note">${lvOf(a)}</small>`).join(', ')}.</p>` : '<p class="note">Dit gebied is nog niet gebouwd.</p>'}${loreBlock(r) || '<p class="note">Er is nog geen lore voor dit gebied.</p>'}</div>
   ${infobox(r.n, '', [['Level', r.lv[1] ? rng(...r.lv) : 'veilig'], ['Status', r.live ? 'in het spel' : 'gepland'], ['Vakken op de kaart', D.plan.tiles.filter(t => t.region === id).length]])}</div>`;
 };
 P.monster = k => {
