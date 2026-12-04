@@ -858,8 +858,8 @@ const GEAR_PAL = { // [main, trim] per tier
   herb: [[0x8a8a52, 0xd0c8a0], [0x7a9e8e, 0xe0eef0], [0x40184e, 0xffb040]],
   poach: [[0x7a5a3a, 0xb0a060], [0x56697c, 0xd0d8e0], [0x18181c, 0x50505e]],
 };
-function dress(h, c, code) {
-  if (h.rig) return MD.dressRig(h, code);
+function dress(h, c, code, wk) {
+  if (h.rig) return MD.dressRig(h, code, wk);
   if (!h.parts || h.code === code + c) return; h.code = code + c;
   const P = h.parts, tierOf = s => +(code || '')[RU.CSET_SLOTS.indexOf(s)] || 0;
   for (const m of h.extra || []) { m.parent && m.parent.remove(m); const k = h.mats.indexOf(m.material); if (k >= 0) h.mats.splice(k, 1); m.geometry.dispose(); m.material.dispose(); } h.extra = [];
@@ -939,7 +939,7 @@ function upgradePeers() {
   for (const P of NET.peers.values()) {
     const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
     const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
-    if (P.gc) dress(P.h, P.c, P.gc);
+    if (P.gc) dress(P.h, P.c, P.gc, P.wk);
   }
 }
 function setModels(m) {
@@ -1551,7 +1551,7 @@ function hideTip() { $('#tip').style.display = 'none'; }
 function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else hideTip(); }
 // the hero's look follows the gear: legendary items tint the cape
 function applyLook() {
-  dress(player.h, cls, RU.gearCode(gear));
+  dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon));
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
 }
@@ -2479,7 +2479,8 @@ function netMsg(t, raw) {
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
   P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
-  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g); }
+  P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : '';
+  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk); }
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
@@ -2501,7 +2502,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear) }));
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined }));
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
@@ -3071,7 +3072,7 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
 const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'Open ☰, then ⚒.' : `Press ${K('skl')}.`}`, 'sys'); }, 2500); };
-MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
+MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc, P.wk); });
 requestAnimationFrame(frame);
 startScreen();
 window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
