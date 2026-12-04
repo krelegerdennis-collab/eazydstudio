@@ -50,7 +50,7 @@ const ZONES = [
 ];
 const ARENA = { x: 0, z: -146, r: 17 };
 const zoneAt = (x, z) => x > 500 ? (x > 1090 ? 6 : 5) : Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 6 ? 4 : ZONES.findIndex(Z => Math.hypot(x, z) < Z.r1);
-const ZONE_X = { 4: { n: 'Wyvern\'s Spire', sub: 'boss · level 10' }, 5: { n: 'The Undercroft', sub: 'crypt · level 6–9' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 10–12' } };
+const ZONE_X = { 4: { n: 'The Herald\'s Ruins', sub: 'boss · level 10' }, 5: { n: 'The Undercroft', sub: 'crypt · level 6–9' }, 6: { n: 'The Sunken Chapel', sub: 'sunken chapel · level 10–12' } };
 const zoneInfo = i => ZONE_X[i] || ZONES[Math.max(0, i)];
 // roads: from the village plaza out to the far corners of the polder
 const ROADS = [[0, -128], [150, 18], [-150, -42], [-110, 116], [96, 128]].map(([ex, ez], k) => {
@@ -1010,7 +1010,7 @@ const KINDS = {
     cone: { every: 8, wind: 1.5, deg: 60, r: 9, slow: 3, col: 0xffe040, n: 'stony gaze' } },
   wyvernlord: { name: 'The Wyvern Lord', hp: 420, dmg: [40, 50], speed: 1.5, r: 1.5, xp: 320, aggro: 16, plural: 'Wyvern Lords', base: 3.5, big: true, boss: true, summon: 'nekker', call: 'The Wyvern Lord calls his beasts!',
     cone: { every: 10, wind: 1.2, deg: 45, r: 10, dmg: .7, col: 0xff7020, n: 'fire breath' } },
-  poacher: { name: 'Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
+  poacher: { name: 'Outlaw Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Outlaw Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
 };
@@ -1619,7 +1619,7 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in the ruins of Wyvern\'s Spire, far to the north', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
 const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };
@@ -1890,7 +1890,7 @@ function worldMap() {
   if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n) && !(TDUN && m.n.startsWith(TDUN.n))) lab(m.n, m.x, m.z - 4, '#c8e0a0'); if (TDUN) lab('▼ ' + TDUN.n.toUpperCase(), ENT.x, ENT.z - 5, '#c8a0ff'); }
   for (const G of GATES) { const ew = Math.abs(G.x) > Math.abs(G.z), n = G.n.toUpperCase(), t = ew ? (G.x < 0 ? '‹ ' + n : n + ' ›') : (G.z < 0 ? '▴ ' + n : '▾ ' + n);
     lab(G.open ? t : t + ' (closed)', ew ? G.x - Math.sign(G.x) * 16 : G.x, ew ? G.z - 4 : G.z - Math.sign(G.z) * 10, G.open ? '#ffcf7a' : '#8a8070'); }
-  if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ WYVERN'S SPIRE", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
+  if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ THE HERALD'S RUINS", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
   for (const c of CAMPS) if (!c.boss) { wmx.fillStyle = 'rgba(200,80,70,.55)'; wmx.fillRect(tx(c.x) - 1.5, tz(c.z) - 1.5, 3, 3); }
   mapMarks(wmx, tx, tz, sc);
 }
