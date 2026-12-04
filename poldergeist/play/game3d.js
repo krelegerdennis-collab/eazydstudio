@@ -1186,8 +1186,8 @@ function renderSkl() {
   el.innerHTML = RU.SKILL_IDS.map(id => { const S1 = RU.SKILLS[id], L = skLv(id), base = RU.skillXpAt(L), need = L >= RU.SKILL_MAX ? 1 : RU.skillNeed(L), have = L >= RU.SKILL_MAX ? 1 : (sk[id] || 0) - base;
     return `<div class="skill"><span class="g">${S1.g}</span><div class="nm">${S1.n}${S1.cls === cls ? ' <i class="mine">+20% XP</i>' : ''}<small>${S1.d}</small><div class="bar"><i style="width:${Math.round(have / need * 100)}%"></i></div></div><b>${L}</b></div>`; }).join('') +
     buffHTML() +
-    `<div class="sec">MATERIALS <button class="allm" data-a="allm">${renderSkl.all ? 'only mine' : 'show all'}</button></div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff && (renderSkl.all || mats[m])).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
-    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => (RU.MATS[m].food || RU.MATS[m].buff) && (renderSkl.all || mats[m])).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}"><span style="color:${M.css}">${M.g}</span>${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
+    `<div class="sec">MATERIALS <button class="allm" data-a="allm">${renderSkl.all ? 'only mine' : 'show all'}</button></div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff && (renderSkl.all || mats[m])).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}">${matIconHTML(m, 'mg')}${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
+    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => (RU.MATS[m].food || RU.MATS[m].buff) && (renderSkl.all || mats[m])).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}">${matIconHTML(m, 'mg')}${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
     `<div class="dim2">Gather at peat banks, herb patches, snare runs and fishing spots out in the wild (click them). Cook at a fire, brew at Healer Helen, smith at the blacksmith. F eats your food.</div>`;
   if (F) el.insertAdjacentHTML('afterbegin', cookHTML());
 }
@@ -1196,7 +1196,7 @@ const nearFire = () => NODES.find(N => N.T.fire && Math.hypot(N.x - player.x, N.
 function cookHTML() {
   const L = skLv('cook');
   return `<div class="sec">COOKING AT THE FIRE · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === 'cook').map(C => { const M = RU.MATS[C.mat], lock = L < C.lv, have = Math.min(RU.COOK_MAX, ...Object.entries(C.need).map(([m, n]) => Math.floor((mats[m] || 0) / n)));
-    return `<div class="row"><span class="g" style="color:${M.css}">${M.g}</span><div class="nm">${M.n}<small>${lock ? `<span style="color:#ff6a5a">needs Cooking level ${C.lv}</span>` : `${needHTML(C.need)} · +${C.xp} XP · burns ${Math.round(RU.burnChance(L, C.lv) * 100)}%`}</small></div><button data-cook="${C.id}" data-n="1" ${lock || !have ? 'disabled' : ''}>Cook</button><button data-cook="${C.id}" data-n="${RU.COOK_MAX}" ${lock || have < 2 ? 'disabled' : ''}>×${Math.max(2, have)}</button></div>`; }).join('');
+    return `<div class="row">${matIconHTML(C.mat)}<div class="nm">${M.n}<small>${lock ? `<span style="color:#ff6a5a">needs Cooking level ${C.lv}</span>` : `${needHTML(C.need)} · +${C.xp} XP · burns ${Math.round(RU.burnChance(L, C.lv) * 100)}%`}</small></div><button data-cook="${C.id}" data-n="1" ${lock || !have ? 'disabled' : ''}>Cook</button><button data-cook="${C.id}" data-n="${RU.COOK_MAX}" ${lock || have < 2 ? 'disabled' : ''}>×${Math.max(2, have)}</button></div>`; }).join('');
 }
 function cook(k, n) {
   const C = RU.RECIPES.find(C => C.id === k && C.at === 'fire'), F = nearFire(); if (!C) return;
@@ -1390,6 +1390,44 @@ const RARITY = [
 // ---------- items: slots, affixes, legendaries ----------
 const SLOTS = { weapon: 'Weapon', offhand: 'Off-hand', head: 'Head', chest: 'Chest', legs: 'Legs', hands: 'Hands', feet: 'Feet', amulet: 'Amulet', ring: 'Ring' };
 const { BASES, AFFIX, SUFFIX, LEGENDARIES, FLAGS, ALL_SETS } = RU;
+// ---------- item icons: one atlas (icons/icons.png + icons.json, 64x64 cells). Until it has loaded, or if it fails, items keep their old glyph. ----------
+const ICONS = { map: null };
+const iconSlug = s => String(s).toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const ICON_BASES = [...BASES.map(B => B.n), ...Object.values(RU.CLASS_START).map(S => S.name)].sort((a, b) => b.length - a.length);
+// which icon an item uses: class-set piece by set and slot, set pieces and legendaries by name, magic and rare items by the base in their name
+function itemIcon(it) {
+  if (!it || !it.name) return '';
+  if (it.cs) return `cs_${it.set}_${it.slot}`;
+  if (it.set || it.rar === 3) return iconSlug(it.name);
+  const B = ICON_BASES.find(n => it.name.includes(n)); return B ? iconSlug(B) : '';
+}
+// an icon span, or the glyph span when there is no icon (yet)
+function iconHTML(key, glyph, css, cls = 'g') {
+  const M = ICONS.map, i = M && key ? M.keys[key] : undefined;
+  if (i === undefined) return `<span class="${cls}" style="color:${css}">${glyph}</span>`;
+  const x = i % M.cols, y = Math.floor(i / M.cols);
+  return `<span class="${cls} ico" style="background-size:${M.cols * 100}% ${M.rows * 100}%;background-position:${M.cols > 1 ? x * 100 / (M.cols - 1) : 0}% ${M.rows > 1 ? y * 100 / (M.rows - 1) : 0}%"></span>`;
+}
+const itemIconHTML = (it, cls) => iconHTML(itemIcon(it), it.g, RARITY[it.rar] ? RARITY[it.rar].css : '#ddd', cls);
+const matIconHTML = (m, cls) => iconHTML('mat_' + m, RU.MATS[m].g, RU.MATS[m].css, cls);
+const potIconHTML = (p, cls) => iconHTML('pot_' + p.id, p.g, p.css, cls);
+function loadIcons() {
+  fetch('icons/icons.json').then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.keys || !(j.cols > 0) || !(j.rows > 0)) return;
+    const img = new Image();
+    img.onload = () => { ICONS.map = j; refreshIcons(); };
+    img.onerror = () => console.warn('item icons: atlas did not load, keeping the glyphs');
+    img.src = 'icons/icons.png';
+  }).catch(() => console.warn('item icons: icons.json did not load, keeping the glyphs'));
+}
+// redraw what is already on screen once the atlas is there
+function refreshIcons() {
+  for (const [a, k, g, c] of [['hp', 'pot_hp1', '!', '#ff5a4a'], ['mp', 'pot_mp', '!', '#5a8aff'], ['ret', 'pot_ret', '§', '#9fd0ff'], ['food', 'mat_c_pike', '♨', '#ffb060']]) {
+    const el = document.querySelector(`.slot[data-a="${a}"] .ic`); if (el) el.outerHTML = iconHTML(k, g, c, 'ic');
+  }
+  try { if (player.name) renderInv(); } catch (e) { /* not in the game yet */ }
+  try { if (talkTo) renderShop(); if ($('#skl') && $('#skl').style.display === 'block') renderSkl(); } catch (e) { /* panel not ready */ }
+}
 // how each stat reads in tooltips
 const STAT_TXT = { dmg: v => `+${v} Damage`, dmgPct: v => `+${v}% Damage`, fire: v => `+${v}% Fire Damage`, hp: v => `+${v} Life`, mp: v => `+${v} Mana`, armor: v => `+${v} Armour`,
   crit: v => `+${v}% Critical Chance`, speed: v => `+${v}% Movement Speed`, regen: v => `+${v} Life per Second`, leech: v => `${v}% Life Steal`, gold: v => `+${v}% Gold Found`, burn: () => 'Hits set enemies on fire', nova: () => 'Kills release a ghost-fire nova', thorns: () => 'Melee attackers take 12 damage' };
@@ -1429,7 +1467,7 @@ function pickUp(d, i) {
   if (d.rar < 0) { gold += d.gold; save(); log(`You pick up ${d.gold} gold.`, 'loot'); dmgText(player.x, 2.6, player.z, '+' + d.gold + 'g', '#ffd060'); SFX.orb(); }
   else { log(`You pick up ${d.name}.`, 'loot'); toastLoot(d); SFX.pickup(); buzz(15); emit(d.x, .8, d.z, { n: 30, color: d.info.glyph, size: 14, life: .6, speed: 3 }); }
 }
-function toastLoot(d) { const el = $('#lootmsg'); el.textContent = `${RARITY[d.rar].n}: ${d.name}` + (better(d.it) ? '  ▲' : ''); el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+function toastLoot(d) { const el = $('#lootmsg'); el.innerHTML = (d.it ? itemIconHTML(d.it, 'lic') : '') + '<span></span>'; el.lastChild.textContent = `${RARITY[d.rar].n}: ${d.name}` + (better(d.it) ? '  ▲' : ''); el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function updateDrops(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i]; d.t += dt;
@@ -1505,7 +1543,7 @@ const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dm
 
 function tipHTML(it, cmp, price) {
   const st = Object.entries(it.stats).map(([k, v]) => `<div class="st">${STAT_TXT[k](v)}</div>`).join('');
-  return `<div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div>${st}` +
+  return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div></div></div>${st}` +
     (it.set ? (S1 => `<div class="tset"><div>${S1.n} (${setCount(S1.id)}/${S1.pieces.length})</div>${S1.pieces.map(P => `<div class="${Object.values(gear).some(g => g && g.name === P.n) ? 'on' : ''}">· ${P.n}</div>`).join('')}${Object.entries(S1.bonus).map(([t, b]) => `<div class="${setCount(S1.id) >= +t ? 'on' : ''}">(${t}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</div>`).join('')}</div>`)(RU.setById(it.set)) : '') +
     (it.req || it.cls ? `<div class="tt" style="color:${RU.wearBlock(it, cls, lvl) ? '#ff6a5a' : '#a8a898'}">${it.cls ? CLASSES[it.cls].n + ' only' : ''}${it.cls && it.req ? ' · ' : ''}${it.req ? 'requires level ' + it.req : ''}</div>` : '') +
     (price ? `<div class="tv">Costs ${price} gold</div>` : `<div class="tv">Sells for ${itemValue(it)} gold</div>`) + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
@@ -1513,7 +1551,7 @@ function tipHTML(it, cmp, price) {
 function slotHTML(it, where, i) {
   if (!it) return `<div class="is empty" data-w="${where}" data-i="${i}">${where === 'gear' ? `<span class="sl">${SLOTS[i]}</span>` : ''}</div>`;
   const up = where !== 'gear' && better(it) ? '<b class="up">▲</b>' : '';
-  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span>${up}</div>`;
+  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}">${itemIconHTML(it)}${up}</div>`;
 }
 function renderInv() {
   const el = $('#inv'); if (!el) return;
@@ -1663,13 +1701,13 @@ function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none
 function craftHTML(skId) {
   const L = skLv(skId);
   return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot ? RU.POTS.find(p => p.id === C.pot) : C.mat ? RU.MATS[C.mat] : null, lock = L < C.lv;
-    return `<div class="row"><span class="g" style="color:${P ? P.css : '#d0743a'}">${P ? P.g : '⚒'}</span><div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
+    return `<div class="row">${C.pot ? potIconHTML(P) : C.mat ? matIconHTML(C.mat) : iconHTML('smith', '⚒', '#d0743a')}<div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
 }
 function upgradeHTML() {
   const L = skLv('smith'), list = upgItems();
   return '<div class="sec">UPGRADE YOUR SET PIECES</div>' + (list.length ? list.map(o => { const U = RU.UPGRADES[o.it.up || 0];
-    if (!U) return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
-    const lock = L < U.lv; return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
+    if (!U) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
+    const lock = L < U.lv; return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
@@ -1677,13 +1715,13 @@ function renderShop() {
   let txt = '', body = '';
   if (n.id === 'aaltje') {
     txt = 'Draughts brewed from marigold and moonwort, dearie. Drink one when the beasts get too close.';
-    body = POTS.map(p => `<div class="row"><span class="g" style="color:${p.css}">${p.g}</span><div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
+    body = POTS.map(p => `<div class="row">${potIconHTML(p)}<div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
   } else if (n.id === 'wubbe') {
     txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
     const tiers = RU.CLASS_SETS.filter(S => S.cls === cls), top = tiers.filter(S => S.req <= lvl).length || 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.SET_PRICE[tv - 1];
     const setBody = `<div class="sec">${CLASSES[cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
-      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}"><span class="g" style="color:${RARITY[4].css}">${P.g}</span><div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
-    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span><div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
+    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
@@ -3073,5 +3111,6 @@ let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'
 const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'Open ☰, then ⚒.' : `Press ${K('skl')}.`}`, 'sys'); }, 2500); };
 MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
+loadIcons();
 startScreen();
-window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
