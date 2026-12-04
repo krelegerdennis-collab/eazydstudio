@@ -167,7 +167,8 @@ function piece(R, slot, t) {
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
 // wkey: the item model key of the weapon (itemKey); with a loaded model it replaces the class weapon in the hand
 export function dressRig(h, code, wkey) {
-  const R = h.rig, key = (code || '') + '|' + (wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0); // dress again once the item list or the model is here if (!R || R.code === key) return; R.code = key;
+  const R = h.rig, key = (code || '') + '|' + (wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0);
+  if (!R || R.code === key) return; R.code = key; // dressed again once the item list or the model is here
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);

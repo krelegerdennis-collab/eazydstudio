@@ -258,7 +258,7 @@
     .slots{grid-template-columns:40px 40px 40px 54px;grid-template-rows:30px 46px 46px}
     #chat{width:max(104px,calc(100% - 215px))}
     #joy{left:12px;width:104px;height:104px}
-    #menu.open{display:flex}#menu button{width:34px;height:34px;font-size:15px}
+    #menu.open{display:flex}#menu button,#menu a{width:34px;height:34px;font-size:15px}#menu a{line-height:34px}
   }
   /* ---- phone, on its side ---- */
   @media (pointer:coarse) and (max-height:500px) and (orientation:landscape){
@@ -340,7 +340,7 @@
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
   </div>
 </div>
-<div id="menu"><button class="box" id="menutog" data-a="menu" title="Menu">☰</button><button class="box" id="invbtn" data-a="inv" title="Bag (I)"><span>▣</span><small class="hk"></small></button><button class="box" id="talbtn" data-a="tal" title="Talents (T)"><span>✦</span><small class="hk"></small></button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)"><span>⚒</span><small class="hk"></small></button><button class="box" id="helpbtn" data-a="help" title="Help (H)"><span>?</span><small class="hk"></small></button><a class="box" id="wikibtn" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener" title="Wiki: guide, areas, monsters (opens a new tab)"><span>W</span></a><button class="box" data-a="map" title="World map (M)"><span>◎</span><small class="hk"></small></button><button class="box" data-a="mute" title="Sound (K)"><span>♪</span><small class="hk"></small></button><button class="box" data-a="set" title="Settings (O)"><span>⚙</span><small class="hk"></small></button></div>
+<div id="menu"><button class="box" id="menutog" data-a="menu" title="Menu">☰</button><button class="box" id="invbtn" data-a="inv" title="Bag (I)"><span>▣</span><small class="hk"></small></button><button class="box" id="talbtn" data-a="tal" title="Talents (T)"><span>✦</span><small class="hk"></small></button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)"><span>⚒</span><small class="hk"></small></button><button class="box" id="helpbtn" data-a="help" title="Help (H)"><span>?</span><small class="hk"></small></button><a class="box" id="wikibtn" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener" title="Wiki: guide, areas, monsters (opens a new tab)"><span>📖</span></a><button class="box" data-a="map" title="World map (M)"><span>◎</span><small class="hk"></small></button><button class="box" data-a="mute" title="Sound (K)"><span>♪</span><small class="hk"></small></button><button class="box" data-a="set" title="Settings (O)"><span>⚙</span><small class="hk"></small></button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>
