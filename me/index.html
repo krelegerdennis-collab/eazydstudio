@@ -4,46 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>eazyD Origin</title>
-<meta name="description" content="eazyD: solo developer behind EazyD Studio and AI creator. Games, films and VRChat props, built with a team of AI agents. The human decides, the agents build.">
+<meta name="description" content="eazyD: indie developer and AI creator. Games, films and VRChat props, built with a team of AI agents. The human decides, the agents build.">
 <meta property="og:title" content="eazyD · Origin">
-<meta property="og:description" content="Solo dev game studio: games, films and VRChat props, built with a team of AI agents. Step into my universe.">
+<meta property="og:description" content="Games, films and VRChat props, built with a team of AI agents. Step into my universe.">
 <meta property="og:image" content="https://eazydstudio.com/me/assets/og.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="eazyD origin: portrait dissolving into a particle universe">
 <meta property="og:url" content="https://eazydstudio.com/me/">
 <link rel="canonical" href="https://eazydstudio.com/me/">
 <link rel="icon" href="/favicon-v2.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:site" content="@EazyDstudio">
-<meta name="twitter:title" content="eazyD · Origin">
-<meta name="twitter:description" content="Solo dev game studio: games, films and VRChat props, built with a team of AI agents. Step into my universe.">
-<meta name="twitter:image" content="https://eazydstudio.com/me/assets/og.jpg">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Person",
-  "name": "Dennis Kreleger",
-  "alternateName": "eazyD",
-  "url": "https://eazydstudio.com/me/",
-  "worksFor": {
-    "@type": "Organization",
-    "name": "EazyD Studio",
-    "url": "https://eazydstudio.com/"
-  },
-  "email": "krelegerdennis@gmail.com",
-  "sameAs": [
-    "https://eazydstudio.com/",
-    "https://github.com/krelegerdennis-collab/agent-ops-playbook",
-    "https://x.com/EazyDstudio",
-    "https://www.instagram.com/eazy_d667/",
-    "https://jinxxy.com/EazyDStudio",
-    "https://eazydstudio.itch.io/"
-  ]
-}
-</script>
-<script data-goatcounter="https://eazydstudio.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <meta name="theme-color" content="#07080b">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -90,7 +59,7 @@ body:not(.is-photo) .credit{opacity:0}
 .wordmark i{font-family:var(--f-serif);font-weight:400;color:var(--amber);margin-left:6px;font-size:18px}
 .topbar .hint{text-align:right;margin-right:290px}
 #visited{color:var(--amber)}
-.contact-btn{position:fixed;z-index:5;top:max(14px,env(safe-area-inset-top,0px));right:calc(var(--pad-r) + 104px);display:inline-flex;align-items:center;justify-content:center;min-height:44px;font:600 12px var(--f-sans);color:var(--ink);background:var(--text);border:0;border-radius:999px;padding:10px 16px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.contact-btn{position:fixed;z-index:5;top:max(14px,env(safe-area-inset-top,0px));right:calc(var(--pad-r) + 104px);font:600 12px var(--f-sans);color:var(--ink);background:var(--text);border:0;border-radius:999px;padding:9px 14px;cursor:pointer}
 .contact-btn:hover{background:var(--amber-hi)}
 .loader{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--ink);transition:opacity .7s ease,visibility .7s}
 .loader b{font-weight:800;font-size:42px;letter-spacing:-.04em}
@@ -147,12 +116,6 @@ body.is-universe .labels{opacity:1}
 .kpis b{display:block;font-weight:800;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--text)}
 .kpis div:nth-child(2) b{color:var(--teal)} .kpis div:nth-child(4) b{color:var(--amber-hi)}
 .kpis span{display:block;font:500 10px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:2px}
-.kpis .kpi-sub{display:block;font:500 9px var(--f-mono);letter-spacing:.02em;color:var(--muted);margin-top:3px;line-height:1.35;text-transform:none;opacity:.92}
-.kpis.kpis-6{grid-template-columns:repeat(3,minmax(0,1fr))}
-.kpis.kpis-6 div:nth-child(2) b{color:var(--teal)}
-.kpis.kpis-6 div:nth-child(4) b{color:var(--amber-hi)}
-.kpis.kpis-6 div:nth-child(5) b{color:var(--amber-hi)}
-.kpis-caption{margin-top:-14px;margin-bottom:18px}
 .sub{font:500 11px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--amber);margin:0 0 10px}
 .funnel{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:6px}
 .funnel li{display:flex;align-items:baseline;gap:10px;padding:8px 12px;border-left:2px solid var(--teal);background:rgba(95,212,214,.06)}
@@ -173,13 +136,6 @@ body.is-universe .labels{opacity:1}
 .cval{font:600 12px var(--f-mono);color:var(--text)} .cval.paid{color:var(--amber-hi)}
 .cdate{font:500 10px var(--f-mono);color:var(--muted);letter-spacing:.04em}
 @media (max-width:760px){.kpis b{font-size:18px}.cval{font-size:10px}.cdate{font-size:8px}}
-@media (max-width:480px){
-  .kpis.kpis-6{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .kpis.kpis-6 div{padding:10px 8px 9px}
-  .kpis.kpis-6 b{font-size:17px}
-  .kpis.kpis-6 span{font-size:9px;letter-spacing:.05em}
-  .kpis .kpi-sub{font-size:8px}
-}
 .beats{display:grid;gap:14px;margin:6px 0 20px;padding:16px 0 4px;border-top:1px solid var(--line)}
 .beats div{display:grid;gap:3px;padding-left:14px;border-left:2px solid rgba(95,212,214,.35)}
 .beats dt{font:500 10.5px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--teal)}
@@ -216,10 +172,6 @@ details.more[open]{padding-bottom:6px}
 .card a{color:var(--amber-hi)}
 .card img,.card video{display:block;width:100%;height:auto;border-radius:12px;margin:0 0 16px;background:var(--ink-2)}
 .card video.tall{max-height:440px;width:auto;max-width:100%;margin-inline:auto}
-.card .portrait-eazyd{width:min(100%,280px);margin:0 auto 18px;text-align:center}
-.card .portrait-eazyd picture{display:block}
-.card .portrait-eazyd img{max-height:440px;width:auto;max-width:100%;margin:0 auto;display:block;object-fit:cover}
-.card .portrait-eazyd figcaption{font:500 10px var(--f-mono);letter-spacing:.08em;text-transform:none;color:var(--muted);margin-top:8px}
 .back{position:sticky;top:-10px;float:right;margin:-10px -10px 0 0;font:600 12px var(--f-sans);color:var(--text);background:var(--ink-2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;cursor:pointer}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:4px 0 18px;padding:14px 0;border-block:1px solid var(--line);font-size:13px}
 .facts dt{color:var(--muted);font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding-top:2px}
@@ -242,9 +194,7 @@ details.more[open]{padding-bottom:6px}
 .steps b{display:block;font-size:15px;margin-bottom:2px}
 .steps span{color:var(--muted);font-size:13.5px;line-height:1.55}
 .links{display:grid;gap:0}
-.links a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--text);font-weight:600;box-sizing:border-box}
-.links a.mail-pri{color:#ff8c1a;background:rgba(10,30,74,.55);margin:0 -12px;padding:14px 12px;border-radius:12px;border:1px solid rgba(255,140,26,.45);border-bottom:1px solid rgba(255,140,26,.45)}
-.links a.mail-pri:hover{color:#ffc56a;border-color:#ff8c1a}
+.links a{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--text);font-weight:600}
 .links a span{font-family:var(--f-mono);font-size:12px;color:var(--muted);font-weight:500}
 .links a:hover{color:var(--amber-hi)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--amber-hi);outline-offset:3px}
@@ -271,18 +221,13 @@ body.hire-open .hire-btn,body.hire-open .contact-btn,body.hire-open .sound{visib
 .hire-top b{font-weight:800;font-size:20px;letter-spacing:-.03em}
 .hire-close{font:600 12px var(--f-sans);color:var(--ink);background:var(--text);border:0;border-radius:999px;padding:9px 14px;cursor:pointer}
 .hire-close:hover{background:var(--amber-hi)}
-.hire h2#hire-h{font-weight:800;font-size:clamp(34px,7vw,56px);line-height:1.02;letter-spacing:-.03em;margin:20px 0 12px}
+.hire h1{font-weight:800;font-size:clamp(34px,7vw,56px);line-height:1.02;letter-spacing:-.03em;margin:20px 0 12px}
 .hire .lede{font-family:var(--f-serif);font-style:italic;font-size:clamp(21px,3.6vw,28px);line-height:1.25;color:var(--amber-hi);margin:0 0 14px}
 .hire p{color:#c9c5be;font-size:16px;line-height:1.65;margin:0 0 12px}
 .hire h2{font-size:13px;font-family:var(--f-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--amber);font-weight:500;margin:44px 0 14px}
 .hire-cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 0}
-.hire-cta a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;box-sizing:border-box;font:600 14px var(--f-sans);color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:10px 18px}
-.hire-cta a.pri{background:#0a1e4a;color:#ff8c1a;border-color:rgba(255,140,26,.65)}
-.hire-cta a.pri:hover{background:#0c2458;border-color:#ff8c1a;color:#ffc56a}
-.contact-email-line{margin:0 0 10px;font-size:14px;line-height:1.5;color:var(--muted)}
-.contact-email-line a{display:inline-flex;align-items:center;min-height:44px;padding:6px 4px;margin:-6px -4px;color:#ff8c1a;text-decoration:none;border-bottom:1px solid rgba(255,140,26,.4)}
-.contact-email-line a:hover{color:#ffc56a;border-color:#ff8c1a}
-.hire-foot .contact-email-line a{padding:8px 12px;margin:0 0 6px;border-radius:10px;background:rgba(10,30,74,.75);border:1px solid rgba(255,140,26,.45)}
+.hire-cta a{font:600 14px var(--f-sans);color:var(--text);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:10px 16px}
+.hire-cta a.pri{background:var(--text);color:var(--ink);border-color:var(--text)}
 .hire-cta a:hover{border-color:var(--amber-hi)}
 .hire-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .hire-nums div{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--ink-2)}
@@ -308,7 +253,6 @@ body.hire-open .hire-btn,body.hire-open .contact-btn,body.hire-open .sound{visib
 .hire-tools{display:flex;flex-wrap:wrap;gap:8px}
 .hire-tools span{font:500 12px var(--f-mono);border:1px solid var(--line);border-radius:999px;padding:6px 11px;color:#c9c5be}
 .hire-foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.hire-foot p{margin:0}
 @media (max-width:760px){.hire-btn{right:calc(var(--pad-r) + 170px);padding:9px 12px}}
 @media (max-width:440px){.wordmark i{display:none}}
 @media (max-width:760px){.contact-btn{right:calc(var(--pad-r) + 96px);padding:9px 12px}.skip{bottom:max(70px,calc(env(safe-area-inset-bottom,0px) + 70px))}}
@@ -387,9 +331,8 @@ body.story .h-free,body:not(.story) .h-story{display:none}
 <div class="grain" id="grain" aria-hidden="true"></div>
 <div class="vignette" aria-hidden="true"></div>
 
-<main id="main">
 <section class="hero" aria-labelledby="h-name">
-  <div class="eyebrow">Solo dev game studio · AI creator</div>
+  <div class="eyebrow">Indie developer · AI creator</div>
   <h1 id="h-name">eazyD</h1>
   <p class="line">The hunt shapes the hunter.</p>
   <p>From my first prompt to my own game studio in about a year and a half. This is how I learned it, one star at a time.</p>
@@ -399,18 +342,17 @@ body.story .h-free,body:not(.story) .h-story{display:none}
 <div class="credit">Opening of my reel “The hunt” · AI composite</div>
 
 <button class="sound" id="sound" aria-pressed="false">Sound <span>off</span></button>
-<a class="contact-btn" id="contactBtn" href="mailto:krelegerdennis@gmail.com">Contact</a>
+<button class="contact-btn" id="contactBtn">Contact</button>
 <button class="hire-btn" id="hireBtn" aria-haspopup="dialog">Hire me</button>
 <div class="hire" id="hire" role="dialog" aria-modal="true" aria-labelledby="hire-h" hidden>
  <div class="hire-in">
   <div class="hire-top"><b>eazyD</b><button class="hire-close" id="hireClose">← Back to the story</button></div>
   <div class="eyebrow">For studios and teams</div>
-  <h2 id="hire-h">I direct AI agents that build real products.</h2>
+  <h1 id="hire-h">I direct AI agents that build real products.</h1>
   <p class="lede">I don't write the code. I set the goal, run the team of agents, and check that it works.</p>
-  <p>In about a year and a half I went from my first prompt to my own game studio: twelve browser games (among them a 3D action RPG), a VRChat avatar, an anime short and shops with 200+ downloads. All of it built by AI agents that I plan, review and steer.</p>
+  <p>In about a year and a half I went from my first prompt to my own game studio: fourteen browser games (among them a 3D action RPG), a VRChat avatar, an anime short and shops with 200+ downloads. All of it built by AI agents that I plan, review and steer.</p>
   <div class="hire-cta">
-    <a class="pri" href="mailto:krelegerdennis@gmail.com">Email me</a>
-    <a href="https://x.com/EazyDstudio" target="_blank" rel="noopener">Message me on X</a>
+    <a class="pri" href="https://x.com/EazyDstudio" target="_blank" rel="noopener">Message me on X</a>
     <a href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener">Discord</a>
     <a href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play Star Zero</a>
     <a href="https://github.com/krelegerdennis-collab/agent-ops-playbook" target="_blank" rel="noopener">My agent playbook</a>
@@ -420,8 +362,8 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   <div class="hire-nums">
     <div><b>11</b><span>days from empty folder to a live 3D game</span></div>
     <div><b>16</b><span>AI agents in my studio team</span></div>
-    <div><b>880</b><span>merged pull requests on my GitHub</span></div>
-    <div><b>12</b><span>games playable in the browser</span></div>
+    <div><b>806</b><span>merged pull requests on my GitHub</span></div>
+    <div><b>14</b><span>games playable in the browser</span></div>
   </div>
 
   <h2>What I bring</h2>
@@ -432,7 +374,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <div><b>Shipping</b><span>From idea to live: web builds, store pages on three platforms, backups and launch checklists.</span></div>
   </div>
 
-  <h2>Three cases</h2>
+  <h2>Four cases</h2>
   <article class="hire-case">
     <img src="assets/sz/shot-round.webp" alt="Star Zero: the hero fights in a combat round" width="960" height="540" loading="lazy">
     <div class="in"><span class="tag">3D action RPG · Godot 4 · Claude Code</span><h3>Star Zero</h3>
@@ -440,7 +382,17 @@ body.story .h-free,body:not(.story) .h-story{display:none}
       <div><dt>Problem</dt><dd>Move from 2D pixel art to a 3D action game that feels heavy and still runs on a phone in the browser.</dd></div>
       <div><dt>Approach</dt><dd>A planner, a builder and a reviewer agent, each with its own role. I decide, one question at a time.</dd></div>
       <div><dt>What went wrong</dt><dd>Renaming the game would have quietly moved every save to an empty folder. We measured it before shipping and pinned the save folder.</dd></div>
-      <div><dt>Result</dt><dd>Live in 11 days. M5 shipped: a full loop with a boss in round 3. 121 merged pull requests, 87 test suites, 124 logged decisions. <a href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play it</a> · <a href="https://github.com/krelegerdennis-collab/agent-ops-playbook/blob/main/docs/case-study-star-zero.md" target="_blank" rel="noopener">Read the case study</a></dd></div>
+      <div><dt>Result</dt><dd>Live in 11 days. 92 merged pull requests, 87 test suites, 124 logged decisions. <a href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play it</a> · <a href="https://github.com/krelegerdennis-collab/agent-ops-playbook/blob/main/docs/case-study-star-zero.md" target="_blank" rel="noopener">Read the case study</a></dd></div>
+    </dl></div>
+  </article>
+  <article class="hire-case">
+    <img src="assets/wy/shot-fight.webp" alt="Wyvern Me Crazy: a man-at-arms leaps into a group of wildmen" width="960" height="540" loading="lazy">
+    <div class="in"><span class="tag">Online action RPG · three.js · server-checked</span><h3>Wyvern Me Crazy</h3>
+    <dl>
+      <div><dt>Problem</dt><dd>A shared online world in the browser where players can't cheat their way to loot.</dd></div>
+      <div><dt>Approach</dt><dd>The server runs the monsters and checks every action. One agent builds the game, one the world; a reviewer agent reads every change before it goes live.</dd></div>
+      <div><dt>What went wrong</dt><dd>3D clothing landed in the wrong place because the model loader renamed bones. Caught and fixed before release.</dd></div>
+      <div><dt>Result</dt><dd>Live on day one. 12 merged pull requests in two days: three classes, seven skills, bosses and a second area. <a href="https://eazydstudio.com/poldergeist/" target="_blank" rel="noopener">Play it</a></dd></div>
     </dl></div>
   </article>
   <article class="hire-case">
@@ -485,15 +437,12 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <a href="https://jinxxy.com/EazyDStudio" target="_blank" rel="noopener">Jinxxy</a>
     <a href="https://eazydstudio.itch.io/" target="_blank" rel="noopener">itch.io</a>
   </div>
-  <div class="hire-foot">
-    <p class="contact-email-line">Email: <a href="mailto:krelegerdennis@gmail.com">krelegerdennis@gmail.com</a></p>
-    <p>Works in English and Dutch. Numbers as of 3 Dec 2026.</p>
-  </div>
+  <div class="hire-foot">Works in English and Dutch. Numbers as of 29 Nov 2026.</div>
  </div>
 </div>
 <header class="topbar">
   <div class="tb-left"><button class="wordmark" id="home" aria-label="Back to the photo">eazyD<i>origin</i></button><button class="mode-btn" id="modeBtn">Explore freely</button></div>
-  <div class="hint"><span id="visited">0/10 explored</span><span class="h-free"> · Drag to turn · Click a star</span><span class="h-story"> · Scroll to continue</span></div>
+  <div class="hint"><span id="visited">0/11 explored</span><span class="h-free"> · Drag to turn · Click a star</span><span class="h-story"> · Scroll to continue</span></div>
 </header>
 <div class="loader" id="loader" aria-hidden="true"><b>eazyD</b><i></i></div>
 <script>setTimeout(function(){ var l=document.getElementById('loader'); if(l) l.classList.add('done'); }, 9000);</script>
@@ -513,7 +462,6 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   <div id="card-body"></div>
   <button class="next" id="next">Next →</button>
 </aside>
-</main>
 
 <template id="t-studio">
   <div class="eyebrow">Now · where the path leads</div>
@@ -523,11 +471,12 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   <p>It all started with <a href="#sapientia" data-go="sapientia">SAPIENTIA</a>. That first game is where I learned everything I use now: the art pipeline, the tools and the agent team. Every world below grew out of it.</p>
   <h3 class="sub">Where it started</h3>
   <ul class="list worlds">
-    <li><b>SAPIENTIA: The Forgotten Archives</b><span class="tag">the first</span><small>A 16-bit style action RPG. Fight through pixel-art dungeons.</small></li>
+    <li><b>SAPIENTIA: The Forgotten Archives</b><span class="tag">the first</span><small>A 16-bit style action RPG. Team up and fight side by side through pixel-art dungeons.</small></li>
   </ul>
   <h3 class="sub">What grew out of it</h3>
   <ul class="list worlds">
     <li><b>Star Zero</b><span class="tag">3D action RPG</span><small>My first 3D game: heavy combat on an island, in your browser. <a href="#starzero" data-go="starzero">See how I built it</a></small></li>
+    <li><b>Wyvern Me Crazy</b><span class="tag">online action RPG</span><small>One shared medieval world in ASCII, where the server checks every action. <a href="#wyvern" data-go="wyvern">See how I built it</a></small></li>
     <li><b>Hoshimi Haven</b><span class="tag">tower defense</span><small>Befriend anime star-pets and keep a floating star village glowing. The Gloomies, wispy shadow creatures, drift in to dim the stars.</small></li>
     <li><b>Orbit Dash</b><span class="tag">one-tap arcade</span><small>Your ship circles a planet. Let go, catch the next orbit, and stay ahead of the purple horizon rising from below.</small></li>
     <li><b>Scrap Rider</b><span class="tag">physics trials</span><small>Lean, wheelie and jet-boost through a neon scrapyard. A new track every day.</small></li>
@@ -536,8 +485,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <li><b>Neuropolis</b><span class="tag">3D city builder</span><small>Grow a campfire into an AI city through five ages, with an AI guide and a rival across the water.</small></li>
     <li><b>Stardust Avenue</b><span class="tag">zombie shooter</span><small>Pick a fighter, draw star cards and take back a neon city.</small></li>
     <li><b>Star Patience</b><span class="tag">card game</span><small>A calm path of Canasta levels, plus solitaire, Star Peaks and FreeCell.</small></li>
-    <li><b>Duo Station</b><span class="tag">two-player</span><small>Two little robots keep a space station running, together on one tablet or phone.</small></li>
-    <li><b>POLDERGEIST</b><span class="tag">online action RPG</span><small>Fight the restless dead of a haunted Dutch polder, drawn in ASCII, alone or with other players.</small></li>
+    <li><b>Duo Station</b><span class="tag">two-player co-op</span><small>Two little robots keep a space station running, together on one tablet or phone.</small></li>
     <li><b>Rope Ninja</b><span class="tag">one-button game</span><small>Hold to throw your rope, let go to fly over the rooftops of a neon night city.</small></li>
     <li><b>Last Light</b><span class="tag">anime short</span><small>Once there were countless stars. Now one goes out every night, and one boy still counts them. <a href="#lastlight" data-go="lastlight">Watch it</a></small></li>
   </ul>
@@ -548,7 +496,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   <div class="eyebrow">Chapter 4 · The first game</div>
   <h2>SAPIENTIA: The Forgotten Archives</h2>
   <img src="assets/sapientia_cosmos.jpg" alt="SAPIENTIA key art: a lone hero facing a glowing cosmic gate above the clouds" width="640" height="396" loading="lazy">
-  <p>My first game, and still where most of my work lives. A 16-bit style action RPG made in Godot 4: fight through pixel-art dungeons, in the spirit of Lufia 2 and Secret of Mana.</p>
+  <p>My first game, and still where most of my work lives. A 16-bit style action RPG made in Godot 4: team up and fight side by side through pixel-art dungeons, in the spirit of Lufia 2 and Secret of Mana.</p>
   <dl class="beats">
     <div><dt>The challenge</dt><dd>A full RPG, built by a team of AI agents, with me as the director.</dd></div>
     <div><dt>What I learned</dt><dd>Running a long project: plan in chapters, play what the bots build, and say no when it isn't right.</dd></div>
@@ -556,15 +504,6 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <div><dt>How the team helped</dt><dd>The game floor of the tower builds it: code, combat, pixel art and anime cutscenes.</dd></div>
     <div class="res"><dt>The result</dt><dd>Chapter 2 of 6, with about three minutes of anime so far.</dd></div>
   </dl>
-  <div class="kpis kpis-6" aria-label="Sapientia development stats">
-    <div><b>526</b><span>merged PRs</span></div>
-    <div><b>1,420</b><span>commits</span></div>
-    <div><b>57</b><span>days in development</span></div>
-    <div><b>1,440</b><span>automated checks</span></div>
-    <div><b>64</b><span>maps</span><small class="kpi-sub">+ a 100-floor dungeon</small></div>
-    <div><b>26</b><span>enemy types</span><small class="kpi-sub">+ 12 dungeon bosses</small></div>
-  </div>
-  <span class="note kpis-caption">Measured 3 Dec 2026.</span>
   <details class="more"><summary>The numbers</summary>
   <dl class="facts">
     <dt>Engine</dt><dd>Godot 4.3</dd>
@@ -575,7 +514,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <dt>Tests</dt><dd>136 test files</dd>
   </dl>
   </details>
-  <a class="cta" href="https://eazydstudio.com/play/" target="_blank" rel="noopener">Play the browser demo <span>→</span></a>
+  <a class="cta" href="https://eazydstudio.itch.io/" target="_blank" rel="noopener">Play the browser demo <span>→</span></a>
 </template>
 
 <template id="t-team">
@@ -649,7 +588,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
 </template>
 
 <template id="t-starzero">
-  <div class="eyebrow">Chapter 8 · Newest game</div>
+  <div class="eyebrow">Chapter 8 · 3D action RPG</div>
   <h2>Star Zero</h2>
   <img src="assets/sz/hero-640.webp" srcset="assets/sz/hero-640.webp 640w, assets/sz/hero-1344.webp 1344w" sizes="(max-width: 700px) 92vw, 640px" alt="Star Zero: the hero swings a glowing blade on a ring of light, with damage numbers above the enemies" width="640" height="360" loading="lazy">
   <p>A 3D action RPG that runs in your browser, on desktop and phone. I went from an empty folder to a live early version in eleven days. I don't write the code: I direct a team of Claude Code agents and check every step.</p>
@@ -661,7 +600,7 @@ body.story .h-free,body:not(.story) .h-story{display:none}
   </dl>
   <div class="kpis">
     <div><b>11</b><span>days to live</span></div>
-    <div><b>121</b><span>merged PRs</span></div>
+    <div><b>92</b><span>merged PRs</span></div>
     <div><b>124</b><span>logged decisions</span></div>
   </div>
   <div class="proc">
@@ -669,8 +608,33 @@ body.story .h-free,body:not(.story) .h-story{display:none}
     <figure><img src="assets/sz/shot-round.webp" alt="A combat round: the hero swings a sword, damage numbers float up" width="640" height="360" loading="lazy"><figcaption>Combat round</figcaption></figure>
     <figure><img src="assets/sz/shot-finisher.webp" alt="A finisher move with a burst of light" width="640" height="360" loading="lazy"><figcaption>Finisher</figcaption></figure>
   </div>
-  <span class="note">Next: more content and polish.</span>
+  <span class="note">Next: one full loop from title screen to an ending, and new enemies made of light.</span>
   <a class="cta" href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play Star Zero free <span>→</span></a>
+</template>
+
+<template id="t-wyvern">
+  <div class="eyebrow">Chapter 9 · Newest game</div>
+  <h2>Wyvern Me Crazy</h2>
+  <img src="assets/wy/art-640.webp" srcset="assets/wy/art-640.webp 640w, assets/wy/art-1344.webp 1344w" sizes="(max-width: 700px) 92vw, 640px" alt="A hero fighting a giant and a pack of wildmen in a countryside drawn in ASCII characters" width="640" height="328" loading="lazy">
+  <p>An online action RPG in your browser, drawn in ASCII characters, in a medieval English countryside. Everyone plays in one shared world. It went live on the day it started, and it grows every day.</p>
+  <dl class="beats">
+    <div><dt>The challenge</dt><dd>A world you share with other players, in a browser, where nobody can cheat their way to better loot.</dd></div>
+    <div><dt>What I learned</dt><dd>Put the rules on the server: it runs the monsters, keeps every hero and checks loot, gear and crafting. One agent builds the game, another builds the world, and a reviewer agent reads every change before it goes live.</dd></div>
+    <div class="oops"><dt>What went wrong</dt><dd>3D clothing showed up in the wrong place: the model loader renamed repeated bone names. We caught it before going live and fixed the bone lookup.</dd></div>
+    <div class="res"><dt>The result</dt><dd>Live since 3 Dec 2026: three classes, monster camps and bosses, gear you really wear, seven skills from fishing to smithing, and a second area behind a gate.</dd></div>
+  </dl>
+  <div class="kpis">
+    <div><b>1</b><span>day to live</span></div>
+    <div><b>12</b><span>merged PRs in 2 days</span></div>
+    <div><b>3</b><span>classes</span></div>
+  </div>
+  <div class="proc">
+    <figure><img src="assets/wy/shot-village.webp" alt="The village of Millbrook with its villagers and a player saying hello in a chat bubble" width="640" height="360" loading="lazy"><figcaption>The village</figcaption></figure>
+    <figure><img src="assets/wy/shot-fight.webp" alt="A man-at-arms leaping into a group of wildmen on a country road, with damage numbers flying" width="640" height="360" loading="lazy"><figcaption>A fight on the road</figcaption></figure>
+    <figure><img src="assets/wy/shot-boss.webp" alt="An alchemist fighting the boss The Black Boar at the end of the crypt" width="640" height="360" loading="lazy"><figcaption>The Black Boar</figcaption></figure>
+  </div>
+  <span class="note">Early version, still growing. Not in yet: trading, group dungeons and an arena.</span>
+  <a class="cta" href="https://eazydstudio.com/poldergeist/" target="_blank" rel="noopener">Play Wyvern Me Crazy free <span>→</span></a>
 </template>
 
 <template id="t-lastlight">
@@ -717,39 +681,28 @@ En de jager vormt mij</p>
     <span class="note">Real gym footage · only the opening shot is AI</span>
     <a href="https://www.instagram.com/reel/DegMrW6NQnE/" target="_blank" rel="noopener">Watch on Instagram →</a>
   </div>
-  <div class="reel">
-    <div class="reel-head"><b>The fool and the magician</b><span class="tag">Dec 2026</span></div>
-    <video class="tall story-vid" src="assets/story-1.mp4" poster="assets/story-1_poster.jpg" controls playsinline preload="none" width="720" height="1280"></video>
-    <p>Instagram story. First, you're the fool. Then, you're the magician.</p>
-    <span class="note">Instagram story · Grok Imagine</span>
-  </div>
-  <div class="reel">
-    <div class="reel-head"><b>Equivalent exchange</b><span class="tag">Dec 2026</span></div>
-    <video class="tall story-vid" src="assets/story-2.mp4" poster="assets/story-2_poster.jpg" controls playsinline preload="none" width="720" height="1280"></video>
-    <p>Instagram story. A crowbar becomes a sword.</p>
-    <span class="note">Instagram story · Grok Imagine</span>
-  </div>
   <a class="cta" href="https://www.instagram.com/eazy_d667/" target="_blank" rel="noopener">Follow @eazy_d667 on Instagram <span>→</span></a>
 </template>
 
 <template id="t-games">
   <div class="eyebrow">Play</div>
   <h2>Games</h2>
-  <p>Thirteen games you can play in your browser today.</p>
+  <p>Fourteen games you can play in your browser today.</p>
   <ul class="list">
-    <li><b>Star Zero</b><span class="tag">3D action RPG</span><small>Newest. Five trainers, three weapons, three combat rounds and a boss. <a href="https://eazydstudio.com/star-zero/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>SAPIENTIA</b><span class="tag">JRPG</span><small>The Forgotten Archives. <a href="https://eazydstudio.com/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Hoshimi Haven</b><span class="tag">Tower defense</span><small>Collect anime star-pets and defend a floating star village. <a href="https://eazydstudio.com/play/hoshimi-haven/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Scrap Rider</b><span class="tag">Physics trials</span><small>Motorbike trials with 15 levels and star times. <a href="https://eazydstudio.com/scrap-rider/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Orbit Dash</b><span class="tag">Arcade</span><small>One button: let go of one orbit, catch the next. <a href="https://eazydstudio.com/orbit-dash/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Farm House</b><span class="tag">Cozy</span><small>Six crops, day and night, fireflies. <a href="https://eazydstudio.com/farm-house/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Pocket Drift</b><span class="tag">Racer</span><small>Hold to drift, let go to boost, race your own ghost. <a href="https://eazydstudio.com/pocket-drift/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Neuropolis</b><span class="tag">3D city builder</span><small>Grow a campfire into an AI city through five ages. <a href="https://eazydstudio.com/neuropolis/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Stardust Avenue</b><span class="tag">Shooter</span><small>Cosmic zombies, star cards and a neon city. <a href="https://eazydstudio.com/stardust-avenue/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Star Patience</b><span class="tag">Cards</span><small>Canasta levels, solitaire and FreeCell. Plays offline too. <a href="https://eazydstudio.com/star-patience/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Duo Station</b><span class="tag">Two-player</span><small>Two little robots keep a space station running, on one screen. <a href="https://eazydstudio.com/duo-station/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>POLDERGEIST</b><span class="tag">Online RPG</span><small>A haunted polder in ASCII: loot, crypts and other players. <a href="https://eazydstudio.com/poldergeist/play/" target="_blank" rel="noopener">Play</a></small></li>
-    <li><b>Rope Ninja</b><span class="tag">One button</span><small>Swing on your rope over a neon night city. <a href="https://eazydstudio.com/rope-ninja/play/" target="_blank" rel="noopener">Play</a></small></li>
+    <li><b>Star Zero</b><span class="tag">3D action RPG</span><small>Newest. Five trainers, three weapons, three combat rounds and a boss. <a href="https://eazydstudio.com/star-zero/" target="_blank" rel="noopener">Play</a></small></li>
+    <li><b>SAPIENTIA</b><span class="tag">JRPG</span><small>The Forgotten Archives.</small></li>
+    <li><b>Hoshimi Haven</b><span class="tag">Tower defense</span><small>Collect anime star-pets and defend a floating star village.</small></li>
+    <li><b>Scrap Rider</b><span class="tag">Physics trials</span><small>Motorbike trials with 15 levels and star times.</small></li>
+    <li><b>Orbit Dash</b><span class="tag">Arcade</span><small>One button: let go of one orbit, catch the next.</small></li>
+    <li><b>Farm House</b><span class="tag">Cozy</span><small>Six crops, day and night, fireflies.</small></li>
+    <li><b>SAPIENTIA Multiplayer</b><span class="tag">Co-op RPG</span><small>Host or join and fight side by side.</small></li>
+    <li><b>Pocket Drift</b><span class="tag">Racer</span><small>Hold to drift, let go to boost, race your own ghost.</small></li>
+    <li><b>Neuropolis</b><span class="tag">3D city builder</span><small>Grow a campfire into an AI city through five ages.</small></li>
+    <li><b>Stardust Avenue</b><span class="tag">Shooter</span><small>Cosmic zombies, star cards and a neon city.</small></li>
+    <li><b>Star Patience</b><span class="tag">Cards</span><small>Canasta levels, solitaire and FreeCell. Plays offline too.</small></li>
+    <li><b>Duo Station</b><span class="tag">Co-op</span><small>Two little robots keep a space station running, on one screen.</small></li>
+    <li><b>Rope Ninja</b><span class="tag">One button</span><small>Swing on your rope over a neon night city.</small></li>
+    <li><b>Wyvern Me Crazy</b><span class="tag">Online RPG</span><small>A shared medieval world in ASCII: classes, bosses and skills.</small></li>
   </ul>
   <a class="cta" href="https://eazydstudio.com" target="_blank" rel="noopener">Play in your browser <span>→</span></a>
 </template>
@@ -823,13 +776,6 @@ En de jager vormt mij</p>
   <div class="eyebrow">Chapter 1 · Months 1–6</div>
   <h2>It started with a prompt</h2>
   <p>About a year and a half ago I hadn't built anything yet. This is the path from my first prompt to my own studio. Every star is one step, and the lines between them are the skills I picked up on the way.</p>
-  <figure class="portrait-eazyd">
-    <picture>
-      <source type="image/webp" srcset="assets/portrait-eazyd.webp">
-      <img src="assets/portrait-eazyd.jpg" alt="Illustrated portrait of eazyD in a synthwave city, made with Grok Imagine" width="720" height="1280" loading="lazy">
-    </picture>
-    <figcaption>Me, made with Grok Imagine.</figcaption>
-  </figure>
   <dl class="beats">
     <div><dt>The challenge</dt><dd>Get the images in my head onto the screen, with ChatGPT and Grok.</dd></div>
     <div><dt>What I learned</dt><dd>Prompting as a craft: give the AI a role and a goal, work in loops, and turn what works into routines.</dd></div>
@@ -851,9 +797,7 @@ En de jager vormt mij</p>
 <template id="t-contact">
   <div class="eyebrow">Contact</div>
   <h2>Say hi</h2>
-  <p class="contact-email-line">Email: <a href="mailto:krelegerdennis@gmail.com">krelegerdennis@gmail.com</a></p>
   <div class="links">
-    <a class="mail-pri" href="mailto:krelegerdennis@gmail.com">Email <span>krelegerdennis@gmail.com</span></a>
     <a href="https://www.instagram.com/eazy_d667/" target="_blank" rel="noopener">Instagram <span>@eazy_d667</span></a>
     <a href="https://x.com/EazyDstudio" target="_blank" rel="noopener">X <span>@EazyDstudio</span></a>
     <a href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener">Discord <span>dev chat</span></a>
@@ -893,7 +837,8 @@ const NODES = [
   {id:'lastlight', name:'Last Light', sub:'ch. 5 · local AI', p:[4.0,.6,-2.6], c:0x9fd8ff, s:1.1},
   {id:'shops', name:'Props & packs', sub:'ch. 6 · 3D & shops', p:[.6,.55,-4.6], c:0xffc27a, s:1},
   {id:'avatar', name:'eazyD avatar', sub:'ch. 7 · 3D avatar', p:[-3.4,.55,-2.8], c:0x5fd4d6, s:1.15},
-  {id:'starzero', name:'Star Zero', sub:'ch. 8 · latest', p:[-1.7,.6,1.5], c:0x7fe9ff, s:1.2},
+  {id:'starzero', name:'Star Zero', sub:'ch. 8 · 3D game', p:[-1.7,.6,1.5], c:0x7fe9ff, s:1.2},
+  {id:'wyvern', name:'Wyvern Me Crazy', sub:'ch. 9 · latest', p:[2.3,.55,1.7], c:0x9be37a, s:1.2},
   {id:'studio', name:'EazyD Studio', sub:'now · the core', p:[0,.45,0], c:0xffc27a, s:1.6},
   {id:'contact', name:'Contact', sub:'say hi', p:[-5.8,.6,-1.2], c:0xece7df, s:.9},
 ];
@@ -988,6 +933,7 @@ hireEl.addEventListener('click', e=>{ const g=e.target.closest('[data-hire-go]')
 addEventListener('keydown', e=>{ if(e.key==='Escape' && !hireEl.hidden) closeHire(); });
 addEventListener('hashchange', ()=>{ if(location.hash==='#hire') openHire(); });
 if(location.hash==='#hire') openHire();
+$('#contactBtn').addEventListener('click', ()=> story.on ? storyGoto('contact') : current==='contact' ? unfocus() : focus('contact'));
 cardBody.addEventListener('click', e=>{ const g=e.target.closest('[data-go]'); if(g){ e.preventDefault(); go(g.dataset.go); } });
 function focus(id){
   if(state==='photo'){ heroHooks.onEnter(); target=1; P = reduce?1:P; whoosh(true); }
@@ -1009,8 +955,8 @@ const vidHooks = {on(){}, off(){}};
 const linkHook = {complete:()=>false};
 
 /* ---------- story mode: every scroll step is one beat of the story ---------- */
-const STORY_ORDER = ['origin','reels','team','sapientia','lastlight','shops','avatar','starzero','studio','contact'];
-const SKILL_OF = {origin:'prompting', reels:'video', team:'agents', sapientia:'directing', lastlight:'local AI', shops:'3D', avatar:'3D games', starzero:'shipping'};
+const STORY_ORDER = ['origin','reels','team','sapientia','lastlight','shops','avatar','starzero','wyvern','studio','contact'];
+const SKILL_OF = {origin:'prompting', reels:'video', team:'agents', sapientia:'directing', lastlight:'local AI', shops:'3D', avatar:'3D games', starzero:'shipping', wyvern:'online worlds'};
 const storyEl = $('#story'), storyIn = storyEl.querySelector('.st-in'), progEl = $('#prog'), scrollerEl = $('#scroller');
 const esc = t => String(t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nodeName = id => NODES.find(n=>n.id===id).name;
@@ -1246,7 +1192,7 @@ heroHooks.onEnter = () => { // particles take their colours from the frame that 
 };
 
 /* chapter images that the particles form */
-const IMGS = {studio:'assets/m/studio.png', sapientia:'assets/m/sapientia.jpg', lastlight:'assets/m/lastlight.jpg', reels:'assets/m/reels.jpg', origin:'assets/m/origin.jpg', starzero:'assets/sz/hero-640.webp', contact:null}; // team = tower blueprint, shops = bar chart
+const IMGS = {studio:'assets/m/studio.png', sapientia:'assets/m/sapientia.jpg', lastlight:'assets/m/lastlight.jpg', reels:'assets/m/reels.jpg', origin:'assets/m/origin.jpg', starzero:'assets/sz/hero-640.webp', wyvern:'assets/wy/art-640.webp', contact:null}; // team = tower blueprint, shops = bar chart
 const KEY = {}; // chapters whose flat light background should be dropped
 /* Jinxxy product views per day, 30 Oct - 29 Nov 2026 (read from the bar chart on the Jinxxy dashboard; total 3,789, daily values approximate). [label, views, paid] */
 const DAYS = [['Oct 30',131,0],['Oct 31',262,0],['Nov 1',152,0],['Nov 2',69,0],['Nov 3',84,0],['Nov 4',71,0],['Nov 5',106,0],['Nov 6',72,0],['Nov 7',118,0],['Nov 8',161,0],['Nov 9',55,0],['Nov 10',145,0],['Nov 11',114,0],['Nov 12',113,0],['Nov 13',141,0],['Nov 14',69,0],['Nov 15',211,0],['Nov 16',115,0],['Nov 17',64,0],['Nov 18',52,0],['Nov 19',283,0],['Nov 20',194,0],['Nov 21',163,0],['Nov 22',158,0],['Nov 23',158,0],['Nov 24',132,0],['Nov 25',99,0],['Nov 26',77,0],['Nov 27',86,0],['Nov 28',65,0],['Nov 29',69,0]];
@@ -1746,7 +1692,7 @@ function useVideo(v){
 }
 let vidCleanup=[];
 vidHooks.on = root => {
-  root.querySelectorAll('video:not(.story-vid)').forEach(v=>{
+  root.querySelectorAll('video').forEach(v=>{
     const onPlay=()=>useVideo(v);
     v.addEventListener('playing', onPlay);
     vidCleanup.push(()=>v.removeEventListener('playing', onPlay));
@@ -1867,8 +1813,8 @@ function nodeWorld(n,out){ const c=Math.cos(U.uRot.value), s=Math.sin(U.uRot.val
 function nearestNode(x,y){ let best=null, bd=42; NODES.forEach(n=>{ nodeWorld(n,tmp).project(camera); if(tmp.z>1) return; const sx=(tmp.x*.5+.5)*innerWidth, sy=(-tmp.y*.5+.5)*innerHeight; const d=Math.hypot(sx-x,sy-y); if(d<bd){bd=d;best=n;} }); return best; }
 
 /* ---------- skill constellation: the path between the stars lights up as you visit them ---------- */
-const PATH = ['origin','reels','team','sapientia','lastlight','shops','avatar','starzero','studio'];
-const SKILLS = ['prompting','video','agents','directing','local AI','3D','3D games','shipping'];
+const PATH = ['origin','reels','team','sapientia','lastlight','shops','avatar','starzero','wyvern','studio'];
+const SKILLS = ['prompting','video','agents','directing','local AI','3D','3D games','shipping','online worlds'];
 const links = SKILLS.map((name,i)=>{
   const a=NODES.find(n=>n.id===PATH[i]), b=NODES.find(n=>n.id===PATH[i+1]);
   const mk = op => { const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6),3));
