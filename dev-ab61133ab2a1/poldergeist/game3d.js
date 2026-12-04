@@ -559,6 +559,9 @@ for (let k = 0, made = 0; k < 200 && made < 7; k++) {
   for (let i = 0; i < 14; i++) { const x = cx - 5 + (i % 5) * 1.9 + (S() - .5) * .5, z = cz - 3 + Math.floor(i / 5) * 2.1 + (S() - .5) * .5; if (okSpot(x, z, .4)) addGrave(x, z); }
   addTree(cx + 6, cz + 4);
 }
+const MODEL_TURN = Math.PI; // one fixed turn for every model from the 3D pipeline, should they face another way
+const doorModel = o => o.t === 'model' && TENT && Math.hypot(o.x - TENT.x, o.z - TENT.z) < 3;
+const modelW = o => Math.min(Math.max(+o.w || 6, 1), 40), w9 = o => o ? modelW(o) : 0;
 MUTE = false;
 if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; if (TDUN) barrowDoor(); }
 // the way down into a tile's own crypt: a long grassy barrow with a stone doorway, its mouth toward the middle of the map
@@ -569,7 +572,11 @@ function barrowDoor() {
   const mound = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lam(0x3e5a32)); mound.scale.set(4.2, 2.6, 6); mound.position.set(0, -.2, -5.2); g.add(mound);
   g.add(box(.9, 2.3, 1, st, -1.5, 1.15, 0), box(.9, 2.3, 1, st, 1.5, 1.15, 0), box(4, .6, 1.3, st, 0, 2.55, 0), box(2.1, .06, 2.2, glowM(0x020302), 0, .05, -.6));
   for (let s2 = 0; s2 < 3; s2++) g.add(box(2.1, .08, .3, lam(0x3a3834), 0, .1, -.2 - s2 * .6));
-  g.position.set(ENT.x, y, ENT.z); g.rotation.y = th; bake(g);
+  g.position.set(ENT.x, y, ENT.z); g.rotation.y = th;
+  // a door model from the world builder takes the place of this mound, turned so its front faces the way in; if it fails, the mound comes back
+  const DM = ATILE.props.find(doorModel);
+  const [cx, cz] = [ENT.x + nx * w9(DM) * .45, ENT.z + nz * w9(DM) * .45]; // its door at the way in, the mound behind it
+  if (DM) placeModel({ ...DM, x: cx, z: cz, rot: th - MODEL_TURN, door: true }, () => { g.traverse(m => { m.castShadow = m.receiveShadow = true; }); scene.add(g); }); else bake(g);
   const lp = (lx, lz) => [ENT.x + Math.cos(th) * lx + Math.sin(th) * lz, ENT.z - Math.sin(th) * lx + Math.cos(th) * lz];
   for (const [bx, bz, r] of [[-1.5, 0, .6], [1.5, 0, .6], [0, -5.6, 3.6], [-2.6, -3.2, 2], [2.6, -3.2, 2], [0, -9, 2.4]]) { const [x, z] = lp(bx, bz); addBlocker({ x, z, r }); }
   for (const sd of [-1, 1]) { const [x, z] = lp(sd * 2.4, .6); LAMPS.push({ x, y: 1.9, z, c: TDUN.pal.light, i: 8 }); const t = new THREE.Group(); t.add(box(.12, 1.7, .12, lam(0x2a2018), 0, .85, 0), box(.22, .26, .22, glowM(TDUN.pal.torch), 0, 1.8, 0)); t.position.set(x, heightAt(x, z), z); bake(t); }
@@ -596,6 +603,27 @@ for (const G of GATES) {
 }
 buildStatic();
 
+// a building from the world builder (props {t:'model', m, w}): w across, centred, standing on the ground, turned like a house
+// (front to -z at rot 0). Its blocker stands at once (the server's walls match); the model itself comes when its file has loaded.
+// One that sits on a crypt's way in is the crypt's door: barrowDoor gives it the right blockers instead.
+function placeModel(o, onFail) {
+  const w = modelW(o), rot = (o.rot || 0) + MODEL_TURN, gap = Math.min(+o.gap || 0, w * .8);
+  if (o.door) { /* a crypt's door: barrowDoor sets its blockers */ }
+  else if (!gap) addBlocker({ x: o.x, z: o.z, r: w * .45 });
+  else { // a gate: a way through the middle (gap m wide, front to back), blockers along both sides
+    const ax = Math.cos(rot), az = -Math.sin(rot), r = (w - gap) / 4;
+    for (const sd of [-1, 1]) for (const k of [-1, 0, 1]) { const d = gap / 2 + r, x = o.x + ax * sd * d, z = o.z + az * sd * d; addBlocker({ x: x - az * k * r * 1.2, z: z + ax * k * r * 1.2, r }); }
+  }
+  if (MUTE) return;
+  let y = heightAt(o.x, o.z); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.min(y, heightAt(o.x + a * w * .4, o.z + b * w * .4));
+  MD.propModel(o.m).then(s => {
+    if (!s) { console.warn('model', o.m, 'could not be shown'); if (onFail) onFail(); return; }
+    const b = new THREE.Box3().setFromObject(s), sz = b.getSize(new THREE.Vector3()), k = w / Math.max(sz.x, sz.z, .01);
+    s.scale.setScalar(k); s.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k);
+    const g = new THREE.Group(); g.add(s); g.position.set(o.x, y - .1, o.z); g.rotation.y = rot;
+    g.updateMatrixWorld(true); g.traverse(m => { m.matrixAutoUpdate = false; }); scene.add(g);
+  });
+}
 function placeTile() {
   const wood = lam(0x3a2a1c);
   for (const o of ATILE.props) {
@@ -618,6 +646,7 @@ function placeTile() {
       case 'forge': { const g = new THREE.Group(); g.add(box(1.6, .8, 1.2, lam(0x4a4440), 0, .4, 0), box(1.2, .12, .8, glowM(0xff6a20), 0, .82, 0), box(.5, .5, .3, lam(0x2a2a2c), 1.6, .55, .3)); put(g, 1); LAMPS.push({ x, y: 1.4, z, c: 0xff6a20, i: 12, forge: true }); break; }
       case 'stall': { const g = new THREE.Group(); g.add(box(2.2, .08, .9, lam(0x4a3420), 0, .9, 0)); for (const [a, b] of [[-1, -.35], [1, .35], [-1, .35], [1, -.35]]) g.add(box(.1, .9, .1, wood, a, .45, b)); put(g, 1.1); break; }
       case 'board': { const g = new THREE.Group(); g.add(box(.12, 2.2, .12, wood, -.9, 1.1, 0), box(.12, 2.2, .12, wood, .9, 1.1, 0), box(2, 1.1, .08, lam(0x4a3828), 0, 1.6, 0)); put(g, 1); break; }
+      case 'model': if (!doorModel(o)) placeModel(o); break; // a crypt's door model comes with barrowDoor
       case 'ruinwall': { const h = o.h || 3, b = box(3.6, h, 1.5, lam(0x5a5850), 0, h / 2, 0); b.position.set(x, y + h / 2, z); b.rotation.y = rot; bake(b); addBlocker({ x, z, r: 1.6 }); break; }
     }
   }
