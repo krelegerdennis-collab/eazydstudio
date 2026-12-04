@@ -44,9 +44,9 @@ async function open(b, phone) {
     ok(await p.evaluate(() => document.querySelectorAll('#help .hr').length) >= 10, 'help screen opens with H');
     await p.keyboard.press('KeyH');
     const pos = () => p.evaluate(() => document.querySelector('#stats').textContent.replace(/^.*·\s*/, ''));
-    // software rendering in CI can run at a few frames per second: hold D until the hero has moved (max 20 s)
+    // software rendering in CI can run at a few frames per second: hold D until the hero has moved (max 40 s)
     const at0 = await pos(); let at1 = at0; await p.keyboard.down('KeyD');
-    for (let i = 0; i < 40 && at1 === at0; i++) { await sleep(500); at1 = await pos(); }
+    for (let i = 0; i < 80 && at1 === at0; i++) { await sleep(500); at1 = await pos(); }
     await p.keyboard.up('KeyD');
     const fps = await p.evaluate(() => document.querySelector('#stats').textContent.split('·')[0].trim());
     ok(/X -?\d+ Y -?\d+/.test(at1) && at1 !== at0, `the hero walks with D (${at0} -> ${at1}, ${fps})`);

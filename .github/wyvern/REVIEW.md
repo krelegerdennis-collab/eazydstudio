@@ -23,8 +23,9 @@ De score komt in de PR als reactie, met per punt de onderbouwing (bestand:regel 
 
 ```
 node .github/wyvern/check.mjs
+npm install --prefix .github/wyvern --no-save puppeteer@24     (eenmalig)
 python -m http.server 8080        (in de repo-root, apart venster)
-BASE=http://localhost:8080 node .github/wyvern/smoke.cjs
+BASE=http://localhost:8080 NODE_PATH=.github/wyvern/node_modules node .github/wyvern/smoke.cjs
 ```
 
 ## Uitslag (zo in de PR zetten)
