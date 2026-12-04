@@ -1,11 +1,8 @@
-/* Wyvern Me Crazy (formerly POLDERGEIST): an ASCII action-MMO.
-   A medieval countryside is rendered as a real 3D scene (moonlight, shadows, wind in the grass, water
-   reflections, spell lights), then a post-process turns every small screen cell into a glyph:
-   thin lines become | / - \ along their direction, surfaces become a density ramp, particles
-   become sparks (* + % #), and each glyph keeps the muted colour of what is under it.
-   The world: one big seeded map with the village Millbrook at its heart (potion seller, smith,
-   bounty board), the meadows of Greenmead, Fenwood and the barrows of Barrowhill, monster camps that scale
-   with distance, and the Wyvern Lord waiting in the northern ruins of Wyvern's Spire. */
+/* Wyvern Me Crazy (formerly POLDERGEIST): a 3D action-MMO in the browser.
+   A medieval countryside in real-time 3D (moonlight, shadows, wind in the grass, water reflections,
+   spell lights). The world: one big seeded map with the village Millbrook at its heart (potion seller,
+   smith, bounty board), the meadows of Greenmead, Fenwood and the barrows of Barrowhill, monster camps
+   that scale with distance, and the Wyvern Lord waiting in the northern ruins of Wyvern's Spire. */
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
@@ -131,7 +128,7 @@ function addBlocker(b) { if (MUTE) return;
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer:coarse)').matches, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -140,28 +137,14 @@ scene.fog = new THREE.FogExp2(0x0c1118, 0.008);
 const camera = new THREE.PerspectiveCamera(38, 1, .5, 140);
 const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 140);
 
-let W = 0, H = 0, dpr = 1, cw = 7, ch = 10, cols = 1, rows = 1, cellAdj = 0;
-const SX = 4, SY = 6; // scene pixels sampled per glyph cell
-const rtScene = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
+let W = 0, H = 0, dpr = 1, rScale = 1, camFit = 1; // rScale: render resolution, lowered on slow devices
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
-const rtSpark = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType });
-const rtEnt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
-const entMat = new THREE.MeshBasicMaterial({ color: 0xff0000 }), heroMat = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
-const markEntity = g => g.traverse(o => o.layers.enable(2));
-const rtCells = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-let cellMat = null, glyphMat = null;
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
-  renderer.setPixelRatio(dpr); renderer.setSize(W, H);
-  cw = clamp(Math.round(Math.min(W, H) * dpr / 135) + cellAdj, 4, 16); ch = Math.round(cw * 1.45);
-  cols = Math.ceil(W * dpr / cw); rows = Math.ceil(H * dpr / ch);
-  rtScene.setSize(cols * SX, rows * SY); rtSpark.setSize(cols * SX, rows * SY); rtEnt.setSize(cols * SX, rows * SY); rtRefl.setSize(Math.ceil(cols * SX / 2), Math.ceil(rows * SY / 2)); rtCells.setSize(cols, rows);
-  camera.aspect = mirrorCam.aspect = (cols * cw) / (rows * ch); camera.updateProjectionMatrix(); mirrorCam.updateProjectionMatrix();
-  if (glyphMat) {
-    cellMat.uniforms.sres.value.set(cols * SX, rows * SY);
-    glyphMat.uniforms.cres.value.set(cols, rows); glyphMat.uniforms.csz.value.set(cw, ch);
-    glyphMat.uniforms.tFont.value.dispose(); glyphMat.uniforms.tFont.value = fontAtlas();
-  }
+  dpr = Math.min(matchMedia('(pointer:coarse)').matches ? 1.5 : 2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  renderer.setPixelRatio(dpr * rScale); renderer.setSize(W, H);
+  rtRefl.setSize(Math.ceil(W * dpr * rScale / 3), Math.ceil(H * dpr * rScale / 3));
+  camera.aspect = mirrorCam.aspect = W / H; camFit = W < H ? Math.min(1.8, Math.pow(H / W, .6)) : 1; // a tall phone screen: step back so the sides fit
+  camera.updateProjectionMatrix(); mirrorCam.updateProjectionMatrix();
 }
 
 // ---------- lights ----------
@@ -785,7 +768,7 @@ const heroMesh = c => (m3dOn && MD.isReady(c) && MD.makeRig(c, .35)) || humanoid
 function buildHero(c) {
   cls = CLASSES[c] ? c : 'turf';
   const old = player.h; if (old) { scene.remove(old.g); MD.disposeRig(old); }
-  player.h = heroMesh(cls); scene.add(player.h.g); player.h.g.traverse(o => o.layers.enable(3));
+  player.h = heroMesh(cls); scene.add(player.h.g);
   player.h.g.position.set(player.x, heightAt(player.x, player.z), player.z); if (old) player.h.g.rotation.y = old.g.rotation.y;
   if (m3dOn && MD.hasModel(cls) && !MD.isReady(cls)) MD.loadClass(cls).then(D => { if (D && m3dOn && !player.h.rig) { buildHero(cls); applyLook(); } upgradePeers(); });
 }
@@ -793,7 +776,7 @@ function buildHero(c) {
 function upgradePeers() {
   for (const P of NET.peers.values()) {
     const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
-    const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g); markEntity(P.h.g);
+    const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
     if (P.gc) dress(P.h, P.c, P.gc);
   }
 }
@@ -820,13 +803,13 @@ for (const n of NPCS) {
   if (n.chest) {
     const g = new THREE.Group(), wd = lam(0x5a3a22), ir = lam(0x4a4a48);
     g.add(box(1.3, .7, .8, wd, 0, .35, 0), box(1.36, .22, .86, wd, 0, .8, 0), box(1.4, .08, .1, ir, 0, .5, .41), box(1.4, .08, .1, ir, 0, .5, -.41), box(.16, .2, .06, glowM(0xe8c060), 0, .62, .44));
-    g.position.set(x, heightAt(x, z), z); g.rotation.y = n.face; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); markEntity(g); n.h = { g };
+    g.position.set(x, heightAt(x, z), z); g.rotation.y = n.face; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); n.h = { g };
     n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
     addBlocker({ x, z, r: .7 }); continue;
   }
   n.h = humanoid(n.look);
   if (n.id === 'wubbe') { const hm = new THREE.Group(), hdl = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .55, 5), new THREE.MeshLambertMaterial({ color: 0x4a3420 })), head = new THREE.Mesh(new THREE.BoxGeometry(.24, .13, .13), new THREE.MeshLambertMaterial({ color: 0x6a6a6a })); hdl.position.y = -.2; head.position.y = -.47; hm.add(hdl, head); hm.position.set(0, -.55, .05); n.h.armR.add(hm); }
-  n.h.g.position.set(x, heightAt(x, z), z); n.h.g.rotation.y = n.face; scene.add(n.h.g); markEntity(n.h.g);
+  n.h.g.position.set(x, heightAt(x, z), z); n.h.g.rotation.y = n.face; scene.add(n.h.g);
   n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
   addBlocker({ x, z, r: .5 });
   if (n.id === 'trijntje') {
@@ -1099,7 +1082,7 @@ const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
   const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : humanoid(K.look);
-  scene.add(h.g); markEntity(h.g);
+  scene.add(h.g);
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
     speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!K.boss, ghost, ranged: !!K.ranged };
@@ -1440,7 +1423,7 @@ let saveArea = AREA;
 function teleport(x, z) { work = null;
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
   player.x = x; player.z = z; moveTarget = null; chase = null;
-  camera.position.set(x, heightAt(x, z) + 27 * zoom, z + 12 * zoom); vign = .6;
+  camera.position.set(x, heightAt(x, z) + CAM_H * zoom * camFit, z + CAM_B * zoom * camFit); vign = .6;
   emit(x, 1, z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 });
 }
 
@@ -1623,129 +1606,6 @@ function load() {
   } catch (e) { return false; }
 }
 
-// ---------- ASCII passes ----------
-// pass 1 (one fragment per glyph cell): look at the 4x6 scene pixels under the cell and decide
-//   - nothing lit            -> empty
-//   - a thin bright line     -> | / - \ ~ ( )  along the line's own direction (structure tensor)
-//   - a filled lit surface   -> density ramp . : - = c o O Q @
-// pass 2 (full screen): stamp the chosen glyph from a pixel-exact font atlas in the cell's colour.
-const GLYPHS = [' ', '.', ':', ';', 'c', 'o', 'O', '0', 'Q', '@', '|', '/', '\\', '~', '(', ')', '-', '*', '+', '%', '#', 'x', 'o'];
-function fontAtlas() {
-  const c = document.createElement('canvas'); c.width = cw * GLYPHS.length; c.height = ch;
-  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff'; g.font = `${Math.round(ch * .86)}px "DejaVu Sans Mono", Menlo, Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  GLYPHS.forEach((t, i) => g.fillText(t, i * cw + cw / 2, ch / 2 + ch * .04));
-  const t = new THREE.CanvasTexture(c); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
-  return t;
-}
-cellMat = new THREE.ShaderMaterial({
-  uniforms: { tScene: { value: rtScene.texture }, tSpark: { value: rtSpark.texture }, tEnt: { value: rtEnt.texture }, sres: { value: new THREE.Vector2(1, 1) }, uTime },
-  vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `
-    uniform sampler2D tScene, tSpark, tEnt; uniform vec2 sres; uniform float uTime;
-    vec3 srgb(vec3 c){ return pow(max(c, 0.0), vec3(1.0/1.85)); }
-    float lum(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
-    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-    void main(){
-      vec2 cid = floor(gl_FragCoord.xy);
-      vec3 csum = vec3(0.), spc = vec3(0.); float lsum = 0., mx = 0., mn = 9., spk = 0., ent = 0., hero = 0.;
-      for (int j = 0; j < ${SY}; j++) for (int i = 0; i < ${SX}; i++) {
-        vec3 c = srgb(texture2D(tScene, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb);
-        float l = lum(c); csum += c; lsum += l; mx = max(mx, l); mn = min(mn, l);
-        vec3 sp = texture2D(tSpark, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb;
-        spc += sp; spk = max(spk, lum(sp));
-        vec4 em = texture2D(tEnt, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres); ent += em.r; hero += em.g;
-      }
-      float N = ${SX * SY}.;
-      vec3 mc = csum / N; float ml = lsum / N;
-      float sw = 0., sx = 0., sy = 0., sxx = 0., syy = 0., sxy = 0., cov = 0.; vec3 wc = vec3(0.);
-      for (int j = 0; j < ${SY}; j++) for (int i = 0; i < ${SX}; i++) {
-        vec3 c = srgb(texture2D(tScene, (cid * vec2(${SX}., ${SY}.) + vec2(float(i), float(j)) + .5) / sres).rgb);
-        float l = lum(c), w = max(l - ml - .015, 0.);
-        float x = float(i) - ${(SX - 1) / 2}, y = float(j) - ${(SY - 1) / 2};
-        sw += w; sx += w * x; sy += w * y; sxx += w * x * x; syy += w * y * y; sxy += w * x * y; wc += w * c;
-        cov += step(.0001, w);
-      }
-      float gi = 0.; vec3 col = vec3(0.);
-      float contrast = mx - mn;
-      if (mx > .035) {
-        float cx = 0., cy = 0., aniso = 0., th = 0.;
-        if (sw > 1e-4) {
-          cx = sx / sw; cy = sy / sw;
-          float Cxx = sxx / sw - cx * cx, Cyy = syy / sw - cy * cy, Cxy = sxy / sw - cx * cy;
-          aniso = sqrt((Cxx - Cyy) * (Cxx - Cyy) + 4. * Cxy * Cxy) / (Cxx + Cyy + 1e-4);
-          th = .5 * atan(2. * Cxy, Cxx - Cyy);
-        }
-        float h = hash(cid);
-        if (contrast > .06 && aniso > .4 && cov / N < .62) {
-          vec3 bc = wc / sw;
-          float d = degrees(th);
-          bool blue = bc.b > bc.g * 1.05;
-          if (abs(d) < 22.5) gi = aniso < .7 ? 4. : ((blue || h < .3) ? 13. : 16.);
-          else if (d >= 22.5 && d < 67.5) gi = 11.;
-          else if (d <= -22.5 && d > -67.5) gi = 12.;
-          else gi = (blue && h < .5) ? (cx < 0. ? 14. : 15.) : 10.;
-          col = bc * 2.1 + .02;
-        } else {
-          float b = clamp((ml - .03) * 1.25, 0., .999);
-          gi = 1. + floor(b * 9.);
-          col = mc * 2.5 + .02;
-        }
-        col = max(mix(vec3(lum(col)), col, 1.2), 0.);
-      }
-      // characters: always drawn as solid, bright glyphs so they stand out from the grass texture
-      ent /= N;
-      if (ent > .1) {
-        float b = clamp(ml * 1.8 + .5, 0., .999);
-        gi = max(5., 1. + floor(b * 9.));
-        vec3 hc = mc / max(max(mc.r, max(mc.g, mc.b)), .001);
-        col = mix(vec3(1.), hc, .75) * clamp(ml * 2. + .62, .62, 1.);
-      }
-      // the hero: dense bright glyphs in warm cream/red, readable at any zoom
-      hero /= N;
-      if (hero > .06) {
-        float b = clamp(ml * 1.6 + .55, 0., .999);
-        gi = max(6., 1. + floor(b * 9.));
-        vec3 hc = mc / max(max(mc.r, max(mc.g, mc.b)), .001);
-        col = mix(vec3(1., .93, .8), hc, .45) * clamp(ml * 1.5 + .8, .8, 1.);
-      }
-      // particles become flickering spark glyphs in their own bright colour
-      if (spk > .16) {
-        float hs = hash(cid + floor(uTime * 9.) * 7.31);
-        gi = 17. + floor(hs * 6.);
-        vec3 sc = spc / max(max(spc.r, max(spc.g, spc.b)), .001);
-        col = sc * clamp(spk * 1.5 + .25, 0., 1.);
-      }
-      gl_FragColor = vec4(col, gi);
-    }`,
-  depthTest: false, depthWrite: false
-});
-glyphMat = new THREE.ShaderMaterial({
-  uniforms: { tCells: { value: rtCells.texture }, tFont: { value: null }, cres: { value: new THREE.Vector2(1, 1) }, csz: { value: new THREE.Vector2(7, 10) }, n: { value: GLYPHS.length }, paper: { value: 1 } },
-  vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `
-    uniform sampler2D tCells, tFont; uniform vec2 cres, csz; uniform float n, paper;
-    void main(){
-      vec2 f = gl_FragCoord.xy, cid = floor(f / csz);
-      vec4 d = texture2D(tCells, (cid + .5) / cres);
-      vec2 lc = (f - cid * csz) / csz;
-      float m = texture2D(tFont, vec2((floor(d.a + .5) + lc.x) / n, lc.y)).r;
-      if (paper > .5) {
-        // ink on paper: lit features become ink marks in their own (darkened) hue, dark areas stay white
-        vec3 c = d.rgb; float L = dot(c, vec3(.299, .587, .114));
-        vec3 hue = c / max(max(c.r, max(c.g, c.b)), .001);
-        vec3 ink = mix(vec3(.1), hue * .48, clamp(L * 3., .3, 1.));
-        float a = m * clamp(L * 3.2 + .3, 0., 1.);
-        gl_FragColor = vec4(mix(vec3(.965, .955, .93), ink, a), 1.0);
-      } else gl_FragColor = vec4(d.rgb * m, 1.0);
-    }`,
-  depthTest: false, depthWrite: false
-});
-glyphMat.uniforms.tFont.value = fontAtlas();
-const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const cellScene = new THREE.Scene(); cellScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cellMat));
-const glyphScene = new THREE.Scene(); glyphScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glyphMat));
-let asciiOn = true; const bgCol = scene.background;
 resize(); addEventListener('resize', resize);
 
 // ---------- telegraphs / rings ----------
@@ -2164,7 +2024,7 @@ const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagNam
 addEventListener('keydown', e => {
   if (typing(e)) return;
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); keys.clear(); $('#say').focus(); return; }
-  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'Space') swing();
@@ -2186,10 +2046,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'Escape') { toggleInv(false); closePanels(null); }
   if (e.code === 'KeyO') toggleSet();
-  if (e.code === 'Tab') toggleAscii();
-  if (e.code === 'KeyP') togglePaper();
-  if (e.code === 'BracketLeft') { cellAdj--; resize(); }
-  if (e.code === 'BracketRight') { cellAdj++; resize(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 // ---------- virtual joystick (touch screens) ----------
@@ -2372,7 +2228,7 @@ function netMsg(t, raw) {
   if (P && P.c !== c) { dropPeer(id); P = null; }
   if (!P) {
     if (NET.peers.size >= 40) return;
-    const h = heroMesh(c); scene.add(h.g); markEntity(h.g); if (m3dOn && MD.hasModel(c) && !MD.isReady(c)) MD.loadClass(c).then(upgradePeers);
+    const h = heroMesh(c); scene.add(h.g); if (m3dOn && MD.hasModel(c) && !MD.isReady(c)) MD.loadClass(c).then(upgradePeers);
     const label = document.createElement('div'); label.className = 'lbl peer'; label.innerHTML = '<div class="bub"></div><span class="pn"></span><div class="role"></div><div class="hb"><i></i></div>'; $('#labels').appendChild(label);
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
@@ -2427,7 +2283,7 @@ function toggleSet(force) {
   <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
   <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">Heroes ${['auto', '3d', 'simple'].map(m => `<button data-m3d="${m}" class="${m3dMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
-  <div class="row">View <button data-v="ascii" class="${asciiOn ? 'on' : ''}">ASCII</button><button data-v="paper" class="${paper ? 'on' : ''}">Paper</button><button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button></div>
+  <div class="row">View <button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button></div>
   <div class="sec">CHARACTER</div>
   ${!SRV ? '<div class="dim">Saved in this browser.</div>' : noCloud()
     ? `<div class="dim">Your hero is only saved in this browser. The server keeps no copy.</div>
@@ -2446,7 +2302,7 @@ function toggleSet(force) {
     if (b.dataset.q) { setQuality(b.dataset.q); toast(`Graphics: ${b.dataset.q}`); }
     if (b.dataset.m3d) { setModels(b.dataset.m3d); toast(`Heroes: ${b.dataset.m3d}`); }
     const v = b.dataset.v;
-    if (v === 'ascii') toggleAscii(); if (v === 'paper') togglePaper(); if (v === 'mute') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
+    if (v === 'mute') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
     if (v === 'load') return cloudLoad($('#setcode').value);
     if (v === 'cloudoff') { if (!toggleSet.sure) { toggleSet.sure = true; clearTimeout(toggleSet.sureT); toggleSet.sureT = setTimeout(() => { toggleSet.sure = false; if ($('#set').style.display === 'block') toggleSet(true); }, 8000); return toggleSet(true); } toggleSet.sure = false; return cloudDelete(); }
     if (v === 'cloudon') { localStorage.removeItem('pg.nocloud'); save.cloudT = 0; save(); toggleSet(true); return setCloud('Saving on the server again'); }
@@ -2514,7 +2370,7 @@ function startScreen() {
 }
 const nearNpc = m => { let best = null, bd = m; for (const n of NPCS) { const d = Math.hypot(n.x - player.x, n.z - player.z); if (d < bd) { bd = d; best = n; } } return best; };
 // zoom: mouse wheel, - / = keys, or pinch
-let zoom = 1, zoomT = 1;
+let zoom = 1, zoomT = 1; const CAM_H = 19, CAM_B = 10; // camera height and distance behind the hero at zoom 1
 const setZoom = z => { zoomT = clamp(z, .55, 1.6); };
 addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log,#help,#skl')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
 addEventListener('keydown', e => { if (e.code === 'Minus') setZoom(zoomT * 1.15); if (e.code === 'Equal') setZoom(zoomT / 1.15); });
@@ -2524,12 +2380,6 @@ addEventListener('pointermove', e => { if (!touches.has(e.pointerId)) return; to
 const tEnd = e => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
 addEventListener('pointerup', tEnd); addEventListener('pointercancel', tEnd);
 addEventListener('blur', () => keys.clear());
-let paper = false;
-try { paper = localStorage.getItem('pg.paper2') === '1'; } catch (e) {}
-function applyPaper() { glyphMat.uniforms.paper.value = paper ? 1 : 0; document.body.classList.toggle('paper', paper); }
-function togglePaper() { paper = !paper; applyPaper(); try { localStorage.setItem('pg.paper2', paper ? '1' : '0'); } catch (e) {} toast(paper ? 'Paper mode' : 'Night mode'); }
-applyPaper();
-function toggleAscii() { asciiOn = !asciiOn; toast(asciiOn ? 'ASCII on' : 'ASCII off: the 3D scene underneath'); }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 // ground picking: march the mouse ray over the height field (no raycast against 260k triangles)
 function rayGround() {
@@ -2562,7 +2412,7 @@ cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') aimXY
 const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = false; if (ev.type === 'pointercancel') rightHeld = mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, help: () => toggleHelp(), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, help: () => toggleHelp(), ret: readScroll, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0, campT = 0, saveT = 0;
@@ -2790,7 +2640,7 @@ function update(dt) {
   }
   for (const p of parts) { const k = 1 - p.t / p.life; pPos[n * 3] = p.x; pPos[n * 3 + 1] = p.y; pPos[n * 3 + 2] = p.z; pCol[n * 3] = p.c[0] * k; pCol[n * 3 + 1] = p.c[1] * k; pCol[n * 3 + 2] = p.c[2] * k; pSize[n] = p.size; n++; }
   pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = pGeo.attributes.size.needsUpdate = true;
-  pMat.uniforms.scale.value = (asciiOn ? rows * SY : H * dpr) / 30;
+  pMat.uniforms.scale.value = H * dpr * rScale / 30;
   // rings
   for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   updateOrbs(dt); updateRemains(dt); updateDrops(dt); nodeTick(); updateEshots(dt); flushLights();
@@ -2801,7 +2651,7 @@ function update(dt) {
   fovPunch *= Math.max(0, 1 - dt * 8); const fv = fov0 - fovPunch; if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); }
   vign = Math.max(0, vign - dt * 1.6); $('#vign').style.opacity = Math.max(vign, player.hp / player.maxHp < .3 ? .35 + Math.sin(now * 5) * .15 : 0);
   zoom = lerp(zoom, zoomT, Math.min(1, dt * 8));
-  const CH = 27 * zoom, CB = 12 * zoom;
+  const CH = CAM_H * zoom * camFit, CB = CAM_B * zoom * camFit;
   camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + CH, lerp(camera.position.z, cz + CB, Math.min(1, dt * 5)));
   camera.lookAt(camera.position.x, py + .6, camera.position.z - CB);
   moon.position.set(player.x - 10, py + 22, player.z + 6); moon.target.position.set(player.x, py, player.z);
@@ -2849,15 +2699,16 @@ function hud() {
   if (pr.textContent !== ptxt) { pr.textContent = ptxt; pr.style.display = ptxt ? 'block' : 'none'; }
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });
-  $('#stats').textContent = `FPS ${fps} · ${cols}×${rows} · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
+  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto';
 try { qMode = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
 function setQuality(m) {
   qMode = m; try { localStorage.setItem('pg.q', m); } catch (e) {}
-  if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; }
-  else { qLevel = 0; slow = 0; grass.count = grassFull; reeds.count = reedFull; reflOn = true; moon.castShadow = true; }
+  if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; rScale = .6; }
+  else { qLevel = 0; slow = 0; rScale = 1; grass.count = grassFull; reeds.count = reedFull; reflOn = true; moon.castShadow = true; }
+  resize();
   const want = m3dMode !== 'simple'; if (want !== m3dOn) { m3dOn = want; buildHero(cls); applyLook(); upgradePeers(); }
 }
 const grassFull = grass.count, reedFull = reeds.count;
@@ -2865,7 +2716,7 @@ function autoQuality() {
   if (now < 3 || qMode !== 'auto') return;
   slow = fps < 32 ? slow + 1 : Math.max(0, slow - 1);
   if (slow < 5 || qLevel >= 3) return;
-  slow = 0; qLevel++;
+  slow = 0; qLevel++; rScale = [1, .85, .7, .55][qLevel]; resize();
   if (qLevel === 1) { grass.count = Math.floor(grassFull * .55); reeds.count = Math.floor(reedFull * .6); }
   if (qLevel === 2) { reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); }
   if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; if (m3dMode === 'auto' && m3dOn) { m3dOn = false; buildHero(cls); applyLook(); upgradePeers(); } }
@@ -2880,18 +2731,7 @@ function frame() {
   update(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn && !envDun) renderReflection();
-  if (asciiOn) {
-    renderer.setRenderTarget(rtScene); renderer.render(scene, camera);
-    camera.layers.set(1); scene.background = null; renderer.setClearColor(0x000000, 1);
-    renderer.setRenderTarget(rtSpark); renderer.clear(); renderer.render(scene, camera);
-    camera.layers.set(2); scene.overrideMaterial = entMat;
-    renderer.setRenderTarget(rtEnt); renderer.clear(); renderer.render(scene, camera);
-    camera.layers.set(3); scene.overrideMaterial = heroMat; renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = true;
-    scene.overrideMaterial = null;
-    camera.layers.set(0); camera.layers.enable(1); scene.background = bgCol;
-    renderer.setRenderTarget(rtCells); renderer.render(cellScene, postCam);
-    renderer.setRenderTarget(null); renderer.render(glyphScene, postCam);
-  } else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  renderer.setRenderTarget(null); renderer.render(scene, camera);
   hud();
   requestAnimationFrame(frame);
 }
@@ -2938,7 +2778,7 @@ if (fresh) { const st = CLASSES[cls].start; gear.weapon = { id: itemId++, name: 
 CLASSES[cls].skills.forEach((sk, i) => { const b = $(`#hotbar [data-a="s${i + 1}"]`); b.dataset.lv = sk.lv || 0; b.title = `${sk.n} · ${sk.mp} mana · ${sk.cd}s cooldown`; b.querySelector('.ic').textContent = sk.ic; b.querySelector('.ic').style.color = sk.col; });
 recalc(); player.hp = player.maxHp; player.mp = player.maxMp; applyLook(); renderInv(); renderPots(); renderTal(); renderQuest();
 player.h.g.rotation.y = player.face;
-camera.position.set(player.x, heightAt(player.x, player.z) + 27, player.z + 12);
+camera.position.set(player.x, heightAt(player.x, player.z) + CAM_H * camFit, player.z + CAM_B * camFit);
 toast('WYVERN ME CRAZY');
 log('Welcome to Millbrook. The Bestiary remembers every name.', 'sys');
 log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to talk. Every button: ? (menu).' : 'WASD or click to walk, click a monster to fight, E to talk. Every key: H.', 'sys');
@@ -2949,4 +2789,4 @@ const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout
 MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
 startScreen();
-window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
