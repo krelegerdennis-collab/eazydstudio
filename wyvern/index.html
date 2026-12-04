@@ -121,7 +121,8 @@
   .slot .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.25);pointer-events:none}
   .slot.empty .ic{color:#333;font-size:12px}
   #menu{position:fixed;right:8px;bottom:8px;display:flex;gap:3px}
-  #menu button{position:relative;width:30px;height:30px;color:#ccc;font:14px var(--mono);cursor:pointer;touch-action:manipulation}
+  #menu button,#menu a{position:relative;width:30px;height:30px;color:#ccc;font:14px var(--mono);cursor:pointer;touch-action:manipulation}
+  #menu a{display:block;text-align:center;line-height:30px;text-decoration:none;color:#ffd84a}
   #menu .hk{position:absolute;right:2px;bottom:0;font-size:8px;line-height:1;color:#6a6658}
   #menutog{display:none}#menutog.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
   #toast{position:fixed;left:50%;top:20%;transform:translateX(-50%);font:15px var(--mono);color:var(--amber);text-shadow:0 0 8px #000;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center}
@@ -193,6 +194,8 @@
   #inv,#npc,#tal,#skl,#help,#set{background:rgba(6,6,6,.95);box-shadow:0 4px 24px rgba(0,0,0,.6)}
   body:has(#menu.open) #tut{visibility:hidden}
   body:has(#help[style*="block"],#tal[style*="block"],#skl[style*="block"],#set[style*="block"],#npc[style*="block"],#inv[style*="grid"]) #tut{visibility:hidden}
+  a.wiki{color:#ffd84a;border:1px solid #8a7430;background:#151208;padding:2px 8px;text-decoration:none;font:11px var(--mono)}a.wiki:hover{background:#2a220c}
+  #start .st-wiki{display:block;text-align:center;margin:6px 0 10px;padding:5px}
   #help .sec{color:#8a8678;letter-spacing:.1em;margin:8px 0 4px}#help .hr{display:flex;gap:10px;padding:2px 0;border-bottom:1px dotted #222}#help .hr b{min-width:96px;color:#ffd84a;font-weight:normal}#help .hr span{color:#c8c0a8}
   #skl .row{display:flex;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px dotted #2a2a2a}#skl .row .g{width:16px;text-align:center}#skl .row .nm{flex:1;color:#ddd}#skl .row small{display:block;color:#8a8678}
   #skl button.mat{font:inherit;text-align:left;cursor:pointer}#skl button.mat:hover:not([disabled]){border-color:#8a7a50}
@@ -222,8 +225,8 @@
     .slot[data-a=swing] .ic{font-size:32px}.slot[data-a=dodge] .ic{font-size:24px}
     .slot.locked em{bottom:2px}.slot.nofood{visibility:hidden}
     #menu{top:8px;bottom:auto;right:172px;flex-direction:column;gap:4px;z-index:8}
-    #menu button{width:38px;height:38px;font-size:16px}
-    #menutog{display:block}#menu button:not(#menutog){display:none}#menu.open button:not(#menutog){display:block}
+    #menu button,#menu a{width:38px;height:38px;font-size:16px}#menu a{line-height:38px}a.wiki{display:inline-block;padding:9px 12px;font-size:13px}
+    #menutog{display:block}#menu button:not(#menutog),#menu a{display:none}#menu.open button:not(#menutog),#menu.open a{display:block}
     #menu.open{display:grid;grid-template-columns:repeat(2,38px);direction:rtl}#menu button{direction:ltr}
     #joy{bottom:160px}
     #menu.open #menutog{color:#ffcf7a;border-color:#8a7430}
@@ -255,7 +258,7 @@
     .slots{grid-template-columns:40px 40px 40px 54px;grid-template-rows:30px 46px 46px}
     #chat{width:max(104px,calc(100% - 215px))}
     #joy{left:12px;width:104px;height:104px}
-    #menu.open{display:flex}#menu button{width:34px;height:34px;font-size:15px}
+    #menu.open{display:flex}#menu button,#menu a{width:34px;height:34px;font-size:15px}#menu a{line-height:34px}
   }
   /* ---- phone, on its side ---- */
   @media (pointer:coarse) and (max-height:500px) and (orientation:landscape){
@@ -293,7 +296,7 @@
 </div>
 <div id="tip" class="box"></div>
 <div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
-<div id="help" class="box"><div class="ih"><b>HELP</b><button data-a="close">✕</button></div><div id="helplist"></div></div>
+<div id="help" class="box"><div class="ih"><b>HELP</b><span><a class="wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Open the wiki</a> <button data-a="close">✕</button></span></div><div id="helplist"></div></div>
 <div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
 <div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
@@ -310,6 +313,7 @@
   <div class="sbox">
     <pre class="logo">W Y V E R N   M E   C R A Z Y</pre>
     <div class="tag">The king's Bestiary is torn open. Its beasts are loose in Millbrook.</div>
+    <a class="wiki st-wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Wiki: guide, areas and monsters</a>
     <button id="st-cont" class="big"></button>
     <div class="sec">NEW CHARACTER</div>
     <label class="nm">Name <input id="st-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
@@ -336,7 +340,7 @@
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
   </div>
 </div>
-<div id="menu"><button class="box" id="menutog" data-a="menu" title="Menu">☰</button><button class="box" id="invbtn" data-a="inv" title="Bag (I)"><span>▣</span><small class="hk"></small></button><button class="box" id="talbtn" data-a="tal" title="Talents (T)"><span>✦</span><small class="hk"></small></button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)"><span>⚒</span><small class="hk"></small></button><button class="box" id="helpbtn" data-a="help" title="Help (H)"><span>?</span><small class="hk"></small></button><button class="box" data-a="map" title="World map (M)"><span>◎</span><small class="hk"></small></button><button class="box" data-a="mute" title="Sound (K)"><span>♪</span><small class="hk"></small></button><button class="box" data-a="set" title="Settings (O)"><span>⚙</span><small class="hk"></small></button></div>
+<div id="menu"><button class="box" id="menutog" data-a="menu" title="Menu">☰</button><button class="box" id="invbtn" data-a="inv" title="Bag (I)"><span>▣</span><small class="hk"></small></button><button class="box" id="talbtn" data-a="tal" title="Talents (T)"><span>✦</span><small class="hk"></small></button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)"><span>⚒</span><small class="hk"></small></button><button class="box" id="helpbtn" data-a="help" title="Help (H)"><span>?</span><small class="hk"></small></button><a class="box" id="wikibtn" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener" title="Wiki: guide, areas, monsters (opens a new tab)"><span>📖</span></a><button class="box" data-a="map" title="World map (M)"><span>◎</span><small class="hk"></small></button><button class="box" data-a="mute" title="Sound (K)"><span>♪</span><small class="hk"></small></button><button class="box" data-a="set" title="Settings (O)"><span>⚙</span><small class="hk"></small></button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>
