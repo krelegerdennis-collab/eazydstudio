@@ -8,6 +8,7 @@
    and De Veenkoning waiting in the northern ruins. */
 import * as THREE from 'three';
 import * as RU from './rules.js';
+import * as MD from './models.js';
 
 const $ = s => document.querySelector(s);
 const R = Math.random;
@@ -623,6 +624,7 @@ function ghostMesh(white) {
   return { g, body, mats: [mat], ghost: true, phase: R() * 6, tall: white ? 1.45 : 1 };
 }
 function animate(h, speed, dt, attackK) {
+  if (h.rig) return MD.animateRig(h, speed, dt, attackK);
   if (h.ghost) {
     h.phase += dt * 3;
     h.body.position.y = .35 + Math.sin(h.phase) * .15;
@@ -648,6 +650,7 @@ const GEAR_PAL = { // [main, trim] per tier
   poach: [[0x7a5a3a, 0xb0a060], [0x56697c, 0xd0d8e0], [0x18181c, 0x50505e]],
 };
 function dress(h, c, code) {
+  if (h.rig) return MD.dressRig(h, code);
   if (!h.parts || h.code === code + c) return; h.code = code + c;
   const P = h.parts, tierOf = s => +(code || '')[RU.CSET_SLOTS.indexOf(s)] || 0;
   for (const m of h.extra || []) { m.parent && m.parent.remove(m); const k = h.mats.indexOf(m.material); if (k >= 0) h.mats.splice(k, 1); m.geometry.dispose(); m.material.dispose(); } h.extra = [];
@@ -711,11 +714,28 @@ const CLASSES = {
     start: { name: 'Old Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } },
 };
 let cls = 'turf';
+// 3D heroes (models.js) where a class has a model, blocky ones otherwise; 'simple' turns models off
+let m3dMode = 'auto', m3dOn = true;
+try { m3dMode = localStorage.getItem('pg.m3d') || 'auto'; m3dOn = m3dMode !== 'simple'; } catch (e) {}
+const heroMesh = c => (m3dOn && MD.isReady(c) && MD.makeRig(c, .35)) || humanoid(CLASSES[c].look);
 function buildHero(c) {
   cls = CLASSES[c] ? c : 'turf';
-  if (player.h) scene.remove(player.h.g);
-  player.h = humanoid(CLASSES[cls].look); scene.add(player.h.g); player.h.g.traverse(o => o.layers.enable(3));
-  player.h.g.position.set(player.x, heightAt(player.x, player.z), player.z);
+  const old = player.h; if (old) { scene.remove(old.g); MD.disposeRig(old); }
+  player.h = heroMesh(cls); scene.add(player.h.g); player.h.g.traverse(o => o.layers.enable(3));
+  player.h.g.position.set(player.x, heightAt(player.x, player.z), player.z); if (old) player.h.g.rotation.y = old.g.rotation.y;
+  if (m3dOn && MD.hasModel(cls) && !MD.isReady(cls)) MD.loadClass(cls).then(D => { if (D && m3dOn && !player.h.rig) { buildHero(cls); applyLook(); } upgradePeers(); });
+}
+// swap every other player's body when models become ready or are switched on/off
+function upgradePeers() {
+  for (const P of NET.peers.values()) {
+    const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
+    const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g); markEntity(P.h.g);
+    if (P.gc) dress(P.h, P.c, P.gc);
+  }
+}
+function setModels(m) {
+  m3dMode = m; m3dOn = m !== 'simple'; try { localStorage.setItem('pg.m3d', m); } catch (e) {}
+  buildHero(cls); applyLook(); upgradePeers();
 }
 buildHero('turf');
 // pale ring under the player so he is easy to find in the grass
@@ -1738,7 +1758,7 @@ function basicShot(dir) {
 }
 function shot() {
   if (player.dead || now < (player.cd.shot || 0) || player.mp < 4) return;
-  player.cd.shot = now + .35; player.mp -= 4; channel = null;
+  player.cd.shot = now + .35; player.mp -= 4; channel = null; player.shotT = now;
   const t = aimEnemy || (aimXY ? null : nearestEnemy(18)), cd = t ? null : cursorDir();
   if (cd) arrowDir(cd[0], cd[1]); else fireArrow(t); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1);
   if (R() < rank('twin') * .12) setTimeout(() => fireArrow(nearestEnemy(18, t) || t), 120);
@@ -2030,17 +2050,17 @@ function netMsg(t, raw) {
   if (P && P.c !== c) { dropPeer(id); P = null; }
   if (!P) {
     if (NET.peers.size >= 40) return;
-    const h = humanoid(CLASSES[c].look); scene.add(h.g); markEntity(h.g);
+    const h = heroMesh(c); scene.add(h.g); markEntity(h.g); if (m3dOn && MD.hasModel(c) && !MD.isReady(c)) MD.loadClass(c).then(upgradePeers);
     const label = document.createElement('div'); label.className = 'lbl peer'; label.innerHTML = '<div class="bub"></div><span class="pn"></span><div class="role"></div><div class="hb"><i></i></div>'; $('#labels').appendChild(label);
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the polder.`, 'sys'); onlineTab();
   }
   P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
-  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) dress(P.h, c, d.g);
+  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g); }
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
-function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; scene.remove(P.h.g); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
+function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; scene.remove(P.h.g); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
 function netTick(dt) {
   for (const P of NET.peers.values()) {
     if (now - P.seen > 9) { dropPeer(P.id); continue; }
@@ -2049,7 +2069,7 @@ function netTick(dt) {
     const sp = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3), g = P.h.g;
     g.position.set(P.x, Math.max(heightAt(P.x, P.z), inDun(P.x) ? 0 : WL - .35), P.z); g.rotation.y = lerpAngle(g.rotation.y, P.tf, Math.min(1, dt * 10));
     g.rotation.z = P.dead ? Math.PI / 2 : 0;
-    const ak = now - P.atk < .4 ? (now - P.atk) / .4 : 0; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak);
+    const ak = now - P.atk < .4 ? (now - P.atk) / .4 : 0; P.h.far = Math.hypot(P.x - player.x, P.z - player.z) > 30; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak);
     const pr = project(P.x, 3.4, P.z), dd = Math.hypot(P.x - player.x, P.z - player.z);
     P.label.style.left = pr.x + 'px'; P.label.style.top = pr.y + 'px'; P.label.style.display = pr.vis && dd < 45 ? '' : 'none';
     P.bub.style.display = now < P.bubT ? '' : 'none'; P.label.lastChild.firstChild.style.width = P.hp * 100 + '%';
@@ -2058,7 +2078,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - player.swingT < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear) }));
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear) }));
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
@@ -2084,6 +2104,7 @@ function toggleSet(force) {
   <label>Sound <input type="range" min="0" max="1" step=".05" value="${SFX.vol}" data-s="vol"></label>
   <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
   <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
+  <div class="row">Heroes ${['auto', '3d', 'simple'].map(m => `<button data-m3d="${m}" class="${m3dMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">View <button data-v="ascii" class="${asciiOn ? 'on' : ''}">ASCII</button><button data-v="paper" class="${paper ? 'on' : ''}">Paper</button><button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button></div>
   <div class="sec">CHARACTER</div>
   ${!SRV ? '<div class="dim">Saved in this browser.</div>' : noCloud()
@@ -2102,6 +2123,7 @@ function toggleSet(force) {
     ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.a === 'close') return toggleSet(false);
     if (b.dataset.q) { setQuality(b.dataset.q); toast(`Graphics: ${b.dataset.q}`); }
+    if (b.dataset.m3d) { setModels(b.dataset.m3d); toast(`Heroes: ${b.dataset.m3d}`); }
     const v = b.dataset.v;
     if (v === 'ascii') toggleAscii(); if (v === 'paper') togglePaper(); if (v === 'mute') toast(SFX.toggle() ? 'Sound off' : 'Sound on');
     if (v === 'load') return cloudLoad($('#setcode').value);
@@ -2283,8 +2305,8 @@ function update(dt) {
   const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead;
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
   hg.rotation.x = player.roll > 0 ? (1 - player.roll / .38) * Math.PI * 2 : 0; if (player.roll > 0) hg.position.y += Math.sin((1 - player.roll / .38) * Math.PI) * .4; if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
-  const sk = (now - player.swingT) / .3;
-  animate(player.h, spd, dt, sk >= 0 && sk < 1 ? sk : channel ? .5 : 0);
+  const sk = (now - player.swingT) / .3, ak = (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots
+  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel ? .5 : 0);
   if (sk > .45 && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
@@ -2489,6 +2511,7 @@ function setQuality(m) {
   qMode = m; try { localStorage.setItem('pg.q', m); } catch (e) {}
   if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; }
   else { qLevel = 0; slow = 0; grass.count = grassFull; reeds.count = reedFull; reflOn = true; moon.castShadow = true; }
+  const want = m3dMode !== 'simple'; if (want !== m3dOn) { m3dOn = want; buildHero(cls); applyLook(); upgradePeers(); }
 }
 const grassFull = grass.count, reedFull = reeds.count;
 function autoQuality() {
@@ -2498,7 +2521,7 @@ function autoQuality() {
   slow = 0; qLevel++;
   if (qLevel === 1) { grass.count = Math.floor(grassFull * .55); reeds.count = Math.floor(reedFull * .6); }
   if (qLevel === 2) { reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); }
-  if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; }
+  if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; if (m3dMode === 'auto' && m3dOn) { m3dOn = false; buildHero(cls); applyLook(); upgradePeers(); } }
 }
 function frame() {
   const t = performance.now(), raw = Math.min(.05, (t - last) / 1000); last = t;
@@ -2574,4 +2597,4 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Veldwachter Jelte has work for you on the plaza (!), and Oude Trijntje has a story to tell.', 'sys');
 requestAnimationFrame(frame);
 startScreen();
-window.__v3 = { worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
