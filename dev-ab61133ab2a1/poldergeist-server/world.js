@@ -146,7 +146,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       if (e.rise < 1) e.rise = Math.min(1, e.rise + dt * .5);
       const hd = hyp(e.hx - e.x, e.hz - e.z);
       let spd = 0, tx = 0, tz = 0;
-      if (e.flee) [spd, tx, tz] = fleeStep(e, nearestPlayer(e.x, e.z, e.aggroR, e.camp.a), hd);
+      if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null, hd);
       else if (e.state === 'idle') {
         const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null;
         if (T0 && (T0.lv - e.lv < 6 || hyp(T0.x - e.x, T0.z - e.z) < e.aggroR * .5)) { e.tg = T0.id; aggro(e); }

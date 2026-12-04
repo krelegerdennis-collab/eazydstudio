@@ -185,7 +185,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         h.tq ||= {}; const T = h.tq[key], open = Object.values(h.tq).filter(T => T.s === 'active' || T.s === 'done').length;
         if (o.v === 'accept' && !T && h.lvl >= Q.lv && open < 5) h.tq[key] = { s: 'active', have: 0, kind: Q.kind, need: Q.need };
         else if (o.v === 'turnin' && T && T.s === 'done') {
-          T.s = 'paid'; h.gold += Q.gold; send(id, { t: 'gift', ds: addDrops(H, P.x, P.z, [{ rar: Math.max(0, Math.min(4, Q.rar | 0)), ilvl: h.lvl }]) });
+          T.s = 'paid'; h.gold += Q.gold; send(id, { t: 'gift', ds: addDrops(H, P.x, P.z, [{ rar: Math.max(0, Math.min(3, Q.rar | 0)), ilvl: h.lvl }]) });
           gainXp(h, Math.round(RU.xpNeed(h.lvl) * .5));
         } else return no();
         break;

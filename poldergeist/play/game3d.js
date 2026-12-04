@@ -542,7 +542,7 @@ const GATES = ATILE ? (ATILE.gates || []).slice() : [
   { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven South-West', road: 'North Road' },
   { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West', road: 'East Road' },
   { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East', road: 'South Road' }];
-await Promise.all(GATES.map(async G => { G.open = G.to === '0_0' || await fetch(`./tiles/${G.to}/tile.json`, { method: 'HEAD' }).then(r => r.ok, () => false); }));
+await Promise.all(GATES.map(async G => { G.open = G.to === '0_0' || await fetch(`./tiles/${G.to}/tile.json`, { method: 'HEAD' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || ''), () => false); })); // a host that answers every path with a page must not open a gate
 for (const G of GATES) {
   const g = new THREE.Group(), st = lam(0x6a665c), wd = lam(0x3a2a1c), ax = Math.cos(G.rot), az = -Math.sin(G.rot);
   g.add(box(.7, 3.4, .7, st, -2.3, 1.7, 0), box(.7, 3.4, .7, st, 2.3, 1.7, 0), box(5.6, .36, .5, wd, 0, 3.5, 0), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, .3), box(1.9, .6, .08, lam(0x4a3828), 0, 2.85, -.3));
@@ -845,8 +845,8 @@ const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hoo
   _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
 if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
   const tx = v => String(v || '').replace(/[<>&]/g, '').slice(0, 400), q = t.quest;
-  const Q = q && typeof q.kind === 'string' && q.need > 0 ? { t: tx(q.t), kind: q.kind, need: q.need | 0, lv: q.lv | 0, gold: q.gold | 0, rar: clamp(q.rar | 0, 0, 4), text: tx(q.text), done: tx(q.done) } : null;
-  NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, look: LOOKS[t.role] || LOOKS._ });
+  const Q = q && typeof q.kind === 'string' && q.need > 0 ? { t: tx(q.t), kind: q.kind, need: q.need | 0, lv: q.lv | 0, gold: q.gold | 0, rar: clamp(q.rar | 0, 0, 3), text: tx(q.text), done: tx(q.done) } : null;
+  NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
 }
 for (const n of NPCS) {
   const [x, z] = n.tid !== undefined ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
@@ -888,7 +888,7 @@ const KINDS = {
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
 };
-for (const n of NPCS) if (n.quest && !KINDS[n.quest.kind]) n.quest = null; // a task for a monster this game does not know
+for (const n of NPCS) if (n.quest && !Object.hasOwn(KINDS, n.quest.kind)) n.quest = null; // a task for a monster this game does not know
 const CAMPS = [];
 for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   const x = (S() - .5) * (SIZE - 44), z = (S() - .5) * (SIZE - 44), r = Math.hypot(x, z);
@@ -1498,14 +1498,14 @@ const tq = {}, tqKey = n => AREA + ':' + n.tid, TQ_MAX = 5;
 const tqOpen = () => Object.values(tq).filter(t => t.s === 'active' || t.s === 'done').length;
 function setTq(src) {
   for (const k in tq) delete tq[k];
-  for (const [k, T] of Object.entries(src && typeof src === 'object' ? src : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && ['active', 'done', 'paid'].includes(T.s) && KINDS[T.kind]) tq[k] = { s: T.s, have: T.have | 0, kind: T.kind, need: T.need | 0 };
+  for (const [k, T] of Object.entries(src && typeof src === 'object' ? src : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && ['active', 'done', 'paid'].includes(T.s) && Object.hasOwn(KINDS, T.kind)) tq[k] = { s: T.s, have: T.have | 0, kind: T.kind, need: T.need | 0 };
 }
 function tqAct(a) {
   const n = talkTo, Q = n && n.quest; if (!Q) return; const k = tqKey(n), T = tq[k];
   if (a === 'accept' && !T && lvl >= Q.lv && tqOpen() < TQ_MAX) { srvAct({ a: 'tq', v: a, k: n.tid }); tq[k] = { s: 'active', have: 0, kind: Q.kind, need: Q.need }; log(`New task: ${Q.t}.`, 'sys'); SFX.talk(); }
   else if (a === 'turnin' && T && T.s === 'done') {
     srvAct({ a: 'tq', v: a, k: n.tid }); T.s = 'paid'; gold += Q.gold; SFX.loot(3); toast(`${Q.t} complete! +${Q.gold} gold`); log(`Task complete: ${Q.t}. +${Q.gold} gold.`, 'loot');
-    if (!heroMode()) spawnDrop(player.x, player.z, clamp(Q.rar | 0, 0, 4), 0, makeItem(clamp(Q.rar | 0, 0, 4), lvl));
+    if (!heroMode()) spawnDrop(player.x, player.z, clamp(Q.rar | 0, 0, 3), 0, makeItem(clamp(Q.rar | 0, 0, 3), lvl));
     gainXp(Math.round(xpNeed() * .5));
   } else return;
   renderShop(); renderQuest(); save();
@@ -1558,7 +1558,7 @@ function renderShop() {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
   } else if (n.tid !== undefined) {
-    const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 4)].n.toLowerCase()} item · XP`;
+    const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 3)].n.toLowerCase()} item · XP`;
     if (!Q) txt = 'Safe roads to you, traveller.';
     else if (!T && lvl < Q.lv) { txt = `This is no work for a beginner. Come back when you are level ${Q.lv}.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>Requires level ${Q.lv}</span></div>`; }
     else if (!T && tqOpen() >= TQ_MAX) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>You already carry ${TQ_MAX} tasks. Finish one first.</span></div>`; }
@@ -1625,7 +1625,7 @@ function questAct(a) {
 function questKill(e) {
   const S0 = STORY[story.i];
   if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Storyteller Sophia`); log(`Story: return to Storyteller Sophia in Millbrook.`, 'sys'); SFX.level(); } }
-  for (const T of Object.values(tq)) if (T.s === 'active' && T.kind === e.kind) { T.have++; if (T.have >= T.need) { T.s = 'done'; toast('Task complete! Return to whoever gave it to you'); log('Task complete: return for your reward.', 'sys'); SFX.level(); } renderQuest(); }
+  for (const T of Object.values(tq)) if (T.s === 'active' && T.kind === e.kind) { T.have++; if (T.have >= T.need) { T.s = 'done'; toast('Task complete! Return for your reward'); log('Task complete: return to whoever gave it to you for your reward.', 'sys'); SFX.level(); } renderQuest(); }
   if (quest.state !== 'active' || e.kind !== quest.kind) return;
   quest.have++; renderQuest();
   if (quest.have >= quest.need) { quest.state = 'done'; toast('Bounty complete! Return to Sheriff Thomas'); log('Bounty complete. Return to Sheriff Thomas in Millbrook.', 'sys'); SFX.level(); }
@@ -1635,7 +1635,7 @@ function renderQuest() {
   const S0 = STORY[story.i]; let h = '';
   if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Storyteller Sophia in Millbrook</div>`);
   if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Sheriff Thomas in Millbrook</div>`);
-  for (const [k, T] of Object.entries(tq)) if (T.s === 'active' || T.s === 'done') { const K = KINDS[T.kind]; if (K) h += `<div class="qh">TASK</div>` + (T.s === 'active' ? `<div>${K.plural} <b>${T.have} / ${T.need}</b></div>` : `<div class="qd">Complete! Return for your reward${k.split(':')[0] === AREA ? '' : ' (another area)'}</div>`); }
+  for (const [k, T] of Object.entries(tq)) if (T.s === 'active' || T.s === 'done') { const K = KINDS[T.kind], [a, id] = k.split(':'), N = a === AREA && NPCS.find(n => n.tid === +id); if (K) h += `<div class="qh">TASK${N && N.quest ? ' · ' + N.quest.t : ''}</div>` + (T.s === 'active' ? `<div>${K.plural} <b>${T.have} / ${T.need}</b></div>` : `<div class="qd">Complete! Return to ${N ? N.name : 'whoever gave it to you (another area)'}</div>`); }
   el.style.display = h ? 'block' : 'none'; el.innerHTML = h;
 }
 
@@ -2664,7 +2664,7 @@ function update(dt) {
       e.x = lerp(e.x, px, k); e.z = lerp(e.z, pz, k); if (Math.hypot(px - e.x, pz - e.z) > 12) { e.x = px; e.z = pz; }
       e.pspd = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3);
     } else {
-    if (e.flee) [spd, tx, tz] = fleeStep(e, nearestPlayer(e.x, e.z, KINDS[e.kind].aggro), hd);
+    if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null, hd);
     else if (e.state === 'idle') {
       const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null;
       if (T0 && (T0.lv - e.lv < 6 || Math.hypot(T0.x - e.x, T0.z - e.z) < KINDS[e.kind].aggro * .5)) { e.tg = T0.id; aggro(e); }
