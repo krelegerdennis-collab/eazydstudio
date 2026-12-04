@@ -1831,7 +1831,8 @@ function ring(x, z, r, color, dur, grow) {
 }
 const bolts = [];
 const eshots = [];
-function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: 'a ' + e.name }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src }); }
+function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
+function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name) }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src }); }
 function updateEshots(dt) {
   for (let i = eshots.length - 1; i >= 0; i--) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
@@ -2721,7 +2722,7 @@ function coneAt(o, e) {
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, reach = king ? 5 : 3.4;
   if (big && d < reach && now > e.slamCd) {
-    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = king ? 4.6 : 3.2, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : 'a ' + e.name;
+    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = king ? 4.6 : 3.2, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : aName(e.name);
     slamAt(e.x, e.z, rr, dmg, src, king, e); netPub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: rr, d: dmg, s: src, k: king ? 1 : 0 });
     return 0;
   }
@@ -2730,8 +2731,8 @@ function enemyAttack(e, d, T) {
     e.cd = now + 1.3; e.atkT = now + .3; const gh = e.ghost;
     setTimeout(() => {
       if (e.dead) return;
-      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), 'a ' + e.name); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
-      else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: 'a ' + e.name }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
+      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name)); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
+      else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
     }, 280);
   }
   return 0;
