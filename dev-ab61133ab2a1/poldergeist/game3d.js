@@ -886,15 +886,45 @@ const NODES = [];
     const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [9, 7, 6][tier]) continue;
     NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
   }
+  // the nearest open water from a bank: direction a (0 = +z) and how far; null when there is none close by
+  const wetAt = (x, z) => pondDepth(x, z) > .05 || heightAt(x, z) < WL - .05;
+  const waterDir = (x, z) => { let best = null; for (let a = 0; a < 6.28; a += .1) for (let r = .5; r <= 4; r += .25) if (wetAt(x + Math.sin(a) * r, z + Math.cos(a) * r)) { if (!best || r < best.d) best = { a, d: r }; break; } return best; };
+  const addNode = (type, x, z) => NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses || 0, back: 0 });
+  if (!ATILE) { // fishing spots on the banks of the meres (tier by distance from the village), and a cooking fire on the green
+    const nf = [0, 0, 0];
+    for (const p of PONDS) {
+      const d = Math.hypot(p.x, p.z), tier = d < 74 ? 0 : d < 122 ? 1 : 2; if (p.r < 2.5 || nf[tier] >= [7, 6, 5][tier]) continue;
+      for (let k = 0; k < 10; k++) {
+        const a = S2() * 6.28; let r = p.r * .5; while (r < p.r * 2.5 && pondDepth(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r) >= .02) r += .25;
+        const x = p.x + Math.cos(a) * (r + .7), z = p.z + Math.sin(a) * (r + .7);
+        if (Math.hypot(x, z) < 30 || pondDepth(x, z) >= .02 || !waterDir(x, z) || pathD(x, z) < 1.5 || !freeAt(x, z, .8) || Math.hypot(x - ARENA.x, z - ARENA.z) < ARENA.r + 4 || NODES.some(N => Math.hypot(N.x - x, N.z - z) < 7)) continue;
+        addNode(['fish1', 'fish2', 'fish3'][tier], x, z); nf[tier]++; break;
+      }
+    }
+    for (let k = 0; k < 400; k++) { const a = S2() * 6.28, r = 12 + S2() * 14, x = Math.cos(a) * r, z = Math.sin(a) * r; if (pathD(x, z) > 2.5 && freeAt(x, z, 1.8) && pondDepth(x, z) < .02) { addNode('fire', x, z); break; } }
+  }
   const M = (c, e) => new THREE.MeshLambertMaterial({ color: c, emissive: e || 0x000000 });
   const LOOK = {
     dig: [[0x4a3424, 0x2a1c12], [0x6a3a1e, 0xc0602a], [0x1c1e26, 0x6a8ad0]],
     forage: [[0x3a6a2a, 0xffb040], [0x3a5a4a, 0xd8eef8], [0x2a2a3a, 0xb070ff]],
-    trap: [[0x3e3a24, 0xc8a070], [0x3a3220, 0xe8803a], [0x26261c, 0x5ad0a0]],
+    trap: [[0x3e3a24, 0xc8a070], [0x3a3220, 0xe8803a], [0x26261c, 0x5ad0a0], [0x2a1a20, 0xff5a7a]],
+    fish: [[0x4a6a3a, 0xb0c0c8], [0x3a5a30, 0x8ab07a], [0x2a3a30, 0x7a8aa0], [0x2a2a40, 0xc8b0e0]],
   };
+  LOOK.dig.push([0x2a2430, 0xffe27a]); LOOK.forage.push([0x24304a, 0x9ad8ff]);
   for (const N of NODES) {
-    const g = new THREE.Group(), tier = N.T.lv >= 20 ? 2 : N.T.lv >= 10 ? 1 : 0, [c0, c1] = LOOK[N.T.sk][tier], glow = tier === 2 ? c1 : 0;
-    if (N.T.sk === 'dig') { // a cut bank of peat with a heap of sods, or a rusty bog with stones, or black rock with a blue glint
+    const g = new THREE.Group(), tier = N.T.lv >= 25 ? 3 : N.T.lv >= 20 ? 2 : N.T.lv >= 10 ? 1 : 0, [c0, c1] = N.T.fire ? [0x5a5a58, 0xff9a3a] : LOOK[N.T.sk][tier], glow = tier >= 2 ? c1 : 0;
+    if (N.T.fire) { // a ring of stones, crossed logs and a flame (it flickers in nodeTick)
+      for (let i = 0; i < 8; i++) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(.2, 0), M(c0)); st.position.set(Math.cos(i * .785) * .75, .1, Math.sin(i * .785) * .75); g.add(st); }
+      for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 1.1, 5), M(0x4a3020)); l.rotation.set(Math.PI / 2, 0, i * 1.05); l.position.y = .15; g.add(l); }
+      const f = new THREE.Mesh(new THREE.ConeGeometry(.35, 1, 6), new THREE.MeshBasicMaterial({ color: c1, transparent: true, opacity: .85 })); f.position.y = .6; g.add(f); N.flame = f;
+      const spit = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1.8, 4), M(0x3a2a1a)); spit.rotation.z = Math.PI / 2; spit.position.y = 1.05; g.add(spit);
+      for (const sx of [-.85, .85]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(.04, .05, 1.1, 4), M(0x3a2a1a)); post.position.set(sx, .55, 0); g.add(post); }
+    } else if (N.T.sk === 'fish') { // reeds on the bank and rings on the water where the fish rise
+      for (let i = 0; i < 7; i++) { const r = new THREE.Mesh(new THREE.ConeGeometry(.04, 1 + (i % 3) * .3, 3), M(c0)); r.position.set(-.5 + (i % 4) * .3, .5, -.3 + Math.floor(i / 4) * .5); r.rotation.z = (i % 3 - 1) * .15; g.add(r); }
+      const W0 = waterDir(N.x, N.z) || { a: N.i * 2.3, d: 1 }, dd = W0.d + .9; N.wa = W0.a; N.bx = N.x + Math.sin(W0.a) * dd; N.bz = N.z + Math.cos(W0.a) * dd;
+      const ry0 = Math.max(WL, heightAt(N.bx, N.bz)) + .04 - heightAt(N.x, N.z);
+      for (let i = 0; i < 2; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.35 + i * .3, .025, 4, 16), M(c1, glow || c1)); ring.rotation.x = Math.PI / 2; ring.position.set(0, ry0, dd); g.add(ring); (N.rings ||= []).push(ring); }
+    } else if (N.T.sk === 'dig') { // a cut bank of peat with a heap of sods, or a rusty bog with stones, or black rock with a blue glint
       const bank = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.25, .55, 7), M(c0)); bank.position.y = .2; g.add(bank);
       for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.38, .2, .24), M(i % 2 ? c0 : c1, i % 2 ? 0 : glow)); b.position.set(Math.cos(i * 1.7) * .55, .55 + (i % 2) * .12, Math.sin(i * 1.7) * .55); b.rotation.y = i; g.add(b); }
     } else if (N.T.sk === 'forage') { // a low bush full of flowers
@@ -907,7 +937,8 @@ const NODES = [];
       for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(.12, .3, 4), M(c1, glow)); t.position.set(-.5 + i * .25, .1, .5); t.rotation.z = 1.4; g.add(t); }
     }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    g.position.set(N.x, heightAt(N.x, N.z), N.z); g.rotation.y = N.i * 2.3; scene.add(g); N.g = g;
+    const ry = N.T.sk === 'fish' ? N.wa : N.i * 2.3;
+    g.position.set(N.x, heightAt(N.x, N.z), N.z); g.rotation.y = ry; scene.add(g); N.g = g;
   }
 }
 // numbers from a save or the server, only known keys, clamped
@@ -922,19 +953,39 @@ function gainSkill(id, n) {
 let work = null;
 function startWork(N) {
   if (player.dead) return;
+  if (N.T.fire) { toggleSkl(true); return; }
   const T = N.T; if (skLv(T.sk) < T.lv) { toast(`You need ${RU.SKILLS[T.sk].n} level ${T.lv} for the ${T.n}`); SFX.clank(); return; }
   if (N.u <= 0 && now < N.back) { toast(`The ${T.n} needs ${Math.ceil(N.back - now)}s to grow back`); return; }
   if (N.u <= 0) N.u = T.uses;
   work = { N, t: 0, beat: 0 }; moveTarget = null; chase = null; channel = null;
 }
 function workTick(dt) {
-  const N = work.N; player.face = Math.atan2(N.x - player.x, N.z - player.z); work.t += dt; work.beat -= dt;
-  if (work.beat <= 0) { work.beat = .75; player.swingT = now; player.swingHit = true; SFX.swing(); emit(N.x, .5, N.z, { n: 8, color: N.T.sk === 'forage' ? [.5, .8, .3] : N.T.sk === 'dig' ? [.35, .25, .15] : [.7, .6, .4], size: 9, life: .5, speed: 1.5, vy: 1.5 }); }
+  const N = work.N; player.face = N.bx !== undefined ? Math.atan2(N.bx - player.x, N.bz - player.z) : Math.atan2(N.x - player.x, N.z - player.z); work.t += dt; work.beat -= dt;
+  if (N.T.sk === 'fish') { fishTick(N); if (work.beat <= 0) work.beat = 1.4; }
+  else if (work.beat <= 0) { work.beat = .75; player.swingT = now; player.swingHit = true; SFX.swing(); emit(N.x, .5, N.z, { n: 8, color: N.T.sk === 'forage' ? [.5, .8, .3] : N.T.sk === 'dig' ? [.35, .25, .15] : [.7, .6, .4], size: 9, life: .5, speed: 1.5, vy: 1.5 }); }
   if (work.t < N.T.t) return;
   N.u--; if (N.u <= 0) N.back = now + N.T.back;
   if (heroMode()) srvAct({ a: 'gather', n: N.i }); else gotMats(N.i, RU.gatherRoll(R, N.type), N.T.sk, RU.skillGain(N.T.sk, cls, N.T.xp));
   if (N.u > 0) { work.t = 0; } else { work = null; log(`The ${N.T.n} is used up for now.`, 'sys'); }
 }
+// fishing: a rod held out over the water, a line and a float that bobs and dips when a fish bites
+const rod = (() => {
+  const g = new THREE.Group(), m = new THREE.MeshLambertMaterial({ color: 0x6a4a2a });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.015, .035, 2.6, 5), m); pole.position.y = 1.3; const arm = new THREE.Group(); arm.add(pole); g.add(arm);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xe8e8e0, transparent: true, opacity: .7 }));
+  const bob = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 5), new THREE.MeshLambertMaterial({ color: 0xff4a3a, emissive: 0x401010 }));
+  line.frustumCulled = false; g.visible = line.visible = bob.visible = false; scene.add(g); scene.add(line); scene.add(bob); return { g, arm, line, bob, tip: new THREE.Vector3() };
+})();
+function fishTick(N) {
+  const f = player.face, hx = player.x + Math.sin(f) * .35 + Math.cos(f) * .25, hz = player.z + Math.cos(f) * .35 - Math.sin(f) * .25, hy = heightAt(player.x, player.z) + 1.05;
+  rod.g.visible = rod.line.visible = rod.bob.visible = true; rod.g.position.set(hx, hy, hz); rod.g.rotation.set(0, f, 0); rod.arm.rotation.x = 1.05 + Math.sin(now * 1.3) * .04;
+  rod.g.updateMatrixWorld(true); rod.arm.children[0].localToWorld(rod.tip.set(0, 1.3, 0));
+  const bite = work.t > N.T.t * .75, wx = N.bx, wz = N.bz, by = Math.max(WL, heightAt(wx, wz)) + .03 + (bite ? -.06 + Math.sin(now * 20) * .04 : Math.sin(now * 3) * .02);
+  rod.bob.position.set(wx, by, wz); rod.line.geometry.setFromPoints([rod.tip, rod.bob.position]);
+  if (bite && !work.bit) { work.bit = true; emit(wx, by, wz, { n: 10, color: [.6, .75, .9], size: 8, life: .5, speed: 1.2, vy: 1.2 }); SFX.drink(); }
+  if (work.t < .1) work.bit = false;
+}
+const hideRod = () => { if (rod.g.visible) rod.g.visible = rod.line.visible = rod.bob.visible = false; };
 function gotMats(n, got, skId, gxp) {
   const N = NODES[n], names = [];
   for (const m in got) { if (!RU.MATS[m]) continue; mats[m] = Math.min(RU.MAT_MAX, (mats[m] || 0) + got[m]); names.push(`${got[m]} ${RU.MATS[m].n}`); }
@@ -944,41 +995,101 @@ function gotMats(n, got, skId, gxp) {
 // the spots near you: a name tag on the nearest, a used-up spot sinks a little
 function nodeTick() {
   let best = null, bd = 9;
+  if (!(work && work.N.T.sk === 'fish')) hideRod();
+  buffTick();
+  const nf = !!nearFire(); if (nf !== nodeTick.nf) { nodeTick.nf = nf; if ($('#skl').style.display === 'block') renderSkl(); }
   for (const N of NODES) {
     const d = Math.hypot(N.x - player.x, N.z - player.z); if (d > 60) continue;
+    if (N.flame) { N.flame.scale.set(1 + Math.sin(now * 13 + N.i) * .12, 1 + Math.sin(now * 9.7) * .2, 1 + Math.cos(now * 11) * .12); }
+    if (N.rings) N.rings.forEach((r, k) => { const q = (now * .5 + k * .5) % 1; r.scale.setScalar(.6 + q * 1.2); r.material.opacity = 1 - q; r.material.transparent = true; });
     const used = N.u <= 0 && now < N.back; if (N.used !== used) { N.used = used; N.g.scale.setScalar(used ? .55 : 1); }
     if (d < bd) { bd = d; best = N; }
   }
   const el = nodeTick.el ||= Object.assign(document.createElement('div'), { className: 'lbl node' }); if (!el.parentNode) $('#labels').appendChild(el);
   if (!best) { el.style.display = 'none'; return; }
   const T = best.T, ok = skLv(T.sk) >= T.lv, p = project(best.x, heightAt(best.x, best.z) + 1.5, best.z);
-  const html = `${T.n}<small>${ok ? (best.used ? `grows back in ${Math.ceil(best.back - now)}s` : `${RU.SKILLS[T.sk].n} · click to work`) : `needs ${RU.SKILLS[T.sk].n} level ${T.lv}`}</small>`; if (el.innerHTML !== html) el.innerHTML = html;
+  const html = T.fire ? `${T.n}<small>Cooking · click to cook your catch</small>` : `${T.n}<small>${ok ? (best.used ? `grows back in ${Math.ceil(best.back - now)}s` : `${RU.SKILLS[T.sk].n} · click to work`) : `needs ${RU.SKILLS[T.sk].n} level ${T.lv}`}</small>`; if (el.innerHTML !== html) el.innerHTML = html;
   el.style.color = ok ? '#c8e8a0' : '#ff8a6a'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.display = p.vis ? '' : 'none';
 }
 // ---------- skills panel (J): levels, XP and the materials pouch
 function renderSkl() {
-  const el = $('#skllist'); if (!el) return;
+  const el = $('#skllist'); if (!el) return; const F = nearFire();
   el.innerHTML = RU.SKILL_IDS.map(id => { const S1 = RU.SKILLS[id], L = skLv(id), base = RU.skillXpAt(L), need = L >= RU.SKILL_MAX ? 1 : RU.skillNeed(L), have = L >= RU.SKILL_MAX ? 1 : (sk[id] || 0) - base;
     return `<div class="skill"><span class="g">${S1.g}</span><div class="nm">${S1.n}${S1.cls === cls ? ' <i class="mine">+20% XP</i>' : ''}<small>${S1.d}</small><div class="bar"><i style="width:${Math.round(have / need * 100)}%"></i></div></div><b>${L}</b></div>`; }).join('') +
-    `<div class="sec">MATERIALS</div><div class="mats">${RU.MAT_IDS.map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
-    `<div class="dim2">Gather at peat banks, herb patches and snare runs out in the wild (click them). Brew at Healer Helen, smith at the blacksmith.</div>`;
+    buffHTML() +
+    `<div class="sec">MATERIALS</div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
+    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => RU.MATS[m].food || RU.MATS[m].buff).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}"><span style="color:${M.css}">${M.g}</span>${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
+    `<div class="dim2">Gather at peat banks, herb patches, snare runs and fishing spots out in the wild (click them). Cook at a fire, brew at Healer Helen, smith at the blacksmith. F eats your food.</div>`;
+  if (F) el.insertAdjacentHTML('afterbegin', cookHTML());
+}
+// cooking: at a fire, a few fish at once; some burn (fewer as your level rises above the recipe)
+const nearFire = () => NODES.find(N => N.T.fire && Math.hypot(N.x - player.x, N.z - player.z) <= 7);
+function cookHTML() {
+  const L = skLv('cook');
+  return `<div class="sec">COOKING AT THE FIRE · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === 'cook').map(C => { const M = RU.MATS[C.mat], lock = L < C.lv, have = Math.min(RU.COOK_MAX, ...Object.entries(C.need).map(([m, n]) => Math.floor((mats[m] || 0) / n)));
+    return `<div class="row"><span class="g" style="color:${M.css}">${M.g}</span><div class="nm">${M.n}<small>${lock ? `<span style="color:#ff6a5a">needs Cooking level ${C.lv}</span>` : `${needHTML(C.need)} · +${C.xp} XP · burns ${Math.round(RU.burnChance(L, C.lv) * 100)}%`}</small></div><button data-cook="${C.id}" data-n="1" ${lock || !have ? 'disabled' : ''}>Cook</button><button data-cook="${C.id}" data-n="${RU.COOK_MAX}" ${lock || have < 2 ? 'disabled' : ''}>×${Math.max(2, have)}</button></div>`; }).join('');
+}
+function cook(k, n) {
+  const C = RU.RECIPES.find(C => C.id === k && C.at === 'fire'), F = nearFire(); if (!C) return;
+  if (!F) return toast('Stand by a cooking fire'); if (skLv('cook') < C.lv) return toast(`You need Cooking level ${C.lv}`); if (!RU.hasMats(mats, C.need)) return toast('You have nothing to cook');
+  if (now < (cook.t || 0)) return; cook.t = now + .6; player.face = Math.atan2(F.x - player.x, F.z - player.z); player.swingT = now;
+  emit(F.x, 1, F.z, { n: 16, color: [1, .6, .2], size: 10, life: .6, speed: 1, vy: 2 }); SFX.drink();
+  if (heroMode()) return srvAct({ a: 'craft', k, n }); // the server rolls the burning and sends 'cooked', then the hero
+  let ok = 0, burnt = 0, L = skLv('cook');
+  while (n-- > 0 && RU.hasMats(mats, C.need) && (mats[C.mat] || 0) < RU.MAT_MAX) { RU.takeMats(mats, C.need); if (R() < RU.burnChance(L, C.lv)) burnt++; else { ok++; mats[C.mat] = (mats[C.mat] || 0) + 1; } }
+  cooked(k, ok, burnt);
+}
+function cooked(k, ok, burnt) {
+  const C = RU.RECIPES.find(C => C.id === k); if (!C) return; const M = RU.MATS[C.mat];
+  log(`You cook ${ok ? `${ok} ${M.n}` : 'nothing'}${burnt ? ` and burn ${burnt}` : ''}.${ok ? ` +${ok * C.xp} Cooking XP` : ''}`, ok ? 'loot' : 'sys');
+  if (ok) { dmgText(player.x, 2.8, player.z, `+${ok} ${M.n}`, M.css); SFX.pickup(); gainSkill('cook', ok * C.xp); } else renderSkl();
+  renderPots(); save();
+}
+// eating cooked fish heals over a few seconds; a draught makes you stronger for BUFF_T seconds (the server keeps when it ends)
+const buffs = {}; // buff -> end time, seconds since 1970
+const nowS = () => Date.now() / 1000;
+function setBuffs(src, srvNow) { // end times from the server are in the server's clock: move them onto ours
+  for (const k in buffs) delete buffs[k]; const t = nowS(), off = Number.isFinite(srvNow) ? t - srvNow : 0;
+  for (const k of RU.BUFF_IDS) { const v = src && src[k] + off; if (Number.isFinite(v) && v > t) buffs[k] = Math.min(v, t + RU.BUFF_T); }
+}
+function useMat(k) {
+  const M = RU.MATS[k]; if (!M || !(M.food || M.buff) || player.dead) return; if (!(mats[k] > 0)) return toast(`You have no ${M.n}`);
+  if (M.food) { if (now < (player.cd.eat || 0)) return; if (player.hp >= player.maxHp && !(player.food && now < player.food.until)) return toast('You are not hungry'); player.cd.eat = now + RU.EAT_CD; player.food = { rate: player.maxHp * M.food.hp / M.food.t, until: now + M.food.t }; log(`You eat the ${M.n}.`, 'sys'); emit(player.x, 1.4, player.z, { n: 14, color: [1, .7, .35], size: 9, life: .6, speed: 1, vy: 1 }); SFX.pickup(); }
+  else { const t = nowS(); for (const b of M.buff) buffs[b] = t + RU.BUFF_T; recalc(); log(`You drink the ${M.n}: ${M.buff.map(b => RU.BUFFS[b].d).join(', ')} for ${RU.BUFF_T / 60} minutes.`, 'loot'); banner(M.n.toUpperCase(), M.buff.map(b => RU.BUFFS[b].d).join(' · ')); emit(player.x, 1.2, player.z, { n: 40, color: [1, .85, .3], size: 14, life: .8, speed: 2, vy: 2 }); SFX.drink(); }
+  if (--mats[k] <= 0) delete mats[k]; srvAct({ a: 'use', k }); renderSkl(); renderPots(); save();
+}
+const FOODS = () => RU.MAT_IDS.filter(m => RU.MATS[m].food && mats[m] > 0);
+function eat() { // F: the smallest dish that fills the gap, else the biggest you have
+  const list = FOODS(); if (!list.length) return toast('No cooked food · fish and cook at a fire');
+  const miss = (player.maxHp - player.hp) / player.maxHp; useMat(list.find(m => RU.MATS[m].food.hp >= miss) || list[list.length - 1]);
+}
+function buffHTML() {
+  const t = nowS(), on = RU.BUFF_IDS.filter(b => buffs[b] > t);
+  return on.length ? `<div class="sec">ACTIVE</div>` + on.map(b => `<div class="skill"><span class="g" style="color:#ffd84a">⚗</span><div class="nm">${RU.BUFFS[b].n}<small>${RU.BUFFS[b].d}</small></div><b>${Math.ceil((buffs[b] - t) / 60)}m</b></div>`).join('') : '';
+}
+function buffTick() {
+  if (now < (buffTick.t || 0)) return; buffTick.t = now + 1; const t = nowS(); let gone = false;
+  for (const b in buffs) if (buffs[b] <= t) { delete buffs[b]; gone = true; log(`${RU.BUFFS[b].n} wears off.`, 'sys'); }
+  if (gone) recalc();
+  const el = $('#buffs'); if (el) { const html = RU.BUFF_IDS.filter(b => buffs[b] > t).map(b => `<span title="${RU.BUFFS[b].n}: ${RU.BUFFS[b].d}">⚗ ${RU.BUFFS[b].n} ${Math.floor((buffs[b] - t) / 60)}:${String(Math.floor((buffs[b] - t) % 60)).padStart(2, '0')}</span>`).join(''); if (el.innerHTML !== html) el.innerHTML = html; }
 }
 function toggleSkl(force) { const el = $('#skl'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'skl' : null); el.style.display = on ? 'block' : 'none'; if (on) renderSkl(); }
 // making things in town
 const needHTML = need => Object.entries(need).map(([m, n]) => `<span style="color:${(mats[m] || 0) >= n ? RU.MATS[m].css : '#ff6a5a'}">${n} ${RU.MATS[m].n}</span>`).join(', ');
 function craft(k) {
   const C = RU.RECIPES.find(C => C.id === k); if (!C) return;
-  if (skLv(C.sk) < C.lv) return toast(`You need ${RU.SKILLS[C.sk].n} level ${C.lv}`); if (C.pot && pots[C.pot] + C.n > 99) return toast('You cannot carry more of those'); if (!RU.hasMats(mats, C.need)) return toast('You do not have the materials');
+  if (skLv(C.sk) < C.lv) return toast(`You need ${RU.SKILLS[C.sk].n} level ${C.lv}`); if (C.at) return; if (C.pot && pots[C.pot] + C.n > 99) return toast('You cannot carry more of those'); if (C.mat && (mats[C.mat] || 0) + C.n > RU.MAT_MAX) return toast('You cannot carry more of those'); if (!RU.hasMats(mats, C.need)) return toast('You do not have the materials');
   RU.takeMats(mats, C.need); srvAct({ a: 'craft', k });
   if (C.pot) { pots[C.pot] += C.n; renderPots(); log(`You brew ${C.n > 1 ? C.n + ' × ' : 'a '}${RU.POTS.find(p => p.id === C.pot).n}.`, 'loot'); SFX.drink(); }
+  if (C.mat) { mats[C.mat] = (mats[C.mat] || 0) + C.n; log(`You brew a ${RU.MATS[C.mat].n}.`, 'loot'); SFX.drink(); }
   if (C.gold) { gold += C.gold; log(`You forge ${C.name.toLowerCase()} and earn ${C.gold} gold.`, 'loot'); SFX.clank(); SFX.coin(); }
   gainSkill(C.sk, RU.skillGain(C.sk, cls, C.xp)); renderShop(); renderInv(); save();
 }
 const upgItems = () => [...Object.entries(gear).filter(([, it]) => it && it.cs).map(([s, it]) => ({ it, s })), ...bag.map((it, i) => ({ it, i })).filter(o => o.it && o.it.cs)];
 function upgrade(key) {
   const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, U = o.it && o.it.cs && RU.UPGRADES[o.it.up || 0]; if (!U) return;
-  if (skLv('smith') < U.lv) return toast(`You need Smithing level ${U.lv}`); if (!RU.hasMats(mats, U.need)) return toast('You do not have the materials');
-  RU.takeMats(mats, U.need); const nu = RU.classSetPiece(null, o.it.cls, o.it.t, o.it.slot, o.it.id, U.up);
+  const need = RU.upgNeed(U, mats); if (skLv('smith') < U.lv) return toast(`You need Smithing level ${U.lv}`); if (!RU.hasMats(mats, need)) return toast('You do not have the materials');
+  RU.takeMats(mats, need); const nu = RU.classSetPiece(null, o.it.cls, o.it.t, o.it.slot, o.it.id, U.up);
   if (o.s) gear[o.s] = nu; else bag[o.i] = nu; srvAct(o.s ? { a: 'upgrade', s: o.s } : { a: 'upgrade', i: o.i });
   log(`You forge ${nu.name}.`, 'loot'); toast(`${nu.name}!`); SFX.clank(); SFX.loot(4); gainSkill('smith', RU.skillGain('smith', cls, U.xp)); recalc(); renderShop(); renderInv(); save();
 }
@@ -1208,8 +1319,10 @@ function recalc() {
   for (const k in stats) stats[k] = 0;
   for (const s in gear) if (gear[s]) for (const k in gear[s].stats) stats[k] += gear[s].stats[k];
   for (const S1 of ALL_SETS) { const n = setCount(S1.id); for (const t in S1.bonus) if (n >= +t) for (const k in S1.bonus[t]) stats[k] = (stats[k] || 0) + S1.bonus[t][k]; }
+  { const t = nowS(); let ap = 0; for (const b in buffs) if (buffs[b] > t) { const B = RU.BUFFS[b]; stats.dmgPct += B.dmgPct || 0; stats.speed += B.speed || 0; ap += B.armorPct || 0; } stats.armorPct = ap; }
   stats.armor += rank('hide') * 5; stats.hp += rank('hide') * 10; stats.fire += rank('kaars') * 10; stats.mp += rank('well') * 10; stats.speed += rank('fleet') * 4; stats.crit += rank('eye') * 2;
   const hpFrac = player.maxHp ? player.hp / player.maxHp : 1, mpFrac = player.maxMp ? player.mp / player.maxMp : 1;
+  if (stats.armorPct) stats.armor = Math.round(stats.armor * (1 + stats.armorPct / 100)); delete stats.armorPct;
   const C = CLASSES[cls]; stats.speed += C.speed || 0; stats.crit += C.crit || 0;
   stats.crit = Math.min(stats.crit, RU.CRIT_CAP - 15); stats.speed = Math.min(stats.speed, RU.SPEED_CAP);
   player.maxHp = C.hp[0] + (lvl - 1) * C.hp[1] + stats.hp; player.maxMp = C.mp[0] + (lvl - 1) * C.mp[1] + stats.mp;
@@ -1286,6 +1399,7 @@ function drink(kind) {
   SFX.drink(); buzz(15); renderPots(); save();
 }
 function renderPots() {
+  if ($('#pfood')) { const n = FOODS().reduce((a, m) => a + mats[m], 0); $('#pfood').textContent = n; $('#pfood').parentNode.classList.toggle('nofood', !n); }
   $('#php').textContent = pots.hp1 + pots.hp2; $('#pmp').textContent = pots.mp; $('#pret').textContent = pots.ret;
 }
 // town portal: channel, then a portal pair links where you stood with the village plaza
@@ -1360,14 +1474,14 @@ function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#n
 function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; }
 function craftHTML(skId) {
   const L = skLv(skId);
-  return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot && RU.POTS.find(p => p.id === C.pot), lock = L < C.lv;
+  return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot ? RU.POTS.find(p => p.id === C.pot) : C.mat ? RU.MATS[C.mat] : null, lock = L < C.lv;
     return `<div class="row"><span class="g" style="color:${P ? P.css : '#d0743a'}">${P ? P.g : '⚒'}</span><div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
 }
 function upgradeHTML() {
   const L = skLv('smith'), list = upgItems();
   return '<div class="sec">UPGRADE YOUR SET PIECES</div>' + (list.length ? list.map(o => { const U = RU.UPGRADES[o.it.up || 0];
     if (!U) return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
-    const lock = L < U.lv; return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(U.need)} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, U.need) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
+    const lock = L < U.lv; return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
@@ -1459,7 +1573,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -1499,7 +1613,7 @@ function load() {
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
     if (d.story) Object.assign(story, d.story); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
-    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
+    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
@@ -2065,6 +2179,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyI' || e.code === 'KeyB') toggleInv();
   if (e.code === 'KeyT') toggleTal();
   if (e.code === 'KeyJ') toggleSkl();
+  if (e.code === 'KeyF') eat();
   if (e.code === 'KeyM') toggleMap();
   if (e.code === 'Escape') { toggleInv(false); closePanels(null); }
   if (e.code === 'KeyO') toggleSet();
@@ -2130,13 +2245,13 @@ async function heroHello() {
     NET.c.publish(TOP + 'srv', JSON.stringify(o));
   } catch (e) {}
 }
-function applyHero(h, st) {
+function applyHero(h, st, srvNow) {
   lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId;
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
   for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
-  Object.assign(quest, h.quest); Object.assign(story, h.story); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); renderSkl();
+  Object.assign(quest, h.quest); Object.assign(story, h.story); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
   if (Array.isArray(st)) stock = st;
   renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
@@ -2144,10 +2259,11 @@ function applyHero(h, st) {
 const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
 function heroMsg(o) {
   if (!o) return;
-  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock); }
+  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock, o.now); }
   else if (o.t === 'kill') { kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
+  else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
   else if (o.t === 'herr') { if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); }
 }
 function monMsg(o) {
@@ -2426,7 +2542,7 @@ cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') aimXY
 const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = false; if (ev.type === 'pointercancel') rightHeld = mouseDown = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
+document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, ret: readScroll, ascii: toggleAscii, paper: togglePaper, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: () => { const m = SFX.toggle(); b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); } })[b.dataset.a](); }));
 
 // ---------- update ----------
 let now = 0, last = performance.now(), fpsT = 0, frames = 0, fps = 0, campT = 0, saveT = 0;
@@ -2534,6 +2650,7 @@ function update(dt) {
   }
   if (town && R() < dt * .35) SFX.note();
   if (envDun && R() < dt * .5) SFX.drip();
+  if (player.food) { if (now < player.food.until) player.hp = Math.min(player.maxHp, player.hp + player.food.rate * dt); else player.food = null; }
   player.hp = Math.min(player.maxHp, player.hp + (2 + stats.regen + (town ? player.maxHp * .05 : 0)) * dt); player.mp = Math.min(player.maxMp, player.mp + (4 + rank('well') * .8 + (town ? player.maxMp * .05 : 0)) * dt);
   uPlayer.value.set(player.x, py, player.z);
   pRing.position.set(player.x, py + .06, player.z); pRing.visible = !player.dead; pRing.material.opacity = .22 + Math.sin(now * 3) * .06;
@@ -2789,7 +2906,7 @@ function frame() {
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', hideTip);
-  $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleSkl(false); });
+  $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
   $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); });
   $('#wmap').addEventListener('pointerdown', ev => { ev.stopPropagation(); toggleMap(false); });
 }
@@ -2808,4 +2925,4 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 requestAnimationFrame(frame);
 startScreen();
-window.__v3 = { NODES, sk, mats, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, toggleAscii, togglePaper, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

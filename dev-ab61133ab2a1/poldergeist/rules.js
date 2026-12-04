@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 4;
+export const RULES_V = 5;
 export const MAXLV = 30, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -191,6 +191,8 @@ export const SKILLS = {
   trap: { n: 'Trapping', g: '◗', cls: 'poach', d: 'Set snares on the runs and trails of beasts.' },
   smith: { n: 'Smithing', g: '⚒', d: 'Forge goods and upgrade class-set pieces at the blacksmith.' },
   brew: { n: 'Brewing', g: '⚗', d: 'Brew draughts from herbs at the healer.' },
+  fish: { n: 'Fishing', g: '≈', d: 'Fish the meres, ditches and pools.' },
+  cook: { n: 'Cooking', g: '♨', d: 'Cook your catch at a fire. Cooked fish heals you slowly, even in a fight.' },
 };
 export const SKILL_IDS = Object.keys(SKILLS), SKILL_MAX = 30, CLASS_SKILL_BONUS = .2, UPGRADE_STEP = .12;
 export const skillNeed = L => Math.round(30 * Math.pow(L, 1.5) + 20); // XP from level L to L+1
@@ -203,7 +205,17 @@ export const MATS = {
   peat: { n: 'Peat', g: '▬', css: '#a8825a' }, iron: { n: 'Bog Iron', g: '◆', css: '#d0743a' }, blackiron: { n: 'Black Iron', g: '◆', css: '#8a9ac0' },
   marigold: { n: 'Marigold', g: '✿', css: '#ffb040' }, silverleaf: { n: 'Silverleaf', g: '✿', css: '#cfe6f2' }, nightshade: { n: 'Nightshade', g: '✿', css: '#b97aff' },
   hide: { n: 'Rabbit Hide', g: '◗', css: '#c8a070' }, pelt: { n: 'Fox Pelt', g: '◗', css: '#e8803a' }, scale: { n: 'Wyvern Scale', g: '◗', css: '#5ad0a0' },
+  starmetal: { n: 'Starmetal', g: '◆', css: '#ffe27a' }, moonpetal: { n: 'Moonpetal', g: '✿', css: '#9ad8ff' }, drakehide: { n: 'Drake Hide', g: '◗', css: '#ff5a7a' },
+  roach: { n: 'Raw Roach', g: '≈', css: '#b0c0c8' }, pike: { n: 'Raw Pike', g: '≈', css: '#8ab07a' }, eel: { n: 'Raw Eel', g: '≈', css: '#7a8aa0' }, sturgeon: { n: 'Raw Sturgeon', g: '≈', css: '#c8b0e0' },
+  // cooked fish: eat it (pouch or the food button) to heal a share of your life over a few seconds
+  c_roach: { n: 'Cooked Roach', g: '♨', css: '#e0b070', food: { hp: .2, t: 8 } }, c_pike: { n: 'Cooked Pike', g: '♨', css: '#e8a050', food: { hp: .35, t: 10 } },
+  c_eel: { n: 'Cooked Eel', g: '♨', css: '#f09040', food: { hp: .5, t: 12 } }, c_sturgeon: { n: 'Cooked Sturgeon', g: '♨', css: '#ffb060', food: { hp: .75, t: 12 } },
+  // draughts that make you stronger for a while (BUFF_T seconds)
+  d_might: { n: 'Draught of Might', g: '⚗', css: '#ff7a4a', buff: ['might'] }, d_iron: { n: 'Ironskin Draught', g: '⚗', css: '#a0b0c8', buff: ['iron'] },
+  d_swift: { n: 'Swiftness Draught', g: '⚗', css: '#7affc0', buff: ['swift'] }, d_hero: { n: "Hero's Elixir", g: '⚗', css: '#ffd84a', buff: ['might', 'iron', 'swift'] },
 };
+export const BUFFS = { might: { n: 'Might', d: '+25% damage', dmgPct: 25 }, iron: { n: 'Ironskin', d: '+40% armour', armorPct: 40 }, swift: { n: 'Swiftness', d: '+15% speed', speed: 15 } };
+export const BUFF_IDS = Object.keys(BUFFS), BUFF_T = 300, EAT_CD = 2;
 export const MAT_IDS = Object.keys(MATS), MAT_MAX = 999;
 // gathering spots. get: [mat, min, max] always, [mat, chance] sometimes. uses: harvests before it must regrow (back, seconds); t: seconds of work
 export const NODE_TYPES = {
@@ -216,7 +228,17 @@ export const NODE_TYPES = {
   snare1: { n: 'Rabbit Run', sk: 'trap', lv: 1, xp: 10, t: 2.5, uses: 4, back: 25, get: [['hide', 1, 1], ['hide', .3]] },
   snare2: { n: 'Fox Trail', sk: 'trap', lv: 10, xp: 25, t: 3, uses: 3, back: 35, get: [['pelt', 1, 1], ['hide', .4]] },
   snare3: { n: 'Wyvern Nest', sk: 'trap', lv: 20, xp: 50, t: 3.5, uses: 3, back: 45, get: [['scale', 1, 1], ['pelt', .3]] },
+  star: { n: 'Starfall Crater', sk: 'dig', lv: 25, xp: 80, t: 4, uses: 2, back: 60, get: [['starmetal', 1, 1], ['blackiron', .3]] },
+  herb4: { n: 'Moonpetal Glade', sk: 'forage', lv: 25, xp: 80, t: 3.5, uses: 2, back: 60, get: [['moonpetal', 1, 1], ['nightshade', .3]] },
+  snare4: { n: 'Drake Den', sk: 'trap', lv: 25, xp: 80, t: 4, uses: 2, back: 60, get: [['drakehide', 1, 1], ['scale', .3]] },
+  fish1: { n: 'Roach Swim', sk: 'fish', lv: 1, xp: 10, t: 3, uses: 5, back: 25, get: [['roach', 1, 1], ['roach', .3]] },
+  fish2: { n: 'Pike Reeds', sk: 'fish', lv: 10, xp: 25, t: 3.5, uses: 4, back: 35, get: [['pike', 1, 1], ['roach', .4]] },
+  fish3: { n: 'Eel Hole', sk: 'fish', lv: 20, xp: 50, t: 4, uses: 3, back: 45, get: [['eel', 1, 1], ['pike', .3]] },
+  fish4: { n: 'Sturgeon Pool', sk: 'fish', lv: 25, xp: 80, t: 4.5, uses: 2, back: 60, get: [['sturgeon', 1, 1], ['eel', .3]] },
+  // not a gathering spot: you cook at it (recipes with at: 'fire')
+  fire: { n: 'Cooking Fire', sk: 'cook', lv: 1, fire: true },
 };
+export const isFire = type => !!(NODE_TYPES[type] && NODE_TYPES[type].fire);
 export function gatherRoll(R, type) {
   const T = NODE_TYPES[type], got = {}; if (!T) return got;
   for (const [m, a, b] of T.get) { const n = b === undefined ? (R() < a ? 1 : 0) : ri(R, a, b); if (n) got[m] = (got[m] || 0) + n; }
@@ -231,12 +253,27 @@ export const RECIPES = [
   { id: 'shoes', sk: 'smith', lv: 1, xp: 30, need: { peat: 2, iron: 1 }, gold: 12, name: 'Horseshoes for the stable' },
   { id: 'tools', sk: 'smith', lv: 10, xp: 100, need: { peat: 2, iron: 3 }, gold: 45, name: 'Tools for the farmers' },
   { id: 'blades', sk: 'smith', lv: 20, xp: 200, need: { peat: 3, blackiron: 2 }, gold: 120, name: 'Blades for the guard' },
+  { id: 'crown', sk: 'smith', lv: 25, xp: 320, need: { peat: 3, starmetal: 2, blackiron: 1 }, gold: 300, name: 'A starmetal circlet for the reeve' },
+  // draughts that make you stronger: they need something from every gathering skill
+  { id: 'might', sk: 'brew', lv: 8, xp: 60, need: { marigold: 2, peat: 1, hide: 1 }, mat: 'd_might', n: 1 },
+  { id: 'iron', sk: 'brew', lv: 15, xp: 120, need: { silverleaf: 2, iron: 2, pike: 1 }, mat: 'd_iron', n: 1 },
+  { id: 'swift', sk: 'brew', lv: 22, xp: 200, need: { nightshade: 1, pelt: 2, eel: 1 }, mat: 'd_swift', n: 1 },
+  { id: 'hero', sk: 'brew', lv: 25, xp: 300, need: { moonpetal: 1, drakehide: 1, sturgeon: 1 }, mat: 'd_hero', n: 1 },
+  // cooking, at a fire: a cook can burn the fish; the higher your level above the recipe, the less often
+  { id: 'c_roach', sk: 'cook', lv: 1, xp: 15, need: { roach: 1 }, mat: 'c_roach', n: 1, at: 'fire' },
+  { id: 'c_pike', sk: 'cook', lv: 10, xp: 35, need: { pike: 1 }, mat: 'c_pike', n: 1, at: 'fire' },
+  { id: 'c_eel', sk: 'cook', lv: 20, xp: 70, need: { eel: 1 }, mat: 'c_eel', n: 1, at: 'fire' },
+  { id: 'c_sturgeon', sk: 'cook', lv: 25, xp: 110, need: { sturgeon: 1 }, mat: 'c_sturgeon', n: 1, at: 'fire' },
 ];
+export const burnChance = (L, lv) => Math.max(0, Math.min(45, 45 - (L - lv) * 4.5)) / 100;
+export const COOK_MAX = 10; // fish per click at the fire
 // smithing a class-set piece to +1, +2, +3
 export const UPGRADES = [
   { up: 1, lv: 5, xp: 80, need: { peat: 3, iron: 3, hide: 3 } },
   { up: 2, lv: 15, xp: 250, need: { peat: 6, iron: 6, pelt: 4 } },
-  { up: 3, lv: 25, xp: 600, need: { peat: 8, blackiron: 5, scale: 4 } },
+  { up: 3, lv: 25, xp: 600, need: { peat: 8, blackiron: 5, scale: 4 }, alt: { peat: 4, starmetal: 2, drakehide: 2 } },
 ];
+// the materials an upgrade will use: the usual list, or the starmetal one when you have that and not the usual
+export const upgNeed = (U, mats) => U.alt && !hasMats(mats, U.need) && hasMats(mats, U.alt) ? U.alt : U.need;
 export const hasMats = (mats, need) => Object.entries(need).every(([m, n]) => (mats[m] || 0) >= n);
-export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) mats[m] -= n; };
+export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) if ((mats[m] -= n) <= 0) delete mats[m]; };
