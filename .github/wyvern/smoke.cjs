@@ -64,13 +64,13 @@ async function open(b, phone) {
 
     // 1b. the icon atlas fails to load: the game still starts and keeps the old glyphs
     ({ p, errs } = await open(b, false));
-    await p.setRequestInterception(true);
-    p.on('request', r => /\/icons\/icons\.png$/.test(r.url()) ? r.abort() : r.continue());
+    const cdp = await p.createCDPSession(); await cdp.send('Network.enable'); await cdp.send('Network.setBlockedURLs', { urls: ['*/icons/icons.png'] });
     await p.goto(`${BASE}/wyvern/?offline`); await p.evaluate(() => localStorage.clear());
     await p.goto(`${BASE}/wyvern/?offline`);
-    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click()); await sleep(4000);
+    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click());
+    await p.waitForFunction(() => window.__v3 && !document.body.classList.contains('menu'), { timeout: 90000 }).catch(() => {}); await sleep(1500);
     ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu') && !document.querySelector('.ico') && document.querySelector('.slot[data-a="hp"] .ic').textContent === '!'), 'without the icon atlas the game starts with the old glyphs');
-    ok(!errs.filter(e => !/net::ERR_FAILED/.test(e)).length, `no JS errors without the atlas${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
+    ok(!errs.filter(e => !/net::ERR_/.test(e)).length, `no JS errors without the atlas${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
     await p.close();
 
     // 2. a phone in Greywood

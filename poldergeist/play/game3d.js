@@ -1404,7 +1404,7 @@ function itemIcon(it) {
 // an icon span, or the glyph span when there is no icon (yet)
 function iconHTML(key, glyph, css, cls = 'g') {
   const M = ICONS.map, i = M && key && Object.prototype.hasOwnProperty.call(M.keys, key) ? M.keys[key] : undefined;
-  if (i === undefined) return `<span class="${cls}" style="color:${css}">${glyph}</span>`;
+  if (i === undefined) return `<span class="${cls}" style="color:${/^#[0-9a-f]{3,8}$/i.test(css) ? css : '#ddd'}">${String(glyph).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)}</span>`;
   const x = i % M.cols, y = Math.floor(i / M.cols);
   return `<span class="${cls} ico" style="background-size:${M.cols * 100}% ${M.rows * 100}%;background-position:${M.cols > 1 ? x * 100 / (M.cols - 1) : 0}% ${M.rows > 1 ? y * 100 / (M.rows - 1) : 0}%"></span>`;
 }

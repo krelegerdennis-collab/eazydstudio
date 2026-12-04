@@ -141,9 +141,9 @@
   .ico{display:inline-block;flex:none;background-image:url(icons/icons.png);background-repeat:no-repeat;font-size:0;vertical-align:middle}
   .is{min-width:0}.is .ico{width:min(38px,100%);height:auto;aspect-ratio:1}#bag .is .ico{width:min(31px,100%)}#npc .stash .is .ico{width:min(30px,100%)}
   .is.r1 .ico{filter:drop-shadow(0 0 3px rgba(90,138,255,.85))}.is.r2 .ico{filter:drop-shadow(0 0 3px rgba(255,216,74,.8))}.is.r3 .ico{filter:drop-shadow(0 0 4px rgba(255,138,32,.95))}.is.r4 .ico{filter:drop-shadow(0 0 3px rgba(90,224,90,.8))}
-  #npc .row .g.ico,#skl .row .g.ico{width:30px;height:30px}.mat .ico.mg{width:20px;height:20px}
+  #npc .row .g.ico,#skl .row .g.ico{width:30px;height:30px}.mat .ico.mg{width:20px;height:20px}#skl .mats{grid-template-columns:repeat(3,minmax(0,1fr))}.mat{min-width:0;hyphens:auto;overflow-wrap:anywhere}@media (max-width:360px){.mat .ico.mg{width:16px;height:16px}#skl .mats .mat{gap:3px;padding:3px 4px}}
   .slot .ic.ico{inset:auto;left:50%;top:calc(50% + 4px);width:28px;height:28px;transform:translate(-50%,-50%)}
-  #lootmsg .lic{width:34px;height:34px;margin-right:8px;filter:drop-shadow(0 0 4px currentColor)}
+  #lootmsg .lic{width:34px;height:34px;margin-right:8px;filter:drop-shadow(0 0 4px currentColor)}#lootmsg .lic+span{display:inline-block;max-width:calc(96vw - 42px);overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
   #tip .thd{display:flex;gap:8px;align-items:center;margin-bottom:2px}#tip .tic{width:40px;height:40px}#tip .thd .tt{margin-bottom:0}
   .is{-webkit-touch-callout:none}.is.hold::after{content:'';position:absolute;left:0;bottom:0;height:3px;background:#e8c060;animation:holdbar .65s linear forwards}@keyframes holdbar{from{width:0}to{width:100%}}
   #cstats div{display:flex;justify-content:space-between;padding:1px 0;border-bottom:1px dotted #222}#cstats span{color:#8a8678}#cstats b{font-weight:normal;color:#ddd}
@@ -212,7 +212,7 @@
     #xpt,.xpbar,.slot .k,#menu .hk{display:none}
     .pf .xpl{display:block}
     .slots{display:grid;gap:3px;grid-template-columns:46px 46px 46px 62px;grid-template-rows:32px 50px 50px;grid-template-areas:"hp mp fd rt" "s3 s4 dg sw" "s1 s2 dg sw"}
-    .slot{width:auto;height:auto}.slot .ic{inset:0;font-size:20px}
+    .slot{width:auto;height:auto}.slot .ic{inset:0;font-size:20px}.slot .ic.ico{top:50%;width:24px;height:24px}
     .slot[data-a=hp]{grid-area:hp}.slot[data-a=mp]{grid-area:mp}.slot[data-a=food]{grid-area:fd}.slot[data-a=ret]{grid-area:rt}
     .slot[data-a=s1]{grid-area:s1}.slot[data-a=s2]{grid-area:s2}.slot[data-a=s3]{grid-area:s3}.slot[data-a=s4]{grid-area:s4}
     .slot[data-a=dodge]{grid-area:dg}.slot[data-a=swing]{grid-area:sw;border-color:#8a7430;background:#151208}
