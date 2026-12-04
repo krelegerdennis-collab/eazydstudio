@@ -13,6 +13,8 @@ export const MODELS = {
   poach: { file: 'stroper', tiers: [1, 2, 3], scale: 1.55, hold: 'aim', hide: { chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' }, hideT: { head3: 'haar' } },
   turf: { file: 'turfsteker', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'haar', chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' }, hideT: { head3: ['lijf_hoofd', 'baard'] },
     grip: { weapon: [0, 0, 0], weapon3: [0, -Math.PI / 2, 0], offhand: [0, 0, 0] } }, // the pick's point (+X) turned to the front
+  herb: { file: 'kruidenvrouw', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'haar', chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' },
+    grip: { weapon: [0, 0, 0], offhand: [0, 0, 0] } },
 };
 const VAK = { head: 'hoofd', chest: 'borst', legs: 'benen', hands: 'handen', feet: 'voeten', weapon: 'wapen', offhand: 'tweedehand' };
 const HELD = { weapon: 'hand_R_socket', offhand: 'hand_L_socket' };
@@ -74,7 +76,7 @@ export function makeRig(c, glow = .35) {
   R.aimer = new THREE.Group(); root.add(R.aimer); R.hold = D.M.hold; R.swing = 0;
   // a small lantern at the belt: the hero's own light follows it
   const lan = new THREE.Mesh(new THREE.CylinderGeometry(.045, .05, .12, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
-  (R.b.belt_socket || root).add(lan); lan.position.set(.06, -.1, -.08); g.userData.lantern = lan;
+  (R.b.belt_socket || root).add(lan); lan.position.set(.06, -.1, -.08); g.userData.lantern = R.lan = lan;
   return { g, mats: R.mats, rig: R, phase: 0 };
 }
 
@@ -112,6 +114,7 @@ export function dressRig(h, code) {
     for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + t]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
     if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
   });
+  R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern'); // a lantern in the hand replaces the one at the belt (the light still follows the belt)
 }
 
 // two-bone reach: turn the upper and lower arm so the hand lands on a target (world space), a few CCD passes
@@ -163,29 +166,36 @@ export function animateRig(h, speed, dt, attackK) {
   }
 }
 
-// spade (or pick) in the right hand, shield on the left arm. A swing: wind up over the right shoulder, chop down in front, recover.
-// The arms only bring the hands to the right place; where the shaft and the shield point is set in character space, so it reads well.
+// held weapon in the right hand, shield or lantern in the left. An attack has two beats: 'up' (wind up / raise) and 'down' (chop / thrust).
+// The arms only bring the hands to the right place; where the shaft, shield or lantern point is set in character space, so it reads well.
 const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
 const UP = new THREE.Vector3(0, 1, 0), dirQ = (x, y, z) => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(x, y, z).normalize());
-const W_IDLE = dirQ(-.2, .9, .35), W_UP = dirQ(-.15, .75, -.65), W_DOWN = dirQ(.05, -.3, .95); // shaft: upright at the side / up behind the head / chopped down in front
-const S_IDLE = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, .3, 0)), S_UP = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.2, -.1, 0));
-const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion();
+const eQ = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+// W: weapon direction idle / up / down; O: offhand turn idle / up; arm: right upper arm x and z, forearm bend, each as [rest, +up, +down]; twist: chest turn
+const STYLE = {
+  // Turfsteker: spade upright at the side, up behind the head, chopped down in front; shield on the forearm
+  turf: { W: [dirQ(-.2, .9, .35), dirQ(-.15, .75, -.65), dirQ(.05, -.3, .95)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -2.5, -.9], az: [1.2, -.5, -.2], al: [.7, .9, -.5], twist: 1, left: 'shield' },
+  // Kruidenvrouw: walking staff, raised in front, then pointed at the target; the lantern hangs straight down
+  herb: { W: [dirQ(-.12, 1, .2), dirQ(-.05, .95, .5), dirQ(0, .45, 1)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -1.6, -1.3], az: [1.2, -.4, -.3], al: [.55, -.1, -.45], twist: .4, left: 'lantern' },
+};
+const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion();
 function point(R, m, q) { // turn a held piece so it points along q (character space)
   const H = m.userData.hold; R.root.getWorldQuaternion(_qr); H.parent.getWorldQuaternion(_qa);
   H.quaternion.copy(_qa.invert().multiply(_qr).multiply(q));
 }
 function armsMelee(R, h, s, run, attackK, br) {
-  const k = attackK > 0 ? attackK : 0, up = k < .35 ? ease(k / .35) : 1 - ease((k - .35) / .2), down = k < .35 ? 0 : k < .55 ? ease((k - .35) / .2) : 1 - ease((k - .55) / .45);
+  const S = STYLE[R.c] || STYLE.turf, k = attackK > 0 ? attackK : 0, up = k < .35 ? ease(k / .35) : 1 - ease((k - .35) / .2), down = k < .35 ? 0 : k < .55 ? ease((k - .35) / .2) : 1 - ease((k - .55) / .45);
+  const v = A => A[0] + A[1] * up + A[2] * down;
   // body turns into the blow
-  rot(R, 'J_Bip_C_Chest', .03 * br + .25 * down - .08 * up, .35 * up - .3 * down);
+  rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * S.twist, (.35 * up - .3 * down) * S.twist);
   rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1 - .15 * up);
-  // right arm: at the side, hand a little forward; raised high and back; then down in front
-  rot(R, 'J_Bip_R_UpperArm', -.15 + s * .35 - 2.5 * up - .9 * down, 0, 1.2 - .5 * up - .2 * down);
-  rot(R, 'J_Bip_R_LowerArm', 0, .7 + .9 * up - .5 * down);
-  // left arm: forearm across the front, shield up; lower while running
-  if (R.offhand) { rot(R, 'J_Bip_L_UpperArm', -.1 - s * .2 + .1 * run - .25 * up, 0, -1.2); rot(R, 'J_Bip_L_LowerArm', 0, -1.05 + .2 * run - .3 * up); }
-  else { rot(R, 'J_Bip_L_UpperArm', .1 - s * .4 - .3 * up, 0, -1.3); rot(R, 'J_Bip_L_LowerArm', 0, -.3 - .5 * up); } // no shield: the arm swings free
+  rot(R, 'J_Bip_R_UpperArm', v(S.ax) + s * .35, 0, v(S.az));
+  rot(R, 'J_Bip_R_LowerArm', 0, v(S.al));
+  // left arm: shield across the front / lantern held out a little / free swing without either
+  if (R.offhand && S.left === 'shield') { rot(R, 'J_Bip_L_UpperArm', -.1 - s * .2 + .1 * run - .25 * up, 0, -1.2); rot(R, 'J_Bip_L_LowerArm', 0, -1.05 + .2 * run - .3 * up); }
+  else if (R.offhand) { rot(R, 'J_Bip_L_UpperArm', -.3 - s * .25 - .3 * up, 0, -1.25); rot(R, 'J_Bip_L_LowerArm', 0, -.75); }
+  else { rot(R, 'J_Bip_L_UpperArm', .1 - s * .4 - .3 * up, 0, -1.3); rot(R, 'J_Bip_L_LowerArm', 0, -.3 - .5 * up); }
   R.root.updateMatrixWorld(true);
-  if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(W_IDLE, W_UP, up).slerp(W_DOWN, down));
-  if (R.offhand) point(R, R.offhand, _q3.slerpQuaternions(S_IDLE, S_UP, up));
+  if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(S.W[0], S.W[1], up).slerp(S.W[2], down));
+  if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-s * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); } // a lantern swings with the step
 }
