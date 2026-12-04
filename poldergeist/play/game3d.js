@@ -128,7 +128,8 @@ function addBlocker(b) { if (MUTE) return;
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer:coarse)').matches, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer:coarse)').matches && (window.devicePixelRatio || 1) < 1.5, // sharp screens need no extra smoothing
+  powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -140,7 +141,7 @@ const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 140);
 let W = 0, H = 0, dpr = 1, rScale = 1, camFit = 1; // rScale: render resolution, lowered on slow devices
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 function resize() {
-  dpr = Math.min(matchMedia('(pointer:coarse)').matches ? 1.5 : 2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  dpr = Math.min(1.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; // dpr cap: more pixels cost a lot of speed and look about the same
   renderer.setPixelRatio(dpr * rScale); renderer.setSize(W, H);
   rtRefl.setSize(Math.ceil(W * dpr * rScale / 3), Math.ceil(H * dpr * rScale / 3));
   camera.aspect = mirrorCam.aspect = W / H; camFit = W < H ? Math.min(1.8, Math.pow(H / W, .6)) : 1; // a tall phone screen: step back so the sides fit
@@ -2048,7 +2049,7 @@ addEventListener('keydown', e => {
   if (typing(e)) return;
   if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); keys.clear(); $('#say').focus(); return; }
   const a = keyAct(e.code);
-  if (e.code.startsWith('Arrow') || (a && !/^(Key|Digit)/.test(KEY[a]))) e.preventDefault();
+  if (e.code.startsWith('Arrow') || e.code === 'Tab' || (a && !/^(Key|Digit)/.test(KEY[a]))) e.preventDefault();
   keys.add(keyNorm(e.code));
   if (e.repeat) return;
   if (e.code === 'Escape') { toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
@@ -2734,6 +2735,7 @@ function setQuality(m) {
   const want = m3dMode !== 'simple'; if (want !== m3dOn) { m3dOn = want; buildHero(cls); applyLook(); upgradePeers(); }
 }
 const grassFull = grass.count, reedFull = reeds.count;
+if (qMode !== 'auto') setQuality(qMode); // a saved Graphics choice applies from the start
 function autoQuality() {
   if (now < 3 || qMode !== 'auto') return;
   slow = fps < 32 ? slow + 1 : Math.max(0, slow - 1);

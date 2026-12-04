@@ -6,11 +6,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fails = [];
 const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails.push(msg); };
 
+// average brightness (0-255) of the middle of the screen, from a real screenshot
+async function seen(p) {
+  const png = await p.screenshot({ encoding: 'base64' });
+  return p.evaluate(async src => { const im = new Image(); im.src = 'data:image/png;base64,' + src; await im.decode();
+    const c = document.createElement('canvas'); c.width = 80; c.height = 60; const g = c.getContext('2d');
+    g.drawImage(im, im.width * .3, im.height * .25, im.width * .4, im.height * .4, 0, 0, 80, 60);
+    const d = g.getImageData(0, 0, 80, 60).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += (d[i] + d[i + 1] + d[i + 2]) / 3; return t / (d.length / 4); }, png);
+}
+
 async function open(b, phone) {
   const p = await b.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fly\.dev|WebSocket/.test(m.text())) errs.push(m.text()); });
-  if (phone) await p.emulate(puppeteer.KnownDevices['Pixel 5']); else await p.setViewport({ width: 1200, height: 740 });
+  if (phone) await p.emulate(puppeteer.KnownDevices['Pixel 5']); else await p.setViewport({ width: 900, height: 560 }); // small: software rendering in CI is slow
   return { p, errs };
 }
 
@@ -28,17 +37,21 @@ async function open(b, phone) {
     ok(new URL(p.url()).pathname.endsWith('/wyvern/'), `old address lands on /wyvern/ (${p.url()})`);
     await sleep(800); await p.click('#st-new'); await sleep(5000);
     ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu')), 'game starts after Begin');
+    ok(await p.evaluate(() => { const c = document.querySelector('#gl'); return c.width > 100 && c.height > 100; }), 'the 3D canvas has a real size');
+    ok(await seen(p) > 12, 'the 3D world is visible (screen not black)');
     ok(/^TIP 1\//.test(await p.evaluate(() => document.querySelector('#tut').innerText)), 'first tutorial tip shows');
     await p.keyboard.press('KeyH'); await sleep(400);
     ok(await p.evaluate(() => document.querySelectorAll('#help .hr').length) >= 10, 'help screen opens with H');
     await p.keyboard.press('KeyH');
     const pos = () => p.evaluate(() => document.querySelector('#stats').textContent.replace(/^.*·\s*/, ''));
-    // software rendering in CI can run at a few frames per second: hold D until the hero has moved (max 8 s)
+    // software rendering in CI can run at a few frames per second: hold D until the hero has moved (max 40 s)
     const at0 = await pos(); let at1 = at0; await p.keyboard.down('KeyD');
-    for (let i = 0; i < 16 && at1 === at0; i++) { await sleep(500); at1 = await pos(); }
+    for (let i = 0; i < 80 && at1 === at0; i++) { await sleep(500); at1 = await pos(); }
     await p.keyboard.up('KeyD');
     const fps = await p.evaluate(() => document.querySelector('#stats').textContent.split('·')[0].trim());
     ok(/X -?\d+ Y -?\d+/.test(at1) && at1 !== at0, `the hero walks with D (${at0} -> ${at1}, ${fps})`);
+    await p.keyboard.press('Tab'); await sleep(300);
+    ok(await p.evaluate(() => !document.activeElement || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)), 'Tab keeps you in the game (chat not focused)');
     ok(!errs.length, `no JS errors on PC${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
     await p.close();
 
@@ -47,7 +60,8 @@ async function open(b, phone) {
     await p.goto(`${BASE}/wyvern/?offline&area=-1_0`); await p.evaluate(() => localStorage.clear());
     await p.goto(`${BASE}/wyvern/?offline&area=-1_0`);
     await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.tap('#st-new'); await sleep(5000);
-    ok(/Greywood/.test(await p.evaluate(() => document.querySelector('#mm').innerText)), 'Greywood loads on a phone');
+    const zone = await p.waitForFunction(() => /Greywood/.test(document.querySelector('#mm').innerText), { timeout: 20000 }).then(() => true, () => false);
+    ok(zone, 'Greywood loads on a phone');
     ok(await p.evaluate(() => getComputedStyle(document.querySelector('#joy')).display !== 'none'), 'touch joystick shows on a phone');
     ok(!errs.length, `no JS errors on phone${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   } catch (e) { ok(false, 'smoke test crashed: ' + e.message); }
