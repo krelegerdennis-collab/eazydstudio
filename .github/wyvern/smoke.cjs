@@ -52,7 +52,25 @@ async function open(b, phone) {
     ok(/X -?\d+ Y -?\d+/.test(at1) && at1 !== at0, `the hero walks with D (${at0} -> ${at1}, ${fps})`);
     await p.keyboard.press('Tab'); await sleep(300);
     ok(await p.evaluate(() => !document.activeElement || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)), 'Tab keeps you in the game (chat not focused)');
+    // item icons: the atlas loads, the hotbar and the bag show icons, the tooltip and the loot toast too
+    ok(await p.waitForFunction(() => document.querySelector('.slot[data-a="hp"] .ico'), { timeout: 20000 }).then(() => true, () => false), 'item icons load (hotbar draught)');
+    ok(await p.evaluate(() => { const V = window.__v3; V.bag[0] = { id: 9e6, name: 'Fierce Iron Flail of Wealth', slot: 'weapon', g: '%', rar: 1, ilvl: 3, stats: { dmg: 4 } }; V.toggleInv(); const n = document.querySelectorAll('#bag .ico, #gear .ico').length; V.toggleInv(); return n >= 3; }), 'bag and gear show item icons');
+    ok(await p.evaluate(() => { const V = window.__v3; V.toastLoot({ rar: 3, name: "King's Crown", info: { css: '#ff9a3a' }, it: { id: 9e6 + 1, name: "King's Crown", slot: 'head', g: 'W', rar: 3, ilvl: 20, stats: { armor: 14 } } });
+      return !!document.querySelector('#lootmsg .ico') && /King's Crown/.test(document.querySelector('#lootmsg').textContent); }), 'loot toast shows the item icon');
+    ok(await p.evaluate(async () => { const V = window.__v3; V.openNpc(V.NPCS.find(n => n.id === 'wubbe')); await new Promise(r => setTimeout(r, 300));
+      const el = document.querySelector('#npc .row .ico'), b = el && el.getBoundingClientRect(); V.closeNpc(); return !!b && b.width > 20 && Math.abs(b.width - b.height) < 1; }), 'shop rows show square item icons');
     ok(!errs.length, `no JS errors on PC${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
+    await p.close();
+
+    // 1b. the icon atlas fails to load: the game still starts and keeps the old glyphs
+    ({ p, errs } = await open(b, false));
+    const cdp = await p.createCDPSession(); await cdp.send('Network.enable'); await cdp.send('Network.setBlockedURLs', { urls: ['*/icons/icons.png'] });
+    await p.goto(`${BASE}/wyvern/?offline`); await p.evaluate(() => localStorage.clear());
+    await p.goto(`${BASE}/wyvern/?offline`);
+    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click());
+    await p.waitForFunction(() => window.__v3 && !document.body.classList.contains('menu'), { timeout: 90000 }).catch(() => {}); await sleep(1500);
+    ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu') && !document.querySelector('.ico') && document.querySelector('.slot[data-a="hp"] .ic').textContent === '!'), 'without the icon atlas the game starts with the old glyphs');
+    ok(!errs.filter(e => !/net::ERR_/.test(e)).length, `no JS errors without the atlas${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
     await p.close();
 
     // 2. a phone in Greywood
