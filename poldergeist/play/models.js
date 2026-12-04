@@ -66,8 +66,10 @@ export function propModel(m) {
 // items.json lists every item; `model: true` ones have a .glb with len (m), grip (0-1 from the bottom), stretch [x,y,z]
 // and hold.hand { rot [pitch,yaw,roll] deg (ZXY), pos [x,y,z] m } around the grip. Models stand upright (Y), grip at the bottom.
 const IT = { list: null, glb: new Map(), want: new Set() };
-fetch(base + 'items/items.json').then(r => r.ok ? r.json() : []).catch(() => []).then(d => {
+fetch(base + 'items/items.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []).then(d => {
   IT.list = (Array.isArray(d) ? d : d.items || []).filter(x => x && x.model && /^[a-z0-9-]{1,40}$/.test(x.key) && x.len > 0);
+  // a new model or a new hold gets a new address, so no browser keeps an old .glb (x.v if the builder sets one, else a hash of the entry)
+  for (const x of IT.list) { let h = 0; for (const c of JSON.stringify(x)) h = (h * 31 + c.charCodeAt(0)) | 0; x.ver = String(x.v ?? (h >>> 0).toString(36)).replace(/[^a-z0-9.-]/gi, '').slice(0, 20); }
   if (IT.list.length && onTier) onTier();
 });
 // the item model key for an item: the longest model name inside its name ("Majestic Fury Hunting Spade" -> hunting-spade); '' = none
@@ -83,7 +85,7 @@ function itemPiece(R, key) {
   if (!meta || !sock) return null;
   const G = IT.glb.get(key);
   if (!G) { // load once; the hero shows its usual weapon until the model is here, then everyone is dressed again
-    if (!IT.want.has(key)) { IT.want.add(key); loader.loadAsync(base + 'items/' + key + '.glb').then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+    if (!IT.want.has(key)) { IT.want.add(key); loader.loadAsync(base + 'items/' + key + '.glb?v=' + meta.ver).then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
     return null;
   }
   const src = G.scene.clone(true);
@@ -165,7 +167,7 @@ function piece(R, slot, t) {
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
 // wkey: the item model key of the weapon (itemKey); with a loaded model it replaces the class weapon in the hand
 export function dressRig(h, code, wkey) {
-  const R = h.rig, key = (code || '') + '|' + (wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0); if (!R || R.code === key) return; R.code = key;
+  const R = h.rig, key = (code || '') + '|' + (wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0); // dress again once the item list or the model is here if (!R || R.code === key) return; R.code = key;
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
