@@ -1359,7 +1359,7 @@ function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); ba
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
-  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
@@ -1634,7 +1634,8 @@ let boomT = 0; const boomP = new THREE.Vector3();
 // ---------- HUD ----------
 function frameHTML(name, hp, maxHp, mp, maxMp, lv, xpf, cl = '') {
   const bar = (v, m, c) => `<div class="bar ${c}"><i style="width:${clamp(v / m, 0, 1) * 100}%"></i></div>`;
-  return `<div class="pf box ${cl}${cl === 'me' && hp > 0 && hp < maxHp * .3 ? ' low' : ''}"><div class="nm">${name}</div><div class="row"><span>HP</span>${bar(hp, maxHp, '')}<b>${Math.ceil(hp)}/${maxHp}</b></div>${maxMp ? `<div class="row"><span>MP</span>${bar(mp, maxMp, 'mp')}<b>${Math.floor(mp)}/${maxMp}</b></div>` : ''}${lv ? `<div class="row"><span>LV</span>${lv}</div>` : ''}${xpf !== undefined ? `<div class="xpl"><i style="width:${clamp(xpf, 0, 1) * 100}%"></i></div>` : ''}</div>`;
+  const lw = cl === 'me' && hp > 0 && hp < maxHp * .3 ? (.55 + .45 * Math.sin(performance.now() / 160)).toFixed(2) : 0; // low life: the frame pulses red
+  return `<div class="pf box ${cl}"${lw ? ` style="border-color:rgba(208,74,58,${lw});box-shadow:0 0 10px rgba(208,74,58,${(lw * .7).toFixed(2)})"` : ''}><div class="nm">${name}</div><div class="row"><span>HP</span>${bar(hp, maxHp, '')}<b>${Math.ceil(hp)}/${maxHp}</b></div>${maxMp ? `<div class="row"><span>MP</span>${bar(mp, maxMp, 'mp')}<b>${Math.floor(mp)}/${maxMp}</b></div>` : ''}${lv ? `<div class="row"><span>LV</span>${lv}</div>` : ''}${xpf !== undefined ? `<div class="xpl"><i style="width:${clamp(xpf, 0, 1) * 100}%"></i></div>` : ''}</div>`;
 }
 // the whole polder painted once into a canvas; the minimap and world map cut from it
 const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE * 2;
@@ -1690,7 +1691,7 @@ const xpNeed = () => RU.xpNeed(lvl);
 function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); while (L.children.length > 12) L.firstChild.remove(); }
 function gainXp(n) {
   if (lvl >= MAXLV) return; xp += n;
-  while (xp >= xpNeed() && lvl < MAXLV) { xp -= xpNeed(); lvl++; toast(`Level up! You are now level ${lvl} · ${TOUCH() ? '☰ then ✦' : K('tal')}: spend your talent point`); SFX.level(); buzz([30, 30, 30]); log('You reached level ' + lvl + '. You gain a talent point (T).', 'sys'); recalc(); player.hp = player.maxHp; player.mp = player.maxMp; renderInv(); renderTal(); ring(player.x, player.z, .5, 0xffd84a, .8, 6); emit(player.x, 1, player.z, { n: 120, color: [1, .85, .4], size: 16, life: 1.2, speed: 3, vy: 2 }); }
+  while (xp >= xpNeed() && lvl < MAXLV) { xp -= xpNeed(); lvl++; toast(`Level up! You are now level ${lvl} · ${TOUCH() ? '☰ then ✦' : K('tal')}: spend your talent point`); SFX.level(); buzz([30, 30, 30]); log(`You reached level ${lvl}. You gain a talent point (${TOUCH() ? '☰ then ✦' : K('tal')}).`, 'sys'); recalc(); player.hp = player.maxHp; player.mp = player.maxMp; renderInv(); renderTal(); ring(player.x, player.z, .5, 0xffd84a, .8, 6); emit(player.x, 1, player.z, { n: 120, color: [1, .85, .4], size: 16, life: 1.2, speed: 3, vy: 2 }); }
   save();
 }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
@@ -2026,7 +2027,7 @@ const keys = new Set(); let moveTarget = null, chase = null, aimEnemy = null, mo
 const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
 // ---------- keys: one key per action; players change them under settings (saved in this browser) ----------
 const KEYDEF = [['up', 'Walk up', 'KeyW'], ['left', 'Walk left', 'KeyA'], ['down', 'Walk down', 'KeyS'], ['right', 'Walk right', 'KeyD'], ['swing', 'Swing', 'Space'], ['s1', 'Skill 1', 'Digit1'], ['s2', 'Skill 2', 'Digit2'], ['s3', 'Skill 3', 'Digit3'], ['s4', 'Skill 4', 'Digit4'], ['dodge', 'Dodge', 'ShiftLeft'], ['hp', 'Healing draught', 'KeyQ'], ['mp', 'Mana draught', 'KeyR'], ['food', 'Eat', 'KeyF'], ['ret', 'Scroll of Return', 'Digit5'], ['talk', 'Talk', 'KeyE'], ['inv', 'Bag', 'KeyI'], ['tal', 'Talents', 'KeyT'], ['skl', 'Skills', 'KeyJ'], ['map', 'World map', 'KeyM'], ['help', 'Help', 'KeyH'], ['mute', 'Sound on/off', 'KeyK'], ['set', 'Settings', 'KeyO'], ['zin', 'Zoom in', 'Equal'], ['zout', 'Zoom out', 'Minus']];
-const KEY = {}, KEYNO = ['Enter', 'NumpadEnter', 'Escape']; // Enter chats and Escape closes: those stay fixed
+const KEY = {}, KEYNO = ['Enter', 'NumpadEnter', 'Escape', 'Tab']; // Enter chats, Escape closes, Tab stays in the game: those stay fixed
 { let s = {}; try { s = JSON.parse(localStorage.getItem('pg.keys') || '{}') || {}; } catch (e) {} for (const [id, , d] of KEYDEF) KEY[id] = typeof s[id] === 'string' && s[id] && !KEYNO.includes(s[id]) ? s[id] : d; }
 const keyNorm = c => c.replace(/^(Shift|Control|Alt|Meta)Right$/, '$1Left'); // left and right Shift are the same key
 const keyAct = c => { c = keyNorm(c); for (const id in KEY) if (KEY[id] === c) return id; return null; };
@@ -2038,10 +2039,12 @@ function setKey(id, code) { const other = keyAct(code); if (other && other !== i
 function showKeys() {
   const short = id => ({ Space: '␣', ShiftLeft: '⇧' })[KEY[id]] || K(id);
   document.querySelectorAll('#hotbar [data-a]').forEach(b => { const k = b.querySelector('.k'); if (k && KEY[b.dataset.a]) k.textContent = short(b.dataset.a); });
+  const mm = $('#mm .mmi span:last-child'); if (mm) mm.textContent = `${K('map')}: map`;
+  const fd = $('#hotbar [data-a="food"]'); if (fd) fd.title = `Eat cooked fish (${K('food')})`;
   document.querySelectorAll('#menu [data-a]').forEach(b => { const h = b.querySelector('.hk'), id = b.dataset.a; if (!h || !KEY[id]) return; h.textContent = K(id); b.title = `${KEYDEF.find(d => d[0] === id)[1]} (${K(id)})`; });
 }
 addEventListener('keydown', e => { // while a key is being set, the next key press is the new key
-  if (!binding) return; e.preventDefault(); e.stopImmediatePropagation();
+  if (!binding || typing(e)) return; e.preventDefault(); e.stopImmediatePropagation();
   if (!KEYNO.includes(e.code)) setKey(binding, keyNorm(e.code));
   binding = null; toggleSet(true);
 }, { capture: true });
@@ -2307,7 +2310,7 @@ function toggleSet(force) {
   <div class="row"><button data-v="tut">Show the tips again</button><button data-v="newchar">Switch character</button></div>
   ${TOUCH() ? '' : `<div class="sec">KEYS <button data-v="keyreset">reset all</button></div>
   <div class="kgrid">${KEYDEF.map(([id, n]) => `<div class="kr"><span>${n}</span><button data-key="${id}" class="${binding === id ? 'on' : ''}">${binding === id ? 'press a key…' : K(id)}</button></div>`).join('')}</div>
-  <div class="dim keys">Click a key, then press the new one (Esc cancels). A key that is taken swaps places. Enter chats, Esc closes, the arrows also walk.</div>`}`;
+  <div class="dim keys">Click a key, then press the new one (Esc cancels). A key that is taken swaps places. Enter chats, Esc closes, Tab stays put, the arrows also walk.</div>`}`;
   el.scrollTop = top;
 }
 {
@@ -2771,7 +2774,7 @@ function frame() {
     ev.stopPropagation(); const el = hit(ev); if (!el) { hideTip(); if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
     const it = itOf(el); if (!it) { hideTip(); return; }
     if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts, holding a bag item sells it
-      if (el.dataset.w === 'bag' && shopOpen !== 'kist') { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
+      if (el.dataset.w === 'bag' && shopOpen !== 'kist' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
       if (lastTap.it !== it || performance.now() - lastTap.t > 1500) { lastTap = { it, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
       endHold();
       lastTap = { it: null, t: 0 };
@@ -2815,7 +2818,7 @@ log(TOUCH() ? 'Drag the stick to walk, tap a monster to fight, tap a villager to
 if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sys');
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
-const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? 'the ⚒ button' : 'press J'}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
+const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'See ⚒.' : 'Press J.'}`, 'sys'); }, 2500); };
 MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
 requestAnimationFrame(frame);
 startScreen();

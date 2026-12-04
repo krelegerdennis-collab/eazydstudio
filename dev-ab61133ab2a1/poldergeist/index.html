@@ -20,7 +20,6 @@
   .pf .bar i{position:absolute;inset:0 auto 0 0;background:#c8463a}
   .pf .bar.mp i{background:#4a7ad0}
   .pf .xpl{display:none;height:3px;background:#1a1a1a;margin-top:3px}.pf .xpl i{display:block;height:100%;background:#b89a4a}
-  .pf.low{animation:lowhp 1s ease-in-out infinite}@keyframes lowhp{50%{border-color:#d04a3a;box-shadow:0 0 10px rgba(208,74,58,.7)}}
   /* minimap */
   #mm{position:fixed;right:8px;top:8px;padding:3px;pointer-events:none}
   #mm canvas{display:block;width:150px;height:110px;border:1px solid #333}
@@ -138,7 +137,7 @@
   .is.empty{cursor:default}.is:not(.empty):hover{border-color:#aaa}
   .is.r1{border-color:#2a4a8a;box-shadow:inset 0 0 8px rgba(90,138,255,.25)}.is.r2{border-color:#8a7420;box-shadow:inset 0 0 8px rgba(255,216,74,.25)}.is.r3{border-color:#a0561a;box-shadow:inset 0 0 10px rgba(255,138,32,.4)}
   .is .up{position:absolute;right:2px;top:0;color:#6ad04a;font-size:9px}
-  .is.hold::after{content:'';position:absolute;left:0;bottom:0;height:3px;background:#e8c060;animation:holdbar .65s linear forwards}@keyframes holdbar{from{width:0}to{width:100%}}
+  .is{-webkit-touch-callout:none}.is.hold::after{content:'';position:absolute;left:0;bottom:0;height:3px;background:#e8c060;animation:holdbar .65s linear forwards}@keyframes holdbar{from{width:0}to{width:100%}}
   #cstats div{display:flex;justify-content:space-between;padding:1px 0;border-bottom:1px dotted #222}#cstats span{color:#8a8678}#cstats b{font-weight:normal;color:#ddd}
   .jb{margin-top:6px;width:100%;background:#151515;border:1px solid var(--line);color:#bbb;font:10px var(--mono);padding:4px;cursor:pointer}
   #tip{position:fixed;display:none;z-index:12;pointer-events:none;padding:6px 9px;max-width:260px;font-size:11px;line-height:1.45}
@@ -218,7 +217,7 @@
   }
   /* ---- small screens: panels fill the screen ---- */
   @media (max-width:760px),(pointer:coarse) and (max-height:500px){
-    #inv,#npc,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0}
+    #inv,#npc,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0;background:#060606}
     #inv .ih,#npc .ih,#tal .ih,#skl .ih,#help .ih,#set .ih{position:sticky;top:-8px;background:#060606;z-index:1;padding-top:4px}
     #inv .ih button,#npc .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
     #stats{display:none!important}#zone{font-size:17px}
@@ -233,7 +232,7 @@
   @media (max-width:760px){
     #inv{grid-template-columns:1fr}#inv .ih{grid-column:1}
     #gear{grid-template-columns:repeat(9,1fr)}#gear .is{width:auto;height:44px}#bag{grid-template-columns:repeat(8,1fr)}#bag .is{width:auto;height:40px}
-    #chat{width:max(104px,calc(100% - 241px))}#log{height:30px}#chat.open{width:calc(100% - 16px);z-index:7}#chat.open #log{height:96px}#chat .tabs b{padding:1px 4px}
+    #chat{width:max(104px,calc(100% - 241px))}#log{height:30px}#chat.open #log{height:96px}#chat .tabs b{padding:1px 4px}
     #joy{bottom:86px}
     #tut{top:auto;bottom:auto;top:160px;left:8px;right:8px;transform:none;max-width:none;font-size:10px}
     #buffs{bottom:auto;top:96px;flex-direction:column;align-items:center}
@@ -252,6 +251,7 @@
     #buffs{bottom:84px}
     #prompt{bottom:auto;top:58%}#cast{bottom:auto;top:66%}
     #inv{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+    #menu{flex-direction:row-reverse}
   }
 </style>
 <script>window.PG_SERVER = 'https://poldergeist.fly.dev';</script>
