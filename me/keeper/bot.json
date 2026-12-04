@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-04T02:21:50Z",
+ "updated_utc": "2026-12-04T06:28:56Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 983.01,
- "value_at_last_round_usd": 941.76,
- "cash_pct": 33.2,
+ "value_usd": 976.66,
+ "value_at_last_round_usd": 947.76,
+ "cash_pct": 49.9,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -23,6 +23,10 @@
   [
    "2026-12-04T00:00:00Z",
    941.76
+  ],
+  [
+   "2026-12-04T04:00:00Z",
+   947.76
   ]
  ],
  "save_only": [
@@ -31,7 +35,7 @@
    1000.0
   ],
   [
-   "2026-12-04T02:21:50Z",
+   "2026-12-04T06:28:56Z",
    1000.0
   ]
  ],
@@ -43,8 +47,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.00034011540899783396,
-   "price_usd": 0.00037114417869265996,
-   "pnl_pct": 9.12
+   "price_usd": 0.00036736036394515494,
+   "pnl_pct": 8.01
   },
   {
    "coin": "MI",
@@ -52,8 +56,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-04T00:00:00Z",
    "entry_usd": 0.000297309881909807,
-   "price_usd": 0.000353640123789715,
-   "pnl_pct": 18.95
+   "price_usd": 0.000328013653587792,
+   "pnl_pct": 10.33
   },
   {
    "coin": "MOW",
@@ -61,20 +65,19 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-03T16:00:00Z",
    "entry_usd": 0.29840021952103596,
-   "price_usd": 0.29730580155153097,
-   "pnl_pct": -0.37
-  },
-  {
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-04T00:00:00Z",
-   "entry_usd": 0.00898778092157967,
-   "price_usd": 0.008859765135768579,
-   "pnl_pct": -1.42
+   "price_usd": 0.298278351181921,
+   "pnl_pct": -0.04
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-04T04:00:00Z",
+   "coin": "WALLET",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.008826947859017829,
+   "pnl_pct": -9.34
+  },
   {
    "time_utc": "2026-12-04T00:00:00Z",
    "coin": "WALLET",
@@ -180,10 +183,9 @@
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "MOW",
-    "WALLET"
+    "MOW"
    ],
-   "cash_pct": 0.0
+   "cash_pct": 16.7
   }
  },
  "notes": [
