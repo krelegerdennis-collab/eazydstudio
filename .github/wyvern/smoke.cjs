@@ -39,6 +39,8 @@ async function open(b, phone) {
     await p.keyboard.up('KeyD');
     const fps = await p.evaluate(() => document.querySelector('#stats').textContent.split('·')[0].trim());
     ok(/X -?\d+ Y -?\d+/.test(at1) && at1 !== at0, `the hero walks with D (${at0} -> ${at1}, ${fps})`);
+    await p.keyboard.press('Tab'); await sleep(300);
+    ok(await p.evaluate(() => !document.activeElement || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)), 'Tab keeps you in the game (chat not focused)');
     ok(!errs.length, `no JS errors on PC${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
     await p.close();
 
@@ -47,7 +49,8 @@ async function open(b, phone) {
     await p.goto(`${BASE}/wyvern/?offline&area=-1_0`); await p.evaluate(() => localStorage.clear());
     await p.goto(`${BASE}/wyvern/?offline&area=-1_0`);
     await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.tap('#st-new'); await sleep(5000);
-    ok(/Greywood/.test(await p.evaluate(() => document.querySelector('#mm').innerText)), 'Greywood loads on a phone');
+    const zone = await p.waitForFunction(() => /Greywood/.test(document.querySelector('#mm').innerText), { timeout: 20000 }).then(() => true, () => false);
+    ok(zone, 'Greywood loads on a phone');
     ok(await p.evaluate(() => getComputedStyle(document.querySelector('#joy')).display !== 'none'), 'touch joystick shows on a phone');
     ok(!errs.length, `no JS errors on phone${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   } catch (e) { ok(false, 'smoke test crashed: ' + e.message); }

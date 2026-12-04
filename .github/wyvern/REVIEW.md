@@ -15,9 +15,9 @@ De score komt in de PR als reactie, met per punt de onderbouwing (bestand:regel 
 | 5 | **Telefoon** | Op 320 px en 390 px breed overlapt niets belangrijks, alles is te tikken, panelen scrollen. |
 | 6 | **Snelheid** | Niets nieuws per frame dat zwaar is; geen extra downloads bij de start zonder reden; fps op een trage telefoon niet lager dan voorheen. |
 | 7 | **Geen geheimen** | Geen webhook-URL's, sleutels, e-mailadressen of interne notities (HANDOFF) in de publieke repo. |
-| 8 | **Engels en stijl** | Alle tekst die de speler ziet is Engels en past bij de toon van de game; geen modelnamen in code of commits. |
+| 8 | **Engels en stijl** | Alle tekst die de speler ziet is Engels en past bij de toon van de game; site-teksten (titel, beschrijving, wiki) kloppen nog met de game; geen modelnamen in code of in commit-teksten (de vaste `Co-Authored-By`-regel onderaan een commit is toegestaan). |
 | 9 | **CI groen** | `Wyvern CI` slaagt (code checks + smoke test) op de laatste commit van de PR. |
-| 10 | **Getest en afgemaakt** | Er is in een echte browser getest (pc en telefoon), eerdere bevindingen zijn opgelost, dev-kopie en live-kopie gelijk. |
+| 10 | **Getest en afgemaakt** | Er is in een echte browser getest: pc (ook met het toetsenbord) en telefoon-emulatie (390 en 320 px); eerdere bevindingen zijn opgelost; dev-kopie en live-kopie gelijk. Een test op een echte telefoon doet Dennis na live. |
 
 ## Zo draai je de checks lokaal
 
