@@ -141,7 +141,7 @@ const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 140);
 let W = 0, H = 0, dpr = 1, rScale = 1, camFit = 1; // rScale: render resolution, lowered on slow devices
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 function resize() {
-  dpr = Math.min(1.5, window.devicePixelRatio || 1); // more pixels cost a lot of speed and look about the same W = innerWidth; H = innerHeight;
+  dpr = Math.min(1.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; // dpr cap: more pixels cost a lot of speed and look about the same
   renderer.setPixelRatio(dpr * rScale); renderer.setSize(W, H);
   rtRefl.setSize(Math.ceil(W * dpr * rScale / 3), Math.ceil(H * dpr * rScale / 3));
   camera.aspect = mirrorCam.aspect = W / H; camFit = W < H ? Math.min(1.8, Math.pow(H / W, .6)) : 1; // a tall phone screen: step back so the sides fit
