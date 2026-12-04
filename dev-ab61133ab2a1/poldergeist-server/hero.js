@@ -24,7 +24,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, 3, 0));
     const stats = {};
     for (const k of Object.keys(it.stats || {})) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.stats[k]) && it.stats[k] > 0) stats[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.stats[k]));
-    const o = { id: int(it.id, 1, 1e9, 1), name: RU.renameItem({ name: String(it.name || 'Item') }).name.slice(0, 60), slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, 40, 1), stats };
+    const o = { id: int(it.id, 1, 1e9, 1), name: RU.renameItem({ name: String(it.name || 'Item') }).name.slice(0, 60), slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, RU.MAXLV, 1), stats };
     if (RU.SETS.some(S => S.id === it.set)) o.set = it.set;
     return o;
   }

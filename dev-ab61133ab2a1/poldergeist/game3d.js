@@ -1284,7 +1284,7 @@ function kingMesh(look, gold = 0xffc040) {
 CAMPS.forEach((c, i) => c.i = i);
 const ELITE_N = ['Grimbold', 'Raven Blackwood', 'Longley', 'Mother Margaret', 'Rotten Ralph', 'Weeping Winnie', 'Holloway', 'Old Mother Agnes', 'Pale Edward', 'Moldy Malcolm'];
 function makeElite(e, k) {
-  if (e.elite !== undefined || e.boss) return; e.elite = k;
+  if (e.elite !== undefined || e.boss || KINDS[e.kind].boss) return; e.elite = k;   // a boss kind (The Black Boar in an ordinary camp) never turns elite
   e.name = `${ELITE_N[k % ELITE_N.length]} the ${KINDS[e.kind].name}`; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4;
   e.base *= 1.25; e.h.g.scale.setScalar(e.base); e.label.classList.add('elite'); e.label.querySelector('.nm').textContent = e.name;
 }
