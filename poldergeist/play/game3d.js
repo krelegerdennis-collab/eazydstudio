@@ -1403,7 +1403,7 @@ function itemIcon(it) {
 }
 // an icon span, or the glyph span when there is no icon (yet)
 function iconHTML(key, glyph, css, cls = 'g') {
-  const M = ICONS.map, i = M && key ? M.keys[key] : undefined;
+  const M = ICONS.map, i = M && key && Object.prototype.hasOwnProperty.call(M.keys, key) ? M.keys[key] : undefined;
   if (i === undefined) return `<span class="${cls}" style="color:${css}">${glyph}</span>`;
   const x = i % M.cols, y = Math.floor(i / M.cols);
   return `<span class="${cls} ico" style="background-size:${M.cols * 100}% ${M.rows * 100}%;background-position:${M.cols > 1 ? x * 100 / (M.cols - 1) : 0}% ${M.rows > 1 ? y * 100 / (M.rows - 1) : 0}%"></span>`;
@@ -1425,7 +1425,7 @@ function refreshIcons() {
   for (const [a, k, g, c] of [['hp', 'pot_hp1', '!', '#ff5a4a'], ['mp', 'pot_mp', '!', '#5a8aff'], ['ret', 'pot_ret', '§', '#9fd0ff'], ['food', 'mat_c_pike', '♨', '#ffb060']]) {
     const el = document.querySelector(`.slot[data-a="${a}"] .ic`); if (el) el.outerHTML = iconHTML(k, g, c, 'ic');
   }
-  try { if (player.name) renderInv(); } catch (e) { /* not in the game yet */ }
+  try { hideTip(); if (player.name) renderInv(); } catch (e) { /* not in the game yet */ }
   try { if (talkTo) renderShop(); if ($('#skl') && $('#skl').style.display === 'block') renderSkl(); } catch (e) { /* panel not ready */ }
 }
 // how each stat reads in tooltips
