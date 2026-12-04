@@ -63,7 +63,7 @@ footer { color: #8c7d63; font-size: 12px; text-align: center; padding: 0 0 24px;
 </style>
 </head>
 <body>
-<header><a class="logo" href="#/">Wyvern Me Crazy <small>wiki</small></a><a id="playlink" href="/poldergeist/play/" style="display:none; color:#e8dcc0; white-space:nowrap">Play ▶</a>
+<header><a class="logo" href="#/">Wyvern Me Crazy <small>wiki</small></a><a id="playlink" href="/wyvern/" style="display:none; color:#e8dcc0; white-space:nowrap">Play ▶</a>
   <div class="search"><input id="q" placeholder="Search monsters, places, items… (press /)" autocomplete="off"><div class="results" id="res"></div></div></header>
 <div class="wrap"><nav id="nav"></nav><main id="main"></main></div>
 <footer id="foot"></footer>
@@ -131,7 +131,7 @@ P.home = () => {
   <div class="cards">${counts.map(([t, n, h]) => `<a class="card" href="${h}"><b>${n}</b><span>${t}</span></a>`).join('')}</div>
   <h2>Jump to</h2><div class="cards">${D.areas.map(a => `<a class="card" href="#/area/${encodeURIComponent(a.id)}"><b>${esc(a.n)}</b><span>${tag('in the game', 'live')} level ${lvOf(a)}</span></a>`).join('')}
     <a class="card" href="#/list/classes"><b>Classes</b><span>${Object.keys(R.CLASSES || {}).map(clsName).join(' · ')}</span></a><a class="card" href="#/xp"><b>Levels and XP</b><span>tables for heroes and skills</span></a><a class="card" href="#/lore"><b>The story</b><span>the world and what happened to it</span></a></div>
-  <h2>About this wiki</h2>${PUB ? `<p>Everything here comes straight from the game itself, so it matches what you play today. <a href="/poldergeist/play/">Play Wyvern Me Crazy →</a></p>` : `<p>Alles hier komt rechtstreeks uit de spelbestanden en de wereldbouwer, dus het klopt met wat er nu live staat (regels v${D.rulesV}, wereld ${esc(D.worldV)}). Teksten met ${tag('concept', 'concept')} zijn plannen die nog niet in het spel zitten. Bijgewerkt: ${esc(D.built)}.</p>`}`;
+  <h2>About this wiki</h2>${PUB ? `<p>Everything here comes straight from the game itself, so it matches what you play today. <a href="/wyvern/">Play Wyvern Me Crazy →</a></p>` : `<p>Alles hier komt rechtstreeks uit de spelbestanden en de wereldbouwer, dus het klopt met wat er nu live staat (regels v${D.rulesV}, wereld ${esc(D.worldV)}). Teksten met ${tag('concept', 'concept')} zijn plannen die nog niet in het spel zitten. Bijgewerkt: ${esc(D.built)}.</p>`}`;
 };
 const lvOf = a => { const lv = realCamps(a).map(c => c.lv); return lv.length ? rng(Math.min(...lv), Math.max(...lv)) : '–'; };
 
