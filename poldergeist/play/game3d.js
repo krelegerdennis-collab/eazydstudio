@@ -1625,7 +1625,7 @@ function questAct(a) {
 function questKill(e) {
   const S0 = STORY[story.i];
   if (S0 && story.state === 'active' && (e.kind === S0.kind || (S0.kind === 'elite' && e.elite !== undefined))) { story.have++; renderQuest(); if (story.have >= S0.need) { story.state = 'done'; toast(`${S0.t}: return to Storyteller Sophia`); log(`Story: return to Storyteller Sophia in Millbrook.`, 'sys'); SFX.level(); } }
-  for (const T of Object.values(tq)) if (T.s === 'active' && T.kind === e.kind) { T.have++; renderQuest(); if (T.have >= T.need) { T.s = 'done'; toast('Task complete! Return to whoever gave it to you'); log('Task complete: return for your reward.', 'sys'); SFX.level(); } }
+  for (const T of Object.values(tq)) if (T.s === 'active' && T.kind === e.kind) { T.have++; if (T.have >= T.need) { T.s = 'done'; toast('Task complete! Return to whoever gave it to you'); log('Task complete: return for your reward.', 'sys'); SFX.level(); } renderQuest(); }
   if (quest.state !== 'active' || e.kind !== quest.kind) return;
   quest.have++; renderQuest();
   if (quest.have >= quest.need) { quest.state = 'done'; toast('Bounty complete! Return to Sheriff Thomas'); log('Bounty complete. Return to Sheriff Thomas in Millbrook.', 'sys'); SFX.level(); }
