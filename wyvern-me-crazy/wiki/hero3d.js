@@ -1,0 +1,216 @@
+
+
+
+import * as THREE from 'three';
+import { GLTFLoader } from '../../poldergeist/play/lib/GLTFLoader.js';
+import { clone as skClone } from '../../poldergeist/play/lib/SkeletonUtils.js';
+import { MeshoptDecoder } from '../../poldergeist/play/lib/meshopt_decoder.module.js';
+
+
+
+
+export const MODELS = {
+  'poacher': { file: 'poacher', tiers: [1, 2, 3], scale: 1.55, hold: 'aim', hide: { chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' }, hideT: { head3: 'hair' } },
+  'man-at-arms': { file: 'man-at-arms', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'hair', chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' }, hideT: { head3: ['body_head', 'beard'] },
+    grip: { weapon: [0, 0, 0], weapon3: [0, -Math.PI / 2, 0], offhand: [0, 0, 0] } },
+  'alchemist': { file: 'alchemist', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'hair', chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' },
+    grip: { weapon: [0, 0, 0], offhand: [0, 0, 0] } },
+};
+const VAK = { head: 'head', chest: 'chest', legs: 'legs', hands: 'hands', feet: 'feet', weapon: 'weapon', offhand: 'offhand' };
+const HELD = { weapon: 'hand_R_socket', offhand: 'hand_L_socket' };
+const CODE_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand'];
+const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68];
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const base = new URL('./models/', import.meta.url).href;
+const files = new Map(), ready = {}, pending = {};
+const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
+export const hasModel = c => !!MODELS[c];
+export const isReady = c => !!ready[c];
+
+const tierPieces = T => { const P = {}; T.scene.updateMatrixWorld(true);
+  T.scene.traverse(o => { const m = /_(\d)_([a-z]+)$/.exec(o.name); if (!m) return; const slot = Object.keys(VAK).find(k => VAK[k] === m[2]); if (slot && (o.isSkinnedMesh || HELD[slot])) P[slot] = o; }); return P; };
+
+export const prefetch = c => { const M = MODELS[c]; if (M) { get(M.file); get(`${M.file}_${M.tiers[0]}`); } };
+
+export function loadClass(c) {
+  const M = MODELS[c]; if (!M) return Promise.resolve(null);
+  if (ready[c]) return Promise.resolve(ready[c]);
+  const t0 = M.tiers[0];
+  return pending[c] ??= Promise.all([get(M.file), get(`${M.file}_${t0}`)]).then(([b, T]) => {
+    if (!b) return null;
+    const tiers = {}; if (T) tiers[t0] = tierPieces(T);
+    return ready[c] = { M, base: b, tiers, rest: null, asked: {} };
+  });
+}
+
+export let onTier = null; export const setOnTier = f => { onTier = f; };
+function loadTier(c, t) {
+  const D = ready[c]; if (!D || D.tiers[t] || D.asked[t]) return; D.asked[t] = 1;
+  get(`${D.M.file}_${t}`).then(T => { if (!T) { D.asked[t] = 0; files.delete(`${D.M.file}_${t}`); return; } D.tiers[t] = tierPieces(T); for (const R of rigs) if (R.c === c) R.code = null; if (onTier) onTier(c); });
+}
+const rigs = new Set();
+
+
+function toLambert(m, glow) {
+
+  const L = new THREE.MeshLambertMaterial({ map: m.map, color: 0xffffff, transparent: m.transparent, alphaTest: m.alphaTest || (m.transparent ? .5 : 0), side: m.side, emissive: m.emissiveMap ? new THREE.Color(1, 1, 1) : new THREE.Color(glow, glow, glow), emissiveMap: m.emissiveMap || m.map });
+  if (L.transparent && L.alphaTest) L.transparent = false;
+  L.userData.base = L.emissive.clone(); return L;
+}
+
+
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _m = new THREE.Matrix4();
+const qe = (x, y, z) => _q2.setFromEuler(_e.set(x, y, z, 'YXZ'));
+function rot(R, name, x, y = 0, z = 0) { const b = R.b[name], r = R.rest[name]; if (!b) return; _q.copy(r.Rwi).multiply(qe(x, y, z)).multiply(r.Rw); b.quaternion.copy(r.q0).multiply(_q); }
+function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].q0); }
+
+export function makeRig(c, glow = .35) {
+  const D = ready[c]; if (!D) return null;
+  const root = skClone(D.base.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(D.M.scale); body.add(root); g.add(body);
+  const R = { c, g, body, root, b: {}, mats: [], parts: {}, pieces: {}, code: null, phase: 0, aim: 0, glow };
+  root.traverse(o => {
+    if (o.isBone) R.b[o.name] = o;
+    if (o.isMesh) { o.material = toLambert(o.material, glow); R.mats.push(o.material); o.castShadow = true; o.frustumCulled = false; }
+    if (/^body_|^hair|^beard/.test(o.name)) R.parts[o.name] = o;
+  });
+  root.updateMatrixWorld(true);
+  if (!D.rest) {
+    D.rest = {}; const rq = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+    for (const n in R.b) { const Rw = R.b[n].getWorldQuaternion(new THREE.Quaternion()).premultiply(rq); D.rest[n] = { q0: R.b[n].quaternion.clone(), Rw, Rwi: Rw.clone().invert() }; }
+    D.hips = R.b.J_Bip_C_Hips.position.y;
+  }
+  R.rest = D.rest; R.hips0 = D.hips;
+  root.traverse(o => { if (o.isMesh) o.raycast = () => {}; });
+  const hit = new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1.1, 2, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .95; g.add(hit); R.hit = hit;
+  R.skinParent = (R.parts.body_torso || root).parent;
+
+  R.aimer = new THREE.Group(); root.add(R.aimer); R.hold = D.M.hold; R.swing = 0;
+
+  const lan = new THREE.Mesh(new THREE.CylinderGeometry(.045, .05, .12, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
+  (R.b.belt_socket || root).add(lan); lan.position.set(.06, -.1, -.08); g.userData.lantern = R.lan = lan;
+  return { g, mats: R.mats, rig: R, phase: 0 };
+}
+
+function piece(R, slot, t) {
+  const D = ready[R.c], have = D.M.tiers.filter(x => D.tiers[x] && D.tiers[x][slot]), use = have.includes(t) ? t : have.filter(x => x <= t).pop() ?? have[0];
+  if (use === undefined) return null;
+  const key = slot + use; if (R.pieces[key]) return R.pieces[key];
+  const src = D.tiers[use][slot]; let m;
+  if (src.isSkinnedMesh) {
+    m = new THREE.SkinnedMesh(src.geometry, toLambert(src.material, R.glow));
+    m.bind(new THREE.Skeleton(src.skeleton.bones.map(b => R.b[b.name] || R.b[b.name.replace(/_\d+$/, '')] || R.root), src.skeleton.boneInverses), src.bindMatrix);
+    m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale); R.skinParent.add(m);
+  } else {
+    m = src.clone(true); m.traverse(o => { if (o.isMesh) o.material = toLambert(o.material, R.glow); });
+    const sock = R.hold === 'hand' && R.b[HELD[slot]];
+    if (sock) { const G = D.M.grip[slot + use] || D.M.grip[slot], hold = new THREE.Group(), tw = new THREE.Group(); tw.rotation.set(G[0], G[1], G[2]); tw.add(m); hold.add(tw); sock.add(hold); m.userData.hold = hold; }
+    else { R.aimer.add(m); m.userData.gripL = m.getObjectByName('grip_L'); }
+  }
+  m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } });
+  m.layers.mask = R.g.layers.mask; m.traverse(o => { o.layers.mask = R.g.layers.mask; });
+  m.userData.tier = use;
+  return R.pieces[key] = m;
+}
+
+
+export function dressRig(h, code) {
+  const R = h.rig; if (!R || R.code === code) return; R.code = code;
+  const D = ready[R.c];
+  for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; rigs.add(R);
+  for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
+  for (const p in R.parts) R.parts[p].visible = true;
+  CODE_SLOTS.forEach((slot, i) => {
+    const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon')) return;
+    const m = piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
+    const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff;
+    m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
+    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
+    if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
+  });
+  R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern');
+}
+
+
+function reach(R, side, target) {
+  const chain = [R.b[`J_Bip_${side}_LowerArm`], R.b[`J_Bip_${side}_UpperArm`]], hand = R.b[`J_Bip_${side}_Hand`];
+  if (!hand || !chain[0] || !chain[1]) return;
+  for (let it = 0; it < 4; it++) for (const bone of chain) {
+    bone.updateMatrixWorld(true);
+    const bp = bone.getWorldPosition(_v), ep = hand.getWorldPosition(_v2), tp = _v3.copy(target);
+    const a = ep.sub(bp).normalize(), b = tp.sub(bp).normalize(); if (a.lengthSq() < 1e-6 || b.lengthSq() < 1e-6) continue;
+    _q.setFromUnitVectors(a, b); const pw = bone.parent.getWorldQuaternion(_q2), bw = bone.getWorldQuaternion(_q3);
+    bone.quaternion.copy(pw.invert().multiply(_q).multiply(bw));
+  }
+}
+
+
+
+export function disposeRig(h) {
+  const R = h && h.rig; if (!R) return; rigs.delete(R);
+  R.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh) o.material.dispose(); });
+  R.hit.geometry.dispose(); if (R.g.userData.lantern) R.g.userData.lantern.geometry.dispose();
+}
+export function animateRig(h, speed, dt, attackK) {
+  const R = h.rig; R.phase += speed * dt * 2.2; if (R.poseK != null) attackK = R.poseK;
+  const W = h.work ? 1 : 0; if (W && R.hold === 'aim') attackK = 0;
+  const run = Math.min(1, speed / 3), s = Math.sin(R.phase) * run, c = Math.cos(R.phase);
+  R.aim = R.hold === "hand" ? 0 : attackK > 0 ? 1 : Math.max(0, R.aim - dt * 1.6);
+  const aimK = Math.min(1, R.aim * 1.5), rec = attackK > 0 ? Math.sin(Math.min(1, attackK * 2.5) * Math.PI) : 0, br = Math.sin(performance.now() / 700) * (1 - run);
+  restPose(R);
+
+  rot(R, 'J_Bip_L_UpperLeg', -s * .55); rot(R, 'J_Bip_R_UpperLeg', s * .55);
+  rot(R, 'J_Bip_L_LowerLeg', Math.max(0, -Math.cos(R.phase)) * .9 * run + .05); rot(R, 'J_Bip_R_LowerLeg', Math.max(0, Math.cos(R.phase)) * .9 * run + .05);
+  rot(R, 'J_Bip_L_Foot', s * .2); rot(R, 'J_Bip_R_Foot', -s * .2);
+
+  rot(R, 'J_Bip_C_Spine', .08 * run + .02 * br + W * (.45 + .08 * Math.sin(performance.now() / 160)), s * .12 * (1 - aimK)); rot(R, 'J_Bip_C_Chest', .03 * br, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run, .2 * aimK);
+  R.b.J_Bip_C_Hips.position.y = R.hips0 - .05 * W - .02 * run + Math.abs(c) * .035 * run + .004 * br;
+  if (R.hold === 'hand') return armsMelee(R, h, s, run, attackK, br);
+
+  rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
+  rot(R, 'J_Bip_L_UpperArm', .2, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2, 0, 1.25);
+  rot(R, 'J_Bip_L_LowerArm', 0, -.5); rot(R, 'J_Bip_R_LowerArm', 0, .5);
+
+  const A = R.aimer, bob = Math.abs(c) * .03 * run;
+  A.position.set(-.1 + .02 * aimK, .98 + .38 * aimK + bob, .26 + .08 * aimK - rec * .06);
+  A.rotation.set(.5 * (1 - aimK) - rec * .12, .5 * (1 - aimK), .2 * (1 - aimK));
+  if (R.weapon && !h.far) {
+    R.root.updateMatrixWorld(true);
+    reach(R, 'R', R.weapon.getWorldPosition(_t1));
+    const gl = R.weapon.userData.gripL; if (gl) reach(R, 'L', gl.getWorldPosition(_t2));
+  }
+}
+
+
+
+const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+const UP = new THREE.Vector3(0, 1, 0), dirQ = (x, y, z) => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(x, y, z).normalize());
+const eQ = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+
+const STYLE = {
+
+  'man-at-arms': { W: [dirQ(-.2, .9, .35), dirQ(-.15, .75, -.65), dirQ(.05, -.3, .95)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -2.5, -.9], az: [1.2, -.5, -.2], al: [.7, .9, -.5], twist: 1, left: 'shield' },
+
+  'alchemist': { W: [dirQ(-.12, 1, .2), dirQ(-.05, .95, .5), dirQ(0, .45, 1)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -1.6, -1.3], az: [1.2, -.4, -.3], al: [.55, -.1, -.45], twist: .4, left: 'lantern' },
+};
+const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion();
+function point(R, m, q) {
+  const H = m.userData.hold; R.root.getWorldQuaternion(_qr); H.parent.getWorldQuaternion(_qa);
+  H.quaternion.copy(_qa.invert().multiply(_qr).multiply(q));
+}
+function armsMelee(R, h, s, run, attackK, br) {
+  const S = STYLE[R.c] || STYLE['man-at-arms'], k = attackK > 0 ? attackK : 0, up = k < .35 ? ease(k / .35) : 1 - ease((k - .35) / .2), down = k < .35 ? 0 : k < .55 ? ease((k - .35) / .2) : 1 - ease((k - .55) / .45);
+  const v = A => A[0] + A[1] * up + A[2] * down;
+
+  rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * S.twist, (.35 * up - .3 * down) * S.twist);
+  rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1 - .15 * up);
+  rot(R, 'J_Bip_R_UpperArm', v(S.ax) + s * .35, 0, v(S.az));
+  rot(R, 'J_Bip_R_LowerArm', 0, v(S.al));
+
+  if (R.offhand && S.left === 'shield') { rot(R, 'J_Bip_L_UpperArm', -.1 - s * .2 + .1 * run - .25 * up, 0, -1.2); rot(R, 'J_Bip_L_LowerArm', 0, -1.05 + .2 * run - .3 * up); }
+  else if (R.offhand) { rot(R, 'J_Bip_L_UpperArm', -.3 - s * .25 - .3 * up, 0, -1.25); rot(R, 'J_Bip_L_LowerArm', 0, -.75); }
+  else { rot(R, 'J_Bip_L_UpperArm', .1 - s * .4 - .3 * up, 0, -1.3); rot(R, 'J_Bip_L_LowerArm', 0, -.3 - .5 * up); }
+  R.root.updateMatrixWorld(true);
+  if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(S.W[0], S.W[1], up).slerp(S.W[2], down));
+  if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-s * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); }
+}
