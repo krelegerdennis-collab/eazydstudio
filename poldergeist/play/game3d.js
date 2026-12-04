@@ -1269,7 +1269,7 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
   scene.add(h.g);
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
-    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!K.boss, ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive };
+    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!(K.boss && camp && camp.boss), ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : '');
   e.label.innerHTML = `<span class="nm">${e.name}</span> <span class="lv">${lv}</span><div class="hb"><i></i></div>`; $('#labels').appendChild(e.label);
   enemies.push(e); return e;
@@ -2406,7 +2406,7 @@ function monMsg(o) {
     if (e.hp <= 0) killEnemy(e);
   } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
-  else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 7) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 2000) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
+  else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40) }); SFX.wail(); }
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }

@@ -2,8 +2,8 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 6;
-export const MAXLV = 30, BAG_N = 24, STASH_N = 24;
+export const RULES_V = 7;
+export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
 
@@ -171,9 +171,9 @@ export const STORY = [
     end: 'Five fewer voices in the mist. Listen, then. The Hedge Hags sing because something under the hill is calling them. It started when the diggers delved too deep.' },
   { t: 'The Black Boar\'s Lair', lv: 7, kind: 'turfgraver', need: 1, gold: 220, rar: 2,
     intro: 'Old Hob the digger dug a pit under the barrow by the west road, looking for buried gold. He found a door. He went down, and what came back up is not Hob. Go down into The Undercroft and put The Black Boar to rest.',
-    end: 'So Hob sleeps at last. Did you see where his spade pointed? North. Always north, to the old ruins. The one who calls the beasts waits there: The Wyvern Herald, and it speaks for a greater beast still.' },
+    end: 'So Hob sleeps at last. Did you see where his spade pointed? North. Always north, to the old ruins. The one who calls the beasts waits there: The Wyvern Herald, and he speaks for a greater beast still.' },
   { t: 'The Wyvern Herald', lv: 9, kind: 'king', need: 1, gold: 500, rar: 3,
-    intro: 'The Wyvern Herald was the first beast to tear out of the Bestiary. It calls the others in the name of its master, the Wyvern Lord, far off in the Spire of Castle Wyvernrest. Go to the ruins in the north and break the Herald\'s crown, and Millbrook may sleep again.',
+    intro: 'The Wyvern Herald was the first beast to tear out of the Bestiary. He calls the others in the name of his master, the Wyvern Lord, far off in the Spire of Castle Wyvernrest. Go to the ruins in the north and break the Herald\'s crown, and Millbrook may sleep again.',
     end: 'The crown is broken, and far away in his Spire the Wyvern Lord will have felt it. But listen... do you hear that? A bell. The old chapel sank under the eastern mere when I was a girl, and its bell rang again last night.' },
   { t: 'The Sunken Chapel', lv: 10, kind: 'klok', need: 1, gold: 700, rar: 4,
     intro: 'Under the mere by the north-east road stands what is left of our chapel. The bell-ringer stayed when the water came, and he rings for the Wolf-Men now. Go down the chapel stairs and silence The Cockatrice King.',
