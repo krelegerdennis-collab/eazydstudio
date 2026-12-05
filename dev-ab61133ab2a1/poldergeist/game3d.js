@@ -1209,7 +1209,7 @@ function cookHTML() {
 function cook(k, n) {
   const C = RU.RECIPES.find(C => C.id === k && C.at === 'fire'), F = nearFire(); if (!C) return;
   if (!F) return toast('Stand by a cooking fire'); if (skLv('cook') < C.lv) return toast(`You need Cooking level ${C.lv}`); if (!RU.hasMats(mats, C.need)) return toast('You have nothing to cook');
-  if (now < (cook.t || 0)) return; cook.t = now + .6; player.face = Math.atan2(F.x - player.x, F.z - player.z); player.swingT = now; plainSwing();
+  if (now < (cook.t || 0)) return; cook.t = now + .6; player.face = Math.atan2(F.x - player.x, F.z - player.z); player.swingT = now; player.swingHit = true; plainSwing();
   emit(F.x, 1, F.z, { n: 16, color: [1, .6, .2], size: 10, life: .6, speed: 1, vy: 2 }); SFX.drink();
   if (heroMode()) return srvAct({ a: 'craft', k, n }); // the server rolls the burning and sends 'cooked', then the hero
   let ok = 0, burnt = 0, L = skLv('cook');
@@ -1655,7 +1655,7 @@ function travel(to, x, z, n) {
   setTimeout(() => { location.search = q.toString() || '?'; }, 700);
 }
 let saveArea = AREA;
-function teleport(x, z) { work = null;
+function teleport(x, z) { work = null; pend.length = 0; // delayed casts never fire at the new spot
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
   player.x = x; player.z = z; moveTarget = null; chase = null;
   camera.position.set(x, heightAt(x, z) + CAM_H * zoom * camFit, z + CAM_B * zoom * camFit); vign = .6;
