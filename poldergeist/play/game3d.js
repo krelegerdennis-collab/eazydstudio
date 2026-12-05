@@ -2156,6 +2156,7 @@ function blinkTo(ux, uz, far) {
 }
 function blink(ux, uz) {
   const d = blinkTo(ux, uz, player.dash.far), x0 = player.x, z0 = player.z;
+  if (d < .5) { player.cd.roll = now + .2; emit(x0, 1, z0, { n: 10, color: [.75, .45, 1], size: 10, life: .3, speed: 1.5 }); dmgText(x0, 2.3, z0, 'blocked', '#c8a0ff'); return; } // nothing to blink to: a short fizzle, the cooldown is kept
   player.x += ux * d; player.z += uz * d; collide(player, .4); player.iframe = now + .3; player.blinkT = now + .12;
   for (const [x, z] of [[x0, z0], [player.x, player.z]]) { ring(x, z, .3, 0xb070ff, .35, 1.6); emit(x, 1, z, { n: 26, color: [.75, .45, 1], size: 14, life: .45, speed: 3, up: .8 }); }
   for (let k = 1; k < 8; k++) emit(lerp(x0, player.x, k / 8), 1, lerp(z0, player.z, k / 8), { n: 2, color: [.85, .7, 1], size: 9, life: .3, speed: .5 });
@@ -2168,7 +2169,7 @@ function shade() {
   scene.add(g); shades.push({ g, mat, t: 0 });
 }
 function shadeTick(dt) {
-  for (let i = shades.length - 1; i >= 0; i--) { const S = shades[i]; S.t += dt; S.mat.opacity = .5 * Math.max(0, 1 - S.t / .45); if (S.t > .45) { scene.remove(S.g); S.mat.dispose(); shades.splice(i, 1); } }
+  for (let i = shades.length - 1; i >= 0; i--) { const S = shades[i]; S.t += dt; S.mat.opacity = .5 * Math.max(0, 1 - S.t / .45); if (S.t > .45) { scene.remove(S.g); S.g.traverse(o => o.skeleton && o.skeleton.dispose()); S.mat.dispose(); shades.splice(i, 1); } } // skClone gives every copy its own skeletons (and their bone textures)
 }
 function dodge() { work = null;
   if (player.dead || now < player.cd.roll) return;
@@ -2864,7 +2865,8 @@ function update(dt) {
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
   const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead && !(now < (player.blinkT || 0));
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
-  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
+  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
+  if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const sk = (now - player.swingT) / .3, ak = (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots
   player.h.work = !!work;
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel ? .5 : 0);
@@ -3014,7 +3016,7 @@ function update(dt) {
   pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = pGeo.attributes.size.needsUpdate = true;
   pMat.uniforms.scale.value = H * dpr * rScale / 30;
   // rings
-  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
+  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   updateOrbs(dt); updateRemains(dt); updateDrops(dt); nodeTick(); updateEshots(dt); flushLights();
   comboT -= dt; if (comboT <= 0 && combo) { combo = 0; }
   // camera
