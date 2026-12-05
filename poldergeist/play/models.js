@@ -242,11 +242,17 @@ const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
 const UP = new THREE.Vector3(0, 1, 0), dirQ = (x, y, z) => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(x, y, z).normalize());
 const eQ = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 // W: weapon direction idle / up / down; O: offhand turn idle / up; arm: right upper arm x and z, forearm bend, each as [rest, +up, +down]; twist: chest turn
-const STYLE = {
+export const STYLE = { // exported for pose tests
   // Turfsteker: spade upright at the side, up behind the head, chopped down in front; shield on the forearm
   turf: { W: [dirQ(-.2, .9, .35), dirQ(-.15, .75, -.65), dirQ(.05, -.3, .95)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -2.5, -.9], az: [1.2, -.5, -.2], al: [.7, .9, -.5], twist: 1, left: 'shield' },
   // Kruidenvrouw: walking staff, raised in front, then pointed at the target; the lantern hangs straight down
   herb: { W: [dirQ(-.12, 1, .2), dirQ(-.05, .95, .5), dirQ(0, .45, 1)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -1.6, -1.3], az: [1.2, -.4, -.3], al: [.55, -.1, -.45], twist: .4, left: 'lantern' },
+  // the Man-at-Arms' combo: 2nd blow a flat sweep from the right across the front, 3rd a heavy chop from far behind
+  turfSweep: { W: [dirQ(-.2, .9, .35), dirQ(-.9, .35, -.25), dirQ(.75, .15, .65)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -1.3, -1.2], az: [1.2, -.1, -.6], al: [.7, .3, .1], twist: 1.4, left: 'shield' },
+  turfHeavy: { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield' },
+  // the Alchemist's casts: a slam (staff overhead, then its foot to the ground) and a raise (staff held high while the spell works)
+  herbSlam: { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
+  herbRaise: { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
 };
 const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion();
 function point(R, m, q) { // turn a held piece so it points along q (character space)
@@ -268,7 +274,8 @@ function armsFist(R, h, s, attackK) {
   reach(R, 'R', at(-1, pr, s * .03)); reach(R, 'L', at(1, pl, -s * .03));
 }
 function armsMelee(R, h, s, run, attackK, br) {
-  const S = STYLE[R.c] || STYLE.turf, k = attackK > 0 ? attackK : 0, up = k < .35 ? ease(k / .35) : 1 - ease((k - .35) / .2), down = k < .35 ? 0 : k < .55 ? ease((k - .35) / .2) : 1 - ease((k - .55) / .45);
+  const S = STYLE[h.style] || STYLE[R.c] || STYLE.turf, k = attackK > 0 ? attackK : 0; // h.style: the game picks a combo blow or a cast pose
+  const up = S.hold ? (k < .25 ? ease(k / .25) : 1 - ease((k - .8) / .2)) : k < .35 ? ease(k / .35) : 1 - ease((k - .35) / .2), down = S.hold ? 0 : k < .35 ? 0 : k < .55 ? ease((k - .35) / .2) : 1 - ease((k - .55) / .45);
   const v = A => A[0] + A[1] * up + A[2] * down;
   // body turns into the blow
   rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * S.twist, (.35 * up - .3 * down) * S.twist);
