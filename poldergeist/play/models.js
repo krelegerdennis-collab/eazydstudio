@@ -175,7 +175,7 @@ export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
-    const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon') || (slot === 'weapon' && bare)) return;
+    const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon') || ((slot === 'weapon' || slot === 'offhand') && bare)) return; // fists: no off-hand either (a shield or lantern would sit in front of the face)
     const m = (slot === 'weapon' && wkey && itemPiece(R, wkey)) || piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
     const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff; // a lower tier standing in (still loading) is tinted
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
@@ -262,7 +262,7 @@ function armsFist(R, h, s, attackK) {
   rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
   rot(R, 'J_Bip_L_UpperArm', .2, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2, 0, 1.25);
   rot(R, 'J_Bip_L_LowerArm', 0, -.5); rot(R, 'J_Bip_R_LowerArm', 0, .5);
-  if (h.far) return;
+  if (h.far || h.work) return; // gathering or cooking: the arms hang down while bending over the work
   R.root.updateMatrixWorld(true);
   const G = FIST.guard, P = FIST.punch, at = (side, q, bob) => R.root.localToWorld(_f1.set(side * (G[0] + (P[0] - G[0]) * q), G[1] + (P[1] - G[1]) * q + bob, G[2] + (P[2] - G[2]) * q));
   reach(R, 'R', at(-1, pr, s * .03)); reach(R, 'L', at(1, pl, -s * .03));
