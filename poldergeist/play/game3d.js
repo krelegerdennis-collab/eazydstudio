@@ -6,7 +6,6 @@
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
-import { clone as skClone } from './lib/SkeletonUtils.js';
 // your hero's 3D model starts downloading now, while the world below is being built
 try { const c0 = (JSON.parse(localStorage.getItem('pg.save2') || '{}') || {}).cls || 'turf'; if (localStorage.getItem('pg.m3d') !== 'simple') MD.prefetch(c0); } catch (e) {}
 
@@ -2164,7 +2163,7 @@ function blink(ux, uz) {
 // a fading dark copy of the hero, left behind by the Poacher's side-step
 const shades = [];
 function shade() {
-  const g = skClone(player.h.g), mat = new THREE.MeshBasicMaterial({ color: 0x141824, transparent: true, opacity: .5, depthWrite: false });
+  const g = MD.cloneRig(player.h.g), mat = new THREE.MeshBasicMaterial({ color: 0x141824, transparent: true, opacity: .5, depthWrite: false });
   g.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
   scene.add(g); shades.push({ g, mat, t: 0 });
 }
