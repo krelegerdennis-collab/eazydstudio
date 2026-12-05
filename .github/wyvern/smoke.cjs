@@ -35,7 +35,7 @@ async function open(b, phone) {
     await p.goto(`${BASE}/poldergeist/play/?offline`);
     await p.waitForSelector('#st-new', { visible: true, timeout: 90000 });
     ok(new URL(p.url()).pathname.endsWith('/wyvern/'), `old address lands on /wyvern/ (${p.url()})`);
-    await sleep(800); await p.click('#st-new'); await sleep(5000);
+    await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click()); await sleep(5000); // a script click, as in 1b: a real mouse event can time out on a slow software-GPU runner
     ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu')), 'game starts after Begin');
     ok(await p.evaluate(() => { const c = document.querySelector('#gl'); return c.width > 100 && c.height > 100; }), 'the 3D canvas has a real size');
     ok(await seen(p) > 12, 'the 3D world is visible (screen not black)');

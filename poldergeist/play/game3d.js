@@ -662,6 +662,10 @@ buildStatic();
 function placeModel(o, onFail) {
   const w = modelW(o), rot = (+o.rot || 0) + MODEL_TURN, gap = Math.min(Math.max(+o.gap || 0, 0), w * .8);
   if (o.door) { /* a crypt's door: barrowDoor sets its blockers */ }
+  else if (!gap && +o.d > 0) { // a wall: d deep, w long; a row of blockers along it, so you walk along it and not through it
+    const ax = Math.cos(rot), az = -Math.sin(rot), r = Math.min(+o.d, w) / 2, L = w / 2 - r, n = Math.max(1, Math.ceil(2 * L / (r * 1.6)));
+    for (let i = 0; i <= n; i++) { const t = n ? -L + 2 * L * i / n : 0; addBlocker({ x: o.x + ax * t, z: o.z + az * t, r }); }
+  }
   else if (!gap) addBlocker({ x: o.x, z: o.z, r: w * .45 });
   else { // a gate: a way through the middle (gap m wide, front to back), blockers along both sides
     const ax = Math.cos(rot), az = -Math.sin(rot), r = (w - gap) / 4;
