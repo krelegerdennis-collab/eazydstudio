@@ -26,6 +26,7 @@ const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
 const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
+export const cloneRig = g => skClone(g);
 export const isReady = c => !!ready[c];
 
 const tierPieces = T => { const P = {}; T.scene.updateMatrixWorld(true);
@@ -60,6 +61,46 @@ export function propModel(m) {
     G.scene.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, .06); o.castShadow = o.receiveShadow = true; } });
     return G.scene; }));
   return props.get(m).then(s => s && s.clone(true));
+}
+
+
+
+
+const IT = { list: null, glb: new Map(), want: new Set() };
+fetch(base + 'items/items.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []).then(d => {
+  IT.list = (Array.isArray(d) ? d : d.items || []).filter(x => x && x.model && /^[a-z0-9-]{1,40}$/.test(x.key) && x.len > 0);
+
+  for (const x of IT.list) { let h = 0; for (const c of JSON.stringify(x)) h = (h * 31 + c.charCodeAt(0)) | 0; x.ver = String(x.v ?? (h >>> 0).toString(36)).replace(/[^a-z0-9.-]/gi, '').slice(0, 20); }
+  if (IT.list.length && onTier) onTier();
+});
+
+export function itemKey(it) {
+  if (!it || !IT.list || typeof it.name !== 'string') return '';
+  let best = null; for (const x of IT.list) if (x.slot === it.slot && it.name.includes(x.name) && (!best || x.name.length > best.name.length)) best = x;
+  return best ? best.key : '';
+}
+const D2R = Math.PI / 180;
+function itemPiece(R, key) {
+  const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
+  const meta = IT.list && IT.list.find(x => x.key === key), sock = R.hold === 'hand' && R.b[HELD[meta ? meta.slot : 'weapon']];
+  if (!meta || !sock) return null;
+  const G = IT.glb.get(key);
+  if (!G) {
+    if (!IT.want.has(key)) { IT.want.add(key); loader.loadAsync(base + 'items/' + key + '.glb?v=' + meta.ver).then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+    return null;
+  }
+  const src = G.scene.clone(true);
+  src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
+  src.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(src), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const inner = new THREE.Group(); inner.add(src); inner.position.set(-c.x, -(box.min.y + (+meta.grip || 0) * sz.y), -c.z);
+  const H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0], st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1);
+  const wrap = new THREE.Group(); wrap.add(inner);
+  wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
+  const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); wrap.userData.hold = hold;
+  wrap.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
+  wrap.userData.tier = 0;
+  return R.pieces[k] = wrap;
 }
 
 
@@ -125,15 +166,17 @@ function piece(R, slot, t) {
 }
 
 
-export function dressRig(h, code) {
-  const R = h.rig; if (!R || R.code === code) return; R.code = code;
+
+export function dressRig(h, code, wkey) {
+  const R = h.rig, key = (code || '') + '|' + (wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0);
+  if (!R || R.code === key) return; R.code = key;
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
     const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon')) return;
-    const m = piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
+    const m = (slot === 'weapon' && wkey && itemPiece(R, wkey)) || piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
     const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff;
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
     for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
