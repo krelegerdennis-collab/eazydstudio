@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-05T10:30:31Z",
+ "updated_utc": "2026-12-05T14:22:24Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 738.12,
- "value_at_last_round_usd": 754.02,
- "cash_pct": 16.5,
+ "value_usd": 670.56,
+ "value_at_last_round_usd": 675.69,
+ "cash_pct": 83.3,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -55,6 +55,10 @@
   [
    "2026-12-05T08:00:00Z",
    754.02
+  ],
+  [
+   "2026-12-05T12:00:00Z",
+   675.69
   ]
  ],
  "save_only": [
@@ -63,59 +67,55 @@
    1000.0
   ],
   [
-   "2026-12-05T10:30:31Z",
+   "2026-12-05T14:22:24Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "PRIORS",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-05T08:00:00Z",
-   "entry_usd": 0.0018744182693273897,
-   "price_usd": 0.0016479124365571499,
-   "pnl_pct": -12.08
-  },
-  {
-   "coin": "NOVAAI",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-05T08:00:00Z",
-   "entry_usd": 0.34734804866625996,
-   "price_usd": 0.347688161725229,
-   "pnl_pct": 0.1
-  },
-  {
-   "coin": "MI",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-04T00:00:00Z",
-   "entry_usd": 0.000297309881909807,
-   "price_usd": 0.000294763853735326,
-   "pnl_pct": -0.86
-  },
-  {
    "coin": "WALLET",
    "bucket": "uniswap",
    "weight_pct": 16.7,
    "since_utc": "2026-12-05T08:00:00Z",
    "entry_usd": 0.00959948849779601,
-   "price_usd": 0.00961822649986646,
-   "pnl_pct": 0.2
-  },
-  {
-   "coin": "?",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-05T04:00:00Z",
-   "entry_usd": 0.00181345874307279,
-   "price_usd": null,
-   "pnl_pct": 0.0
+   "price_usd": 0.009162448828642268,
+   "pnl_pct": -4.55
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-05T12:00:00Z",
+   "coin": "JUGGERNAUT",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.0017285129509106599,
+   "pnl_pct": -12.02
+  },
+  {
+   "time_utc": "2026-12-05T12:00:00Z",
+   "coin": "MI",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00032342205114754396,
+   "pnl_pct": 0.41
+  },
+  {
+   "time_utc": "2026-12-05T12:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.33082803149565093,
+   "pnl_pct": -12.08
+  },
+  {
+   "time_utc": "2026-12-05T12:00:00Z",
+   "coin": "PRIORS",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00140622142888561,
+   "pnl_pct": -30.75
+  },
   {
    "time_utc": "2026-12-05T08:00:00Z",
    "coin": "WALLET",
@@ -273,35 +273,6 @@
    "side": "sell",
    "price_usd": 0.00036944195123173794,
    "pnl_pct": 0.27
-  },
-  {
-   "time_utc": "2026-12-04T08:00:00Z",
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.008163817693184309
-  },
-  {
-   "time_utc": "2026-12-04T08:00:00Z",
-   "coin": "SCHIFFY",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0011664015352812898
-  },
-  {
-   "time_utc": "2026-12-04T08:00:00Z",
-   "coin": "ORBIO",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0117328431550734
-  },
-  {
-   "time_utc": "2026-12-04T04:00:00Z",
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.008826947859017829,
-   "pnl_pct": -9.34
   }
  ],
  "rule": {
@@ -336,19 +307,13 @@
  "buckets": {
   "pons": {
    "name": "Pons",
-   "held": [
-    "PRIORS",
-    "NOVAAI",
-    "?"
-   ],
-   "cash_pct": -16.7
+   "held": [],
+   "cash_pct": 33.3
   },
   "long": {
    "name": "Long.xyz",
-   "held": [
-    "MI"
-   ],
-   "cash_pct": 16.7
+   "held": [],
+   "cash_pct": 33.3
   },
   "uniswap": {
    "name": "Uniswap",
