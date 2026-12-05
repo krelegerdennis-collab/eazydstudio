@@ -636,7 +636,7 @@ function barrowDoor() {
 // ---------- gates: where a road leaves the map, a gate leads on to the next area
 // Millbrook's own gates come from the world builder's tile 0_0 (tiles/0_0/gates.json); if that file is missing or wrong, the built-in four stand
 // a gate only opens when the area behind it is published
-const gateOk = G => G && ['x', 'z', 'rot', 'tx', 'tz'].every(k => Number.isFinite(G[k])) && Math.abs(G.x) <= EDGE && Math.abs(G.z) <= EDGE && typeof G.to === 'string' && AREA_RE.test(G.to) && typeof G.n === 'string' && G.n.length > 0 && G.n.length <= 40;
+const gateOk = G => G && ['x', 'z', 'rot', 'tx', 'tz'].every(k => Number.isFinite(G[k])) && ['x', 'z', 'tx', 'tz'].every(k => Math.abs(G[k]) <= EDGE) && Math.abs(G.rot) <= 7 && typeof G.to === 'string' && AREA_RE.test(G.to) && typeof G.n === 'string' && /^[\w '’-]{1,40}$/.test(G.n); // the name goes into a label as html: plain words only
 const GATES = ATILE ? (ATILE.gates || []).slice() : await fetch('./tiles/0_0/gates.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => j && Array.isArray(j.gates) && j.gates.length && j.gates.every(gateOk) ? j.gates.map(G => ({ x: G.x, z: G.z, rot: G.rot, to: G.to, tx: G.tx, tz: G.tz, n: G.n })) : null, () => null) || [
   { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood' },
   { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven' },
