@@ -1139,7 +1139,7 @@ function startWork(N) {
 function workTick(dt) {
   const N = work.N; player.face = N.bx !== undefined ? Math.atan2(N.bx - player.x, N.bz - player.z) : Math.atan2(N.x - player.x, N.z - player.z); work.t += dt; work.beat -= dt;
   if (N.T.sk === 'fish') { fishTick(N); if (work.beat <= 0) work.beat = 1.4; }
-  else if (work.beat <= 0) { work.beat = .75; player.swingT = now; player.swingHit = true; SFX.swing(); emit(N.x, .5, N.z, { n: 8, color: N.T.sk === 'forage' ? [.5, .8, .3] : N.T.sk === 'dig' ? [.35, .25, .15] : [.7, .6, .4], size: 9, life: .5, speed: 1.5, vy: 1.5 }); }
+  else if (work.beat <= 0) { work.beat = .75; player.swingT = now; player.swingHit = true; plainSwing(); SFX.swing(); emit(N.x, .5, N.z, { n: 8, color: N.T.sk === 'forage' ? [.5, .8, .3] : N.T.sk === 'dig' ? [.35, .25, .15] : [.7, .6, .4], size: 9, life: .5, speed: 1.5, vy: 1.5 }); }
   if (work.t < N.T.t) return;
   N.u--; if (N.u <= 0) N.back = now + N.T.back;
   if (heroMode()) srvAct({ a: 'gather', n: N.i }); else gotMats(N.i, RU.gatherRoll(R, N.type), N.T.sk, RU.skillGain(N.T.sk, cls, N.T.xp));
@@ -1209,7 +1209,7 @@ function cookHTML() {
 function cook(k, n) {
   const C = RU.RECIPES.find(C => C.id === k && C.at === 'fire'), F = nearFire(); if (!C) return;
   if (!F) return toast('Stand by a cooking fire'); if (skLv('cook') < C.lv) return toast(`You need Cooking level ${C.lv}`); if (!RU.hasMats(mats, C.need)) return toast('You have nothing to cook');
-  if (now < (cook.t || 0)) return; cook.t = now + .6; player.face = Math.atan2(F.x - player.x, F.z - player.z); player.swingT = now;
+  if (now < (cook.t || 0)) return; cook.t = now + .6; player.face = Math.atan2(F.x - player.x, F.z - player.z); player.swingT = now; player.swingHit = true; plainSwing();
   emit(F.x, 1, F.z, { n: 16, color: [1, .6, .2], size: 10, life: .6, speed: 1, vy: 2 }); SFX.drink();
   if (heroMode()) return srvAct({ a: 'craft', k, n }); // the server rolls the burning and sends 'cooked', then the hero
   let ok = 0, burnt = 0, L = skLv('cook');
@@ -1698,7 +1698,7 @@ function travel(to, x, z, n) {
   setTimeout(() => { location.search = q.toString() || '?'; }, 700);
 }
 let saveArea = AREA;
-function teleport(x, z) { work = null;
+function teleport(x, z) { work = null; pend.length = 0; // delayed casts never fire at the new spot
   emit(player.x, 1, player.z, { n: 80, color: [.5, .75, 1], size: 16, life: .8, speed: 3 }); SFX.portal();
   player.x = x; player.z = z; moveTarget = null; chase = null;
   camera.position.set(x, heightAt(x, z) + CAM_H * zoom * camFit, z + CAM_B * zoom * camFit); vign = .6;
@@ -2186,11 +2186,43 @@ function hurtPlayer(d, src) {
   }
 }
 const bare = () => !gear.weapon, FIST_DMG = [4, 7];
+// the Man-at-Arms' combo: a chop, a wide sweep, then a heavy chop with a step forward; a blow chains when it starts within .9 s of the last one.
+// dur: length of the blow (s), hit: when it lands (fraction of dur), cd: time before the next blow, step: lunge (m), dmg and kb: multiplier and knockback,
+// cone: how far to the side it still hits (dot product), arc and r: the swoosh (rad, m) and the reach
+const CHAIN = [
+  { style: 'turf', dur: .3, hit: .45, cd: .42, step: .25, dmg: 1, kb: 2, cone: .2, arc: 1, r: 2 },
+  { style: 'turfSweep', dur: .3, hit: .45, cd: .42, step: .3, dmg: 1.1, kb: 2.4, cone: -.3, arc: 2.6, r: 2.1 },
+  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: 1.6, kb: 4, cone: .2, arc: 1.5, r: 2.5, heavy: 1 }];
+const PLAIN = { style: null, dur: .3, hit: .45, step: .25, dmg: 1, kb: 2, cone: .2, arc: 1, r: 2 };
+function plainSwing() { player.blow = null; player.swingDur = .3; player.h.style = null; } // gathering, cooking and skills use the plain pose
 function swing() {
-  if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : cls === 'poach' ? .34 : .45)) return;
+  if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : (player.blow && player.blow.cd) || (cls === 'poach' ? .34 : .45))) return;
+  const chain = cls === 'turf' && !bare(); player.chain = chain && player.blow && player.blow.style && now - player.swingT < .9 ? (player.chain + 1) % 3 : 0;
+  player.blow = chain ? CHAIN[player.chain] : PLAIN; player.swingDur = player.blow.dur; player.h.style = player.blow.style;
   player.swingT = now; player.swingHit = false; channel = null;
   if (bare()) { player.h.punchL = !player.h.punchL; player.punchT = now; SFX.punch(); } else SFX.swing();
 }
+// a melee swoosh: a flat crescent around the hero along the blow that fades fast (it reads well from the camera above)
+const slashes = [];
+function slashFx(B) {
+  const a = player.face - Math.PI / 2, m = new THREE.Mesh(new THREE.RingGeometry(B.r * .5, B.r, 24, 1, a - B.arc / 2, B.arc), new THREE.MeshBasicMaterial({ color: B.heavy ? 0xffd890 : 0xfff2d8, transparent: true, opacity: .75, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.rotation.x = -Math.PI / 2; m.position.set(player.x, heightAt(player.x, player.z) + 1.05, player.z); scene.add(m); slashes.push({ m, t: 0 });
+  for (let k = -4; k <= 4; k++) { const q = player.face + k / 4 * B.arc / 2; emit(player.x + Math.sin(q) * B.r * .85, 1.05, player.z + Math.cos(q) * B.r * .85, { n: 1, color: [1, .9, .7], size: 10, life: .2, speed: .4 }); }
+}
+function slashTick(dt) {
+  for (let i = slashes.length - 1; i >= 0; i--) { const S = slashes[i]; S.t += dt; const k = S.t / .18; if (k >= 1) { scene.remove(S.m); S.m.geometry.dispose(); S.m.material.dispose(); slashes.splice(i, 1); continue; } S.m.material.opacity = .75 * (1 - k); S.m.scale.setScalar(1 + k * .12); }
+}
+// the heavy third blow: dust and a shock ring where the spade lands
+function heavyFx(fx, fz) {
+  const x = player.x + fx * 1.4, z = player.z + fz * 1.4; ring(x, z, .3, 0xe8b070, .35, 3); emit(x, .3, z, { n: 40, color: [.7, .58, .4], size: 14, life: .5, speed: 4, up: .4 });
+  shake = Math.max(shake, .45); hitstop = Math.max(hitstop, .07); fovPunch = Math.max(fovPunch, 1.5); flattenGrass(x, z, 1.6); SFX.slam(); buzz(25);
+}
+// effects that land a moment after their cast starts (after the staff thrust or slam); game time, so hitstop and slow motion hold them too
+const pend = [];
+const later = (t, fn) => pend.push({ at: now + t, fn });
+function pendTick() { for (let i = pend.length - 1; i >= 0; i--) if (now >= pend[i].at) { const P = pend.splice(i, 1)[0]; if (!player.dead) P.fn(); } }
+function castPose(style, dur) { player.shotT = now; player.shotDur = dur; player.h.style = style; } // the Alchemist's cast poses (models.js STYLE)
+function chargeFx(k) { const fx = Math.sin(player.face), fz = Math.cos(player.face); emit(player.x + fx * .4, 1.9, player.z + fz * .4, { n: Math.round(14 * k), color: [1, .8, .35], size: 12, life: .25, speed: 1.6 }); }
 // the dodge per class: the Man-at-Arms shoulders forward, the Poacher side-steps and leaves a shadow trail, the Alchemist blinks
 const DASH = { turf: { t: .34, spd: 13.2 }, poach: { t: .24, spd: 16 }, herb: { t: 0, spd: 0, far: 6 } };
 // the Alchemist's blink: the furthest dry, open spot up to 6 m along the way; it never jumps through a wall, out of the area or into water
@@ -2267,7 +2299,10 @@ function landLeap() {
 }
 function nova() {
   if (player.dead || now < (player.cd.nova || 0) || player.mp < 20) return;
-  const rr = 1 + rank('wide') * .1; player.cd.nova = now + 3; player.mp -= 20; channel = null; shake = .35; fovPunch = 2.5; hitstop = .05; SFX.boom(); buzz(20); flattenGrass(player.x, player.z, 4 * rr);
+  player.cd.nova = now + 3; player.mp -= 20; channel = null; castPose('herbSlam', .45); chargeFx(1); later(.2, novaBlast); // the blast comes when the staff hits the ground
+}
+function novaBlast() {
+  const rr = 1 + rank('wide') * .1; shake = .35; fovPunch = 2.5; hitstop = .05; SFX.boom(); buzz(20); flattenGrass(player.x, player.z, 4 * rr);
   ring(player.x, player.z, .5, 0xff7a2a, .5, 9 * rr); boomP.set(player.x, 1, player.z); boomT = .45;
   for (let k = 0; k < 110; k++) { const a = k / 110 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .4, player.z + Math.sin(a) * .6, { n: 1, color: [1, .5 + R() * .3, .15], size: 18, life: .5, speed: .1, vx: Math.cos(a) * 9 * rr, vz: Math.sin(a) * 9 * rr, vy: 1, drag: 3 }); }
   for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 4.2 * rr + e.r) { hurtEnemy(e, dmgRoll(20, 28, true), { x: dx / d * 2, z: dz / d * 2 }, 'Marsh Fire'); e.burn = Math.max(e.burn || 0, 2 + rank('wild')); } }
@@ -2321,13 +2356,13 @@ function quake() {
   }, k * 450);
 }
 function moonwort() {
-  if (!spend('heal', 25, 8)) return;
+  if (!spend('heal', 25, 8)) return; castPose('herbRaise', .6);
   const amt = Math.round(player.maxHp * .35); player.hp = Math.min(player.maxHp, player.hp + amt); dmgText(player.x, 2.6, player.z, '+' + amt, '#8fe08f');
   SFX.drink(); ring(player.x, player.z, .5, 0x8fe08f, .7, 12); emit(player.x, 1, player.z, { n: 90, color: [.55, 1, .55], size: 14, life: 1, speed: 2, vy: 2 });
   if (NET.pid) netPub({ t: 'heal', pid: NET.pid, x: +player.x.toFixed(1), z: +player.z.toFixed(1) });
 }
 const wispOrbs = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0xcfffe8 })); m.visible = false; m.layers.enable(1); scene.add(m); return m; });
-function wisps3() { if (!spend('wisp', 30, 14)) return; player.wisp = now + 8; player.wispHit = 0; SFX.rise(); }
+function wisps3() { if (!spend('wisp', 30, 14)) return; castPose('herbRaise', .6); player.wisp = now + 8; player.wispHit = 0; SFX.rise(); }
 function wispTick(dt) {
   const on = player.wisp > now && !player.dead;
   wispOrbs.forEach((m, i) => {
@@ -2366,13 +2401,14 @@ function rain() {
 function castBolt() {
   if (player.dead || now < player.cd.bolt || player.mp < 6) return;
   player.cd.bolt = now + .5; player.mp -= 6; channel = null;
-  const t = aimEnemy || nearestEnemy(16); fireBolt(t);
-  if (R() < rank('twin') * .12) setTimeout(() => fireBolt(nearestEnemy(16, t) || t), 140);
+  const t = aimEnemy || nearestEnemy(16); if (t) player.face = Math.atan2(t.x - player.x, t.z - player.z);
+  castPose('herb', .3); chargeFx(.6); later(.1, () => fireBolt(t && !t.dead ? t : nearestEnemy(16))); // the bolt leaves with the staff thrust
+  if (R() < rank('twin') * .12) later(.24, () => fireBolt(nearestEnemy(16, t) || (t && !t.dead ? t : null)));
 }
 function sweep() {
   if (player.dead || now < player.cd.sweep || player.mp < 15) return;
   const rr = 1 + rank('wide') * .1;
-  player.cd.sweep = now + 2.5; player.mp -= 15; player.swingT = now; player.swingHit = true; shake = .3; channel = null;
+  player.cd.sweep = now + 2.5; player.mp -= 15; player.swingT = now; player.swingHit = true; shake = .3; channel = null; plainSwing(); player.h.style = cls === 'turf' ? 'turfSweep' : null;
   ring(player.x, player.z, .5, 0xffcf7a, .45, 7 * rr); fovPunch = 2.5; hitstop = .05; SFX.sweep(); buzz(20); flattenGrass(player.x, player.z, 3.6 * rr);
   for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .5, player.z + Math.sin(a) * .6, { n: 1, color: [1, .75, .35], size: 18, life: .45, speed: .1, vx: Math.cos(a) * 7 * rr, vz: Math.sin(a) * 7 * rr, vy: .5, drag: 3 }); }
   for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 * rr + e.r) hurtEnemy(e, dmgRoll(22, 31), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
@@ -2906,7 +2942,7 @@ function update(dt) {
       player.shoved.push(e); e.kx += player.rollX * 3; e.kz += player.rollZ * 3; SFX.hit(); emit(e.x, .8, e.z, { n: 10, color: [.7, .65, .5], size: 12, life: .4, speed: 2 }); }
     else if (cls === 'poach' && (player.trail += dt) > .06) { player.trail = 0; shade(); }
     if (cls === 'turf' && R() < dt * 50) emit(player.x, .2, player.z, { n: 1, color: [.6, .55, .45], size: 14, life: .5, speed: 1, up: .3 }); }
-  shadeTick(dt);
+  shadeTick(dt); slashTick(dt); pendTick();
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
   const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
@@ -2917,16 +2953,18 @@ function update(dt) {
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
   hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
-  const sk = (now - player.swingT) / .3, ak = bare() ? (now - (player.punchT || -9)) / .3 : (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots (fists: only a real punch, not gathering or cooking)
+  const B = player.blow || PLAIN, sk = (now - player.swingT) / (player.swingDur || .3), swingLast = player.swingT >= (player.shotT || -9);
+  const ak = bare() ? (now - (player.punchT || -9)) / .3 : swingLast ? sk : (now - player.shotT) / (player.shotDur || .3); // the pose follows the last swing or cast (fists: only a real punch, not gathering or cooking)
   player.h.work = !!work;
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
-  if (sk > .45 && !player.swingHit && !player.dead) {
+  if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
+  if (sk > B.hit && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
     if (bare()) { for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.6 + e.r && (dx * fx + dz * fz) / (d || 1) > .4) { hurtEnemy(e, dmgRoll(FIST_DMG[0], FIST_DMG[1]), { x: dx / d * .8, z: dz / d * .8 }, 'Fist'); break; } } }
-    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee), { x: dx / d * 2, z: dz / d * 2 }); }
-    if (!bare()) for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
-    player.x += fx * .25; player.z += fz * .25;
+    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 * B.r / 2 + e.r && (dx * fx + dz * fz) / (d || 1) > B.cone) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee * B.dmg), { x: dx / d * B.kb, z: dz / d * B.kb }); }
+    if (!bare()) slashFx(B);
+    if (B.heavy && !bare()) heavyFx(fx, fz);
   }
   const town = inTown(player.x, player.z);
   lightTick(); netTick(dt); wispTick(dt); trapTick(); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
