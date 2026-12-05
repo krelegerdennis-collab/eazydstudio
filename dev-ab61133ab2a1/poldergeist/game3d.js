@@ -856,7 +856,7 @@ function animate(h, speed, dt, attackK) {
   const baseArm = h.hunch ? -.9 : 0;
   h.armL.rotation.x = baseArm - s * .5;
   h.armR.rotation.x = attackK > 0 ? lerp(.7, -2.4, Math.sin(attackK * Math.PI)) : baseArm + s * .5;
-  if (h.bare) { const p = attackK > 0 ? Math.sin(Math.min(1, attackK / .8) * Math.PI) : 0; h.armR.rotation.x = -1.1 - (h.punchL ? 0 : p * .5) + s * .2; h.armL.rotation.x = -1.1 - (h.punchL ? p * .5 : 0) - s * .2; } // fists up, a straight punch
+  if (h.bare && !h.work) { const p = attackK > 0 ? Math.sin(Math.min(1, attackK / .8) * Math.PI) : 0; h.armR.rotation.x = -1.1 - (h.punchL ? 0 : p * .5) + s * .2; h.armL.rotation.x = -1.1 - (h.punchL ? p * .5 : 0) - s * .2; } // fists up, a straight punch
   h.hips.position.y = .95 + Math.abs(Math.cos(h.phase)) * .05 * Math.min(1, speed / 2);
   if (h.cape) h.cape.rotation.x = .12 + Math.min(1, speed / 3) * .55 + Math.sin(h.phase * 2) * .06;
 }
@@ -898,7 +898,7 @@ function dress(h, c, code, wk, bare) {
   if (P.weapon) { P.weapon.scale.setScalar([1, 1.05, 1.15, 1.3][t]); P.weapon.visible = !bare; }
   // off-hand: a shield or the lantern's colour (the Stroper has no off-hand set piece)
   p = pal('offhand'); t = tierOf('offhand');
-  if (t && c === 'turf') { add(P.armL, new THREE.Mesh(new THREE.CylinderGeometry(.2 + t * .04, .2 + t * .04, .05, 12), Mx(p[0])), -.06, -.42, .02).rotation.z = Math.PI / 2; add(P.armL, new THREE.Mesh(new THREE.SphereGeometry(.06, 6, 5), Mx(p[1])), -.1, -.42, .02); }
+  if (t && c === 'turf' && !bare) { add(P.armL, new THREE.Mesh(new THREE.CylinderGeometry(.2 + t * .04, .2 + t * .04, .05, 12), Mx(p[0])), -.06, -.42, .02).rotation.z = Math.PI / 2; add(P.armL, new THREE.Mesh(new THREE.SphereGeometry(.06, 6, 5), Mx(p[1])), -.1, -.42, .02); }
   if (P.lantern) { const m = P.lantern.material; if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(c === 'herb' && t ? [0, 0xffc070, 0xb8e8ff, 0xd070ff][t] : m.userData.c0); }
 }
 function flash(h, k) { for (const m of h.mats) m.emissive.copy(m.userData.base).add(new THREE.Color(k, k * .9, k * .8)); }
@@ -947,7 +947,7 @@ function upgradePeers() {
   for (const P of NET.peers.values()) {
     const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
     const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
-    if (P.gc) dress(P.h, P.c, P.gc, P.wk);
+    if (P.gc) dress(P.h, P.c, P.gc, P.wk, P.bare);
   }
 }
 function setModels(m) {
@@ -1596,8 +1596,11 @@ function showTip(it, x, y, where, price) {
 function hideTip() { $('#tip').style.display = 'none'; }
 function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else hideTip(); }
 // the hero's look follows the gear: legendary items tint the cape
+// the attack button without a weapon: a small fist (four knuckles, a thumb), drawn in the button's text colour
+const FIST_SVG = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6.2a1.6 1.6 0 0 1 3.2 0V8 6a1.6 1.6 0 0 1 3.2 0v2-1.6a1.6 1.6 0 0 1 3.2 0V8.5 7.4a1.6 1.6 0 0 1 3.2 0v4.4c0 3.3-2.4 5.7-5.6 5.7H9.6C6.5 17.5 4 15.2 4 12.2z"/><path d="M4 11.2h4.6a1.5 1.5 0 0 0 0-3H4"/></svg>'; // no weapon: you fight with your fists (about a third of a weapon swing)
 function applyLook() {
   dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon), !gear.weapon);
+  const sw = $('#hotbar [data-a="swing"] .ic'); if (sw && sw.dataset.bare !== String(!gear.weapon)) { sw.dataset.bare = !gear.weapon; sw.innerHTML = gear.weapon ? '/' : FIST_SVG; sw.parentElement.title = gear.weapon ? 'Attack' : 'Punch (no weapon)'; }
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
 }
@@ -2139,11 +2142,11 @@ function hurtPlayer(d, src) {
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
 }
-const bare = () => !gear.weapon, FIST_DMG = [4, 7]; // no weapon: you fight with your fists (about a third of a weapon swing)
+const bare = () => !gear.weapon, FIST_DMG = [4, 7];
 function swing() {
   if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : cls === 'poach' ? .34 : .45)) return;
   player.swingT = now; player.swingHit = false; channel = null;
-  if (bare()) { player.h.punchL = !player.h.punchL; SFX.punch(); } else SFX.swing();
+  if (bare()) { player.h.punchL = !player.h.punchL; player.punchT = now; SFX.punch(); } else SFX.swing();
 }
 // the dodge per class: the Man-at-Arms shoulders forward, the Poacher side-steps and leaves a shadow trail, the Alchemist blinks
 const DASH = { turf: { t: .34, spd: 13.2 }, poach: { t: .24, spd: 16 }, herb: { t: 0, spd: 0, far: 6 } };
@@ -2561,9 +2564,9 @@ function netMsg(t, raw) {
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
-  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
-  P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : '';
-  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk); }
+  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a && now - (P.atk || -9) > .4) P.h.punchL = !P.h.punchL; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
+  P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : ''; P.bare = d.b === 1; // b: no weapon (fists); older clients never send it
+  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk, P.bare); }
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
@@ -2585,7 +2588,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined }));
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1 }));
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
@@ -2871,9 +2874,9 @@ function update(dt) {
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
   hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
-  const sk = (now - player.swingT) / .3, ak = (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots
+  const sk = (now - player.swingT) / .3, ak = bare() ? (now - (player.punchT || -9)) / .3 : (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots (fists: only a real punch, not gathering or cooking)
   player.h.work = !!work;
-  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel ? .5 : 0);
+  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
   if (sk > .45 && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
@@ -3175,8 +3178,8 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
 const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'Open ☰, then ⚒.' : `Press ${K('skl')}.`}`, 'sys'); }, 2500); };
-MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc, P.wk); });
+MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc, P.wk, P.bare); });
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
