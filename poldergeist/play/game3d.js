@@ -2849,23 +2849,16 @@ function update(dt) {
     if (L.t >= 1) { player.leap = null; landLeap(); }
   }
   if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
-  if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ;
-    if (cls === 'turf') for (const e of enemies) { // the shoulder push: shoves (no damage) whatever it runs into, once per dash
-      if (e.dead || e.rise < 1 || e.big || player.shoved.includes(e) || Math.hypot(e.x - player.x, e.z - player.z) > e.r + .9) continue;
-      player.shoved.push(e); e.kx += player.rollX * 3; e.kz += player.rollZ * 3; SFX.hit(); emit(e.x, .8, e.z, { n: 10, color: [.7, .65, .5], size: 12, life: .4, speed: 2 }); }
-    else if (cls === 'poach' && (player.trail += dt) > .06) { player.trail = 0; shade(); }
-    if (cls === 'turf' && R() < dt * 50) emit(player.x, .2, player.z, { n: 1, color: [.6, .55, .45], size: 14, life: .5, speed: 1, up: .3 }); }
-  shadeTick(dt);
+  if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ; }
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
+  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
-  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead && !(now < (player.blinkT || 0));
+  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead;
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
-  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
-  if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
+  hg.rotation.x = player.roll > 0 ? (1 - player.roll / .38) * Math.PI * 2 : 0; if (player.roll > 0) hg.position.y += Math.sin((1 - player.roll / .38) * Math.PI) * .4;   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const sk = (now - player.swingT) / .3, ak = (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots
   player.h.work = !!work;
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel ? .5 : 0);
