@@ -26,6 +26,7 @@ const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
 const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
+export const cloneRig = g => skClone(g); // a copy with its own skeletons (dispose them when done)
 export const isReady = c => !!ready[c];
 // a tier file: its pieces by slot
 const tierPieces = T => { const P = {}; T.scene.updateMatrixWorld(true);
