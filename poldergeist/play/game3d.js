@@ -1274,7 +1274,7 @@ const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
   const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
-  scene.add(h.g);
+  scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
     speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!(K.boss && camp && camp.boss), ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive };
@@ -1362,7 +1362,7 @@ const remains = [];
 function addCorpse(e) {
   const giant = e.big, g = new THREE.Group(), col = giant ? 0x5a5850 : e.kind === 'veenlijk' ? 0x2a2016 : 0x2c3a33;
   const mat = new THREE.MeshLambertMaterial({ color: col, transparent: true, opacity: 1 });
-  const n = giant ? 9 : 4, sc = e.boss ? 1.4 : 1;
+  const n = giant ? 9 : 0, sc = e.boss ? 1.4 : 1;
   for (let k = 0; k < n; k++) {
     const m = new THREE.Mesh(giant ? new THREE.DodecahedronGeometry((.3 + R() * .35) * sc, 0) : new THREE.CapsuleGeometry(.09, .35 + R() * .3, 2, 6), mat);
     m.position.set((R() - .5) * (giant ? 2.4 : .9) * sc, .1, (R() - .5) * (giant ? 2.4 : .9) * sc); m.rotation.set(Math.PI / 2 + (R() - .5), R() * 6, 0);
@@ -1370,8 +1370,51 @@ function addCorpse(e) {
   }
   const pool = new THREE.Mesh(new THREE.CircleGeometry((giant ? 1.8 : .8) * sc, 20), new THREE.MeshBasicMaterial({ color: giant ? 0x1a1814 : 0x0c1a14, transparent: true, opacity: .8, depthWrite: false }));
   pool.rotation.x = -Math.PI / 2; pool.position.y = .03; g.add(pool);
-  g.position.set(e.x, heightAt(e.x, e.z), e.z); scene.add(g);
-  remains.push({ g, mats: [mat, pool.material], t: 0, life: giant ? 25 : 12 });
+  g.position.set(e.x, heightAt(e.x, e.z), e.z); g.visible = false; scene.add(g);
+  remains.push({ g, mats: [mat, pool.material], t: -fallTimes(e).sink, life: giant ? 25 : 12 }); // waits until the body sinks into it
+}
+// a hit rocks a monster back, away from you: a lean plus a small slide of the body (looks only; the server keeps its place)
+function stagger(e, dt) {
+  const g = e.h.g;
+  if (e.lhp !== undefined && e.hp < e.lhp - .5 && e.rise >= 1) { // lost health since the last frame (our hit, a friend's, a burn)
+    const dx = e.x - player.x, dz = e.z - player.z, dd = Math.hypot(dx, dz) || 1;
+    e.stag = .32; e.sk = clamp((e.lhp - e.hp) / e.maxHp * 6, .45, 1) * (e.boss ? .3 : e.big ? .5 : 1); e.sx = dx / dd; e.sz = dz / dd;
+  }
+  e.lhp = e.hp;
+  if (!(e.stag > 0)) { g.rotation.x = g.rotation.z = 0; return; }
+  e.stag = Math.max(0, e.stag - dt); const t = 1 - e.stag / .32, env = Math.sin(Math.min(1, t * 2.2) * Math.PI * .5) * (1 - t) * 1.6 * e.sk;
+  const rel = Math.atan2(e.sx, e.sz) - g.rotation.y; // the push in the monster's own frame
+  g.rotation.x = Math.cos(rel) * env * .38; g.rotation.z = -Math.sin(rel) * env * .38;
+  g.position.x += e.sx * env * .3; g.position.z += e.sz * env * .3;
+}
+// how long a fall takes, how long the body lies there, when it sinks into the bog
+function fallTimes(e) { return e.big ? { fall: 1.3, sink: 3.4, gone: 4.6 } : { fall: .45, sink: 2.2, gone: 3.2 }; }
+// a dead monster: a ghost dissolves into wisps; anything else topples over away from you, lies still, then the bog takes it
+function dying(e, dt) {
+  const g = e.h.g, t = e.dead;
+  if (e.h.ghost) {
+    g.position.y += dt * 1.2; e.h.mats[0].opacity = Math.max(0, .6 - t * .6); g.scale.set(1.3 * (1 + t * .4), 1.3 * Math.max(.05, 1 - t * .8), 1.3 * (1 + t * .4));
+    if (t < .8 && R() < dt * 40) emit(e.x + (R() - .5) * .8, g.position.y + .4 + R() * .8, e.z + (R() - .5) * .8, { n: 1, color: [.6, .85, 1], size: 10, life: .9, speed: .3, vy: 1.6, drag: 0 });
+    return t > 1;
+  }
+  const T = fallTimes(e), b = e.base || 1;
+  if (e.fy === undefined) { // the first frame: turn to face whoever is nearest (that is who struck the blow), so it falls away from them
+    const dx = player.x - e.x, dz = player.z - e.z; e.fy = Math.hypot(dx, dz) < 30 ? Math.atan2(dx, dz) : g.rotation.y; g.rotation.y = e.fy;
+    e.fx0 = g.position.x; e.fz0 = g.position.z; e.fy0 = g.position.y; e.fside = R() < .5 ? -1 : 1; g.scale.setScalar(b);
+  }
+  const big = e.big, kneel = big ? .5 : 0, ft = clamp((t - kneel) / (T.fall - kneel), 0, 1);
+  const kn = big ? clamp(t / kneel, 0, 1) : 0, drop = ft * ft; // a big one sags to its knees first; then it falls faster as it goes, like a tree
+  const ang = drop * Math.PI / 2 - (ft >= 1 ? Math.sin(Math.min(1, (t - T.fall) / .25) * Math.PI) * .08 : 0); // a small bounce as it lands
+  if (e.h.quad) { g.rotation.z = e.fside * ang; g.rotation.x = 0; } else { g.rotation.x = -ang + kn * .18 * (1 - ft); g.rotation.z = e.fside * ang * .12; }
+  const back = drop * .55 * b, sink = t > T.sink ? (t - T.sink) / (T.gone - T.sink) : 0;
+  g.position.set(e.fx0 - Math.sin(e.fy) * back, e.fy0 - kn * .25 * b * (1 - ft) + Math.sin(ang) * .16 * b - sink * sink * 1.4 * b, e.fz0 - Math.cos(e.fy) * back);
+  if (ft >= 1 && !e.landed) { // the thud
+    e.landed = 1; const lx = e.fx0 - Math.sin(e.fy) * 1.1 * b, lz = e.fz0 - Math.cos(e.fy) * 1.1 * b;
+    emit(lx, .2, lz, { n: big ? 70 : 18, color: [.45, .4, .32], size: big ? 22 : 13, life: .7, speed: big ? 3.5 : 1.8, up: .4 });
+    if (big && Math.hypot(e.x - player.x, e.z - player.z) < 25) { shake = Math.max(shake, e.boss ? .6 : .4); SFX.slam(); }
+  }
+  if (sink > 0 && R() < dt * 10) emit(e.x + (R() - .5), .1, e.z + (R() - .5), { n: 1, color: [.3, .4, .32], size: 9, life: .6, speed: .4, vy: .5 });
+  return t > T.gone;
 }
 function scorch(x, z) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(.9 + R() * .4, 16), new THREE.MeshBasicMaterial({ color: 0x050302, transparent: true, opacity: .85, depthWrite: false }));
@@ -1380,7 +1423,7 @@ function scorch(x, z) {
 }
 function updateRemains(dt) {
   for (let i = remains.length - 1; i >= 0; i--) {
-    const r = remains[i]; r.t += dt; const k = r.t / r.life;
+    const r = remains[i]; r.t += dt; if (r.t < 0) continue; r.g.visible = true; const k = r.t / r.life;
     if (r.ember && r.t < 2.5) { wantLight(r.ex, .4, r.ez, 0xff5a10, 4 * (1 - r.t / 2.5) * (.8 + R() * .4), 3); if (R() < dt * 8) emit(r.ex + (R() - .5), .2, r.ez + (R() - .5), { n: 1, color: [1, .4, .1], size: 7, life: .8, speed: .2, vy: .6 }); }
     if (k > .7) { const f = 1 - (k - .7) / .3; r.mats.forEach(m => m.opacity = Math.max(0, f) * (m.userData.o ??= m.opacity)); if (!r.ember) r.g.position.y -= dt * .15; }
     if (k >= 1) { scene.remove(r.g); remains.splice(i, 1); }
@@ -2951,7 +2994,7 @@ function update(dt) {
   // enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i], ghost = e.ghost;
-    if (e.dead) { e.dead += dt; if (e.h.ghost) { e.h.g.position.y += dt * 2; e.h.mats[0].opacity = Math.max(0, .6 - e.dead); e.h.g.scale.setScalar(1.3 + e.dead); } else { e.h.g.position.y -= dt * 1.2; e.h.g.rotation.z += dt * .8; } if (e.dead > 1.2) removeEnemy(e); continue; }
+    if (e.dead) { e.dead += dt; if (dying(e, dt)) removeEnemy(e); continue; }
     if (e.rise < 1) { if (e.rise === 0 && Math.hypot(e.x - player.x, e.z - player.z) < 14) SFX.rise(); e.rise = Math.min(1, e.rise + dt * .5); if (!ghost && R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
     const hd = Math.hypot(e.hx - e.x, e.hz - e.z), pup = e.camp && e.camp.pup;
     let spd = 0, tx = 0, tz = 0;
@@ -2992,6 +3035,7 @@ function update(dt) {
     for (const o of enemies) if (o !== e && !o.dead) { const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
     const ey = ghost ? Math.max(heightAt(e.x, e.z), WL) + .25 : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
     e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
+    stagger(e, dt);
     const big = e.big;
     const ak = pup ? e.pak || 0 : e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0; e.ak = ak;
     animate(e.h, pup ? e.pspd : spd, dt, ak);
