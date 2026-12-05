@@ -1,0 +1,25 @@
+# EazyD Studio
+
+> EazyD Studio is a solo-developer game studio with 14 free browser games, including Sapientia, Wyvern Me Crazy, Neuropolis, Stardust Avenue and Slime Ramen, plus Godot pixel art packs and Chrome extensions.
+
+## Games (14, all playable free in the browser)
+
+- [SAPIENTIA: The Forgotten Archives](https://eazydstudio.com/sapientia/): A 16-bit style action RPG built in Godot 4.
+- [Hoshimi Haven](https://eazydstudio.com/hoshimi-haven/): A cozy tower defense game with anime star-pets.
+- [Scrap Rider](https://eazydstudio.com/scrap-rider/): A physics trials bike game in a neon scrapyard.
+- [Orbit Dash](https://eazydstudio.com/orbit-dash/): A one-tap space arcade game, leaping from planet to planet.
+- [Rope Ninja](https://eazydstudio.com/rope-ninja/): A one-button rope-swinging game over a neon night city.
+- [Farm House](https://eazydstudio.com/farm-house/): A cozy pixel farm game.
+- [Pocket Drift](https://eazydstudio.com/pocket-drift/): A retro top-down drift racer.
+- [Neuropolis](https://eazydstudio.com/neuropolis/): A 3D city builder that grows a campfire into an AI city.
+- [Stardust Avenue](https://eazydstudio.com/stardust-avenue/): A top-down cosmic zombie shooter.
+- [Star Zero](https://eazydstudio.com/star-zero/): A 3D action game.
+- [Star Patience](https://eazydstudio.com/star-patience/): Canasta, solitaire and FreeCell card games.
+- [Duo Station](https://eazydstudio.com/duo-station/): A two-player co-op game on one phone or tablet.
+- [Slime Ramen](https://eazydstudio.com/slime-ramen/): A cozy idle game: cook ramen for slimes.
+- [Wyvern Me Crazy](https://eazydstudio.com/poldergeist/): A free 3D online action RPG.
+
+## Also
+
+- [About the developer](https://eazydstudio.com/me/)
+- Godot-ready pixel art packs, browser tools and Chrome extensions: https://eazydstudio.com/#packs
