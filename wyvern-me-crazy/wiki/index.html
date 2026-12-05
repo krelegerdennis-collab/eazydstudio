@@ -408,7 +408,7 @@ P.checks = () => {
   }
   // names the wiki or the game still misses, and names that look Dutch
   const miss = [];
-  if (D.ico) for (const [what, list] of [['Voorwerp', R.BASES], ['Legendarisch', R.LEGENDARIES], ['Setstuk', [...R.SETS, ...R.CLASS_SETS].flatMap(s => s.pieces)], ['Drankje', R.POTS], ['Grondstof', Object.values(R.MATS)]])
+  if (D.ico) for (const [what, list] of [['Voorwerp', R.BASES], ['Legendarisch', R.LEGENDARIES], ['Setstuk', [...R.SETS, ...R.CLASS_SETS].flatMap(s => s.pieces)], ['Startwapen', [...Object.values(R.CLASS_START), ...Object.values(R.CLASSES || {}).map(c => c.start).filter(Boolean)].map(s => ({ ...s, n: s.n || s.name }))], ['Drankje', R.POTS], ['Grondstof', Object.values(R.MATS)]])
     for (const o of list) if (typeof o.ic !== 'number') miss.push([`${what} zonder icoon`, esc(o.n)]);
   for (const [k, m] of Object.entries(K)) { if (!N[`monster.${k}.pl`]) miss.push(['Monster zonder meervoud', MON(k)]); if (!N['where.' + k]) miss.push(['Monster zonder "waar"-tekst', MON(k)]); }
   for (let i = 0; i < (D.eliteN || 0); i++) if (!N['elite.' + i]) miss.push(['Elite zonder naam', `elite ${i}`]);
@@ -641,6 +641,8 @@ function route() {
   const t = $('#main h1'); document.title = (t && type ? t.childNodes[0].textContent.trim() + ' · ' : '') + 'Wyvern Me Crazy Wiki';
 }
 if (PUB) $('#playlink').style.display = '';
+// no atlas (it failed to load): back to the glyphs, as in the game
+if (D.ico) { const im = new Image(); im.onerror = () => { D.ico = null; route(); }; im.src = D.ico.src; }
 addEventListener('hashchange', route); route();
 </script>
 </body>

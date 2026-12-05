@@ -67,7 +67,7 @@ export function propModel(m) {
 
 
 const IT = { list: null, glb: new Map(), want: new Set() };
-fetch(base + 'items/items.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []).then(d => {
+Promise.resolve([]).then(d => {
   IT.list = (Array.isArray(d) ? d : d.items || []).filter(x => x && x.model && /^[a-z0-9-]{1,40}$/.test(x.key) && x.len > 0);
 
   for (const x of IT.list) { let h = 0; for (const c of JSON.stringify(x)) h = (h * 31 + c.charCodeAt(0)) | 0; x.ver = String(x.v ?? (h >>> 0).toString(36)).replace(/[^a-z0-9.-]/gi, '').slice(0, 20); }
