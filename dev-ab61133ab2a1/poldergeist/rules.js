@@ -49,7 +49,7 @@ export const SETS = [
   { id: 'wief', n: 'Maiden\'s Garb', pieces: [{ n: 'Maiden\'s Cloak', slot: 'chest', g: '[', stats: { armor: 10, mp: 20 } }, { n: 'Maiden\'s Torch', slot: 'offhand', g: 'ò', stats: { fire: 25 } }, { n: 'Maiden\'s Brooch', slot: 'ring', g: 'o', stats: { crit: 4, mp: 15 } }], bonus: { 2: { fire: 20 }, 3: { burn: 1, crit: 6 } } },
   { id: 'klok', n: 'Bellkeeper\'s Vigil', pieces: [{ n: 'Bellkeeper\'s Chain', slot: 'amulet', g: '"', stats: { hp: 25, regen: 2 } }, { n: 'Bellkeeper\'s Coat', slot: 'chest', g: '#', stats: { armor: 14, hp: 20 } }, { n: 'Bellkeeper\'s Boots', slot: 'feet', g: 'u', stats: { speed: 10 } }], bonus: { 2: { armor: 20 }, 3: { thorns: 1, speed: 8 } } },
 ];
-// Class sets: 3 per class (tier 1, 2, 3), 7 pieces each (the Stroper 6: he holds his crossbow with both hands), worn only by that class from level 1, 10 or 20.
+// Class sets: 3 per class (tier 1, 2, 3), 7 pieces each (the Stroper 6: he holds his bow with both hands), worn only by that class from level 1, 10 or 20.
 // Set pieces carry cs: 1, t (tier), cls, req and set. Bonuses for 2, 4 and 6 pieces.
 export const SET_TIERS = [{ req: 1, m: 1 }, { req: 10, m: 2 }, { req: 20, m: 3 }];
 // hard limits on what gear and talents can add: total critical chance and extra movement speed, in %
@@ -63,12 +63,12 @@ const CS = {
     base: { head: { armor: 4, hp: 6 }, chest: { armor: 8, hp: 12 }, legs: { armor: 6, hp: 8 }, hands: { armor: 3, dmg: 1 }, feet: { armor: 3, speed: 2 }, weapon: { dmg: 5 }, offhand: { armor: 6 } },
     bonus: { 2: { hp: 15 }, 4: { armor: 10 }, 6: { dmgPct: 10 } } },
   herb: { names: ['Greenwood Garb', 'Moonwhisper Vestments', 'Emperor\'s Raiment'], pre: ['Greenwood', 'Moonwhisper', 'Emperor\'s'],
-    noun: { head: 'Hood', chest: 'Robe', legs: 'Skirt', hands: 'Gloves', feet: 'Sandals', weapon: 'Staff', offhand: 'Lantern' },
+    noun: { head: 'Tiara', chest: 'Robe', legs: 'Skirt', hands: 'Gloves', feet: 'Sandals', weapon: 'Staff', offhand: 'Lantern' },
     g: { weapon: '|', offhand: 'ò' },
     base: { head: { armor: 2, mp: 8 }, chest: { armor: 4, mp: 10, fire: 4 }, legs: { armor: 3, mp: 6 }, hands: { fire: 4 }, feet: { armor: 2, speed: 3 }, weapon: { dmg: 3, fire: 8 }, offhand: { fire: 6, mp: 5 } },
     bonus: { 2: { mp: 15 }, 4: { fire: 10 }, 6: { regen: 2 } } },
   poach: { names: ['Hunter\'s Garb', 'Stalker\'s Vestments', 'Master Hunter\'s Raiment'], pre: ['Hunter\'s', 'Stalker\'s', 'Master Hunter\'s'],
-    noun: { head: 'Cowl', chest: 'Tunic', legs: 'Breeks', hands: 'Gloves', feet: 'Boots', weapon: 'Crossbow' },
+    noun: { head: 'Cowl', chest: 'Tunic', legs: 'Breeks', hands: 'Gloves', feet: 'Boots', weapon: ['Bow', 'Recurve', 'Longbow'] },
     g: { weapon: '}' },
     base: { head: { armor: 3, crit: 1 }, chest: { armor: 6, hp: 6 }, legs: { armor: 4, speed: 2 }, hands: { armor: 2, crit: 2 }, feet: { armor: 2, speed: 4 }, weapon: { dmg: 7, crit: 3 } },
     bonus: { 2: { speed: 4 }, 4: { crit: 3 }, 6: { dmgPct: 10 } } },
@@ -124,6 +124,7 @@ const LEGACY_RE = new RegExp("(^|[^\\w'-])(Lantern of the Last Dyke|Spade of the
 export function renameItem(it) {
   if (!it || typeof it !== 'object') return it;
   if (it.cs) { const S = CLASS_SETS.find(S => S.id === it.set), P = S && S.pieces.find(P => P.slot === it.slot); if (P) it.name = P.n + (it.up ? ' +' + it.up : ''); return it; }
+  if (it.name === 'Crossbow') it.name = 'Shortbow'; // the Poacher's start weapon became a bow (Dec 2026); set pieces get their bow names above
   if (typeof it.name === 'string') it.name = it.name.replace(LEGACY_RE, (m, a, o) => a + LEGACY_NAMES[o]);
   return it;
 }
@@ -154,7 +155,7 @@ export const POTS = [
   { id: 'mp', n: 'Mana Draught', g: '!', css: '#5a8aff', d: 'Restores 60% of your mana', price: lvl => 10 + lvl * 2 },
   { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Millbrook and back', price: () => 30 },
 ];
-export const CLASS_START = { turf: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } }, herb: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } }, poach: { name: 'Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } };
+export const CLASS_START = { turf: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } }, herb: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } }, poach: { name: 'Shortbow', g: '}', stats: { dmg: 2, crit: 2 } } };
 export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'well', 'wild', 'fleet', 'eye', 'gut', 'pierce'];
 export const SHOP_N = 9, SHOP_TIME = 240;
 export const restockItems = (R, lvl, nextId) => Array.from({ length: SHOP_N }, (_, i) => makeItem(R, i < 3 ? 0 : i < 7 ? 1 : 2, Math.max(1, lvl), nextId()));
