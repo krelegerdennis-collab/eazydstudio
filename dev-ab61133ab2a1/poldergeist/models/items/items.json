@@ -1,0 +1,775 @@
+{
+ "rules": "Y up, front +z; weapons upright with the grip at the bottom. len = intended height in metres, grip = where the hand holds it, as a fraction of the height from the bottom. stretch = extra scale per model axis [x, y, z] on top of len. hold.hand / hold.back: rot = [pitch, yaw, roll] in degrees (Euler order ZXY) and pos = [x, y, z] in metres (hero at 1.77 m, before the game scales the hero by 1.5), both around the grip point and on top of the frame the game already gives the piece (the idle weapon direction in the hand, the back socket direction)",
+ "items": [
+  {
+   "key": "hunting-spade",
+   "name": "Hunting Spade",
+   "slot": "weapon",
+   "icon": "hunting_spade",
+   "status": "model",
+   "model": true,
+   "len": 0.745,
+   "grip": 0.1,
+   "stretch": [
+    0.746,
+    1.641,
+    1.221
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      7.1,
+      30.4,
+      -12.7
+     ],
+     "pos": [
+      -0.023,
+      0.003,
+      0.086
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  {
+   "key": "woodcutters-axe",
+   "name": "Woodcutter's Axe",
+   "slot": "weapon",
+   "icon": "woodcutters_axe",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "iron-flail",
+   "name": "Iron Flail",
+   "slot": "weapon",
+   "icon": "iron_flail",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "lantern",
+   "name": "Lantern",
+   "slot": "offhand",
+   "icon": "lantern",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "kite-shield",
+   "name": "Kite Shield",
+   "slot": "offhand",
+   "icon": "kite_shield",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "woolen-hood",
+   "name": "Woolen Hood",
+   "slot": "head",
+   "icon": "woolen_hood",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "iron-kettle-hat",
+   "name": "Iron Kettle Hat",
+   "slot": "head",
+   "icon": "iron_kettle_hat",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "leather-tunic",
+   "name": "Leather Tunic",
+   "slot": "chest",
+   "icon": "leather_tunic",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-doublet",
+   "name": "Hunter's Doublet",
+   "slot": "chest",
+   "icon": "hunters_doublet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "boots",
+   "name": "Boots",
+   "slot": "feet",
+   "icon": "boots",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "bone-amulet",
+   "name": "Bone Amulet",
+   "slot": "amulet",
+   "icon": "bone_amulet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonstone-ring",
+   "name": "Moonstone Ring",
+   "slot": "ring",
+   "icon": "moonstone_ring",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "gravedigger",
+   "name": "Gravedigger",
+   "slot": "weapon",
+   "icon": "gravedigger",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "oak-staff",
+   "name": "Oak Staff",
+   "slot": "weapon",
+   "icon": "oak_staff",
+   "status": "model",
+   "model": true,
+   "len": 1.7,
+   "grip": 0.25,
+   "stretch": [
+    0.709,
+    0.748,
+    0.557
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      18.7,
+      85.1,
+      -0.1
+     ],
+     "pos": [
+      -0.019,
+      -0.074,
+      0.121
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  },
+  {
+   "key": "crossbow",
+   "name": "Crossbow",
+   "slot": "weapon",
+   "icon": "crossbow",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "kings-crown",
+   "name": "King's Crown",
+   "slot": "head",
+   "icon": "kings_crown",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "lantern-of-light",
+   "name": "Lantern of Light",
+   "slot": "offhand",
+   "icon": "lantern_of_light",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "white-ladys-mantle",
+   "name": "White Lady's Mantle",
+   "slot": "chest",
+   "icon": "white_ladys_mantle",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "heros-sword",
+   "name": "Hero's Sword",
+   "slot": "weapon",
+   "icon": "heros_sword",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "thornes-axe",
+   "name": "Thorne's Axe",
+   "slot": "weapon",
+   "icon": "thornes_axe",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "thornes-cowl",
+   "name": "Thorne's Cowl",
+   "slot": "head",
+   "icon": "thornes_cowl",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "thornes-greaves",
+   "name": "Thorne's Greaves",
+   "slot": "feet",
+   "icon": "thornes_greaves",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "maidens-cloak",
+   "name": "Maiden's Cloak",
+   "slot": "chest",
+   "icon": "maidens_cloak",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "maidens-torch",
+   "name": "Maiden's Torch",
+   "slot": "offhand",
+   "icon": "maidens_torch",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "maidens-brooch",
+   "name": "Maiden's Brooch",
+   "slot": "ring",
+   "icon": "maidens_brooch",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "bellkeepers-chain",
+   "name": "Bellkeeper's Chain",
+   "slot": "amulet",
+   "icon": "bellkeepers_chain",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "bellkeepers-coat",
+   "name": "Bellkeeper's Coat",
+   "slot": "chest",
+   "icon": "bellkeepers_coat",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "bellkeepers-boots",
+   "name": "Bellkeeper's Boots",
+   "slot": "feet",
+   "icon": "bellkeepers_boots",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-helm",
+   "name": "Squire's Helm",
+   "slot": "head",
+   "icon": "cs_turf1_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-cuirass",
+   "name": "Squire's Cuirass",
+   "slot": "chest",
+   "icon": "cs_turf1_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-greaves",
+   "name": "Squire's Greaves",
+   "slot": "legs",
+   "icon": "cs_turf1_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-gauntlets",
+   "name": "Squire's Gauntlets",
+   "slot": "hands",
+   "icon": "cs_turf1_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-boots",
+   "name": "Squire's Boots",
+   "slot": "feet",
+   "icon": "cs_turf1_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-axe",
+   "name": "Squire's Axe",
+   "slot": "weapon",
+   "icon": "cs_turf1_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "squires-buckler",
+   "name": "Squire's Buckler",
+   "slot": "offhand",
+   "icon": "cs_turf1_offhand",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-helm",
+   "name": "Knight's Helm",
+   "slot": "head",
+   "icon": "cs_turf2_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-cuirass",
+   "name": "Knight's Cuirass",
+   "slot": "chest",
+   "icon": "cs_turf2_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-greaves",
+   "name": "Knight's Greaves",
+   "slot": "legs",
+   "icon": "cs_turf2_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-gauntlets",
+   "name": "Knight's Gauntlets",
+   "slot": "hands",
+   "icon": "cs_turf2_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-boots",
+   "name": "Knight's Boots",
+   "slot": "feet",
+   "icon": "cs_turf2_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-battle-axe",
+   "name": "Knight's Battle-Axe",
+   "slot": "weapon",
+   "icon": "cs_turf2_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "knights-buckler",
+   "name": "Knight's Buckler",
+   "slot": "offhand",
+   "icon": "cs_turf2_offhand",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-helm",
+   "name": "Champion's Helm",
+   "slot": "head",
+   "icon": "cs_turf3_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-cuirass",
+   "name": "Champion's Cuirass",
+   "slot": "chest",
+   "icon": "cs_turf3_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-greaves",
+   "name": "Champion's Greaves",
+   "slot": "legs",
+   "icon": "cs_turf3_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-gauntlets",
+   "name": "Champion's Gauntlets",
+   "slot": "hands",
+   "icon": "cs_turf3_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-boots",
+   "name": "Champion's Boots",
+   "slot": "feet",
+   "icon": "cs_turf3_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-claymore",
+   "name": "Champion's Claymore",
+   "slot": "weapon",
+   "icon": "cs_turf3_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "champions-buckler",
+   "name": "Champion's Buckler",
+   "slot": "offhand",
+   "icon": "cs_turf3_offhand",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-hood",
+   "name": "Greenwood Hood",
+   "slot": "head",
+   "icon": "cs_herb1_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-robe",
+   "name": "Greenwood Robe",
+   "slot": "chest",
+   "icon": "cs_herb1_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-skirt",
+   "name": "Greenwood Skirt",
+   "slot": "legs",
+   "icon": "cs_herb1_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-gloves",
+   "name": "Greenwood Gloves",
+   "slot": "hands",
+   "icon": "cs_herb1_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-sandals",
+   "name": "Greenwood Sandals",
+   "slot": "feet",
+   "icon": "cs_herb1_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-staff",
+   "name": "Greenwood Staff",
+   "slot": "weapon",
+   "icon": "cs_herb1_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "greenwood-lantern",
+   "name": "Greenwood Lantern",
+   "slot": "offhand",
+   "icon": "cs_herb1_offhand",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-hood",
+   "name": "Moonwhisper Hood",
+   "slot": "head",
+   "icon": "cs_herb2_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-robe",
+   "name": "Moonwhisper Robe",
+   "slot": "chest",
+   "icon": "cs_herb2_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-skirt",
+   "name": "Moonwhisper Skirt",
+   "slot": "legs",
+   "icon": "cs_herb2_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-gloves",
+   "name": "Moonwhisper Gloves",
+   "slot": "hands",
+   "icon": "cs_herb2_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-sandals",
+   "name": "Moonwhisper Sandals",
+   "slot": "feet",
+   "icon": "cs_herb2_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-staff",
+   "name": "Moonwhisper Staff",
+   "slot": "weapon",
+   "icon": "cs_herb2_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "moonwhisper-lantern",
+   "name": "Moonwhisper Lantern",
+   "slot": "offhand",
+   "icon": "cs_herb2_offhand",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-hood",
+   "name": "Emperor's Hood",
+   "slot": "head",
+   "icon": "cs_herb3_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-robe",
+   "name": "Emperor's Robe",
+   "slot": "chest",
+   "icon": "cs_herb3_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-skirt",
+   "name": "Emperor's Skirt",
+   "slot": "legs",
+   "icon": "cs_herb3_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-gloves",
+   "name": "Emperor's Gloves",
+   "slot": "hands",
+   "icon": "cs_herb3_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-sandals",
+   "name": "Emperor's Sandals",
+   "slot": "feet",
+   "icon": "cs_herb3_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-staff",
+   "name": "Emperor's Staff",
+   "slot": "weapon",
+   "icon": "cs_herb3_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "emperors-lantern",
+   "name": "Emperor's Lantern",
+   "slot": "offhand",
+   "icon": "cs_herb3_offhand",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-cowl",
+   "name": "Hunter's Cowl",
+   "slot": "head",
+   "icon": "cs_poach1_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-tunic",
+   "name": "Hunter's Tunic",
+   "slot": "chest",
+   "icon": "cs_poach1_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-breeks",
+   "name": "Hunter's Breeks",
+   "slot": "legs",
+   "icon": "cs_poach1_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-gloves",
+   "name": "Hunter's Gloves",
+   "slot": "hands",
+   "icon": "cs_poach1_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-boots",
+   "name": "Hunter's Boots",
+   "slot": "feet",
+   "icon": "cs_poach1_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "hunters-crossbow",
+   "name": "Hunter's Crossbow",
+   "slot": "weapon",
+   "icon": "cs_poach1_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "stalkers-cowl",
+   "name": "Stalker's Cowl",
+   "slot": "head",
+   "icon": "cs_poach2_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "stalkers-tunic",
+   "name": "Stalker's Tunic",
+   "slot": "chest",
+   "icon": "cs_poach2_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "stalkers-breeks",
+   "name": "Stalker's Breeks",
+   "slot": "legs",
+   "icon": "cs_poach2_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "stalkers-gloves",
+   "name": "Stalker's Gloves",
+   "slot": "hands",
+   "icon": "cs_poach2_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "stalkers-boots",
+   "name": "Stalker's Boots",
+   "slot": "feet",
+   "icon": "cs_poach2_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "stalkers-crossbow",
+   "name": "Stalker's Crossbow",
+   "slot": "weapon",
+   "icon": "cs_poach2_weapon",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "master-hunters-cowl",
+   "name": "Master Hunter's Cowl",
+   "slot": "head",
+   "icon": "cs_poach3_head",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "master-hunters-tunic",
+   "name": "Master Hunter's Tunic",
+   "slot": "chest",
+   "icon": "cs_poach3_chest",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "master-hunters-breeks",
+   "name": "Master Hunter's Breeks",
+   "slot": "legs",
+   "icon": "cs_poach3_legs",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "master-hunters-gloves",
+   "name": "Master Hunter's Gloves",
+   "slot": "hands",
+   "icon": "cs_poach3_hands",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "master-hunters-boots",
+   "name": "Master Hunter's Boots",
+   "slot": "feet",
+   "icon": "cs_poach3_feet",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "master-hunters-crossbow",
+   "name": "Master Hunter's Crossbow",
+   "slot": "weapon",
+   "icon": "cs_poach3_weapon",
+   "status": "icon",
+   "model": false
+  }
+ ]
+}

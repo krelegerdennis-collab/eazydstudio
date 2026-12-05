@@ -44,5 +44,21 @@ const bad = [[/hello@eazydstudio\.com/, 'hello@eazydstudio.com (this mailbox doe
 for (const [re, what] of bad) { const hit = tracked.filter(f => existsSync(f) && re.test(readFileSync(f, 'utf8'))); ok(!hit.length, `no ${what}${hit.length ? ' in ' + hit.join(', ') : ''}`); }
 ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
 
+// 6. item icons: icons.json matches the atlas; items without an icon only give a note (they show their old glyph)
+{
+  let J = null; try { J = JSON.parse(text(`${PLAY}/icons/icons.json`)); } catch (e) { /* reported below */ }
+  ok(!!J && J.cols > 0 && J.rows > 0 && J.cell > 0 && J.keys && typeof J.keys === 'object', 'icons/icons.json is valid');
+  if (J) {
+    const png = read(`${PLAY}/icons/icons.png`), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    ok(w === J.cols * J.cell && h === J.rows * J.cell, `icon atlas is ${J.cols}x${J.rows} cells of ${J.cell}px (${w}x${h})`);
+    ok(Object.values(J.keys).every(i => Number.isInteger(i) && i >= 0 && i < J.cols * J.rows), 'every icon index fits in the atlas');
+    const RU = await import('../../' + PLAY + '/rules.js'), slug = s => s.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const want = [...RU.BASES.map(B => slug(B.n)), ...Object.values(RU.CLASS_START).map(S => slug(S.name)), ...RU.LEGENDARIES.map(L => slug(L.n)), ...RU.SETS.flatMap(S => S.pieces.map(P => slug(P.n))),
+      ...RU.CLASS_SETS.flatMap(S => S.pieces.map(P => `cs_${S.id}_${P.slot}`)), ...RU.POTS.map(P => 'pot_' + P.id), ...RU.MAT_IDS.map(m => 'mat_' + m)];
+    const miss = want.filter(k => !(k in J.keys));
+    console.log(`note ${want.length - miss.length}/${want.length} items have an icon${miss.length ? '; no icon yet (old glyph): ' + miss.join(', ') : ''}`);
+  }
+}
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

@@ -23,6 +23,7 @@ const ATILE = AREA === '0_0' ? null : await (async () => {
   } catch (e) { console.warn('area', AREA, 'could not be loaded', e); return null; }
 })();
 if (!ATILE) AREA = '0_0';
+const MB_GATES = ATILE ? null : fetch('./tiles/0_0/gates.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null); // Millbrook's gates: asked for now, used when the gates are built
 const R = Math.random;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -634,12 +635,14 @@ function barrowDoor() {
   buildCrypt(DUN, TDUN.pal); DEXIT = DUN.exit;
 }
 // ---------- gates: where a road leaves the map, a gate leads on to the next area
-// Millbrook's own gates come from the world builder's network (tile 0_0); a gate only opens when the area behind it is published
-const GATES = ATILE ? (ATILE.gates || []).slice() : [
-  { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood', road: 'West Road' },
-  { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven South-West', road: 'North Road' },
-  { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West', road: 'East Road' },
-  { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East', road: 'South Road' }];
+// Millbrook's own gates come from the world builder's tile 0_0 (tiles/0_0/gates.json); if that file is missing or wrong, the built-in four stand
+// a gate only opens when the area behind it is published
+const gateOk = G => G && ['x', 'z', 'rot', 'tx', 'tz'].every(k => Number.isFinite(G[k])) && ['x', 'z', 'tx', 'tz'].every(k => Math.abs(G[k]) <= EDGE) && Math.abs(G.rot) <= 7 && typeof G.to === 'string' && AREA_RE.test(G.to) && typeof G.n === 'string' && /^[\w '’-]{1,40}$/.test(G.n); // the name goes into a label as html: plain words only
+const GATES = ATILE ? (ATILE.gates || []).slice() : await MB_GATES.then(j => j && Array.isArray(j.gates) && j.gates.length && j.gates.every(gateOk) ? j.gates.map(G => ({ x: G.x, z: G.z, rot: G.rot, to: G.to, tx: G.tx, tz: G.tz, n: G.n })) : null, () => null) || [
+  { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood' },
+  { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven' },
+  { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West' },
+  { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East' }];
 await Promise.all(GATES.map(async G => { G.open = G.to === '0_0' || await fetch(`./tiles/${G.to}/tile.json`, { method: 'HEAD' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || ''), () => false); })); // a host that answers every path with a page must not open a gate
 for (const G of GATES) {
   const g = new THREE.Group(), st = lam(0x6a665c), wd = lam(0x3a2a1c), ax = Math.cos(G.rot), az = -Math.sin(G.rot);
@@ -659,6 +662,10 @@ buildStatic();
 function placeModel(o, onFail) {
   const w = modelW(o), rot = (+o.rot || 0) + MODEL_TURN, gap = Math.min(Math.max(+o.gap || 0, 0), w * .8);
   if (o.door) { /* a crypt's door: barrowDoor sets its blockers */ }
+  else if (!gap && +o.d > 0) { // a wall: d deep, w long; a row of blockers along it, so you walk along it and not through it
+    const ax = Math.cos(rot), az = -Math.sin(rot), r = Math.min(+o.d, w) / 2, L = w / 2 - r, n = Math.max(1, Math.ceil(2 * L / (r * 1.6)));
+    for (let i = 0; i <= n; i++) { const t = n ? -L + 2 * L * i / n : 0; addBlocker({ x: o.x + ax * t, z: o.z + az * t, r }); }
+  }
   else if (!gap) addBlocker({ x: o.x, z: o.z, r: w * .45 });
   else { // a gate: a way through the middle (gap m wide, front to back), blockers along both sides
     const ax = Math.cos(rot), az = -Math.sin(rot), r = (w - gap) / 4;
@@ -849,6 +856,7 @@ function animate(h, speed, dt, attackK) {
   const baseArm = h.hunch ? -.9 : 0;
   h.armL.rotation.x = baseArm - s * .5;
   h.armR.rotation.x = attackK > 0 ? lerp(.7, -2.4, Math.sin(attackK * Math.PI)) : baseArm + s * .5;
+  if (h.bare && !h.work) { const p = attackK > 0 ? Math.sin(Math.min(1, attackK / .8) * Math.PI) : 0; h.armR.rotation.x = -1.1 - (h.punchL ? 0 : p * .5) + s * .2; h.armL.rotation.x = -1.1 - (h.punchL ? p * .5 : 0) - s * .2; } // fists up, a straight punch
   h.hips.position.y = .95 + Math.abs(Math.cos(h.phase)) * .05 * Math.min(1, speed / 2);
   if (h.cape) h.cape.rotation.x = .12 + Math.min(1, speed / 3) * .55 + Math.sin(h.phase * 2) * .06;
 }
@@ -858,9 +866,9 @@ const GEAR_PAL = { // [main, trim] per tier
   herb: [[0x8a8a52, 0xd0c8a0], [0x7a9e8e, 0xe0eef0], [0x40184e, 0xffb040]],
   poach: [[0x7a5a3a, 0xb0a060], [0x56697c, 0xd0d8e0], [0x18181c, 0x50505e]],
 };
-function dress(h, c, code) {
-  if (h.rig) return MD.dressRig(h, code);
-  if (!h.parts || h.code === code + c) return; h.code = code + c;
+function dress(h, c, code, wk, bare) {
+  if (h.rig) return MD.dressRig(h, code, wk, bare);
+  if (!h.parts) return; h.bare = !!bare; if (h.code === code + c + !!bare) return; h.code = code + c + !!bare;
   const P = h.parts, tierOf = s => +(code || '')[RU.CSET_SLOTS.indexOf(s)] || 0;
   for (const m of h.extra || []) { m.parent && m.parent.remove(m); const k = h.mats.indexOf(m.material); if (k >= 0) h.mats.splice(k, 1); m.geometry.dispose(); m.material.dispose(); } h.extra = [];
   const tint = (mesh, col) => { if (!mesh) return; const m = mesh.material; if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(col ?? m.userData.c0); m.userData.base = m.color.clone().multiplyScalar(h.glow); m.emissive.copy(m.userData.base); };
@@ -887,10 +895,10 @@ function dress(h, c, code) {
   // weapon: blade, staff tip or crossbow arc, bigger with the tier
   p = pal('weapon'); t = tierOf('weapon');
   if (P.blade) { const m = P.blade.material; if (m.isMeshBasicMaterial) { if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(p ? p[1] : m.userData.c0); } else tint(P.blade, p && p[1]); }
-  if (P.weapon) P.weapon.scale.setScalar([1, 1.05, 1.15, 1.3][t]);
+  if (P.weapon) { P.weapon.scale.setScalar([1, 1.05, 1.15, 1.3][t]); P.weapon.visible = !bare; }
   // off-hand: a shield or the lantern's colour (the Stroper has no off-hand set piece)
   p = pal('offhand'); t = tierOf('offhand');
-  if (t && c === 'turf') { add(P.armL, new THREE.Mesh(new THREE.CylinderGeometry(.2 + t * .04, .2 + t * .04, .05, 12), Mx(p[0])), -.06, -.42, .02).rotation.z = Math.PI / 2; add(P.armL, new THREE.Mesh(new THREE.SphereGeometry(.06, 6, 5), Mx(p[1])), -.1, -.42, .02); }
+  if (t && c === 'turf' && !bare) { add(P.armL, new THREE.Mesh(new THREE.CylinderGeometry(.2 + t * .04, .2 + t * .04, .05, 12), Mx(p[0])), -.06, -.42, .02).rotation.z = Math.PI / 2; add(P.armL, new THREE.Mesh(new THREE.SphereGeometry(.06, 6, 5), Mx(p[1])), -.1, -.42, .02); }
   if (P.lantern) { const m = P.lantern.material; if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(c === 'herb' && t ? [0, 0xffc070, 0xb8e8ff, 0xd070ff][t] : m.userData.c0); }
 }
 function flash(h, k) { for (const m of h.mats) m.emissive.copy(m.userData.base).add(new THREE.Color(k, k * .9, k * .8)); }
@@ -939,7 +947,7 @@ function upgradePeers() {
   for (const P of NET.peers.values()) {
     const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
     const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
-    if (P.gc) dress(P.h, P.c, P.gc);
+    if (P.gc) dress(P.h, P.c, P.gc, P.wk, P.bare);
   }
 }
 function setModels(m) {
@@ -1186,8 +1194,8 @@ function renderSkl() {
   el.innerHTML = RU.SKILL_IDS.map(id => { const S1 = RU.SKILLS[id], L = skLv(id), base = RU.skillXpAt(L), need = L >= RU.SKILL_MAX ? 1 : RU.skillNeed(L), have = L >= RU.SKILL_MAX ? 1 : (sk[id] || 0) - base;
     return `<div class="skill"><span class="g">${S1.g}</span><div class="nm">${S1.n}${S1.cls === cls ? ' <i class="mine">+20% XP</i>' : ''}<small>${S1.d}</small><div class="bar"><i style="width:${Math.round(have / need * 100)}%"></i></div></div><b>${L}</b></div>`; }).join('') +
     buffHTML() +
-    `<div class="sec">MATERIALS <button class="allm" data-a="allm">${renderSkl.all ? 'only mine' : 'show all'}</button></div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff && (renderSkl.all || mats[m])).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}"><span style="color:${RU.MATS[m].css}">${RU.MATS[m].g}</span>${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
-    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => (RU.MATS[m].food || RU.MATS[m].buff) && (renderSkl.all || mats[m])).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}"><span style="color:${M.css}">${M.g}</span>${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
+    `<div class="sec">MATERIALS <button class="allm" data-a="allm">${renderSkl.all ? 'only mine' : 'show all'}</button></div><div class="mats">${RU.MAT_IDS.filter(m => !RU.MATS[m].food && !RU.MATS[m].buff && (renderSkl.all || mats[m])).map(m => `<div class="mat${mats[m] ? '' : ' none'}" title="${RU.MATS[m].n}">${matIconHTML(m, 'mg')}${RU.MATS[m].n}<b>${mats[m] || 0}</b></div>`).join('')}</div>` +
+    `<div class="sec">FOOD & DRAUGHTS · click to use</div><div class="mats">${RU.MAT_IDS.filter(m => (RU.MATS[m].food || RU.MATS[m].buff) && (renderSkl.all || mats[m])).map(m => { const M = RU.MATS[m]; return `<button class="mat use${mats[m] ? '' : ' none'}" data-use="${m}" ${mats[m] ? '' : 'disabled'} title="${M.food ? `Heals ${Math.round(M.food.hp * 100)}% of your life over ${M.food.t}s` : M.buff.map(b => RU.BUFFS[b].d).join(', ') + ` for ${RU.BUFF_T / 60} minutes`}">${matIconHTML(m, 'mg')}${M.n}<b>${mats[m] || 0}</b></button>`; }).join('')}</div>` +
     `<div class="dim2">Gather at peat banks, herb patches, snare runs and fishing spots out in the wild (click them). Cook at a fire, brew at Healer Helen, smith at the blacksmith. F eats your food.</div>`;
   if (F) el.insertAdjacentHTML('afterbegin', cookHTML());
 }
@@ -1196,7 +1204,7 @@ const nearFire = () => NODES.find(N => N.T.fire && Math.hypot(N.x - player.x, N.
 function cookHTML() {
   const L = skLv('cook');
   return `<div class="sec">COOKING AT THE FIRE · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === 'cook').map(C => { const M = RU.MATS[C.mat], lock = L < C.lv, have = Math.min(RU.COOK_MAX, ...Object.entries(C.need).map(([m, n]) => Math.floor((mats[m] || 0) / n)));
-    return `<div class="row"><span class="g" style="color:${M.css}">${M.g}</span><div class="nm">${M.n}<small>${lock ? `<span style="color:#ff6a5a">needs Cooking level ${C.lv}</span>` : `${needHTML(C.need)} · +${C.xp} XP · burns ${Math.round(RU.burnChance(L, C.lv) * 100)}%`}</small></div><button data-cook="${C.id}" data-n="1" ${lock || !have ? 'disabled' : ''}>Cook</button><button data-cook="${C.id}" data-n="${RU.COOK_MAX}" ${lock || have < 2 ? 'disabled' : ''}>×${Math.max(2, have)}</button></div>`; }).join('');
+    return `<div class="row">${matIconHTML(C.mat)}<div class="nm">${M.n}<small>${lock ? `<span style="color:#ff6a5a">needs Cooking level ${C.lv}</span>` : `${needHTML(C.need)} · +${C.xp} XP · burns ${Math.round(RU.burnChance(L, C.lv) * 100)}%`}</small></div><button data-cook="${C.id}" data-n="1" ${lock || !have ? 'disabled' : ''}>Cook</button><button data-cook="${C.id}" data-n="${RU.COOK_MAX}" ${lock || have < 2 ? 'disabled' : ''}>×${Math.max(2, have)}</button></div>`; }).join('');
 }
 function cook(k, n) {
   const C = RU.RECIPES.find(C => C.id === k && C.at === 'fire'), F = nearFire(); if (!C) return;
@@ -1390,6 +1398,44 @@ const RARITY = [
 // ---------- items: slots, affixes, legendaries ----------
 const SLOTS = { weapon: 'Weapon', offhand: 'Off-hand', head: 'Head', chest: 'Chest', legs: 'Legs', hands: 'Hands', feet: 'Feet', amulet: 'Amulet', ring: 'Ring' };
 const { BASES, AFFIX, SUFFIX, LEGENDARIES, FLAGS, ALL_SETS } = RU;
+// ---------- item icons: one atlas (icons/icons.png + icons.json, 64x64 cells). Until it has loaded, or if it fails, items keep their old glyph. ----------
+const ICONS = { map: null };
+const iconSlug = s => String(s).toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const ICON_BASES = [...BASES.map(B => B.n), ...Object.values(RU.CLASS_START).map(S => S.name)].sort((a, b) => b.length - a.length);
+// which icon an item uses: class-set piece by set and slot, set pieces and legendaries by name, magic and rare items by the base in their name
+function itemIcon(it) {
+  if (!it || !it.name) return '';
+  if (it.cs) return `cs_${it.set}_${it.slot}`;
+  if (it.set || it.rar === 3) return iconSlug(it.name);
+  const B = ICON_BASES.find(n => it.name.includes(n)); return B ? iconSlug(B) : '';
+}
+// an icon span, or the glyph span when there is no icon (yet)
+function iconHTML(key, glyph, css, cls = 'g') {
+  const M = ICONS.map, i = M && key && Object.prototype.hasOwnProperty.call(M.keys, key) ? M.keys[key] : undefined;
+  if (i === undefined) return `<span class="${cls}" style="color:${/^#[0-9a-f]{3,8}$/i.test(css) ? css : '#ddd'}">${String(glyph).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)}</span>`;
+  const x = i % M.cols, y = Math.floor(i / M.cols);
+  return `<span class="${cls} ico" style="background-size:${M.cols * 100}% ${M.rows * 100}%;background-position:${M.cols > 1 ? x * 100 / (M.cols - 1) : 0}% ${M.rows > 1 ? y * 100 / (M.rows - 1) : 0}%"></span>`;
+}
+const itemIconHTML = (it, cls) => iconHTML(itemIcon(it), it.g, RARITY[it.rar] ? RARITY[it.rar].css : '#ddd', cls);
+const matIconHTML = (m, cls) => iconHTML('mat_' + m, RU.MATS[m].g, RU.MATS[m].css, cls);
+const potIconHTML = (p, cls) => iconHTML('pot_' + p.id, p.g, p.css, cls);
+function loadIcons() {
+  fetch('icons/icons.json').then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.keys || !(j.cols > 0) || !(j.rows > 0)) return;
+    const img = new Image();
+    img.onload = () => { ICONS.map = j; refreshIcons(); };
+    img.onerror = () => console.warn('item icons: atlas did not load, keeping the glyphs');
+    img.src = 'icons/icons.png';
+  }).catch(() => console.warn('item icons: icons.json did not load, keeping the glyphs'));
+}
+// redraw what is already on screen once the atlas is there
+function refreshIcons() {
+  for (const [a, k, g, c] of [['hp', 'pot_hp1', '!', '#ff5a4a'], ['mp', 'pot_mp', '!', '#5a8aff'], ['ret', 'pot_ret', '§', '#9fd0ff'], ['food', 'mat_c_pike', '♨', '#ffb060']]) {
+    const el = document.querySelector(`.slot[data-a="${a}"] .ic`); if (el) el.outerHTML = iconHTML(k, g, c, 'ic');
+  }
+  try { hideTip(); if (player.name) renderInv(); } catch (e) { /* not in the game yet */ }
+  try { if (talkTo) renderShop(); if ($('#skl') && $('#skl').style.display === 'block') renderSkl(); } catch (e) { /* panel not ready */ }
+}
 // how each stat reads in tooltips
 const STAT_TXT = { dmg: v => `+${v} Damage`, dmgPct: v => `+${v}% Damage`, fire: v => `+${v}% Fire Damage`, hp: v => `+${v} Life`, mp: v => `+${v} Mana`, armor: v => `+${v} Armour`,
   crit: v => `+${v}% Critical Chance`, speed: v => `+${v}% Movement Speed`, regen: v => `+${v} Life per Second`, leech: v => `${v}% Life Steal`, gold: v => `+${v}% Gold Found`, burn: () => 'Hits set enemies on fire', nova: () => 'Kills release a ghost-fire nova', thorns: () => 'Melee attackers take 12 damage' };
@@ -1429,7 +1475,7 @@ function pickUp(d, i) {
   if (d.rar < 0) { gold += d.gold; save(); log(`You pick up ${d.gold} gold.`, 'loot'); dmgText(player.x, 2.6, player.z, '+' + d.gold + 'g', '#ffd060'); SFX.orb(); }
   else { log(`You pick up ${d.name}.`, 'loot'); toastLoot(d); SFX.pickup(); buzz(15); emit(d.x, .8, d.z, { n: 30, color: d.info.glyph, size: 14, life: .6, speed: 3 }); }
 }
-function toastLoot(d) { const el = $('#lootmsg'); el.textContent = `${RARITY[d.rar].n}: ${d.name}` + (better(d.it) ? '  ▲' : ''); el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+function toastLoot(d) { const el = $('#lootmsg'); el.innerHTML = (d.it ? itemIconHTML(d.it, 'lic') : '') + '<span></span>'; el.lastChild.textContent = `${RARITY[d.rar].n}: ${d.name}` + (better(d.it) ? '  ▲' : ''); el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function updateDrops(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i]; d.t += dt;
@@ -1505,7 +1551,7 @@ const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dm
 
 function tipHTML(it, cmp, price) {
   const st = Object.entries(it.stats).map(([k, v]) => `<div class="st">${STAT_TXT[k](v)}</div>`).join('');
-  return `<div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div>${st}` +
+  return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div></div></div>${st}` +
     (it.set ? (S1 => `<div class="tset"><div>${S1.n} (${setCount(S1.id)}/${S1.pieces.length})</div>${S1.pieces.map(P => `<div class="${Object.values(gear).some(g => g && g.name === P.n) ? 'on' : ''}">· ${P.n}</div>`).join('')}${Object.entries(S1.bonus).map(([t, b]) => `<div class="${setCount(S1.id) >= +t ? 'on' : ''}">(${t}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</div>`).join('')}</div>`)(RU.setById(it.set)) : '') +
     (it.req || it.cls ? `<div class="tt" style="color:${RU.wearBlock(it, cls, lvl) ? '#ff6a5a' : '#a8a898'}">${it.cls ? CLASSES[it.cls].n + ' only' : ''}${it.cls && it.req ? ' · ' : ''}${it.req ? 'requires level ' + it.req : ''}</div>` : '') +
     (price ? `<div class="tv">Costs ${price} gold</div>` : `<div class="tv">Sells for ${itemValue(it)} gold</div>`) + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
@@ -1513,7 +1559,7 @@ function tipHTML(it, cmp, price) {
 function slotHTML(it, where, i) {
   if (!it) return `<div class="is empty" data-w="${where}" data-i="${i}">${where === 'gear' ? `<span class="sl">${SLOTS[i]}</span>` : ''}</div>`;
   const up = where !== 'gear' && better(it) ? '<b class="up">▲</b>' : '';
-  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span>${up}</div>`;
+  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}">${itemIconHTML(it)}${up}</div>`;
 }
 function renderInv() {
   const el = $('#inv'); if (!el) return;
@@ -1525,7 +1571,7 @@ function renderInv() {
   $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
-    ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
+    bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
     cls === 'poach' ? ['Crossbow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
@@ -1537,7 +1583,7 @@ function equip(i) {
   const old = gear[it.slot]; gear[it.slot] = it; bag[i] = old || null; srvAct({ a: 'equip', i });
   recalc(); renderInv(); save(); SFX.pickup(); log(`You equip ${it.name}.`, 'sys'); hideTip(); applyLook();
 }
-function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); }
+function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); if (s === 'weapon') toast('No weapon: you fight with your fists'); }
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
@@ -1550,8 +1596,11 @@ function showTip(it, x, y, where, price) {
 function hideTip() { $('#tip').style.display = 'none'; }
 function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else hideTip(); }
 // the hero's look follows the gear: legendary items tint the cape
+// the attack button without a weapon: a small fist (four knuckles, a thumb), drawn in the button's text colour
+const FIST_SVG = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6.2a1.6 1.6 0 0 1 3.2 0V8 6a1.6 1.6 0 0 1 3.2 0v2-1.6a1.6 1.6 0 0 1 3.2 0V8.5 7.4a1.6 1.6 0 0 1 3.2 0v4.4c0 3.3-2.4 5.7-5.6 5.7H9.6C6.5 17.5 4 15.2 4 12.2z"/><path d="M4 11.2h4.6a1.5 1.5 0 0 0 0-3H4"/></svg>'; // no weapon: you fight with your fists (about a third of a weapon swing)
 function applyLook() {
-  dress(player.h, cls, RU.gearCode(gear));
+  dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon), !gear.weapon);
+  const sw = $('#hotbar [data-a="swing"] .ic'); if (sw && sw.dataset.bare !== String(!gear.weapon)) { sw.dataset.bare = !gear.weapon; sw.innerHTML = gear.weapon ? '/' : FIST_SVG; sw.parentElement.title = gear.weapon ? 'Attack' : 'Punch (no weapon)'; }
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
 }
@@ -1663,13 +1712,13 @@ function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none
 function craftHTML(skId) {
   const L = skLv(skId);
   return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot ? RU.POTS.find(p => p.id === C.pot) : C.mat ? RU.MATS[C.mat] : null, lock = L < C.lv;
-    return `<div class="row"><span class="g" style="color:${P ? P.css : '#d0743a'}">${P ? P.g : '⚒'}</span><div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
+    return `<div class="row">${C.pot ? potIconHTML(P) : C.mat ? matIconHTML(C.mat) : iconHTML('smith', '⚒', '#d0743a')}<div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
 }
 function upgradeHTML() {
   const L = skLv('smith'), list = upgItems();
   return '<div class="sec">UPGRADE YOUR SET PIECES</div>' + (list.length ? list.map(o => { const U = RU.UPGRADES[o.it.up || 0];
-    if (!U) return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
-    const lock = L < U.lv; return `<div class="row"><span class="g" style="color:${RARITY[4].css}">${o.it.g}</span><div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
+    if (!U) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
+    const lock = L < U.lv; return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
@@ -1677,13 +1726,13 @@ function renderShop() {
   let txt = '', body = '';
   if (n.id === 'aaltje') {
     txt = 'Draughts brewed from marigold and moonwort, dearie. Drink one when the beasts get too close.';
-    body = POTS.map(p => `<div class="row"><span class="g" style="color:${p.css}">${p.g}</span><div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
+    body = POTS.map(p => `<div class="row">${potIconHTML(p)}<div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
   } else if (n.id === 'wubbe') {
     txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
     const tiers = RU.CLASS_SETS.filter(S => S.cls === cls), top = tiers.filter(S => S.req <= lvl).length || 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.SET_PRICE[tv - 1];
     const setBody = `<div class="sec">${CLASSES[cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
-      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}"><span class="g" style="color:${RARITY[4].css}">${P.g}</span><div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
-    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}"><span class="g" style="color:${RARITY[it.rar].css}">${it.g}</span><div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
+    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
@@ -1865,17 +1914,18 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
   mx.putImageData(im, 0, 0);
   mx.fillStyle = '#5a5850'; for (const b of blockers) { mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
 }
-const mmc = $('#mm canvas'), mmx = mmc.getContext('2d');
+const mmc = $('#mm canvas'), mmx = mmc.getContext('2d'), MMS = 3.2; // minimap: canvas pixels per metre
 function mapMarks(ctx, tx, tz, sc) {
   for (const e of enemies) { if (e.dead) continue; ctx.fillStyle = e.ghost ? '#9fd0ff' : e.big ? '#e8c060' : '#d05050'; ctx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
   for (const P of NET.peers.values()) { ctx.fillStyle = NET.pid && P.pid === NET.pid ? '#8fe08f' : '#6ad0ff'; ctx.beginPath(); ctx.arc(tx(P.x), tz(P.z), 3, 0, 7); ctx.fill(); }
   for (const n of NPCS) { ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(tx(n.x), tz(n.z), 3, 0, 7); ctx.fill(); }
   if (portal) for (const [x, z] of [portal.a && [portal.x, portal.z], portal.b && [4, 6.5]].filter(Boolean)) { ctx.strokeStyle = '#7ab8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(x), tz(z), 4, 0, 7); ctx.stroke(); }
+  if (moveTarget) { ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tx(moveTarget.x), tz(moveTarget.z), 4, 0, 7); ctx.stroke(); } // where you walk to
   ctx.save(); ctx.translate(tx(player.x), tz(player.z)); ctx.rotate(-player.face + Math.PI); ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 4); ctx.lineTo(-4, 4); ctx.fill(); ctx.restore();
 }
 function minimap() {
-  const Wm = mmc.width, Hm = mmc.height, S2 = 3.2;
+  const Wm = mmc.width, Hm = mmc.height, S2 = MMS;
   mmx.fillStyle = '#050607'; mmx.fillRect(0, 0, Wm, Hm);
   if (envDun) { const DD = dunOf(player.x), T = DD.T; mmx.fillStyle = '#3e3a32'; DD.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === '#') return; mmx.fillRect(Wm / 2 + (DD.x0 + i * T - player.x) * S2, Hm / 2 + (DD.z0 + j * T - player.z) * S2, T * S2 + 1, T * S2 + 1); })); mmx.fillStyle = '#6aa8ff'; mmx.fillRect(Wm / 2 + (DD.exit.x - player.x) * S2 - 3, Hm / 2 + (DD.exit.z - player.z) * S2 - 3, 6, 6); }
   else mmx.drawImage(MAPC, (player.x - Wm / 2 / S2 + HALF) * 2, (player.z - Hm / 2 / S2 + HALF) * 2, Wm / S2 * 2, Hm / S2 * 2, 0, 0, Wm, Hm);
@@ -1985,6 +2035,7 @@ const SFX = (() => {
     toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : vol; try { localStorage.setItem('pg.mute', muted ? '1' : '0'); } catch (e) {} return muted; },
     get muted() { return muted; },
     swing() { if (ok('sw', 60)) noise('bandpass', 900, 2600, 1.2, .16, .25); },
+    punch() { if (ok('sw', 60)) noise('bandpass', 700, 1500, 1.4, .09, .18); },
     hit(crit) { if (!ok('hit', 25)) return; tone('sine', crit ? 150 : 120, 45, .14, .6); noise('lowpass', 1800, 300, .7, .08, .35); if (crit) tone('square', 900, 1400, .08, .08, .01); },
     fire() { if (ok('fi', 50)) { noise('bandpass', 400, 1600, .8, .28, .3); tone('sawtooth', 220, 440, .2, .05); } },
     boom() { if (ok('bo', 40)) { noise('lowpass', 1400, 90, .6, .5, .55); tone('sine', 90, 35, .4, .5); } },
@@ -2091,9 +2142,40 @@ function hurtPlayer(d, src) {
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
 }
+const bare = () => !gear.weapon, FIST_DMG = [4, 7];
 function swing() {
-  if (player.dead || player.leap || now - player.swingT < (cls === 'poach' ? .34 : .45)) return;
-  player.swingT = now; player.swingHit = false; SFX.swing(); channel = null;
+  if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : cls === 'poach' ? .34 : .45)) return;
+  player.swingT = now; player.swingHit = false; channel = null;
+  if (bare()) { player.h.punchL = !player.h.punchL; player.punchT = now; SFX.punch(); } else SFX.swing();
+}
+// the dodge per class: the Man-at-Arms shoulders forward, the Poacher side-steps and leaves a shadow trail, the Alchemist blinks
+const DASH = { turf: { t: .34, spd: 13.2 }, poach: { t: .24, spd: 16 }, herb: { t: 0, spd: 0, far: 6 } };
+// the Alchemist's blink: the furthest dry, open spot up to 6 m along the way; it never jumps through a wall, out of the area or into water
+function blinkTo(ux, uz, far) {
+  let best = 0; const P = { x: 0, z: 0 };
+  for (let d = .3; d <= far + 1e-6; d += .3) {
+    P.x = player.x + ux * d; P.z = player.z + uz * d; collide(P, .4);
+    if (Math.hypot(P.x - player.x - ux * d, P.z - player.z - uz * d) > .02) break; // a wall, a tree or the edge: stop before it
+    if (heightAt(P.x, P.z) >= WL) best = d;
+  }
+  return best;
+}
+function blink(ux, uz) {
+  const d = blinkTo(ux, uz, player.dash.far), x0 = player.x, z0 = player.z;
+  if (d < .5) { player.cd.roll = now + .2; emit(x0, 1, z0, { n: 10, color: [.75, .45, 1], size: 10, life: .3, speed: 1.5 }); dmgText(x0, 2.3, z0, 'blocked', '#c8a0ff'); return; } // nothing to blink to: a short fizzle, the cooldown is kept
+  player.x += ux * d; player.z += uz * d; collide(player, .4); player.iframe = now + .3; player.blinkT = now + .12;
+  for (const [x, z] of [[x0, z0], [player.x, player.z]]) { ring(x, z, .3, 0xb070ff, .35, 1.6); emit(x, 1, z, { n: 26, color: [.75, .45, 1], size: 14, life: .45, speed: 3, up: .8 }); }
+  for (let k = 1; k < 8; k++) emit(lerp(x0, player.x, k / 8), 1, lerp(z0, player.z, k / 8), { n: 2, color: [.85, .7, 1], size: 9, life: .3, speed: .5 });
+}
+// a fading dark copy of the hero, left behind by the Poacher's side-step
+const shades = [];
+function shade() {
+  const g = MD.cloneRig(player.h.g), mat = new THREE.MeshBasicMaterial({ color: 0x141824, transparent: true, opacity: .5, depthWrite: false });
+  g.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
+  scene.add(g); shades.push({ g, mat, t: 0 });
+}
+function shadeTick(dt) {
+  for (let i = shades.length - 1; i >= 0; i--) { const S = shades[i]; S.t += dt; S.mat.opacity = .5 * Math.max(0, 1 - S.t / .45); if (S.t > .45) { scene.remove(S.g); S.g.traverse(o => o.skeleton && o.skeleton.dispose()); S.mat.dispose(); shades.splice(i, 1); } } // skClone gives every copy its own skeletons (and their bone textures)
 }
 function dodge() { work = null;
   if (player.dead || now < player.cd.roll) return;
@@ -2102,10 +2184,13 @@ function dodge() { work = null;
   if (held('left', 'ArrowLeft')) dx--; if (held('right', 'ArrowRight')) dx++;
   if (!dx && !dz && moveTarget) { dx = moveTarget.x - player.x; dz = moveTarget.z - player.z; }
   if (!dx && !dz) { dx = Math.sin(player.face); dz = Math.cos(player.face); }
-  const l = Math.hypot(dx, dz); player.rollX = dx / l; player.rollZ = dz / l; player.face = Math.atan2(dx, dz);
-  player.roll = .38; player.iframe = now + .42; player.cd.roll = now + .9 * (1 - rank('fleet') * .08); moveTarget = null; chase = null; channel = null;
-  SFX.dodge(); buzz(10);
-  for (let k = 0; k < 14; k++) emit(player.x, .3, player.z, { n: 1, color: [.6, .6, .55], size: 12, life: .5, speed: 1.5, up: .3 });
+  const l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l; player.rollX = ux; player.rollZ = uz; player.face = Math.atan2(dx, dz);
+  player.cd.roll = now + .9 * (1 - rank('fleet') * .08); moveTarget = null; chase = null; channel = null;
+  SFX.dodge(); buzz(10); player.dash = DASH[cls] || DASH.turf;
+  if (cls === 'herb') return blink(ux, uz);
+  player.roll = player.dash.t; player.iframe = now + player.dash.t + .04; player.shoved = []; player.trail = 0;
+  if (cls === 'turf') shake = Math.max(shake, .12);
+  for (let k = 0; k < 14; k++) emit(player.x, .3, player.z, { n: 1, color: cls === 'poach' ? [.25, .25, .3] : [.6, .6, .55], size: 12, life: .5, speed: 1.5, up: .3 });
 }
 function nearestEnemy(maxD, not) { let best = null, bd = maxD; for (const e of enemies) { if (e.dead || e.rise < 1 || e === not) continue; const d = Math.hypot(e.x - player.x, e.z - player.z); if (d < bd) { bd = d; best = e; } } return best; }
 function fireBolt(t) {
@@ -2160,6 +2245,7 @@ function cursorDir() {
 }
 function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }); }
 function basicShot(dir) { work = null;
+  if (bare()) { if (!dir || player.dead || player.leap || channel || player.roll > 0) return false; player.face = Math.atan2(dir[0], dir[1]); swing(); return true; } // no crossbow: a punch
   if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
   player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
 }
@@ -2478,8 +2564,9 @@ function netMsg(t, raw) {
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
-  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d;
-  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g); }
+  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a) P.h.punchL = d.a === 2; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d; // a: 1 = attack (right fist), 2 = left fist; older clients only check that a is set
+  P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : ''; P.bare = d.b === 1; // b: no weapon (fists); older clients never send it
+  if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk, P.bare); }
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
@@ -2501,7 +2588,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - Math.max(player.swingT, player.shotT || -9) < .3 ? 1 : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear) }));
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1 }));
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
@@ -2538,6 +2625,7 @@ function toggleSet(force) {
   <div class="row"><button data-v="cloudoff" class="${toggleSet.sure ? 'on' : ''}">${toggleSet.sure ? 'Sure? Click again to delete' : 'Delete my hero from the server'}</button></div>`}
   ${SRV ? `<div class="row"><input id="setcode" placeholder="paste a code" maxlength="40" spellcheck="false"><button data-v="load">Load</button></div><div class="cloudst dim"></div>` : ''}
   <div class="row"><button data-v="tut">Show the tips again</button><button data-v="newchar">Switch character</button></div>
+  <div class="row"><a class="wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Open the wiki: guide, areas, monsters</a></div>
   ${TOUCH() ? '' : `<div class="sec">KEYS <button data-v="keyreset">reset all</button></div>
   <div class="kgrid">${KEYDEF.map(([id, n]) => `<div class="kr"><span>${n}</span><button data-key="${id}" class="${binding === id ? 'on' : ''}">${binding === id ? 'press a key…' : K(id)}</button></div>`).join('')}</div>
   <div class="dim keys">Click a key, then press the new one (Esc cancels). A key that is taken swaps places. Enter chats, Esc closes, Tab stays put, the arrows also walk.</div>`}`;
@@ -2570,11 +2658,11 @@ const TOUCH = () => matchMedia('(pointer:coarse)').matches;
 // ---------- help (H or ?): every key and button, and what there is to do
 function helpHTML() {
   const t = TOUCH(), S = CLASSES[cls].skills, row = (k, d) => `<div class="hr"><b>${k}</b><span>${d}</span></div>`;
-  const keys = t ? [['stick', 'walk'], ['tap', 'fight a monster, talk to a villager, work a spot, pick up loot'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['!', 'healing draught · blue ! mana'], ['♨', 'eat cooked food'], ['§', 'Scroll of Return: a portal home and back'], ['»', 'dodge'], ['☰', 'menu: bag ▣ · talents ✦ · skills ⚒ · help ? · world map ◎ · sound ♪ · settings ⚙'], ['bag', 'tap an item to see it, tap again to wear it, hold to sell it (rare and up: at a shop)']]
-    : [[`${K('up')}${K('left')}${K('down')}${K('right')} / click`, 'walk'], [`click / ${K('swing')}`, `fight (${K('swing')} swings at what is near)`], [`${K('s1')} ${K('s2')} ${K('s3')} ${K('s4')}`, `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], [`${K('hp')} · ${K('mp')}`, 'healing draught · mana draught'], [K('food'), 'eat cooked food'], [K('ret'), 'Scroll of Return: a portal home and back'], [K('dodge'), 'dodge'], [K('talk'), 'talk to a villager'], [`${K('inv')} · ${K('tal')} · ${K('skl')} · ${K('map')}`, 'bag · talents · skills · world map'], [K('set'), 'settings, your save code, quality, your own keys'], ['Enter', 'chat'], [`${K('zout')} / ${K('zin')}`, 'zoom']];
+  const keys = t ? [['stick', 'walk'], ['map', 'tap the minimap to walk there'], ['tap', 'fight a monster, talk to a villager, work a spot, pick up loot'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['!', 'healing draught · blue ! mana'], ['♨', 'eat cooked food'], ['§', 'Scroll of Return: a portal home and back'], ['»', 'dodge'], ['☰', 'menu: bag ▣ · talents ✦ · skills ⚒ · help ? · wiki 📖 · world map ◎ · sound ♪ · settings ⚙'], ['bag', 'tap an item to see it, tap again to wear it, hold to sell it (rare and up: at a shop)']]
+    : [[`${K('up')}${K('left')}${K('down')}${K('right')} / click`, 'walk'], ['minimap', 'click it to walk there'], [`click / ${K('swing')}`, `fight (${K('swing')} swings at what is near)`], [`${K('s1')} ${K('s2')} ${K('s3')} ${K('s4')}`, `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], [`${K('hp')} · ${K('mp')}`, 'healing draught · mana draught'], [K('food'), 'eat cooked food'], [K('ret'), 'Scroll of Return: a portal home and back'], [K('dodge'), 'dodge'], [K('talk'), 'talk to a villager'], [`${K('inv')} · ${K('tal')} · ${K('skl')} · ${K('map')}`, 'bag · talents · skills · world map'], [K('set'), 'settings, your save code, quality, your own keys'], ['Enter', 'chat'], [`${K('zout')} / ${K('zin')}`, 'zoom']];
   return `<div class="sec">${t ? 'BUTTONS' : 'KEYS'}</div>${keys.map(([k, d]) => row(k, d)).join('')}<div class="sec">WHAT TO DO</div>` +
     row('fight', 'Monster camps outside the village; the further out, the stronger. Sheriff Thomas pays bounties.') + row('gear', 'Monsters drop gear and class sets; Armsmaster Godric sells sets of your class.') +
-    row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('Greywood', 'The road west leads through a gate to Greywood (monster level 10–20).') + row('save', 'Online, the realm keeps your hero. Your save code is under settings.');
+    row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('Greywood', 'The road west leads through a gate to Greywood (monster level 10–20).') + row('save', 'Online, the realm keeps your hero. Your save code is under settings.') + row('wiki', 'Areas, monsters, bosses and quests: the 📖 button, or the wiki link at the top of this panel.');
 }
 function toggleHelp(force) { const el = $('#help'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'help' : null); el.style.display = on ? 'block' : 'none'; if (on) $('#helplist').innerHTML = helpHTML(); }
 const TUT = [
@@ -2665,6 +2753,15 @@ const up = ev => { if (ev.button === 2) rightHeld = false; else mouseDown = fals
 addEventListener('blur', () => { rightHeld = false; mouseDown = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 document.querySelectorAll('#hotbar [data-a], #menu [data-a]').forEach(b => b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); if (b.dataset.a === 'menu') { $('#menu').classList.toggle('open'); return; } if (b.closest('#menu')) $('#menu').classList.remove('open'); ({ swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), dodge, hp: () => drink('hp'), mp: () => drink('mp'), food: eat, help: () => toggleHelp(), ret: readScroll, set: () => toggleSet(), inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), map: () => toggleMap(), mute: muteToggle })[b.dataset.a](); }));
+// click or tap the minimap: the hero walks to that spot (the keys, the stick or a click on the ground take over again)
+mmc.addEventListener('pointerdown', ev => {
+  ev.preventDefault(); ev.stopPropagation(); if (player.dead || travel.go) return;
+  const r = mmc.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const x = player.x + ((ev.clientX - r.left) / r.width * mmc.width - mmc.width / 2) / MMS, z = player.z + ((ev.clientY - r.top) / r.height * mmc.height - mmc.height / 2) / MMS;
+  chase = null; walkTo = null; channel = null; work = null; $('#pinv').style.display = 'none';
+  moveTarget = envDun ? { x, z } : { x: clamp(x, -EDGE, EDGE), z: clamp(z, -EDGE, EDGE) }; // dungeons lie far out (x 1000+); their walls hold you in
+});
+$('#wikibtn').addEventListener('click', () => $('#menu').classList.remove('open'));
 addEventListener('pointerdown', ev => { if (!ev.target.closest('#menu')) $('#menu').classList.remove('open'); }, { capture: true }); // the touch menu folds away on any other tap
 showKeys();
 
@@ -2746,9 +2843,11 @@ function update(dt) {
     if (held('left', 'ArrowLeft')) mx--; if (held('right', 'ArrowRight')) mx++;
     if (mx || mz) { moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
     if (rightHeld && cls === 'poach') basicShot(cursorDir());
-    if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
+    if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && !bare() && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
     else if (walkTo) { const dx = walkTo.x - player.x, dz = walkTo.z - player.z, d = Math.hypot(dx, dz); if (d > 2.4) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); if (walkTo.node) startWork(walkTo); else openNpc(walkTo); walkTo = null; } }
-    else if (moveTarget) { const dx = moveTarget.x - player.x, dz = moveTarget.z - player.z, d = Math.hypot(dx, dz); if (d < .2) moveTarget = null; else { mx = dx / d; mz = dz / d; } }
+    else if (moveTarget) { const T = moveTarget, dx = T.x - player.x, dz = T.z - player.z, d = Math.hypot(dx, dz); if (d < .2) moveTarget = null; else { mx = dx / d; mz = dz / d;
+      // stuck against a tree or a wall: stop instead of walking on the spot
+      if (!T.st || now - T.st > .8) { if (T.st && Math.hypot(player.x - T.sx, player.z - T.sz) < .4) moveTarget = null; else { T.st = now; T.sx = player.x; T.sz = player.z; } } } }
   }
   if (work) { if (player.dead || chase) work = null; else { mx = mz = 0; workTick(dt); } }
   if (channel) { mx = mz = 0; channel.t += dt; if (R() < dt * 40) { const a = R() * 6.28; emit(player.x + Math.cos(a) * 1.2, .2, player.z + Math.sin(a) * 1.2, { n: 1, color: [.5, .75, 1], size: 12, life: .8, speed: .2, vy: 2.5, drag: 0 }); } if (channel.t > 1.3) { finishScroll(); channel = null; } }
@@ -2758,24 +2857,32 @@ function update(dt) {
     if (L.t >= 1) { player.leap = null; landLeap(); }
   }
   if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
-  if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ; }
+  if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ;
+    if (cls === 'turf') for (const e of enemies) { // the shoulder push: shoves (no damage) whatever it runs into, once per dash
+      if (e.dead || e.rise < 1 || e.big || player.shoved.includes(e) || Math.hypot(e.x - player.x, e.z - player.z) > e.r + .9) continue;
+      player.shoved.push(e); e.kx += player.rollX * 3; e.kz += player.rollZ * 3; SFX.hit(); emit(e.x, .8, e.z, { n: 10, color: [.7, .65, .5], size: 12, life: .4, speed: 2 }); }
+    else if (cls === 'poach' && (player.trail += dt) > .06) { player.trail = 0; shade(); }
+    if (cls === 'turf' && R() < dt * 50) emit(player.x, .2, player.z, { n: 1, color: [.6, .55, .45], size: 14, life: .5, speed: 1, up: .3 }); }
+  shadeTick(dt);
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? 13 : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
+  const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
-  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead;
+  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead && !(now < (player.blinkT || 0));
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
-  hg.rotation.x = player.roll > 0 ? (1 - player.roll / .38) * Math.PI * 2 : 0; if (player.roll > 0) hg.position.y += Math.sin((1 - player.roll / .38) * Math.PI) * .4; if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
-  const sk = (now - player.swingT) / .3, ak = (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots
+  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
+  if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
+  const sk = (now - player.swingT) / .3, ak = bare() ? (now - (player.punchT || -9)) / .3 : (now - Math.max(player.swingT, player.shotT || -9)) / .3; // the hit follows the swing; the pose also follows shots (fists: only a real punch, not gathering or cooking)
   player.h.work = !!work;
-  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel ? .5 : 0);
+  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
   if (sk > .45 && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee), { x: dx / d * 2, z: dz / d * 2 }); }
-    for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
+    if (bare()) { for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.6 + e.r && (dx * fx + dz * fz) / (d || 1) > .4) { hurtEnemy(e, dmgRoll(FIST_DMG[0], FIST_DMG[1]), { x: dx / d * .8, z: dz / d * .8 }, 'Fist'); break; } } }
+    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee), { x: dx / d * 2, z: dz / d * 2 }); }
+    if (!bare()) for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
     player.x += fx * .25; player.z += fz * .25;
   }
   const town = inTown(player.x, player.z);
@@ -2917,7 +3024,7 @@ function update(dt) {
   pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = pGeo.attributes.size.needsUpdate = true;
   pMat.uniforms.scale.value = H * dpr * rScale / 30;
   // rings
-  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
+  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   updateOrbs(dt); updateRemains(dt); updateDrops(dt); nodeTick(); updateEshots(dt); flushLights();
   comboT -= dt; if (comboT <= 0 && combo) { combo = 0; }
   // camera
@@ -3071,7 +3178,8 @@ if (!fresh) log(`Welcome back, ${player.name}. Level ${lvl}, ${gold} gold.`, 'sy
 else log('Sheriff Thomas has work for you on the plaza (!), and Storyteller Sophia has a story to tell.', 'sys');
 let news = !fresh && tut >= TUT.length && !localStorage.getItem('pg.news.skills'); if (fresh || (tut >= TUT_SKILLS && !news)) newsSeen();
 const showNews = () => { if (!news) return; news = false; newsSeen(); setTimeout(() => { banner('NEW: SKILLS', `Gather, fish, cook, brew and forge · ${TOUCH() ? '☰ then ⚒' : `press ${K('skl')}`}`); log(`New in the realm: seven skills to level. Gather out in the wild, fish, cook at a fire, brew and forge in the village. ${TOUCH() ? 'Open ☰, then ⚒.' : `Press ${K('skl')}.`}`, 'sys'); }, 2500); };
-MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc); });
+MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.values()) if (P.gc && P.h && P.h.rig) dress(P.h, P.c, P.gc, P.wk, P.bare); });
 requestAnimationFrame(frame);
+loadIcons();
 startScreen();
-window.__v3 = { NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

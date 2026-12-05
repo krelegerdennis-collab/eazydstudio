@@ -24,7 +24,7 @@
   .pf .xpl{display:none;height:3px;background:#1a1a1a;margin-top:3px}.pf .xpl i{display:block;height:100%;background:#b89a4a}
   /* minimap */
   #mm{position:fixed;right:8px;top:8px;padding:3px;pointer-events:none}
-  #mm canvas{display:block;width:150px;height:110px;border:1px solid #333}
+  #mm canvas{display:block;width:150px;height:110px;border:1px solid #333;pointer-events:auto;cursor:crosshair;touch-action:none}
   #mm .mmi{display:flex;justify-content:space-between;font-size:9px;color:#aaa;margin-top:2px}
   #stats{position:fixed;right:170px;top:10px;color:#7f9f7f;font-size:10px;pointer-events:none;display:none}body.fps #stats{display:block}
   /* labels */
@@ -121,7 +121,8 @@
   .slot .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.25);pointer-events:none}
   .slot.empty .ic{color:#333;font-size:12px}
   #menu{position:fixed;right:8px;bottom:8px;display:flex;gap:3px}
-  #menu button{position:relative;width:30px;height:30px;color:#ccc;font:14px var(--mono);cursor:pointer;touch-action:manipulation}
+  #menu button,#menu a{position:relative;width:30px;height:30px;color:#ccc;font:14px var(--mono);cursor:pointer;touch-action:manipulation}
+  #menu a{display:block;text-align:center;line-height:30px;text-decoration:none;color:#ffd84a}
   #menu .hk{position:absolute;right:2px;bottom:0;font-size:8px;line-height:1;color:#6a6658}
   #menutog{display:none}#menutog.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
   #toast{position:fixed;left:50%;top:20%;transform:translateX(-50%);font:15px var(--mono);color:var(--amber);text-shadow:0 0 8px #000;pointer-events:none;opacity:0;transition:opacity .4s;text-align:center}
@@ -139,6 +140,14 @@
   .is.empty{cursor:default}.is:not(.empty):hover{border-color:#aaa}
   .is.r1{border-color:#2a4a8a;box-shadow:inset 0 0 8px rgba(90,138,255,.25)}.is.r2{border-color:#8a7420;box-shadow:inset 0 0 8px rgba(255,216,74,.25)}.is.r3{border-color:#a0561a;box-shadow:inset 0 0 10px rgba(255,138,32,.4)}
   .is .up{position:absolute;right:2px;top:0;color:#6ad04a;font-size:9px}
+  /* item icons (atlas icons/icons.png; game3d.js only uses them once the atlas has loaded) */
+  .ico{display:inline-block;flex:none;background-image:url(icons/icons.png);background-repeat:no-repeat;font-size:0;vertical-align:middle}
+  .is{min-width:0}.is .ico{width:min(38px,100%);height:auto;aspect-ratio:1}#bag .is .ico{width:min(31px,100%)}#npc .stash .is .ico{width:min(30px,100%)}
+  .is.r1 .ico{filter:drop-shadow(0 0 3px rgba(90,138,255,.85))}.is.r2 .ico{filter:drop-shadow(0 0 3px rgba(255,216,74,.8))}.is.r3 .ico{filter:drop-shadow(0 0 4px rgba(255,138,32,.95))}.is.r4 .ico{filter:drop-shadow(0 0 3px rgba(90,224,90,.8))}
+  #npc .row .g.ico,#skl .row .g.ico{width:30px;height:30px}.mat .ico.mg{width:20px;height:20px}#skl .mats{grid-template-columns:repeat(3,minmax(0,1fr))}.mat{min-width:0;hyphens:auto;overflow-wrap:anywhere}@media (max-width:360px){.mat .ico.mg{width:16px;height:16px}#skl .mats .mat{gap:3px;padding:3px 4px}}
+  .slot .ic.ico{inset:auto;left:50%;top:calc(50% + 4px);width:28px;height:28px;transform:translate(-50%,-50%)}
+  #lootmsg .lic{width:34px;height:34px;margin-right:8px;filter:drop-shadow(0 0 4px currentColor)}#lootmsg .lic+span{display:inline-block;max-width:calc(96vw - 42px);overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+  #tip .thd{display:flex;gap:8px;align-items:center;margin-bottom:2px}#tip .tic{width:40px;height:40px}#tip .thd .tt{margin-bottom:0}
   .is{-webkit-touch-callout:none}.is.hold::after{content:'';position:absolute;left:0;bottom:0;height:3px;background:#e8c060;animation:holdbar .65s linear forwards}@keyframes holdbar{from{width:0}to{width:100%}}
   #cstats div{display:flex;justify-content:space-between;padding:1px 0;border-bottom:1px dotted #222}#cstats span{color:#8a8678}#cstats b{font-weight:normal;color:#ddd}
   .jb{margin-top:6px;width:100%;background:#151515;border:1px solid var(--line);color:#bbb;font:10px var(--mono);padding:4px;cursor:pointer}
@@ -185,6 +194,8 @@
   #inv,#npc,#tal,#skl,#help,#set{background:rgba(6,6,6,.95);box-shadow:0 4px 24px rgba(0,0,0,.6)}
   body:has(#menu.open) #tut{visibility:hidden}
   body:has(#help[style*="block"],#tal[style*="block"],#skl[style*="block"],#set[style*="block"],#npc[style*="block"],#inv[style*="grid"]) #tut{visibility:hidden}
+  a.wiki{color:#ffd84a;border:1px solid #8a7430;background:#151208;padding:2px 8px;text-decoration:none;font:11px var(--mono)}a.wiki:hover{background:#2a220c}
+  #start .st-wiki{display:block;text-align:center;margin:6px 0 10px;padding:5px}
   #help .sec{color:#8a8678;letter-spacing:.1em;margin:8px 0 4px}#help .hr{display:flex;gap:10px;padding:2px 0;border-bottom:1px dotted #222}#help .hr b{min-width:96px;color:#ffd84a;font-weight:normal}#help .hr span{color:#c8c0a8}
   #skl .row{display:flex;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px dotted #2a2a2a}#skl .row .g{width:16px;text-align:center}#skl .row .nm{flex:1;color:#ddd}#skl .row small{display:block;color:#8a8678}
   #skl button.mat{font:inherit;text-align:left;cursor:pointer}#skl button.mat:hover:not([disabled]){border-color:#8a7a50}
@@ -206,7 +217,7 @@
     #xpt,.xpbar,.slot .k,#menu .hk{display:none}
     .pf .xpl{display:block}
     .slots{display:grid;gap:3px;grid-template-columns:46px 46px 46px 62px;grid-template-rows:32px 50px 50px;grid-template-areas:"hp mp fd rt" "s3 s4 dg sw" "s1 s2 dg sw"}
-    .slot{width:auto;height:auto}.slot .ic{inset:0;font-size:20px}
+    .slot{width:auto;height:auto}.slot .ic{inset:0;font-size:20px}.slot .ic.ico{top:50%;width:24px;height:24px}
     .slot[data-a=hp]{grid-area:hp}.slot[data-a=mp]{grid-area:mp}.slot[data-a=food]{grid-area:fd}.slot[data-a=ret]{grid-area:rt}
     .slot[data-a=s1]{grid-area:s1}.slot[data-a=s2]{grid-area:s2}.slot[data-a=s3]{grid-area:s3}.slot[data-a=s4]{grid-area:s4}
     .slot[data-a=dodge]{grid-area:dg}.slot[data-a=swing]{grid-area:sw;border-color:#8a7430;background:#151208}
@@ -214,8 +225,8 @@
     .slot[data-a=swing] .ic{font-size:32px}.slot[data-a=dodge] .ic{font-size:24px}
     .slot.locked em{bottom:2px}.slot.nofood{visibility:hidden}
     #menu{top:8px;bottom:auto;right:172px;flex-direction:column;gap:4px;z-index:8}
-    #menu button{width:38px;height:38px;font-size:16px}
-    #menutog{display:block}#menu button:not(#menutog){display:none}#menu.open button:not(#menutog){display:block}
+    #menu button,#menu a{width:38px;height:38px;font-size:16px}#menu a{line-height:38px}a.wiki{display:inline-block;padding:9px 12px;font-size:13px}
+    #menutog{display:block}#menu button:not(#menutog),#menu a{display:none}#menu.open button:not(#menutog),#menu.open a{display:block}
     #menu.open{display:grid;grid-template-columns:repeat(2,38px);direction:rtl}#menu button{direction:ltr}
     #joy{bottom:160px}
     #menu.open #menutog{color:#ffcf7a;border-color:#8a7430}
@@ -247,7 +258,7 @@
     .slots{grid-template-columns:40px 40px 40px 54px;grid-template-rows:30px 46px 46px}
     #chat{width:max(104px,calc(100% - 215px))}
     #joy{left:12px;width:104px;height:104px}
-    #menu.open{display:flex}#menu button{width:34px;height:34px;font-size:15px}
+    #menu.open{display:flex}#menu button,#menu a{width:34px;height:34px;font-size:15px}#menu a{line-height:34px}
   }
   /* ---- phone, on its side ---- */
   @media (pointer:coarse) and (max-height:500px) and (orientation:landscape){
@@ -267,7 +278,7 @@
 <div id="boot">WYVERN ME CRAZY<small>Pages to turn, monsters to slay…</small></div>
 <div id="party"></div>
 <div id="stats"></div>
-<div id="mm" class="box"><canvas width="300" height="220"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
+<div id="mm" class="box"><canvas width="300" height="220" title="Click to walk there"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
 <div id="quest" class="box"></div>
 <div id="buffs"></div>
 <div id="zone"></div>
@@ -285,7 +296,7 @@
 </div>
 <div id="tip" class="box"></div>
 <div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
-<div id="help" class="box"><div class="ih"><b>HELP</b><button data-a="close">✕</button></div><div id="helplist"></div></div>
+<div id="help" class="box"><div class="ih"><b>HELP</b><span><a class="wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Open the wiki</a> <button data-a="close">✕</button></span></div><div id="helplist"></div></div>
 <div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
 <div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
@@ -302,6 +313,7 @@
   <div class="sbox">
     <pre class="logo">W Y V E R N   M E   C R A Z Y</pre>
     <div class="tag">The king's Bestiary is torn open. Its beasts are loose in Millbrook.</div>
+    <a class="wiki st-wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Wiki: guide, areas and monsters</a>
     <button id="st-cont" class="big"></button>
     <div class="sec">NEW CHARACTER</div>
     <label class="nm">Name <input id="st-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
@@ -328,7 +340,7 @@
     <div class="slot" data-a="dodge"><span class="k">⇧</span><span class="ic" style="color:#9fd0ff">»</span><i class="cd"></i></div>
   </div>
 </div>
-<div id="menu"><button class="box" id="menutog" data-a="menu" title="Menu">☰</button><button class="box" id="invbtn" data-a="inv" title="Bag (I)"><span>▣</span><small class="hk"></small></button><button class="box" id="talbtn" data-a="tal" title="Talents (T)"><span>✦</span><small class="hk"></small></button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)"><span>⚒</span><small class="hk"></small></button><button class="box" id="helpbtn" data-a="help" title="Help (H)"><span>?</span><small class="hk"></small></button><button class="box" data-a="map" title="World map (M)"><span>◎</span><small class="hk"></small></button><button class="box" data-a="mute" title="Sound (K)"><span>♪</span><small class="hk"></small></button><button class="box" data-a="set" title="Settings (O)"><span>⚙</span><small class="hk"></small></button></div>
+<div id="menu"><button class="box" id="menutog" data-a="menu" title="Menu">☰</button><button class="box" id="invbtn" data-a="inv" title="Bag (I)"><span>▣</span><small class="hk"></small></button><button class="box" id="talbtn" data-a="tal" title="Talents (T)"><span>✦</span><small class="hk"></small></button><button class="box" id="sklbtn" data-a="skl" title="Skills (J)"><span>⚒</span><small class="hk"></small></button><button class="box" id="helpbtn" data-a="help" title="Help (H)"><span>?</span><small class="hk"></small></button><a class="box" id="wikibtn" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener" title="Wiki: guide, areas, monsters (opens a new tab)"><span>📖</span></a><button class="box" data-a="map" title="World map (M)"><span>◎</span><small class="hk"></small></button><button class="box" data-a="mute" title="Sound (K)"><span>♪</span><small class="hk"></small></button><button class="box" data-a="set" title="Settings (O)"><span>⚙</span><small class="hk"></small></button></div>
 <script type="module" src="game3d.js"></script>
 </body>
 </html>
