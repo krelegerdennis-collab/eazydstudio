@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-05T02:21:07Z",
+ "updated_utc": "2026-12-05T06:22:53Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 800.05,
- "value_at_last_round_usd": 777.25,
- "cash_pct": 83.3,
+ "value_usd": 786.06,
+ "value_at_last_round_usd": 767.59,
+ "cash_pct": 66.6,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -47,6 +47,10 @@
   [
    "2026-12-05T00:00:00Z",
    777.25
+  ],
+  [
+   "2026-12-05T04:00:00Z",
+   767.59
   ]
  ],
  "save_only": [
@@ -55,7 +59,7 @@
    1000.0
   ],
   [
-   "2026-12-05T02:21:07Z",
+   "2026-12-05T06:22:53Z",
    1000.0
   ]
  ],
@@ -67,11 +71,27 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-04T00:00:00Z",
    "entry_usd": 0.000297309881909807,
-   "price_usd": 0.00034964245090752296,
-   "pnl_pct": 17.6
+   "price_usd": 0.000346681041092606,
+   "pnl_pct": 16.61
+  },
+  {
+   "coin": "JUGGERNAUT",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-05T04:00:00Z",
+   "entry_usd": 0.00181345874307279,
+   "price_usd": 0.00177410656206765,
+   "pnl_pct": -2.17
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-05T04:00:00Z",
+   "coin": "JUGGERNAUT",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.00181345874307279
+  },
   {
    "time_utc": "2026-12-05T00:00:00Z",
    "coin": "NET",
@@ -252,14 +272,6 @@
    "side": "sell",
    "price_usd": 0.0007273176255304539,
    "pnl_pct": -13.89
-  },
-  {
-   "time_utc": "2026-12-03T16:00:00Z",
-   "coin": "POTATCHI",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": null,
-   "pnl_pct": null
   }
  ],
  "rule": {
@@ -306,8 +318,10 @@
   },
   "uniswap": {
    "name": "Uniswap",
-   "held": [],
-   "cash_pct": 33.3
+   "held": [
+    "JUGGERNAUT"
+   ],
+   "cash_pct": 16.7
   }
  },
  "notes": [
