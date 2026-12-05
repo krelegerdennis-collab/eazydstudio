@@ -2712,7 +2712,7 @@ mmc.addEventListener('pointerdown', ev => {
   const r = mmc.getBoundingClientRect(); if (!r.width || !r.height) return;
   const x = player.x + ((ev.clientX - r.left) / r.width * mmc.width - mmc.width / 2) / MMS, z = player.z + ((ev.clientY - r.top) / r.height * mmc.height - mmc.height / 2) / MMS;
   chase = null; walkTo = null; channel = null; work = null; $('#pinv').style.display = 'none';
-  moveTarget = { x: clamp(x, -EDGE, EDGE), z: clamp(z, -EDGE, EDGE) };
+  moveTarget = envDun ? { x, z } : { x: clamp(x, -EDGE, EDGE), z: clamp(z, -EDGE, EDGE) }; // dungeons lie far out (x 1000+); their walls hold you in
 });
 $('#wikibtn').addEventListener('click', () => $('#menu').classList.remove('open'));
 addEventListener('pointerdown', ev => { if (!ev.target.closest('#menu')) $('#menu').classList.remove('open'); }, { capture: true }); // the touch menu folds away on any other tap
