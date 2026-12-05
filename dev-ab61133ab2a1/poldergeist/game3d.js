@@ -634,12 +634,14 @@ function barrowDoor() {
   buildCrypt(DUN, TDUN.pal); DEXIT = DUN.exit;
 }
 // ---------- gates: where a road leaves the map, a gate leads on to the next area
-// Millbrook's own gates come from the world builder's network (tile 0_0); a gate only opens when the area behind it is published
-const GATES = ATILE ? (ATILE.gates || []).slice() : [
-  { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood', road: 'West Road' },
-  { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven South-West', road: 'North Road' },
-  { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West', road: 'East Road' },
-  { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East', road: 'South Road' }];
+// Millbrook's own gates come from the world builder's tile 0_0 (tiles/0_0/gates.json); if that file is missing or wrong, the built-in four stand
+// a gate only opens when the area behind it is published
+const gateOk = G => G && ['x', 'z', 'rot', 'tx', 'tz'].every(k => Number.isFinite(G[k])) && Math.abs(G.x) <= EDGE && Math.abs(G.z) <= EDGE && typeof G.to === 'string' && AREA_RE.test(G.to) && typeof G.n === 'string' && G.n.length > 0 && G.n.length <= 40;
+const GATES = ATILE ? (ATILE.gates || []).slice() : await fetch('./tiles/0_0/gates.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => j && Array.isArray(j.gates) && j.gates.length && j.gates.every(gateOk) ? j.gates.map(G => ({ x: G.x, z: G.z, rot: G.rot, to: G.to, tx: G.tx, tz: G.tz, n: G.n })) : null, () => null) || [
+  { x: -151.1, z: -37.4, rot: 1.571, to: '-1_0', tx: 147.6, tz: -33.2, n: 'Greywood' },
+  { x: 6.8, z: -152.5, rot: 0, to: '0_-1', tx: 5.3, tz: 149, n: 'Kingshaven' },
+  { x: 152.5, z: 15.4, rot: -1.571, to: '1_0', tx: -149, tz: 20.8, n: 'The Chalk Downs West' },
+  { x: -124.2, z: 152.5, rot: 3.142, to: '0_1', tx: -128.5, tz: -149, n: 'Greywood East' }];
 await Promise.all(GATES.map(async G => { G.open = G.to === '0_0' || await fetch(`./tiles/${G.to}/tile.json`, { method: 'HEAD' }).then(r => r.ok && /json/.test(r.headers.get('content-type') || ''), () => false); })); // a host that answers every path with a page must not open a gate
 for (const G of GATES) {
   const g = new THREE.Group(), st = lam(0x6a665c), wd = lam(0x3a2a1c), ax = Math.cos(G.rot), az = -Math.sin(G.rot);
@@ -3127,4 +3129,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, GATES, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
