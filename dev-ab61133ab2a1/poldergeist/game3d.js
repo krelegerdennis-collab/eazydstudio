@@ -856,6 +856,7 @@ function animate(h, speed, dt, attackK) {
   const baseArm = h.hunch ? -.9 : 0;
   h.armL.rotation.x = baseArm - s * .5;
   h.armR.rotation.x = attackK > 0 ? lerp(.7, -2.4, Math.sin(attackK * Math.PI)) : baseArm + s * .5;
+  if (h.bare) { const p = attackK > 0 ? Math.sin(Math.min(1, attackK / .8) * Math.PI) : 0; h.armR.rotation.x = -1.1 - (h.punchL ? 0 : p * .5) + s * .2; h.armL.rotation.x = -1.1 - (h.punchL ? p * .5 : 0) - s * .2; } // fists up, a straight punch
   h.hips.position.y = .95 + Math.abs(Math.cos(h.phase)) * .05 * Math.min(1, speed / 2);
   if (h.cape) h.cape.rotation.x = .12 + Math.min(1, speed / 3) * .55 + Math.sin(h.phase * 2) * .06;
 }
@@ -865,9 +866,9 @@ const GEAR_PAL = { // [main, trim] per tier
   herb: [[0x8a8a52, 0xd0c8a0], [0x7a9e8e, 0xe0eef0], [0x40184e, 0xffb040]],
   poach: [[0x7a5a3a, 0xb0a060], [0x56697c, 0xd0d8e0], [0x18181c, 0x50505e]],
 };
-function dress(h, c, code, wk) {
-  if (h.rig) return MD.dressRig(h, code, wk);
-  if (!h.parts || h.code === code + c) return; h.code = code + c;
+function dress(h, c, code, wk, bare) {
+  if (h.rig) return MD.dressRig(h, code, wk, bare);
+  if (!h.parts) return; h.bare = !!bare; if (h.code === code + c + !!bare) return; h.code = code + c + !!bare;
   const P = h.parts, tierOf = s => +(code || '')[RU.CSET_SLOTS.indexOf(s)] || 0;
   for (const m of h.extra || []) { m.parent && m.parent.remove(m); const k = h.mats.indexOf(m.material); if (k >= 0) h.mats.splice(k, 1); m.geometry.dispose(); m.material.dispose(); } h.extra = [];
   const tint = (mesh, col) => { if (!mesh) return; const m = mesh.material; if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(col ?? m.userData.c0); m.userData.base = m.color.clone().multiplyScalar(h.glow); m.emissive.copy(m.userData.base); };
@@ -894,7 +895,7 @@ function dress(h, c, code, wk) {
   // weapon: blade, staff tip or crossbow arc, bigger with the tier
   p = pal('weapon'); t = tierOf('weapon');
   if (P.blade) { const m = P.blade.material; if (m.isMeshBasicMaterial) { if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(p ? p[1] : m.userData.c0); } else tint(P.blade, p && p[1]); }
-  if (P.weapon) P.weapon.scale.setScalar([1, 1.05, 1.15, 1.3][t]);
+  if (P.weapon) { P.weapon.scale.setScalar([1, 1.05, 1.15, 1.3][t]); P.weapon.visible = !bare; }
   // off-hand: a shield or the lantern's colour (the Stroper has no off-hand set piece)
   p = pal('offhand'); t = tierOf('offhand');
   if (t && c === 'turf') { add(P.armL, new THREE.Mesh(new THREE.CylinderGeometry(.2 + t * .04, .2 + t * .04, .05, 12), Mx(p[0])), -.06, -.42, .02).rotation.z = Math.PI / 2; add(P.armL, new THREE.Mesh(new THREE.SphereGeometry(.06, 6, 5), Mx(p[1])), -.1, -.42, .02); }
@@ -1570,7 +1571,7 @@ function renderInv() {
   $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
-    ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
+    bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
     cls === 'poach' ? ['Crossbow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
@@ -1582,7 +1583,7 @@ function equip(i) {
   const old = gear[it.slot]; gear[it.slot] = it; bag[i] = old || null; srvAct({ a: 'equip', i });
   recalc(); renderInv(); save(); SFX.pickup(); log(`You equip ${it.name}.`, 'sys'); hideTip(); applyLook();
 }
-function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); }
+function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); if (s === 'weapon') toast('No weapon: you fight with your fists'); }
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
@@ -1596,7 +1597,7 @@ function hideTip() { $('#tip').style.display = 'none'; }
 function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else hideTip(); }
 // the hero's look follows the gear: legendary items tint the cape
 function applyLook() {
-  dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon));
+  dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon), !gear.weapon);
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
 }
@@ -2031,6 +2032,7 @@ const SFX = (() => {
     toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : vol; try { localStorage.setItem('pg.mute', muted ? '1' : '0'); } catch (e) {} return muted; },
     get muted() { return muted; },
     swing() { if (ok('sw', 60)) noise('bandpass', 900, 2600, 1.2, .16, .25); },
+    punch() { if (ok('sw', 60)) noise('bandpass', 700, 1500, 1.4, .09, .18); },
     hit(crit) { if (!ok('hit', 25)) return; tone('sine', crit ? 150 : 120, 45, .14, .6); noise('lowpass', 1800, 300, .7, .08, .35); if (crit) tone('square', 900, 1400, .08, .08, .01); },
     fire() { if (ok('fi', 50)) { noise('bandpass', 400, 1600, .8, .28, .3); tone('sawtooth', 220, 440, .2, .05); } },
     boom() { if (ok('bo', 40)) { noise('lowpass', 1400, 90, .6, .5, .55); tone('sine', 90, 35, .4, .5); } },
@@ -2137,9 +2139,11 @@ function hurtPlayer(d, src) {
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
 }
+const bare = () => !gear.weapon, FIST_DMG = [4, 7]; // no weapon: you fight with your fists (about a third of a weapon swing)
 function swing() {
-  if (player.dead || player.leap || now - player.swingT < (cls === 'poach' ? .34 : .45)) return;
-  player.swingT = now; player.swingHit = false; SFX.swing(); channel = null;
+  if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : cls === 'poach' ? .34 : .45)) return;
+  player.swingT = now; player.swingHit = false; channel = null;
+  if (bare()) { player.h.punchL = !player.h.punchL; SFX.punch(); } else SFX.swing();
 }
 // the dodge per class: the Man-at-Arms shoulders forward, the Poacher side-steps and leaves a shadow trail, the Alchemist blinks
 const DASH = { turf: { t: .34, spd: 13.2 }, poach: { t: .24, spd: 16 }, herb: { t: 0, spd: 0, far: 6 } };
@@ -2238,6 +2242,7 @@ function cursorDir() {
 }
 function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }); }
 function basicShot(dir) { work = null;
+  if (bare()) { if (!dir || player.dead || player.leap || channel || player.roll > 0) return false; player.face = Math.atan2(dir[0], dir[1]); swing(); return true; } // no crossbow: a punch
   if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
   player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
 }
@@ -2835,7 +2840,7 @@ function update(dt) {
     if (held('left', 'ArrowLeft')) mx--; if (held('right', 'ArrowRight')) mx++;
     if (mx || mz) { moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
     if (rightHeld && cls === 'poach') basicShot(cursorDir());
-    if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
+    if (chase) { if (chase.dead) chase = null; else { const dx = chase.x - player.x, dz = chase.z - player.z, d = Math.hypot(dx, dz); if (cls === 'poach' && !bare() && d > 1.5 + chase.r && d < 16) { player.face = Math.atan2(dx, dz); basicShot([dx / d, dz / d]); } else if (d > 1.5 + chase.r) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); swing(); } } }
     else if (walkTo) { const dx = walkTo.x - player.x, dz = walkTo.z - player.z, d = Math.hypot(dx, dz); if (d > 2.4) { mx = dx / d; mz = dz / d; } else { player.face = Math.atan2(dx, dz); if (walkTo.node) startWork(walkTo); else openNpc(walkTo); walkTo = null; } }
     else if (moveTarget) { const T = moveTarget, dx = T.x - player.x, dz = T.z - player.z, d = Math.hypot(dx, dz); if (d < .2) moveTarget = null; else { mx = dx / d; mz = dz / d;
       // stuck against a tree or a wall: stop instead of walking on the spot
@@ -2872,8 +2877,9 @@ function update(dt) {
   if (sk > .45 && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee), { x: dx / d * 2, z: dz / d * 2 }); }
-    for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
+    if (bare()) { for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.6 + e.r && (dx * fx + dz * fz) / (d || 1) > .4) { hurtEnemy(e, dmgRoll(FIST_DMG[0], FIST_DMG[1]), { x: dx / d * .8, z: dz / d * .8 }, 'Fist'); break; } } }
+    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 + e.r && (dx * fx + dz * fz) / (d || 1) > .2) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee), { x: dx / d * 2, z: dz / d * 2 }); }
+    if (!bare()) for (let k = -6; k <= 6; k++) { const a = player.face + k * .13, r = 1.5; emit(player.x + Math.sin(a) * r, 1.1 - Math.abs(k) * .03, player.z + Math.cos(a) * r, { n: 1, color: [1, .9, .7], size: 11, life: .18, speed: .3 }); }
     player.x += fx * .25; player.z += fz * .25;
   }
   const town = inTown(player.x, player.z);
