@@ -208,9 +208,9 @@
   .talent .tn{color:#e8dcc0}.talent .tn span{color:#ffd84a;margin-left:4px}.talent .td{color:#8a8678;margin-top:2px}
   .talent button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;padding:0!important}
   #talbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
-  #wmap{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
-  #wmap canvas{width:min(92vw,92vh);height:min(92vw,92vh);border:1px solid #555;image-rendering:pixelated}
-  #wmap .wh{position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#aaa;font-size:10px}
+  #wmap{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
+  #wmap canvas{width:min(92vw,86vh);height:min(92vw,86vh);border:1px solid #555;image-rendering:pixelated}
+  #wmap .wh{margin-top:6px;max-width:92vw;text-align:center;color:#aaa;font-size:10px}
   /* ---- touch screens (phones and tablets): an action cluster, a folding menu ---- */
   @media (pointer:coarse){
     #hotbar{left:auto;right:8px;bottom:8px;transform:none;padding:3px}
@@ -299,7 +299,7 @@
 <div id="help" class="box"><div class="ih"><b>HELP</b><span><a class="wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Open the wiki</a> <button data-a="close">✕</button></span></div><div id="helplist"></div></div>
 <div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
-<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
+<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click the map to walk there · click outside to close</div></div>
 <div id="chat" class="box">
   <div class="tabs"><b class="on">General</b><b id="onl">Offline</b></div>
   <div id="log"></div>

@@ -2007,7 +2007,7 @@ function zoneBanner(i) { SFX.zone(i); const Z = zoneInfo(i), el = $('#zone'); el
 const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
 const dmgs = [];
-function dmgText(x, y, z, txt, col, big) { const el = document.createElement('div'); el.className = 'dmg' + (big ? ' crit' : ''); el.textContent = txt; el.style.color = col || '#fff'; $('#labels').appendChild(el); dmgs.push({ el, x, y, z, t: 0, dx: (R() - .5) * 1.2 }); }
+function dmgText(x, y, z, txt, col, big) { const el = document.createElement('div'); el.className = 'dmg' + (big ? ' crit' : ''); el.textContent = txt; el.style.color = col || '#fff'; $('#labels').appendChild(el); dmgs.push({ el, x, y, z, t: 0, dx: (R() - .5) * 1.2, big }); }
 const lvCol = l => l - lvl >= 5 ? '#ff4a3a' : l - lvl >= 2 ? '#ffb040' : lvl - l >= 5 ? '#8a8a8a' : '#e8e8e8';
 
 // ---------- sound: everything synthesized with WebAudio, no sound files ----------
@@ -2177,7 +2177,7 @@ function hurtPlayer(d, src) {
   if (player.dead) return;
   if (now < player.iframe) { dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff'); return; }
   d = reduce(d); if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); } SFX.hurt(); buzz(40); channel = null;
-  player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .5 + d / 50); combo = 0;
+  player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .6 + d / 40); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
     player.dead = true; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
@@ -2190,16 +2190,16 @@ const bare = () => !gear.weapon, FIST_DMG = [4, 7];
 // dur: length of the blow (s), hit: when it lands (fraction of dur), cd: time before the next blow, step: lunge (m), dmg and kb: multiplier and knockback,
 // cone: how far to the side it still hits (dot product), arc and r: the swoosh (rad, m) and the reach
 const CHAIN = [
-  { style: 'turf', dur: .3, hit: .45, cd: .42, step: .25, dmg: 1, kb: 2, cone: .2, arc: 1, r: 2 },
-  { style: 'turfSweep', dur: .3, hit: .45, cd: .42, step: .3, dmg: 1.1, kb: 2.4, cone: -.3, arc: 2.6, r: 2.1 },
-  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: 1.6, kb: 4, cone: .2, arc: 1.5, r: 2.5, heavy: 1 }];
-const PLAIN = { style: null, dur: .3, hit: .45, step: .25, dmg: 1, kb: 2, cone: .2, arc: 1, r: 2 };
+  { style: 'turf', dur: .3, hit: .45, cd: .42, step: .25, dmg: 1, kb: 2.4, cone: .2, arc: 1, r: 2 },
+  { style: 'turfSweep', dur: .3, hit: .45, cd: .42, step: .3, dmg: 1.1, kb: 3, cone: -.3, arc: 2.6, r: 2.1 },
+  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: 1.6, kb: 5, cone: .2, arc: 1.5, r: 2.5, heavy: 1 }];
+const PLAIN = { style: null, dur: .3, hit: .45, step: .25, dmg: 1, kb: 2.3, cone: .2, arc: 1, r: 2 };
 function plainSwing() { player.blow = null; player.swingDur = .3; player.h.style = null; } // gathering, cooking and skills use the plain pose
 function swing() {
   if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : (player.blow && player.blow.cd) || (cls === 'poach' ? .34 : .45))) return;
   const chain = cls === 'turf' && !bare(); player.chain = chain && player.blow && player.blow.style && now - player.swingT < .9 ? (player.chain + 1) % 3 : 0;
   player.blow = chain ? CHAIN[player.chain] : PLAIN; player.swingDur = player.blow.dur; player.h.style = player.blow.style;
-  player.swingT = now; player.swingHit = false; channel = null;
+  player.swingT = now; player.swingHit = false; channel = null; player.atkN = (player.atkN || 0) + 1; // atkN: peers start the blow once per attack
   if (bare()) { player.h.punchL = !player.h.punchL; player.punchT = now; SFX.punch(); } else SFX.swing();
 }
 // a melee swoosh: a flat crescent around the hero along the blow that fades fast (it reads well from the camera above)
@@ -2221,7 +2221,10 @@ function heavyFx(fx, fz) {
 const pend = [];
 const later = (t, fn) => pend.push({ at: now + t, fn });
 function pendTick() { for (let i = pend.length - 1; i >= 0; i--) if (now >= pend[i].at) { const P = pend.splice(i, 1)[0]; if (!player.dead) P.fn(); } }
-function castPose(style, dur) { player.shotT = now; player.shotDur = dur; player.h.style = style; } // the Alchemist's cast poses (models.js STYLE)
+// the lunge stops at an enemy in front instead of stepping into its body
+function lungeBlocked() { const fx = Math.sin(player.face), fz = Math.cos(player.face);
+  return enemies.some(e => { if (e.dead) return false; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); return d < (e.r || .6) + .7 && dx * fx + dz * fz > d * .3; }); }
+function castPose(style, dur) { player.atkN = (player.atkN || 0) + 1; player.shotT = now; player.shotDur = dur; player.h.style = style; } // the Alchemist's cast poses (models.js STYLE)
 function chargeFx(k) { const fx = Math.sin(player.face), fz = Math.cos(player.face); emit(player.x + fx * .4, 1.9, player.z + fz * .4, { n: Math.round(14 * k), color: [1, .8, .35], size: 12, life: .25, speed: 1.6 }); }
 // the dodge per class: the Man-at-Arms shoulders forward, the Poacher side-steps and leaves a shadow trail, the Alchemist blinks
 const DASH = { turf: { t: .34, spd: 13.2 }, poach: { t: .24, spd: 16 }, herb: { t: 0, spd: 0, far: 6 } };
@@ -2329,7 +2332,7 @@ function basicShot(dir) { work = null;
 }
 function shot() {
   if (player.dead || now < (player.cd.shot || 0) || player.mp < 4) return;
-  player.cd.shot = now + .35; player.mp -= 4; channel = null; player.shotT = now;
+  player.cd.shot = now + .35; player.mp -= 4; channel = null; player.shotT = now; player.atkN = (player.atkN || 0) + 1;
   const t = aimEnemy || (aimXY ? null : nearestEnemy(18)), cd = t ? null : cursorDir();
   if (cd) arrowDir(cd[0], cd[1]); else fireArrow(t); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1);
   if (R() < rank('twin') * .12) setTimeout(() => fireArrow(nearestEnemy(18, t) || t), 120);
@@ -2643,7 +2646,7 @@ function netMsg(t, raw) {
     P = { id, c, h, label, bub: label.firstChild, x: d.x, z: d.z, f: 0, bubT: 0 }; NET.peers.set(id, P); h.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
-  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a) P.h.punchL = d.a === 2; P.atk = d.a ? now : P.atk || -9; P.dead = !!d.d; // a: 1 = attack (right fist), 2 = left fist; older clients only check that a is set
+  P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a) P.h.punchL = d.a === 2; if (d.a && (d.q === undefined || d.q !== P.q)) { P.atk = now; P.q = d.q; P.akD = fin(d.k, 1) ? Math.min(.8, Math.max(.2, d.k)) : .4; P.h.style = typeof d.y === 'string' && Object.hasOwn(MD.STYLE, d.y) ? d.y : null; } P.atk = P.atk || -9; P.dead = !!d.d; // a: 1 = attack (right fist), 2 = left fist; older clients only check that a is set
   P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : ''; P.bare = d.b === 1; // b: no weapon (fists); older clients never send it
   if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk, P.bare); }
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
@@ -2658,7 +2661,7 @@ function netTick(dt) {
     const sp = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3), g = P.h.g;
     g.position.set(P.x, Math.max(heightAt(P.x, P.z), inDun(P.x) ? 0 : WL - .35), P.z); g.rotation.y = lerpAngle(g.rotation.y, P.tf, Math.min(1, dt * 10));
     g.rotation.z = P.dead ? Math.PI / 2 : 0;
-    const ak = now - P.atk < .4 ? (now - P.atk) / .4 : 0; P.h.far = Math.hypot(P.x - player.x, P.z - player.z) > 30; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak);
+    const pd = P.akD || .4, ak = now - P.atk < pd ? (now - P.atk) / pd : 0; if (!ak && P.h.style) P.h.style = null; P.h.far = Math.hypot(P.x - player.x, P.z - player.z) > 30; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak);
     const pr = project(P.x, 3.4, P.z), dd = Math.hypot(P.x - player.x, P.z - player.z);
     P.label.style.left = pr.x + 'px'; P.label.style.top = pr.y + 'px'; P.label.style.display = pr.vis && dd < 45 ? '' : 'none';
     P.bub.style.display = now < P.bubT ? '' : 'none'; P.label.lastChild.firstChild.style.width = P.hp * 100 + '%';
@@ -2666,8 +2669,9 @@ function netTick(dt) {
   if (!NET.up) return;
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
-    const moving = player.moving || now - player.swingT < .4; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1 }));
+    const moving = player.moving || now - Math.max(player.swingT, player.shotT || -9) < .4, atkOn = now - Math.max(player.swingT, player.shotT || -9) < .5; NET.sendT = moving ? .2 : 1.5;
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1,
+      y: atkOn && player.h.style || undefined, k: atkOn ? +((player.swingT >= (player.shotT || -9) ? player.swingDur : player.shotDur) || .3).toFixed(2) : undefined, q: atkOn ? (player.atkN || 0) % 100 : undefined })); // y/k/q: blow or cast pose, its length, attack number
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
   }
@@ -2955,9 +2959,10 @@ function update(dt) {
   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const B = player.blow || PLAIN, sk = (now - player.swingT) / (player.swingDur || .3), swingLast = player.swingT >= (player.shotT || -9);
   const ak = bare() ? (now - (player.punchT || -9)) / .3 : swingLast ? sk : (now - player.shotT) / (player.shotDur || .3); // the pose follows the last swing or cast (fists: only a real punch, not gathering or cooking)
+  if (!(ak >= 0 && ak < 1)) player.h.style = null; // a finished blow or cast leaves no pose behind (channelling uses the class pose)
   player.h.work = !!work;
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
-  if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
+  if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead && !lungeBlocked()) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
   if (sk > B.hit && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
@@ -3197,7 +3202,7 @@ function frame() {
   now += dt;
   frames++; if (t - fpsT > 500) { fps = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; autoQuality(); }
   update(dt);
-  for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
+  for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn && !envDun) renderReflection();
   renderer.setRenderTarget(null); renderer.render(scene, camera);
   hud();
@@ -3244,7 +3249,13 @@ function frame() {
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
   $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.a === 'allm') { renderSkl.all = !renderSkl.all; renderSkl(); } else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
   $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); });
-  $('#wmap').addEventListener('pointerdown', ev => { ev.stopPropagation(); toggleMap(false); });
+  $('#wmap').addEventListener('pointerdown', ev => { ev.stopPropagation(); // a click on the map walks the hero there (outside: just close)
+    const r = wmc.getBoundingClientRect();
+    if (ev.target === wmc && r.width && !envDun && !player.dead && !travel.go) {
+      const x = (ev.clientX - r.left) / r.width * SIZE - HALF, z = (ev.clientY - r.top) / r.height * SIZE - HALF;
+      chase = null; walkTo = null; channel = null; work = null; moveTarget = { x: clamp(x, -EDGE, EDGE), z: clamp(z, -EDGE, EDGE) };
+    }
+    toggleMap(false); });
 }
 const fresh = !load();
 buildHero(cls);
