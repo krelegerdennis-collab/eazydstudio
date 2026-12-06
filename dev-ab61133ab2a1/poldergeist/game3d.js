@@ -925,10 +925,10 @@ const CLASSES = {
     look: { skin: 0xd0a890, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, shoulder: 0x5a6a3a, sleeve: 0x3a4a2a, legs: 0x2a2a20, cape: 0x4a3a5a, staff: true, lantern: true, glow: .35, scale: 1.4 },
     skills: [{ id: 'bolt', n: 'Colourburst', ic: '*', col: '#ffb040', mp: 6, cd: .5 }, { id: 'nova', n: 'Blaze', ic: 'O', col: '#ff7a3a', mp: 20, cd: 3 }, { id: 'heal', n: 'Golden Balm', ic: '+', col: '#8fe08f', mp: 25, cd: 8, lv: 6 }, { id: 'wisp', n: 'Glimmer', ic: '°', col: '#cfffe8', mp: 30, cd: 14, lv: 12 }],
     start: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } } },
-  poach: { n: 'Poacher', d: 'Poacher. A swift crossbow and a stealthy approach: deadly critical hits from the shadows.', hp: [95, 13], mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
+  poach: { n: 'Poacher', d: 'Poacher. A swift bow and a stealthy approach: deadly critical hits from the shadows.', hp: [95, 13], mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
     look: { skin: 0xc8a080, coat: 0x2e3a26, coat2: 0x26301e, hood: 0x22301e, shoulder: 0x4a4030, sleeve: 0x3a3020, legs: 0x2a2418, cape: 0x3a4a2a, skirt: false, bow: true, lantern: true, glow: .35, scale: 1.4 },
     skills: [{ id: 'shot', n: 'Crossbow Bolt', ic: '-', col: '#d8d8c0', mp: 4, cd: .35 }, { id: 'volley', n: 'Hail of Bolts', ic: '%', col: '#d8c890', mp: 14, cd: 2.5 }, { id: 'trap', n: 'Hunter\'s Trap', ic: 'x', col: '#c8c8b0', mp: 12, cd: 6, lv: 6 }, { id: 'rain', n: 'Rain of Arrows', ic: '\'', col: '#e8e0b0', mp: 28, cd: 10, lv: 12 }],
-    start: { name: 'Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } },
+    start: { name: 'Shortbow', g: '}', stats: { dmg: 2, crit: 2 } } },
 };
 let cls = 'turf';
 // 3D heroes (models.js) where a class has a model, blocky ones otherwise; 'simple' turns models off
@@ -1615,7 +1615,7 @@ function renderInv() {
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
-    cls === 'poach' ? ['Crossbow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
+    cls === 'poach' ? ['Bow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
