@@ -1,0 +1,316 @@
+// Procedural audio for Tiny World Builder: Outbreak. Web Audio only, no samples.
+// Everything fails silently when Web Audio is unavailable.
+
+const MAX_VOICES = 24;
+const LOW_PRIO_CUTOFF = 16;           // above this many voices, low-priority sounds are dropped
+const MAX_DIST = 40;                  // silent beyond this (world units)
+const LOW_PRIO = new Set(['shootFar', 'splash', 'objHit', 'uiHover', 'speech', 'hit']);
+// minimum seconds between two plays of the same name (anti-stacking)
+const MIN_GAP = {
+  shoot: 0.07, shootFar: 0.04, hit: 0.05, hurt: 0.1, ko: 0.06, cocoon: 0.08, split: 0.1,
+  splash: 0.05, objHit: 0.035, objDestroyed: 0.08, jump: 0.08, dash: 0.12, speech: 0.2, uiHover: 0.06, uiClick: 0.04,
+  lastStand: 1.0,
+};
+const DEFAULT_GAP = 0.03;
+// per-weapon (team index) min gap between shots: [near, far]. Shotgun gap dedupes the 5-6 pellet events of one shot.
+const WEAPON_GAP = [[0.1, 0.06], [0.2, 0.1], [0.04, 0.03], [0.14, 0.12], [0.03, 0.04]];
+
+export function createAudio() {
+  let ctx = null, master = null, bus = null, failed = false;
+  let volume = 0.8, muted = false;
+  let whiteBuf = null, pinkBuf = null;
+  let voices = [];
+  const lastPlay = Object.create(null);
+  let listener = null;
+  let dropped = 0, played = 0;
+
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function init() {
+    if (ctx || failed) return;
+    try {
+      const AC = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);
+      if (!AC) { failed = true; return; }
+      ctx = new AC({ latencyHint: 'interactive' });
+      // bus -> compressor -> soft clip -> master -> out
+      bus = ctx.createGain();
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 12;
+      comp.attack.value = 0.003; comp.release.value = 0.2;
+      const shaper = ctx.createWaveShaper();
+      const n = 1024, curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * 1.2) / Math.tanh(1.2); }
+      shaper.curve = curve;
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : volume;
+      bus.connect(comp); comp.connect(shaper); shaper.connect(master); master.connect(ctx.destination);
+      // noise buffers, built once
+      const len = ctx.sampleRate | 0;
+      whiteBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      pinkBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const w = whiteBuf.getChannelData(0), p = pinkBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const x = Math.random() * 2 - 1; w[i] = x;
+        b0 = 0.99765 * b0 + x * 0.099046; b1 = 0.963 * b1 + x * 0.2965164; b2 = 0.57 * b2 + x * 1.0526913;
+        p[i] = (b0 + b1 + b2 + x * 0.1848) * 0.25;
+      }
+    } catch (e) { failed = true; ctx = null; }
+  }
+
+  function unlock() {
+    try {
+      init();
+      if (ctx && ctx.state !== 'running') { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
+    } catch (e) { /* silent */ }
+  }
+
+  function applyMaster() {
+    if (!master) return;
+    try { master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.015); } catch (e) {}
+  }
+  function setVolume(v) { volume = Math.max(0, Math.min(1, +v || 0)); applyMaster(); }
+  function setMuted(m) { muted = !!m; applyMaster(); }
+  function setListener(l) { listener = l || null; } // reserved; dist/pan are supplied by the caller
+
+  // ---- voice helpers -------------------------------------------------------
+  function mkVoice(t, p, out) { return { t, p, out, srcs: [], end: t, nodes: [] }; }
+
+  function env(g, t0, dur, peak, atk) {
+    atk = Math.min(atk, dur * 0.5);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(Math.max(peak, 0.0002), t0 + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  }
+
+  // oscillator with pitch glide, envelope, optional filter / vibrato
+  function osc(v, type, f0, f1, t0, dur, peak, o = {}) {
+    const p = v.p, o1 = ctx.createOscillator(), g = ctx.createGain();
+    o1.type = type;
+    o1.frequency.setValueAtTime(f0 * p, t0);
+    if (f1 && f1 !== f0) o1.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * p), t0 + dur);
+    env(g, t0, dur, peak, o.atk === undefined ? 0.004 : o.atk);
+    let tail = o1;
+    if (o.lp || o.bp) {
+      const f = ctx.createBiquadFilter(); f.type = o.lp ? 'lowpass' : 'bandpass';
+      f.frequency.value = (o.lp || o.bp) * p; f.Q.value = o.q || 0.7;
+      tail.connect(f); tail = f; v.nodes.push(f);
+    }
+    tail.connect(g); g.connect(v.out);
+    if (o.vib) {
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1] * p;
+      l.connect(lg); lg.connect(o1.frequency); l.start(t0); l.stop(t0 + dur + 0.05); v.srcs.push(l);
+    }
+    o1.start(t0); o1.stop(t0 + dur + 0.05); v.srcs.push(o1); v.nodes.push(g);
+    v.end = Math.max(v.end, t0 + dur + 0.05);
+  }
+
+  // filtered noise burst with filter sweep
+  function noise(v, t0, dur, peak, ftype, fa, fb, q = 1, pink = false) {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = pink ? pinkBuf : whiteBuf; s.loop = true;
+    f.type = ftype; f.Q.value = q;
+    f.frequency.setValueAtTime(fa, t0);
+    if (fb && fb !== fa) f.frequency.exponentialRampToValueAtTime(fb, t0 + dur);
+    env(g, t0, dur, peak, Math.min(0.01, dur * 0.3));
+    s.connect(f); f.connect(g); g.connect(v.out);
+    s.start(t0, Math.random() * 0.8, dur + 0.05); v.srcs.push(s); v.nodes.push(f, g);
+    v.end = Math.max(v.end, t0 + dur + 0.05);
+  }
+
+  // ---- weapon shot sounds, indexed by team/weapon (0 spore, 1 ice, 2 fire, 3 scrap, 4 buzz)
+  const W = [
+    (v, t) => { // spore thrower: wet plop / thwump
+      const r = rnd(0.93, 1.08);
+      osc(v, 'sine', 230 * r, 85, t, 0.17, 0.42);
+      osc(v, 'sine', 380 * r, 760 * r, t + 0.03, 0.07, 0.18);
+      noise(v, t, 0.1, 0.12, 'lowpass', 1100, 300, 0.8, true);
+    },
+    (v, t) => { // ice gun: clear crystal tsjing
+      const r = rnd(0.97, 1.04);
+      osc(v, 'sine', 2637 * r, 2637 * r, t, 0.3, 0.2, { atk: 0.002 });
+      osc(v, 'sine', 3951 * r, 3900 * r, t, 0.22, 0.13, { atk: 0.002 });
+      osc(v, 'triangle', 5300 * r, 5300 * r, t, 0.12, 0.05, { atk: 0.002 });
+      noise(v, t, 0.02, 0.1, 'highpass', 6000, 6000);
+    },
+    (v, t) => { // fire burst: one crackly fwip (call once per shot)
+      const r = rnd(0.9, 1.15);
+      noise(v, t, 0.06, 0.6, 'bandpass', 3200 * r, 1100, 1.2);
+      osc(v, 'sawtooth', 950 * r, 300, t, 0.06, 0.2, { lp: 3000 });
+      noise(v, t + 0.01, 0.015, 0.25, 'highpass', 5000, 5000);
+    },
+    (v, t) => { // scrap shotgun: raw metal krrak
+      const r = rnd(0.92, 1.1);
+      noise(v, t, 0.1, 0.45, 'bandpass', 1900 * r, 550, 0.9);
+      noise(v, t, 0.03, 0.25, 'highpass', 3500, 3500);
+      osc(v, 'square', 190 * r, 80, t, 0.09, 0.2, { lp: 900 });
+      osc(v, 'sine', 1150 * r, 900, t + 0.01, 0.12, 0.06);
+    },
+    (v, t) => { // buzzer: short insect bzzt
+      const r = rnd(0.95, 1.1);
+      osc(v, 'sawtooth', 1800 * r, 2300 * r, t, 0.05, 0.4, { bp: 2600, q: 2, vib: [70, 250] });
+      osc(v, 'square', 900 * r, 1100 * r, t, 0.04, 0.1, { lp: 3000 });
+    },
+  ];
+
+  // ---- sound definitions: (v, t, opts) -------------------------------------
+  const S = {
+    splash(v, t) {
+      noise(v, t, 0.12, 0.2, 'bandpass', 1300, 450, 1.2, true);
+      osc(v, 'sine', 480, 1100, t, 0.06, 0.2);
+    },
+    shoot(v, t, o) {
+      if (o && W[o.weapon]) return W[o.weapon](v, t);
+      const r = rnd(0.93, 1.08);
+      osc(v, 'square', 1500 * r, 480 * r, t, 0.11, 0.16, { lp: 5000 });
+      osc(v, 'sine', 320 * r, 110, t, 0.12, 0.3);
+      noise(v, t, 0.025, 0.12, 'highpass', 4000, 4000);
+    },
+    shootFar(v, t, o) {
+      if (o && W[o.weapon]) return W[o.weapon](v, t);
+      const r = rnd(0.85, 1.15);
+      osc(v, 'sawtooth', 900 * r, 380 * r, t, 0.09, 0.09, { lp: 1800 });
+      osc(v, 'sine', 250 * r, 100, t, 0.09, 0.12);
+    },
+    hit(v, t) {
+      osc(v, 'square', 2400, 1900, t, 0.04, 0.16, { lp: 6000 });
+      osc(v, 'sine', 3600, 3000, t, 0.05, 0.12);
+      noise(v, t, 0.02, 0.1, 'highpass', 5000, 5000);
+    },
+    hurt(v, t) {
+      osc(v, 'sine', 170, 55, t, 0.2, 0.55);
+      osc(v, 'triangle', 300, 90, t, 0.1, 0.18, { lp: 900 });
+      noise(v, t, 0.1, 0.2, 'lowpass', 500, 150, 0.8, true);
+    },
+    ko(v, t) {
+      osc(v, 'sine', 720, 180, t, 0.2, 0.4);
+      osc(v, 'sine', 260, 650, t + 0.12, 0.1, 0.25);
+      noise(v, t, 0.08, 0.1, 'bandpass', 900, 300, 2, true);
+    },
+    cocoon(v, t) {
+      osc(v, 'sine', 210, 170, t, 0.45, 0.32, { atk: 0.05, vib: [14, 40] });
+      osc(v, 'triangle', 420, 340, t, 0.4, 0.1, { atk: 0.05, vib: [14, 70], lp: 1200 });
+    },
+    split(v, t) {
+      [0, 0.09, 0.18].forEach((d, i) => osc(v, 'sine', 180 + i * 40, 520 + i * 90, t + d, 0.11, 0.3));
+      [880, 1175, 1568, 2093].forEach((f, i) => osc(v, 'triangle', f, f * 1.01, t + 0.16 + i * 0.06, 0.2, 0.1));
+      noise(v, t + 0.05, 0.25, 0.05, 'bandpass', 1500, 3500, 3, true);
+    },
+    rescued(v, t) {
+      osc(v, 'sine', 300, 950, t, 0.07, 0.35);
+      osc(v, 'triangle', 988, 988, t + 0.08, 0.45, 0.2);
+      osc(v, 'triangle', 1480, 1480, t + 0.17, 0.55, 0.18);
+      osc(v, 'sine', 1976, 1976, t + 0.17, 0.5, 0.06);
+    },
+    lastStand(v, t) {   // shield up: low swell + rising fifth stab
+      osc(v, 'sawtooth', 110, 220, t, 0.5, 0.18, { lp: 900, atk: 0.04 });
+      osc(v, 'square', 440, 440, t + 0.06, 0.16, 0.08, { lp: 2200 });
+      osc(v, 'square', 660, 660, t + 0.2, 0.4, 0.09, { lp: 2400 });
+      osc(v, 'sine', 1320, 1320, t + 0.2, 0.45, 0.08, { vib: [9, 18] });
+    },
+    converted(v, t) {
+      osc(v, 'sawtooth', 900, 180, t, 0.65, 0.2, { lp: 1600, vib: [16, 70], atk: 0.02 });
+      osc(v, 'sine', 450, 90, t, 0.65, 0.25, { vib: [16, 30] });
+    },
+    objHit(v, t) {
+      const k = rnd(0.9, 1.15);
+      noise(v, t, 0.06, 0.35, 'bandpass', 700 * k, 350 * k, 2.5);
+      osc(v, 'sine', 200 * k, 95, t, 0.09, 0.35);
+    },
+    objDestroyed(v, t) {
+      noise(v, t, 0.6, 0.5, 'lowpass', 3200, 250, 0.8);
+      osc(v, 'sine', 100, 38, t, 0.45, 0.6);
+      for (let i = 0; i < 5; i++) noise(v, t + 0.06 + i * rnd(0.05, 0.09), 0.04, 0.2, 'bandpass', rnd(600, 2200), 400, 3);
+    },
+    jump(v, t) { osc(v, 'sine', 230, 620, t, 0.16, 0.3, { vib: [22, 25] }); osc(v, 'triangle', 460, 1100, t, 0.12, 0.06); },
+    dash(v, t) { noise(v, t, 0.28, 0.35, 'bandpass', 350, 3200, 1.4, true); },
+    countdown(v, t) { osc(v, 'sine', 660, 660, t, 0.18, 0.35, { atk: 0.01 }); osc(v, 'square', 660, 660, t, 0.15, 0.05, { lp: 1800 }); },
+    go(v, t) { osc(v, 'sine', 990, 990, t, 0.4, 0.38, { atk: 0.01 }); osc(v, 'square', 990, 990, t, 0.3, 0.06, { lp: 2500 }); osc(v, 'sine', 1980, 1980, t, 0.3, 0.1); },
+    win(v, t) {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        const d = i * 0.13, last = i === 3, L = last ? 0.55 : 0.2;
+        osc(v, 'triangle', f, f, t + d, L, 0.28); osc(v, 'square', f, f, t + d, L, 0.05, { lp: 2500 });
+      });
+      osc(v, 'sine', 1568, 1568, t + 0.39, 0.5, 0.08);
+    },
+    lose(v, t) {
+      [440, 392, 349.23, 261.63].forEach((f, i) => {
+        const d = i * 0.2, L = i === 3 ? 0.7 : 0.25;
+        osc(v, 'sawtooth', f, f * 0.97, t + d, L, 0.16, { lp: 1200 }); osc(v, 'sine', f / 2, f / 2, t + d, L, 0.2);
+      });
+    },
+    uiClick(v, t) { osc(v, 'sine', 1300, 800, t, 0.05, 0.2); osc(v, 'triangle', 2600, 1600, t, 0.03, 0.05); },
+    uiHover(v, t) { osc(v, 'sine', 1900, 1900, t, 0.025, 0.05); },
+    speech(v, t) {
+      let d = 0;
+      const n = 4 + ((Math.random() * 3) | 0);
+      for (let i = 0; i < n; i++) {
+        const L = rnd(0.05, 0.09), f = rnd(180, 340), fm = rnd(500, 1800);
+        osc(v, 'sawtooth', f, f * rnd(0.8, 1.3), t + d, L, 0.22, { bp: fm, q: 6, atk: 0.008 });
+        d += L + rnd(0.01, 0.04);
+      }
+    },
+  };
+
+  // ---- play ----------------------------------------------------------------
+  function killVoice(v) {
+    try {
+      v.out.gain.cancelScheduledValues(ctx.currentTime);
+      v.out.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+      const stopAt = ctx.currentTime + 0.06;
+      for (const s of v.srcs) { try { s.stop(stopAt); } catch (e) {} }
+    } catch (e) {}
+  }
+
+  function play(name, opts = {}) {
+    const { pan = 0, dist = 0, pitch = 1, gain = 1, weapon, id } = opts;
+    if (muted || failed) return;
+    try {
+      const def = S[name];
+      if (!def) return;
+      if (!ctx) return;                      // not unlocked yet
+      if (ctx.state !== 'running') { ctx.resume && ctx.resume().catch(() => {}); if (ctx.state !== 'running') return; }
+      if (!(dist < MAX_DIST)) return;
+      const now = ctx.currentTime;
+      const isShot = (name === 'shoot' || name === 'shootFar') && W[weapon];
+      let gap = MIN_GAP[name] === undefined ? DEFAULT_GAP : MIN_GAP[name];
+      if (isShot) gap = WEAPON_GAP[weapon][name === 'shoot' ? 0 : 1];
+      // key: per name (+weapon, +shooter id when given, so pellets of one shot dedupe per shooter)
+      const key = isShot ? name + weapon + (id !== undefined ? '#' + id : '') : name;
+      if (lastPlay[key] !== undefined && now - lastPlay[key] < gap) { dropped++; return; }
+      voices = voices.filter(v => v.end > now);
+      if (voices.length >= LOW_PRIO_CUTOFF && LOW_PRIO.has(name)) { dropped++; return; }
+      lastPlay[key] = now;
+      while (voices.length >= MAX_VOICES) killVoice(voices.shift());   // steal oldest
+
+      const q = Math.max(0, 1 - dist / MAX_DIST);
+      const att = (1 / (1 + dist * 0.12)) * q;              // smooth to silence at MAX_DIST
+      const out = ctx.createGain();
+      out.gain.value = Math.max(0, gain) * att;
+      let head = out;
+      if (ctx.createStereoPanner) {
+        const sp = ctx.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, +pan || 0));
+        out.connect(sp); head = sp;
+      }
+      if (isShot && name === 'shootFar') { // distant shots: duller
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+        head.connect(lp); head = lp; out.gain.value *= 0.6;
+      }
+      head.connect(bus);
+      const v = mkVoice(now + 0.005, Math.max(0.1, +pitch || 1), out);
+      def(v, v.t, opts);
+      voices.push(v); played++;
+      setTimeout(() => { try { out.disconnect(); head.disconnect(); } catch (e) {} }, Math.max(100, (v.end - now) * 1000 + 150));
+    } catch (e) { /* never throw into the game loop */ }
+  }
+
+  return {
+    unlock, setVolume, setMuted, play, setListener,
+    get muted() { return muted; },
+    get volume() { return volume; },
+    names: Object.keys(S),
+    get state() { return ctx ? ctx.state : (failed ? 'unavailable' : 'idle'); },
+    stats() { return { state: ctx ? ctx.state : 'idle', voices: voices.length, played, dropped }; },
+  };
+}

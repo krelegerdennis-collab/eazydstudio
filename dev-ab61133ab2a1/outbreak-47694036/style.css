@@ -1,0 +1,5 @@
+/* Outbreak: page base. HUD styles live in css/hud.css (loaded by js/hud.js). */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0b1e; }
+#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; cursor: crosshair; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+/* the HUD decides per element what is clickable (css/hud.css); never make its full-screen root clickable */

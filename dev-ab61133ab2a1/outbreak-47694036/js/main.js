@@ -1,0 +1,479 @@
+// Outbreak: client entry. Glue between net (js/net/client.js), view (js/render/view.js),
+// input (js/input.js) and HUD (js/hud.js). Written by Claude (AI), lead director, 5 Dec 2026.
+// No game rules here: the server is the authority, the client predicts only its own movement.
+import { CONFIG } from './config.js';
+import { beaconInfo } from './sim.js';
+import { createClient } from './net/client.js';
+import { serverUrl } from './net/endpoint.js';
+import { createView } from './render/view.js';
+import { createInput } from './input.js';
+import { createHud, PEACE_LINES, DEFAULT_SETTINGS, HINTS } from './hud.js';
+import { get as getSetting, set as setSetting, remove as removeSetting } from './render/settings.js';
+import { createAudio } from './audio.js';
+import { createWeaponClient } from './render/weapon.js';
+
+const canvas = document.getElementById('c');
+const hudEl = document.getElementById('ui');
+const TICK_MS = 1000 / CONFIG.tickRate;
+
+// blok C: ONE settings object (twbo.settings), owned here. Old duplicate keys (twbo.shadows / renderScale / fpsCap, written
+// by the view) are migrated once and removed, so they can no longer drift apart. Must run before createView (it reads it).
+let settings = { ...DEFAULT_SETTINGS, autoLevel: 0 };
+{
+  const stored = getSetting('settings', null) || {};
+  for (const k of ['shadows', 'renderScale', 'fpsCap']) {
+    const old = getSetting(k);
+    if (old !== undefined) { if (stored[k] === undefined) stored[k] = old; removeSetting(k); }
+  }
+  if (stored.sensitivity === undefined && getSetting('mouseSens') !== undefined) stored.sensitivity = +getSetting('mouseSens');
+  if (stored.invertY === undefined && getSetting('invertY') !== undefined) stored.invertY = !!getSetting('invertY');
+  settings = { ...settings, ...stored };
+  setSetting('settings', settings);
+}
+
+const view = createView(canvas, { config: CONFIG, obstacles: [], seed: 1 });
+const input = createInput(canvas);
+const audio = createAudio();
+const weapon = createWeaponClient(CONFIG);   // v4: client estimate of spread + trigger (crosshair, recoil, instant flash)
+canvas.addEventListener('pointerdown', () => audio.unlock());
+let net = null, myId = null, roster = new Map(), inGame = false, phase = 'lobby';
+// UX fasen 1-4 (6 Dec): per-match stats for the end screen (client side, from events), streaks, hints, current room
+let mstat = null, currentRoom = null, playSince = 0, lastHintAt = 0;
+const newStats = () => ({ dmg: 0, streak: 0, best: 0, lastKo: 0, pickups: 0, pads: 0, races: 0 });
+const hud = createHud(hudEl, {
+  config: CONFIG,
+  settings,
+  onTutorialDone: () => setSetting('tutorialDone', true),
+  onPlay: (name, code) => { audio.unlock(); setSetting('name', name); join(name, code || undefined); },
+  onLeave: () => { if (net) { const n = net; net = null; n.close(); } inGame = false; hud.showStart({ lastName: getSetting('name', '') }); },
+  onUiSound: (n) => audio.play(n),
+  onSettings: (changes, all) => {
+    settings = { ...settings, ...all };
+    if (changes.quality === 'auto') settings.autoLevel = 0;   // picking Auto again = measure again from the top
+    setSetting('settings', settings); applySettings(changes);
+  },
+  onFullscreen: () => {
+    const d = document;
+    try { (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen()).catch(() => {}); } catch { /* not allowed */ }
+  },
+});
+hud.showStart({ lastName: getSetting('name', '') });
+
+function applySettings(s) {
+  if (s.renderScale != null || s.quality != null) applyQuality();
+  if (s.fpsCap != null) view.setFpsCap(+s.fpsCap || 0);
+  if (s.volume != null) audio.setVolume(+s.volume);
+  if (s.muted != null) audio.setMuted(!!s.muted);
+  if (s.sensitivity != null) input.setSensitivity(+s.sensitivity);
+  if (s.invertY != null) input.setInvertY(!!s.invertY);
+  if (s.shadows != null && view.setShadows) view.setShadows(!!s.shadows);
+}
+
+// ---- blok C: quality Auto / Hoog / Laag ----
+// Auto: in the first ~10 s of every match the fps is measured in windows of 2.5 s (after 1.5 s settling). A window
+// under AUTO_MIN_FPS lowers one step: render scale x1 -> x0.85 -> x0.7 and effects 100% -> 75% -> 50% particles.
+// Steps only go down; the level is remembered (settings.autoLevel) so a weak laptop starts low next time.
+// Laag = the lowest step, Hoog = never lower. The user's render-scale slider stays the base (x its factor).
+const AUTO_SCALE = [1, 0.85, 0.7], AUTO_FX = [1, 0.75, 0.5], AUTO_MIN_FPS = 45;
+const AUTO_SETTLE = 1500, AUTO_WIN = 2500, AUTO_SPAN = 11500;
+const quality = { level: 0, log: [], match: null };
+function qualityLevel() {
+  const q = settings.quality || 'auto';
+  return q === 'low' ? AUTO_SCALE.length - 1 : q === 'high' ? 0 : Math.max(0, Math.min(AUTO_SCALE.length - 1, settings.autoLevel | 0));
+}
+function applyQuality() {
+  const lvl = qualityLevel(), base = +settings.renderScale || 1;
+  quality.level = lvl;
+  view.setRenderScale(base * AUTO_SCALE[lvl]);
+  if (view.setFxDetail) view.setFxDetail(AUTO_FX[lvl]);
+  qualityInfo();
+}
+function qualityInfo(fps) {
+  const q = settings.quality || 'auto';
+  const sc = 'schaal ' + (view.renderScale).toFixed(2) + 'x, effecten ' + Math.round(AUTO_FX[quality.level] * 100) + '%';
+  hud.setQualityInfo(q === 'auto' ? 'Auto' + (fps != null ? ' (' + Math.round(fps) + ' fps gemeten)' : '') + ': ' + sc : sc);
+}
+/** Called every frame while a match is on screen. */
+function qualityFrame(now) {
+  if ((settings.quality || 'auto') !== 'auto') return;
+  if (phase !== 'play') { quality.match = null; return; }
+  let m = quality.match;
+  if (!m) m = quality.match = { start: now, winAt: now + AUTO_SETTLE, frames: 0, done: false };
+  if (m.done) return;
+  if (now - m.start > AUTO_SPAN) { m.done = true; return; }
+  if (document.hidden || (view.fpsCap > 0 && view.fpsCap < 50)) { m.winAt = now + 500; m.frames = 0; return; }   // throttled tab / capped: no verdict
+  if (now < m.winAt) return;
+  m.frames++;
+  const span = now - m.winAt;
+  if (span < AUTO_WIN) return;
+  const fps = (m.frames - 1) * 1000 / span;
+  const before = quality.level;
+  let lowered = false;
+  // below ~10 fps the browser is throttling the tab (hidden pane, background window): no verdict (lead, 5 Dec)
+  if (fps < AUTO_MIN_FPS && fps >= 10 && before < AUTO_SCALE.length - 1) {
+    settings.autoLevel = before + 1; setSetting('settings', settings); applyQuality(); lowered = true;
+  }
+  quality.log.push({ t: Math.round((now - m.start) / 100) / 10, fps: Math.round(fps * 10) / 10, level: before, to: quality.level });
+  if (quality.log.length > 40) quality.log.shift();
+  console.info('[quality] ' + fps.toFixed(1) + ' fps at level ' + before + (lowered ? ' -> ' + quality.level + ' (scale ' + view.renderScale.toFixed(2) + ')' : ''));
+  qualityInfo(fps);
+  m.winAt = now + (lowered ? 800 : 0); m.frames = 0;   // after a change: let the new resolution settle first
+}
+
+applySettings(settings);   // after the quality constants (TDZ)
+
+const nameOf = (id) => (roster.get(id) || {}).name || `#${id}`;
+// id -> player row, built once per snapshot into one reused Map (no players.find per call)
+const rowIndex = new Map();
+let rowIndexSnap = null;
+function rowOf(snap, id) {
+  if (!snap || !snap.players) return null;
+  if (snap !== rowIndexSnap) {
+    rowIndexSnap = snap; rowIndex.clear();
+    for (const r of snap.players) if (!rowIndex.has(r[0])) rowIndex.set(r[0], r);
+  }
+  return rowIndex.get(id) || null;
+}
+
+function setRoster(ro) {
+  roster = new Map(ro.map(([id, name, bot, team]) => [id, { id, name, bot: !!bot, team }]));
+  view.setRoster([...roster.values()].map(({ id, name }) => ({ id, name })));
+}
+
+function join(name, roomCode) {
+  if (net) net.close();
+  const url = serverUrl(); // js/net/endpoint.js: ?server= > itch-build meta > itch/file default > same-origin
+  const code = roomCode || new URLSearchParams(location.search).get('room') || undefined;
+  const client = net = createClient({
+    url, name, code,
+    onLobby: (m) => { inGame = false; phase = 'lobby'; hud.showLobby({ humans: m.n, max: m.max, secondsLeft: m.cd, roomCode: m.code, names: m.names }); },
+    onWelcome: (w) => {
+      myId = w.id;
+      mstat = newStats(); currentRoom = code || null; playSince = 0;
+      view.clear(); weapon.reset();
+      view.setObjects(w.ob, w.seed);
+      if (net.local && net.local.face) view.setCameraForward(net.local.face, 0);
+      setRoster(w.ro);
+      // blok C: match length from the server (welcome.cfg.matchLength), not the local CONFIG
+      hud.showGame({ myId, roster: [...roster.values()], matchLength: w.cfg && w.cfg.matchLength });
+      if (!getSetting('tutorialDone', false)) hud.armTutorial();
+      inGame = true;
+    },
+    onRoster: (ro) => setRoster(ro),
+    onSnapshot: (snap, recvMs) => {
+      if (phase !== 'play' && snap.phase === 'play') playSince = performance.now();
+      phase = snap.phase;
+      trackHp(snap);
+      view.push(snap, recvMs);
+      const st = view.stats();
+      hud.update(snap, { myId, ping: Math.round(net.stats.pingMs || 0), fps: Math.round(st.fps || 0) });
+    },
+    onEvent: (ev, snap) => juice(ev, snap),
+    onEnd: (r) => {
+      inGame = false; phase = 'ended';
+      const mine = (r.st || []).find((s) => s[0] === myId) || [];
+      const myTeam = net.local ? net.local.team : -1;
+      audio.play((r.ws && r.ws.length ? r.ws : [r.w]).includes(myTeam) ? 'win' : 'lose');
+      hud.showEnd({ winner: r.w, winners: r.ws || [], reason: r.why, teamCounts: r.tc,
+        me: { kills: mine[4] || 0, infections: mine[5] || 0, rescues: mine[6] || 0, ...endExtras(mine[4] || 0, mine[6] || 0) }, nextInSeconds: r.next,
+        scoreboard: (r.st || []).map((x) => ({ name: x[1], team: x[2], kills: x[4] || 0, infections: x[5] || 0, rescues: x[6] || 0, me: x[0] === myId }))
+          .sort((a, b) => (b.kills + b.infections + b.rescues) - (a.kills + a.infections + a.rescues)) });
+    },
+    onClose: () => { if (net !== client) return; inGame = false; hud.showStart({ lastName: getSetting('name', '') }); },
+    onError: (m) => console.warn('server:', m && m.why),
+  });
+  net.connect();
+}
+
+// ---- juice: hit shake, SPLIT! popups, the peace speech bubble ----
+let lastSpeech = 0;
+// position of a sound relative to the local player: distance (u) and stereo pan from the camera frame
+const sndOpt = { pan: 0, dist: 0 };
+function spatial(p) {
+  sndOpt.pan = 0; sndOpt.dist = 0;
+  const me = net && net.local;
+  if (!p || !me || !me.p) return sndOpt;
+  const q = me.p, d = Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]));
+  sndOpt.dist = Math.acos(d) * CONFIG.planet.radius;
+  const f = lastFrame;
+  if (f && sndOpt.dist > 0.5) {
+    const tx = p[0] - q[0] * d, ty = p[1] - q[1] * d, tz = p[2] - q[2] * d;
+    const x = tx * f.right[0] + ty * f.right[1] + tz * f.right[2], y = tx * f.forward[0] + ty * f.forward[1] + tz * f.forward[2];
+    sndOpt.pan = Math.max(-1, Math.min(1, x / (Math.hypot(x, y) || 1)));
+  }
+  return sndOpt;
+}
+/** blok C: bearing (rad, 0 = camera forward, + = right) from the local player to unit position p, or null. */
+function bearingTo(p) {
+  const me = net && net.local, f = lastFrame;
+  if (!p || !me || !me.p || !f) return null;
+  const q = me.p, d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const tx = p[0] - q[0] * d, ty = p[1] - q[1] * d, tz = p[2] - q[2] * d;
+  const x = tx * f.right[0] + ty * f.right[1] + tz * f.right[2], y = tx * f.forward[0] + ty * f.forward[1] + tz * f.forward[2];
+  return Math.hypot(x, y) < 1e-6 ? null : Math.atan2(x, y);
+}
+const dmgIds = [];
+// levendiger (6 Dec): damage numbers over enemies you hit. hp before this snapshot comes from the previous snapshot's rows
+// (onSnapshot runs before the events); pellets / bursts in one snapshot add up to one number per target.
+let hpPrev = new Map(), hpNow = new Map();
+const hpChain = new Map(), dmgAcc = new Map();
+let dmgFlushQueued = false;
+function trackHp(snap) {
+  const t = hpPrev; hpPrev = hpNow; hpNow = t; hpNow.clear(); hpChain.clear();
+  for (const r of snap.players) hpNow.set(r[0], r[2]);
+}
+function flushDamage() {
+  dmgFlushQueued = false;
+  for (const [id, d] of dmgAcc) {
+    const r = rowOf(net && net.latest, id);
+    if (r && d >= 0.5) view.popup(String(Math.round(d)), [r[3], r[4], r[5]], d >= 30 ? '#ffd84a' : '#ffffff', 0.65, 'dmg');
+  }
+  dmgAcc.clear();
+}
+function noteDamage(ev) {
+  const before = hpChain.has(ev.target) ? hpChain.get(ev.target) : hpPrev.has(ev.target) ? hpPrev.get(ev.target) : CONFIG.player.hp;
+  hpChain.set(ev.target, ev.hp);
+  const d = before - ev.hp;
+  if (d > 0) { dmgAcc.set(ev.target, (dmgAcc.get(ev.target) || 0) + d); if (mstat) mstat.dmg += d; }
+  if (!dmgFlushQueued) { dmgFlushQueued = true; queueMicrotask(flushDamage); }
+}
+const posOf = (snap, id) => { const r = rowOf(snap, id); return r ? [r[3], r[4], r[5]] : null; };
+function sounds(ev, snap) {
+  switch (ev.type) {
+    case 'shot': {
+      const r = rowOf(snap, ev.owner), weapon = r ? r[1] : undefined;
+      if (ev.owner === myId) audio.play('shoot', { weapon, id: ev.owner });
+      else { const o = spatial(posOf(snap, ev.owner)); audio.play('shootFar', { weapon, id: ev.owner, pan: o.pan, dist: o.dist }); }
+      break;
+    }
+    case 'splash': audio.play('splash', spatial(posOf(snap, ev.by))); break;
+    case 'hit': if (ev.by === myId) audio.play('hit'); else if (ev.target === myId) audio.play('hurt'); break;
+    case 'ko': audio.play('ko', spatial(posOf(snap, ev.target))); audio.play('cocoon', spatial(posOf(snap, ev.target))); break;
+    case 'converted': audio.play(ev.target === myId ? 'converted' : 'split', ev.target === myId ? undefined : spatial(posOf(snap, ev.target))); break;
+    case 'rescued': audio.play('rescued', spatial(posOf(snap, ev.target))); break;
+    case 'lastStand': {
+      const me = net && net.local, r = rowOf(snap, ev.id);
+      if (ev.id === myId || (me && r && r[1] === me.team)) audio.play('lastStand');
+      break;
+    }
+    case 'objHit': { const o = net.objects && net.objects[ev.o]; audio.play('objHit', spatial(o && o.p)); break; }
+    case 'objDestroyed': { const o = net.objects && net.objects[ev.o]; audio.play('objDestroyed', spatial(o && o.p)); break; }
+    case 'jump': if (ev.id === myId) audio.play(ev.pad ? 'go' : 'jump'); break;
+    case 'pickup': if (ev.id === myId) audio.play('rescued'); break;   // v7: reuse a bright sound until we have our own
+    case 'beacon': audio.play('lastStand'); break;
+    default: break;
+  }
+}
+
+function juice(ev, snap) {
+  hud.event(ev, { myId, nameOf });
+  sounds(ev, snap);
+  uxEvent(ev, snap);
+  if (ev.type === 'hit' && ev.target === myId) {
+    view.shake(0.32, 0.22);   // levendiger: was 0.25
+    if (ev.by != null && ev.by !== myId) hud.damageFrom(ev.by, bearingTo(posOf(snap, ev.by)));   // blok C
+  }
+  if (ev.type === 'hit') {
+    if (ev.by === myId && ev.target !== myId) { noteDamage(ev); view.shake(0.06, 0.08); }
+    else hpChain.set(ev.target, ev.hp);
+  }
+  if (ev.type === 'ko' && ev.by === myId) view.shake(0.32, 0.22);   // levendiger: was 0.15
+  if (ev.type === 'converted') {
+    const r = rowOf(snap, ev.target);
+    if (r) view.popup('SPLIT!', [r[3], r[4], r[5]], CONFIG.teamColors[ev.to]);
+    if (ev.by === myId && performance.now() - lastSpeech > 4000) {
+      lastSpeech = performance.now();
+      const f = view.cameraFrame(input.pointer);
+      if (f.playerScreen) { hud.speech(PEACE_LINES[(ev.target * 7 + ev.to) % PEACE_LINES.length], f.playerScreen); audio.play('speech'); }
+    }
+  }
+}
+
+// ---- main loop: render every frame, input at a fixed 30 Hz ----
+let acc = 0, last = 0, lastFrame = null, shownSpread = 0;
+const IDLE = { move: [0, 0, 0], aim: [0, 0, 1], pitch: 0, aimDist: 30, fire: false, dash: false, jump: false };
+view.loop((now) => {
+  const frame = view.cameraFrame(input.pointer);
+  lastFrame = frame;
+  const dtMs = last ? Math.min(250, now - last) : 0;
+  acc += dtMs;
+  last = now;
+  while (acc >= TICK_MS) {
+    acc -= TICK_MS;
+    if (net && inGame && net.inMatch) {
+      // v4: input.sample turns the crosshair hit into pitch + aimDist (convergence, docs/sim-api.md v4)
+      const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
+      if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
+      if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
+      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist });
+      // same trigger / spread rules as the sim, on the predicted local player: flash, kick and crosshair react at once
+      const me = net.local;
+      const shots = weapon.tick(cmd, me, phase);
+      if (shots > 0 && me) {
+        const wp = weapon.weapon(me.team);
+        view.localShot(me, cmd.aimDist, me.team);
+        view.kick(wp.recoilPitch * shots);
+        hud.fired();
+        hud.tutorialSignal('shot');
+      }
+    }
+  }
+  // crosshair opens with the estimated spread (smoothed a little so a shot reads as a quick bloom)
+  const target = net && inGame && phase === 'play' && net.local && net.local.alive !== false ? weapon.spread : 0;
+  shownSpread += (target - shownSpread) * (1 - Math.exp(-dtMs / 40));
+  hud.setSpread(shownSpread, view.CAM.fov);
+  view.frame(now, myId, net && inGame ? net.local : null);
+  // pointer lock only while playing; HUD feedback for the crosshair and the radar strip
+  const playing = !!(net && inGame && phase === 'play');
+  if (input.lockEnabled !== playing) input.lockEnabled = playing;
+  hud.setPointerLocked(!!input.locked);
+  if (net && inGame) qualityFrame(now);
+  if (playing && net.latest && hud.damageIds(dmgIds).length) for (const id of dmgIds) hud.damageAim(id, bearingTo(posOf(net.latest, id)));
+  if (playing) {
+    const ci = view.crosshairInfo();
+    let team;
+    if (ci.targetType === 'player' && net.latest) { const r = rowOf(net.latest, ci.targetId); team = r ? r[1] : undefined; }
+    hud.setCrosshairTarget({ targetType: ci.targetType, team });
+    if (now - lastRadar > 100) { lastRadar = now; hud.radar(radarList(frame)); const bh = beaconHud(frame); hud.objective(bh, buffsOf()); uxTick(frame, bh, now); }
+    // UX fase 2: reload ring for weapons with a noticeable cooldown
+    const me = net.local;
+    if (me && me.team >= 0) {
+      const wp = weapon.weapon(me.team), cd = Math.max(wp.fireCooldown, (wp.burst - 1) * wp.burstGap);
+      hud.setReload(cd >= 0.4 ? weapon.fireCd / cd : null);
+    }
+  } else hud.setReload(null);
+});
+
+// radar: bearing of every player relative to the camera yaw (computed on the sphere's tangent plane)
+let lastRadar = 0;
+const radarOut = [], radarPool = [];   // pooled marker objects: no new objects/arrays per player per call
+/** v7: beacon line for the HUD (owner/capture from the beacon object's hp code, bearing + distance from me). */
+let beaconIdx = -2;
+function beaconHud(f) {
+  const objs = net && net.objects, me = net && net.local;
+  if (!objs || !me || !me.p) return null;
+  if (beaconIdx === -2 || !objs[beaconIdx] || objs[beaconIdx].kind !== 'beacon') beaconIdx = objs.findIndex((o) => o.kind === 'beacon');
+  const o = objs[beaconIdx];
+  if (!o) return null;
+  const inf = beaconInfo(o.hp), p = me.p, q = o.p;
+  const d = Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2]));
+  const tx = q[0] - p[0] * d, ty = q[1] - p[1] * d, tz = q[2] - p[2] * d;
+  const bearing = Math.hypot(tx, ty, tz) < 1e-9 ? null : Math.atan2(tx * f.right[0] + ty * f.right[1] + tz * f.right[2], tx * f.forward[0] + ty * f.forward[1] + tz * f.forward[2]);
+  return { ...inf, bearing, dist: Math.acos(d) * CONFIG.planet.radius };
+}
+function buffsOf() {
+  const r = net && net.latest && rowOf(net.latest, myId);
+  return r ? { shield: (r[9] & 64) !== 0, rapid: (r[9] & 128) !== 0 } : null;
+}
+function radarList(f) {
+  radarOut.length = 0;
+  const me = net.local, snap = net.latest;
+  if (!me || !me.p || !snap) return radarOut;
+  const R = CONFIG.planet.radius, p = me.p, fw = f.forward, rt = f.right;
+  for (const r of snap.players) {
+    if (r[0] === myId) continue;
+    const qx = r[3], qy = r[4], qz = r[5];
+    const d = Math.max(-1, Math.min(1, p[0] * qx + p[1] * qy + p[2] * qz));
+    const dist = Math.acos(d) * R;
+    // direction toward q in my tangent plane
+    const tx = qx - p[0] * d, ty = qy - p[1] * d, tz = qz - p[2] * d;
+    const bearing = Math.atan2(tx * rt[0] + ty * rt[1] + tz * rt[2], tx * fw[0] + ty * fw[1] + tz * fw[2]);
+    const m = radarPool[radarOut.length] || (radarPool[radarOut.length] = { id: 0, team: 0, bearing: 0, dist: 0, ally: false, infected: false });
+    m.id = r[0]; m.team = r[1]; m.bearing = bearing; m.dist = dist; m.ally = r[1] === me.team; m.infected = (r[9] & 1) !== 0;
+    radarOut.push(m);
+  }
+  return radarOut;
+}
+
+// ================= UX fasen 1-4 (6 Dec, Claude) =================
+const arrowOf = (b) => (b == null ? '' : Math.abs(b) < 0.35 ? '\u25B2' : b > 0 ? '\u25B6' : '\u25C0');
+const hintsSeen = getSetting('hintsSeen', {}) || {};
+function showHint(key) {
+  if (hintsSeen[key] || !HINTS[key]) return false;
+  hintsSeen[key] = true; setSetting('hintsSeen', hintsSeen);
+  hud.hint(HINTS[key][0], HINTS[key][1]);
+  lastHintAt = performance.now();
+  return true;
+}
+/** Every 100 ms while playing: one-time hints, cocoon help, team goal line. */
+function uxTick(f, bh, now) {
+  const me = net && net.local, snap = net && net.latest, objs = net && net.objects;
+  if (!me || !me.p || !snap) return;
+  const R = CONFIG.planet.radius, p = me.p, myRow = rowOf(snap, myId), myTeam = me.team;
+  const meInf = !!(myRow && (myRow[9] & 1));
+  // hints: not in the first 5 s (race card), max one per 8 s
+  if (objs && playSince && now - playSince > 5000 && now - lastHintAt > 8000 && !meInf) {
+    const myBase = CONFIG.baseKinds && CONFIG.baseKinds[myTeam];
+    for (const o of objs) {
+      if (!o || !o.p) continue;
+      const k = o.kind;
+      const key = k && k.startsWith('pu_') ? 'pickup' : k === 'jump_pad' ? 'pad' : k === 'beacon' ? 'beacon' : k === myBase ? 'base' : null;
+      if (!key || hintsSeen[key] || (key === 'pickup' && !(o.hp > 0))) continue;
+      const d = Math.acos(Math.max(-1, Math.min(1, p[0] * o.p[0] + p[1] * o.p[1] + p[2] * o.p[2]))) * R;
+      if (d < (key === 'beacon' ? 16 : key === 'base' ? 12 : 9) && showHint(key)) break;
+    }
+  }
+  // allies: nearest standing one (cocoon help) and nearest one in a cocoon (goal)
+  let nearAlly = null, nearCocoon = null, cocoonBearing = null;
+  for (const m of radarOut) {
+    if (!m.ally) continue;
+    if (m.infected) { if (!nearCocoon || m.dist < nearCocoon.dist) { nearCocoon = m; cocoonBearing = m.bearing; } }
+    else if (!nearAlly || m.dist < nearAlly.dist) nearAlly = m;
+  }
+  if (meInf) hud.cocoonHelp(nearAlly && nearAlly.dist < 40 ? nearAlly.dist : null);
+  // team goal (one line, most urgent first)
+  const tc = snap.teamCounts || [], mine = tc[myTeam] | 0, most = Math.max(...tc.map((x) => x | 0));
+  const col = CONFIG.teamColors, nm = CONFIG.teamNames;
+  let g = null, gc = '#fff';
+  if (meInf) g = null;
+  else if (nearCocoon && nearCocoon.dist < 25) { g = 'Red je teamgenoot: schiet op de cocon ' + arrowOf(cocoonBearing) + ' ' + Math.round(nearCocoon.dist) + ' m'; gc = '#b6ff7a'; if (!hintsSeen.rescue && now - lastHintAt > 8000) showHint('rescue'); }
+  else if (mine > 0 && mine <= 2 && most > mine) { g = 'Jullie zijn nog met ' + mine + ': blijf bij elkaar en red elkaar'; gc = '#ffb43a'; }
+  else if (bh && bh.owner !== myTeam) { g = bh.owner >= 0 ? 'Pak de toren terug van de ' + nm[bh.owner] + ' ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m' : 'De toren is vrij: pak hem voor +10% schade ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m'; gc = bh.owner >= 0 ? col[bh.owner] : '#ffffff'; }
+  else if (bh && bh.owner === myTeam) { g = 'Jullie hebben de toren: schiet vijanden neer, ze worden ' + nm[myTeam]; gc = col[myTeam]; }
+  hud.goal(g, gc);
+}
+/** Events -> streaks + match stats. */
+function uxEvent(ev, snap) {
+  if (!mstat) return;
+  if (ev.type === 'ko' && ev.target === myId) mstat.streak = 0;
+  if (ev.type === 'ko' && ev.by === myId && ev.target !== myId) {
+    const now = performance.now();
+    mstat.streak = now - mstat.lastKo < 12000 ? mstat.streak + 1 : 1;
+    mstat.lastKo = now; mstat.best = Math.max(mstat.best, mstat.streak);
+    const c = CONFIG.teamColors[net && net.local ? net.local.team : 0];
+    if (mstat.streak === 2) hud.moment('DUBBEL!', c);
+    else if (mstat.streak === 3) hud.moment('DRIEDUBBEL!', c);
+    else if (mstat.streak >= 4) hud.moment('ONSTUITBAAR! x' + mstat.streak, c);
+  }
+  if (ev.type === 'hit' && ev.target === myId && ev.by != null && ev.by !== myId) {
+    const r = rowOf(snap, ev.by); hud.hurt(r ? CONFIG.teamColors[r[1]] : null);
+  }
+  if (ev.type === 'pickup' && ev.id === myId) mstat.pickups++;
+  if (ev.type === 'jump' && ev.pad && ev.id === myId) mstat.pads++;
+  if (ev.type === 'converted' && ev.target === myId) mstat.races++;
+}
+/** End screen: title, 3 highlights, personal records (localStorage). */
+function endExtras(kills, rescues) {
+  const s = mstat || newStats(), dmg = Math.round(s.dmg);
+  const rec = getSetting('records', {}) || {};
+  const isRec = (k, v) => { const r = v > 0 && v > (rec[k] || 0); if (r) rec[k] = v; return r; };
+  const all = [
+    { k: 'dmg', value: String(dmg), label: 'schade gedaan', n: dmg, record: isRec('dmg', dmg) },
+    { k: 'kills', value: String(kills), label: 'gecocond', n: kills, record: isRec('kills', kills) },
+    { k: 'rescues', value: String(rescues), label: 'gered', n: rescues, record: isRec('rescues', rescues) },
+    { k: 'best', value: String(s.best), label: 'beste reeks', n: s.best, record: isRec('best', s.best) },
+    { k: 'pickups', value: String(s.pickups), label: 'power-ups', n: s.pickups, record: false },
+    { k: 'races', value: String(s.races + 1), label: s.races ? 'rassen gespeeld' : 'ras gespeeld', n: s.races, record: false },
+  ];
+  setSetting('records', rec);
+  const pick = [all[0], all[1]];
+  const third = rescues > 0 ? all[2] : s.best >= 2 ? all[3] : s.pickups > 0 ? all[4] : all[5];
+  pick.push(third);
+  for (const h of all) if (h.record && !pick.includes(h)) pick.push(h);
+  const title = kills >= 5 ? 'Cocon-koning' : rescues >= 2 ? 'Redder in nood' : dmg >= 300 ? 'Schademachine' : s.best >= 3 ? 'Op dreef'
+    : s.pickups >= 3 ? 'Verzamelaar' : s.races >= 2 ? 'Wisselaar' : s.pads >= 3 ? 'Springkussen-piloot' : 'Vredelievende bezoeker';
+  return { title: 'Jouw titel: ' + title, highlights: pick, room: currentRoom };
+}
+
+// test handle (devtools / automated checks only)
+window.__outbreak = { get net() { return net; }, view, hud, input, audio, weapon, get myId() { return myId; }, quality, get settings() { return settings; }, get stats() { return mstat; } };
