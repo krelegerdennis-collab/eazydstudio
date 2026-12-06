@@ -290,18 +290,19 @@ export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(ne
 
 // ---- hits: the game rolls them, the server checks each one against the most that hit could do
 // lo, hi: the base roll; fire: fire damage (fire stat) or not (Thorne's Spade talent); mul: the most the roll is multiplied by;
-// crit: it can crit; flat: a fixed amount instead of a roll; n: hits on one monster per second at most; r: reach from the hero (m)
+// crit: it can crit; flat: a fixed amount instead of a roll; n: hits on one monster per second at most; r: reach from the hero (m);
+// cls: only that class has it; item: only with that item flag (gear or set bonus)
 export const MELEE_MUL = { turf: 1.1, herb: .75, poach: .85 };
 export const FIN_MUL = 1.6;  // the heaviest blow of the combo (Smash)
 export const REND_MUL = 1.25, BLEED = .3; // Rend: a lighter third blow, then each bleed tick is this much of it (before a crit)
 export const HIT = {
   melee: { lo: 12, hi: 19, mul: 'melee', crit: 1, n: 4, r: 4 }, fist: { lo: 4, hi: 7, crit: 1, n: 4, r: 4 },
-  leap: { lo: 20, hi: 28, crit: 1, n: 2, r: 8 }, after: { lo: 20, hi: 31, mul: 'after', crit: 1, n: 2, r: 8 },
-  sweep: { lo: 22, hi: 31, crit: 1, n: 2, r: 8 }, quake: { lo: 16, hi: 22, crit: 1, n: 4, r: 9 },
-  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9 }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30 },
-  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30 }, gnova: { lo: 10, hi: 16, crit: 1, n: 5, r: 30 },
-  arrow: { lo: 14, hi: 20, crit: 1, n: 9, r: 40 }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40 }, rain: { lo: 8, hi: 12, crit: 1, n: 8, r: 30 },
-  thorns: { flat: 12, crit: 1, n: 3, r: 6 }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40 }, burn: { flat: 4, n: 3, r: 40 },
+  leap: { lo: 20, hi: 28, crit: 1, n: 2, r: 8, cls: 'turf' }, after: { lo: 20, hi: 31, mul: 'after', crit: 1, n: 2, r: 8, cls: 'turf' },
+  sweep: { lo: 22, hi: 31, crit: 1, n: 2, r: 8, cls: 'turf' }, quake: { lo: 16, hi: 22, crit: 1, n: 4, r: 9, cls: 'turf' },
+  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9, cls: 'herb' }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30, cls: 'herb' },
+  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30, cls: 'herb' }, gnova: { lo: 10, hi: 16, crit: 1, n: 8, r: 30, item: 'nova' },
+  arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach' }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach' },
+  thorns: { flat: 12, crit: 1, n: 3, r: 6, item: 'thorns' }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40, cls: 'turf' }, burn: { flat: 4, n: 3, r: 40, cls: 'herb' },
 };
 export const lvlMul = lvl => 1 + (lvl - 1) * .05;
 export const critMul = gut => 1.8 + gut * .15;
@@ -316,11 +317,17 @@ export function hitStats(h, t) {
   st.fire += ((h.tal || {}).kaars || 0) * 10;
   return st;
 }
-// the most one hit of kind k can do for this hero (a draught that ran out in the last 5 s still counts: the clocks differ a little)
+const hasFlag = (h, f) => { const gear = Object.values(h.gear || {}).filter(Boolean); return gear.some(it => it.stats && it.stats[f]) || ALL_SETS.some(S => { const n = gear.filter(g => g.set === S.id).length; return Object.entries(S.bonus).some(([b, B]) => n >= +b && B[f]); }); };
+// can this hero deal this kind of hit at all (its class, an item flag)
+export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls || H.cls === h.cls) && (!H.item || hasFlag(h, H.item)); };
+// a player the server holds no hero for (the server copy is off, or not there yet): checked as a well-geared hero of the class and level it reports
+export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, Math.floor((lvl - 1) / 3)); // gear of its level, strong in damage; the talents it could have
+  return { cls: MELEE_MUL[cls] ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s), nova: 1, thorns: 1 } } } }; };
+// the most one hit of kind k can do for this hero (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
 export function hitMax(h, k, t) {
   const H = HIT[k]; if (!H) return 0;
   const tal = h.tal || {}, lvl = h.lvl || 1, st = hitStats(h, t - 5);
   const mul = H.mul === 'melee' ? (MELEE_MUL[h.cls] || 1) * FIN_MUL : H.mul === 'after' ? (tal.after || 0) * .2 : H.mul === 'bleed' ? (MELEE_MUL[h.cls] || 1) * REND_MUL * BLEED : 1;
   const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul;
-  return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1)) + 2;
+  return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * 1.05) + 2;
 }

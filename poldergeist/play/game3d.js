@@ -2163,7 +2163,7 @@ function aggro(e) {
   if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
 }
 // which kind of hit (rules.js HIT) each source is: the server checks the damage against that kind
-const HIT_KEY = { Fist: 'fist', 'Peat Leap': 'leap', Aftershock: 'after', 'Spade Sweep': 'sweep', Earthquake: 'quake', 'Marsh Fire': 'nova', Colourburst: 'bolt', "Will-o'-Wisp": 'wisp', 'Ghost Nova': 'gnova', Crossbow: 'arrow', 'Bear Trap': 'trap', 'Rain of Bolts': 'rain', Thorns: 'thorns', Bleeding: 'bleed' };
+const HIT_KEY = { Fist: 'fist', 'Peat Leap': 'leap', Aftershock: 'after', 'Spade Sweep': 'sweep', Earthquake: 'quake', 'Marsh Fire': 'nova', Colourburst: 'bolt', "Will-o'-Wisp": 'wisp', 'Ghost Nova': 'gnova', Crossbow: 'arrow', 'Bear Trap': 'trap', 'Rain of Bolts': 'rain', Thorns: 'thorns', Bleeding: 'bleed', Burning: 'burn' };
 function hurtEnemy(e, d, kb, src, brk) {
   if (e.dead) return;
   if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'ix', c: e.camp.i, j: e.camp.members.indexOf(e) }); } // we run this camp: tell the others
@@ -2175,7 +2175,7 @@ function hurtEnemy(e, d, kb, src, brk) {
   flattenGrass(e.x, e.z, .9);
   log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
   e.hp -= d; e.flash = .12; e.myHit = now; e.tg = NET.id;
-  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d, k: HIT_KEY[src] || 'melee', ix: brk ? 1 : undefined });
+  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d, k: src ? HIT_KEY[src] : 'melee', ix: brk ? 1 : undefined }); // a source missing from HIT_KEY is not counted by the server: add it there
   if (stats.leech) player.hp = Math.min(player.maxHp, player.hp + d * stats.leech / 100);
   const big = e.big;
   if (src === 'Colourburst' && (stats.burn || rank('wild'))) e.burn = Math.max(e.burn || 0, (stats.burn ? 3 : 0) + rank('wild')); dmgText(e.x, 2.4 * (big ? e.base * .8 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
