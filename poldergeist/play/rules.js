@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 9;
+export const RULES_V = 10;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -324,11 +324,18 @@ export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls ||
 // (world.js keeps that class for the session and lets that level rise one step at a time); no item flags: Ghost Nova and Thorns need a server hero
 export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, lvl - 1); // gear of its level, strong in damage; any one talent could be full
   return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; }; // such damage never pays out loot either (world.js kill)
-// the most one hit of kind k can do for this hero (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
-export function hitMax(h, k, t) {
+// the most one hit of kind k can do for this hero on a monster of level mlv (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
+export function hitMax(h, k, t, mlv) {
   const H = HIT[k]; if (!H) return 0;
   const tal = h.tal || {}, lvl = h.lvl || 1, st = hitStats(h, t - 5);
   const mul = H.mul === 'melee' ? (MELEE_MUL[h.cls] || 1) * FIN_MUL : H.mul === 'after' ? (tal.after || 0) * .2 : H.mul === 'bleed' ? (MELEE_MUL[h.cls] || 1) * REND_MUL * BLEED : 1;
   const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul;
-  return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * 1.05) + 2;
+  const gap = Number.isFinite(mlv) ? dmgOutMul(mlv - lvl) : 1; // a monster far above you takes less
+  return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * gap * 1.05) + 2;
 }
+
+// ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
+// till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
+export const GAP_FREE = 2;
+export const dmgOutMul = gap => Math.max(.3, Math.min(1, 1 - (gap - GAP_FREE) * .0875));
+export const dmgInMul = gap => 1 + Math.max(0, gap - GAP_FREE) * .1;
