@@ -3,7 +3,8 @@
 // touched: whoever drops to 1 duel HP loses. Nobody dies, nobody loses anything. Rules in rules.mjs (DUEL, duelHp, duelMax).
 //   from a player: dq {to} challenge · da {to} accept a challenge from to · dn {to} "No thanks" to to · pd {to, k, d} a hit · dx give up
 //   from us:       dI {a, b} a challenges b · ds {a, b, ha, hb, go} it starts (go: seconds of countdown) ·
-//                  ph {a, b, d, hp} a hit b for d, b has hp left · de {w, l, why} it ended (w null: a draw)
+//                  ph {a, b, d, hp} a hit b for d, b has hp left · de {w, l, why} it ended (w null: a draw, only when time runs out
+//                  or both leave; whoever leaves, changes area or walks off from the duel spot loses)
 //   and on the player's own topic, why a challenge did not go out: herr {m}
 'use strict';
 module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {} }) {
@@ -41,7 +42,7 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     } else if (o.t === 'da' && typeof o.to === 'string') { // accepting a challenge from o.to (made in the last 30 s)
       const q = asks.get(o.to); if (!q || q.to !== id || t - q.t > 30) return tell(id, 'That challenge is no longer open.');
       asks.delete(o.to); const no = whyNot(o.to, id); if (no) return tell(id, no);
-      const a = o.to, b = id, U = { a, b, ar, go: t + D.GO, t0: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
+      const a = o.to, b = id, A = players.get(a), B = players.get(b), U = { a, b, ar, go: t + D.GO, t0: t, cx: (A.x + B.x) / 2, cz: (A.z + B.z) / 2, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
       U.mx = { ...U.hp }; duels.set(a, U); duels.set(b, U);
       pub({ t: 'ds', a, b, ha: U.hp[a], hb: U.hp[b], go: D.GO }, ar);
     } else if (o.t === 'pd' && typeof o.to === 'string') { // a hit in a duel
@@ -61,7 +62,7 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     } else if (o.t === 'dx') { const U = duels.get(id); if (U) end(U, id === U.a ? U.b : U.a, 'gave up'); }
   }
   function onPresence(id) { seen.set(id, clock()); }
-  // every tick: a duel ends when someone leaves, goes to another area or walks far off, or after T seconds (a draw)
+  // every tick: a duel ends when someone leaves, goes to another area or walks far off (they lose), or after T seconds (a draw)
   function tick() {
     const t = clock();
     for (const [id, q] of asks) if (t - q.t > 30) asks.delete(id);
@@ -70,7 +71,8 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     for (const U of new Set(duels.values())) {
       const A = players.get(U.a), B = players.get(U.b), gone = id => !players.get(id) || !heroOf(id) || t - (seen.get(id) || 0) > 6 || players.get(id).a !== U.ar;
       if (gone(U.a) || gone(U.b)) { end(U, gone(U.a) && gone(U.b) ? null : gone(U.a) ? U.b : U.a, 'left'); continue; }
-      if (hyp(A.x - B.x, A.z - B.z) > D.FAR) { end(U, null, 'apart'); continue; }
+      // too far apart: whoever is farther from where the duel started walked off (or ran home, died, read a scroll) and loses
+      if (hyp(A.x - B.x, A.z - B.z) > D.FAR) { const fa = hyp(A.x - U.cx, A.z - U.cz), fb = hyp(B.x - U.cx, B.z - U.cz); end(U, fa > fb ? U.b : U.a, 'walked off'); continue; }
       if (t - U.go > D.T) end(U, null, 'time');
     }
   }

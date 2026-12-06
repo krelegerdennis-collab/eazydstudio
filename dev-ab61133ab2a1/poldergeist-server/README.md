@@ -25,9 +25,12 @@ One small Node process for the game:
   the server rolls what you get and answers `got`. `craft` and `upgrade` (class-set pieces +1..+3) take materials from the pouch.
 - **Duels** (`duel.js`, rules v11): two heroes the server keeps, at most `DUEL.LV` levels apart, challenge each other
   (`dq`, then `da`). The server keeps a duel HP pool for both (`duelHp`: full HP from class, level, gear and Hide) and checks
-  every hit (`pd`: kind, class, range, rate, at most `duelMax` = half the hero's `hitMax`). Real HP is not touched: whoever
-  drops to 1 duel HP loses (`de`); leaving, walking `DUEL.FAR` apart or `DUEL.T` seconds also end it. `dI`, `ds`, `ph`
-  and `de` only come from the server.
+  every hit (`pd`: kind, class, range, rate, at most `duelMax` = half the hero's `hitMax` with the duel crit, and all hits
+  together at most `duelBudget` per second; a hit over it is cut down, and `ph` says what landed). Real HP is not touched:
+  whoever drops to 1 duel HP loses (`de`). Whoever leaves, changes area or walks off (`DUEL.FAR` apart: the one farther from
+  where the duel started) loses too; after `DUEL.T` seconds it is a draw. A hero challenges the same hero at most once per
+  `DUEL.ASK` s, not at all for `DUEL.NO` s after a "No thanks" (`dn`), and hears why a challenge did not go out (`herr`).
+  `dI`, `ds`, `ph` and `de` only come from the server.
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on
