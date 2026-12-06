@@ -2653,7 +2653,7 @@ function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys');
 // ---- duels: challenge a wanderer (Lv within RU.DUEL.LV) by clicking them. The server keeps a duel HP pool for both of you and
 // checks every hit (duel.js); your own HP is not touched. Whoever drops to 1 duel HP loses: nobody dies, nobody loses anything.
 // While it lasts, the opponent is one more target among the enemies (e.duel), so every attack works on them.
-const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1, inv: null, ct: -9 }; // inv: an open challenge to you {id, t} · ct: when we last sent a crit
+const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1, inv: null }; // inv: an open challenge to you {id, t}
 const duelOk = () => heroMode() && !DU.foe && !player.dead;
 { const b = $('#dquit'); if (b) b.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); duelQuit(); }); }
 function duelBtn(P) {
@@ -2686,7 +2686,7 @@ function duelMsg(o) {
   } else if (o.t === 'ph') {
     if (!DU.foe || !num(o.d, 1e5) || !num(o.hp, 1e5)) return;
     if (o.b === me) { DU.me = o.hp; dmgText(player.x, 2.3, player.z, '-' + o.d, '#ff9a6a'); flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); SFX.hurt(); buzz(30); shake = Math.max(shake, .2); log(`${nm} hits you for ${o.d} (duel)`, 'dmg-in'); }
-    else { DU.foe.hp = o.hp; const F = DU.foe, c = now - DU.ct < .5; dmgText(F.x, 2.4, F.z, c ? o.d + '!' : o.d, c ? '#ffcf3a' : '#ffe9a0', c); }
+    else { DU.foe.hp = o.hp; const F = DU.foe, c = o.c === 1; dmgText(F.x, 2.4, F.z, c ? o.d + '!' : o.d, c ? '#ffcf3a' : '#ffe9a0', c); }
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
 }
 function duelAskUI(P) {
@@ -2700,10 +2700,10 @@ function duelHit(e, d, src) {
   if (now < DU.go) return;
   const k = src ? HIT_KEY[src] : 'melee'; if (!k) return;
   const crit = isCrit(); d = Math.max(1, Math.round(d * (crit ? RU.DUEL.CRIT : 1) * RU.DUEL.MUL));
-  netPub({ t: 'pd', to: e.id, k, d });
+  netPub({ t: 'pd', to: e.id, k, d, c: crit ? 1 : 0 });
   lastHit = e; lastHitT = now; hitstop = Math.max(hitstop, crit ? .07 : .04); shake = Math.max(shake, crit ? .3 : .12); SFX.hit(crit); buzz(crit ? 20 : 10);
   punchCam(e.x - player.x, e.z - player.z, crit ? .3 : .12); emit(e.x, 1.1, e.z, { n: crit ? 24 : 10, color: [1, .85, .5], size: 14, life: .45, speed: 3 });
-  if (crit) DU.ct = now; // the number itself comes back from the server (ph): it may cut a hit down
+  // the number itself comes back from the server (ph, with our crit flag): it may cut a hit down
 }
 function duelEnd(res, why) {
   const F = DU.foe; if (!F) return; DU.foe = null;
