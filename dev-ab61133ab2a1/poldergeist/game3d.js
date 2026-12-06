@@ -141,18 +141,15 @@ function freeSpot(x, z) { if (freeAt(x, z, .5)) return { x, z };
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen or without a graphics card (Graphics low forces 'lo'; high forces 'hi' except on a touch screen).
+// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen (Graphics low forces 'lo'; high cannot raise a touch screen).
 // hi: sharper picture (up to 2 pixels per screen point, smoothing), finer shadows, sharp textures at a slant; lo: model files from
 // models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
 const COARSE = matchMedia('(pointer:coarse)').matches;
-// no graphics card: drawn by the processor (also when no WebGL2 context can be made, or the renderer can't be named)
-const SOFT = (() => { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return true;
-  const x = g.getExtension('WEBGL_debug_renderer_info'), r = [x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), g.getParameter(g.RENDERER)].filter(Boolean).join(' ');
-  g.getExtension('WEBGL_lose_context')?.loseContext(); return !r || /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(r); } catch (e) { return true; } })();
 let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
-const TIER = Q0 === 'low' || COARSE || (SOFT && Q0 !== 'high') ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
 const DPR0 = window.devicePixelRatio || 1;
-const renderer = new THREE.WebGLRenderer({ antialias: TIER === 'hi' && DPR0 < 1.5, powerPreference: 'high-performance' });
+// smoothing as before this tier existed (a pc screen below 1.5 pixels per point); low detail chosen by hand turns it off
+const renderer = new THREE.WebGLRenderer({ antialias: !COARSE && Q0 !== 'low' && DPR0 < 1.5, powerPreference: 'high-performance' });
+const TIER = Q0 === 'low' || COARSE ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
 MD.setTier(TIER, TIER === 'hi' ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
