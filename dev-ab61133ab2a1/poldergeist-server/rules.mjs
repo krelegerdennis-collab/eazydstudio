@@ -323,7 +323,7 @@ export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls ||
 // a player the server holds no hero for (the server copy is off, or not there yet): checked as a well-geared hero of the class and level it reports
 // (world.js keeps that class for the session and lets that level rise one step at a time); no item flags: Ghost Nova and Thorns need a server hero
 export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, lvl - 1); // gear of its level, strong in damage; any one talent could be full
-  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; };
+  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; };
 // the most one hit of kind k can do for this hero (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
 export function hitMax(h, k, t) {
   const H = HIT[k]; if (!H) return 0;

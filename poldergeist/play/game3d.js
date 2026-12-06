@@ -2577,7 +2577,8 @@ function heroMsg(o) {
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
   const from = o.id, srv = from === 'srv'; // 'srv' is the game server itself; the relay refuses that id from players
-  if (o.t === 'w') { if (srv && o.v === worldV()) { NET.worldT = now; NET.rv = o.rv; heroHello(); } return; }
+  if (o.t === 'w') { if (srv && o.rv > RU.RULES_V && !NET.rvWarn) { NET.rvWarn = 1; toast('A new version of the game is out: reload the page'); log('A new version of the game is out: reload the page to keep playing with the server.'); }
+    if (srv && o.v === worldV()) { NET.worldT = now; NET.rv = o.rv; heroHello(); } return; }
   if (o.t === 's' && Array.isArray(o.cs)) {
     for (const [ci, ms] of o.cs) {
       const c = CAMPS[ci]; if (!c || !Array.isArray(ms)) continue;

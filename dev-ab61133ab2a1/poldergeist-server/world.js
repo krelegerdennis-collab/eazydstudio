@@ -54,6 +54,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
 
   // ---- players, from their presence messages
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
+  const pins = new Map();    // id -> { c, lc, lcT, seen }: class and level a player without a server hero is checked as
   const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
@@ -62,8 +63,9 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const P = players.get(id) || { dmgT: 0, dmgN: 0 };
     P.x = d.x; P.z = d.z; P.a = typeof d.ar === 'string' && d.ar.length < 8 ? d.ar : MAIN; P.l = Number.isFinite(d.l) ? d.l | 0 : 1;
     // the class and level we check the hits of a player without a server hero with: the class stays, the level rises one step per 30 s at most
-    if (P.c === undefined) P.c = typeof d.c === 'string' ? d.c.slice(0, 8) : null;
-    if (P.lc === undefined || P.l < P.lc) { P.lc = P.l; P.lcT = now; } else if (P.l > P.lc && now - P.lcT > 30) { P.lc++; P.lcT = now; } P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
+    // (kept apart from players, so leaving and coming back does not reset it)
+    const Q = pins.get(id) || { c: typeof d.c === 'string' ? d.c.slice(0, 8) : null, lc: P.l, lcT: now }; Q.seen = now; pins.set(id, Q);
+    if (P.l < Q.lc) { Q.lc = P.l; Q.lcT = now; } else if (P.l > Q.lc && now - Q.lcT > 30) { Q.lc++; Q.lcT = now; } P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
   }
   const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z, P.a);
   function nearestPlayer(x, z, max, a) {
@@ -103,7 +105,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   }
   function kill(e) {
     e.dead = true; const c = e.camp; if (c.members.every(m => m.dead)) c.clearAt = now + 1; // the dead stay in the snapshots for a second
-    if (!heroes) return;
+    if (!heroes || (e.loose || 0) > e.maxHp * .5) return; // mostly killed by players without a server hero: no loot or XP for anyone
     // who earned it: everyone who hit it in the last 20 s, and their party members close by
     const ids = new Set(), near = P => P && P.a === c.a && hyp(P.x - e.x, P.z - e.z) < 40;
     for (const [id, t] of e.hits) if (now - t < 20) ids.add(id);
@@ -212,13 +214,14 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const P = players.get(id), c = P && P.a === a && AREAS[a] && AREAS[a].list[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
     const RU = opts.RU, H = RU && typeof o.k === 'string' && Object.hasOwn(RU.HIT, o.k) && RU.HIT[o.k];
     if (!P || !e || e.dead || !H || !Number.isFinite(o.d) || o.d <= 0 || hyp(P.x - e.x, P.z - e.z) > H.r + 6) return; // a little slack: the position we know lags behind
-    const h = heroes && heroes.heroOf(id) || RU.looseHero(P.c, Math.max(1, Math.min(RU.MAXLV, P.lc | 0)));
+    const own = heroes && heroes.heroOf(id), Q = pins.get(id), h = own || RU.looseHero(Q && Q.c, Math.max(1, Math.min(RU.MAXLV, Q ? Q.lc | 0 : 1)));
     if (!RU.hitAllowed(h, o.k)) return; // not this hero's class, or not its item
     // each kind of hit lands on one monster at most n times a second, and never harder than the hero's gear, level and talents allow
     const hk = id + ':' + o.k, N = e.hk.get(hk); if (N && now - N.t < 1) { if (++N.n > H.n) return; } else e.hk.set(hk, { t: now, n: 1 });
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 80) return; // all hits of one player, on all monsters (area attacks on a group)
     const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000));
     if (!(d > 0)) return; // never NaN or nothing
+    if (!own) e.loose = (e.loose || 0) + d; // damage we could not check against a hero
     e.hp -= d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
     // a heavy blow (Smash, Marsh Fire) breaks a wind-up
     if (o.ix === 1 && e.wuTimer && (o.k === 'melee' || o.k === 'nova') && d >= 5) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
@@ -243,6 +246,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   setInterval(() => {
     const t = clock(), dt = Math.min(.5, t - now); now = t;
     for (const [id, P] of players) if (now - P.seen > 12) players.delete(id);
+    for (const [id, Q] of pins) if (now - Q.seen > 600) pins.delete(id);
     step(dt);
     if ((snapT -= dt) <= 0) { snapT = SNAP; snapshot(); }
     if ((beatT -= dt) <= 0) { beatT = BEAT; for (const A of Object.values(AREAS)) pub({ t: 'w', v: A.v, rv: heroes ? opts.RU.RULES_V : 0 }, A.id); }
