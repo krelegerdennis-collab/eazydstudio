@@ -2709,7 +2709,7 @@ function duelEnd(res, why) {
   const F = DU.foe; if (!F) return; DU.foe = null;
   const i = enemies.indexOf(F); if (i >= 0) enemies.splice(i, 1);
   if (chase === F) chase = null; if (aimEnemy === F) aimEnemy = null; if (lastHit === F) lastHit = null;
-  const why2 = why === 'gave up' ? ' (gave up)' : why === 'left' ? ' (left)' : why === 'walked off' ? ' (walked off)' : why === 'time' ? ': time is up' : '';
+  const why2 = why === 'gave up' ? ' (gave up)' : why === 'left' ? ' (left)' : why === 'apart' ? ': too far apart, on points (duel HP left)' : why === 'time' ? ': time is up' : '';
   const t = res === 'win' ? `You win the duel against ${F.name}!${why2}` : res === 'lose' ? `${F.name} wins the duel${why2}.` : res === 'draw' ? `The duel with ${F.name} is a draw${why2}.` : `The duel with ${F.name} is over.`;
   toast(t); log(t, 'party'); if (res === 'win') { SFX.level && SFX.level(); emit(player.x, 1.4, player.z, { n: 60, color: [1, .85, .4], size: 16, life: .8, speed: 4 }); }
 }
