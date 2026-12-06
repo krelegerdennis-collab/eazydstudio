@@ -2225,10 +2225,11 @@ function hurtPlayer(d, src, mlv) {
   if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); }
   if (d >= Math.max(8, player.maxHp * .1) && pend.some(P => P.mp)) { let mp = 0; for (let i = pend.length - 1; i >= 0; i--) if (pend[i].mp) { mp += pend[i].mp; pend.splice(i, 1); } player.mp = Math.min(player.maxMp, player.mp + Math.floor(mp)); player.h.style = null; dmgText(player.x, 2.9, player.z, 'cast broken', '#ffd060'); }
   SFX.hurt(); buzz(40); channel = null;
+  const hs = nearestEnemy(8); player.h.hitN = (player.h.hitN || 0) + 1; player.h.hitX = hs ? hs.x - player.x : 0; player.h.hitZ = hs ? hs.z - player.z : 0; // the body takes the knock from that side
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .6 + d / 40); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
-    player.dead = true; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
+    player.dead = true; player.deadT = now; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     log(`You were slain by ${src}.`, 'dmg-in');
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
@@ -2319,6 +2320,7 @@ function dodge() { work = null;
   if (cls === 'herb') return blink(ux, uz);
   player.roll = player.dash.t; player.iframe = now + player.dash.t + .04; player.shoved = []; player.trail = 0;
   if (cls === 'turf') shake = Math.max(shake, .12);
+  else { player.h.rollN = (player.h.rollN || 0) + 1; player.h.rollDur = player.dash.t; } // the Poacher rolls
   for (let k = 0; k < 14; k++) emit(player.x, .3, player.z, { n: 1, color: cls === 'poach' ? [.25, .25, .3] : [.6, .6, .55], size: 12, life: .5, speed: 1.5, up: .3 });
 }
 function nearestEnemy(maxD, not) { let best = null, bd = maxD; for (const e of enemies) { if (e.dead || e.rise < 1 || e === not) continue; const d = Math.hypot(e.x - player.x, e.z - player.z); if (d < bd) { bd = d; best = e; } } return best; }
@@ -2335,11 +2337,13 @@ function useSkill(k) { work = null;
   if (now < (player.cd[sk.id] || 0)) return;
   ({ bolt: castBolt, sweep, leap, nova, shot, volley, guard, quake, heal: moonwort, wisp: wisps3, trap, rain })[sk.id]();
 }
+const LEAP_MAX = 15; // m: the longest Leap, also at a target far away
 function leap() {
   if (player.dead || now < (player.cd.leap || 0) || player.mp < 12) return;
   const t = aimEnemy || nearestEnemy(10); let tx, tz;
   if (t) { const d = Math.hypot(t.x - player.x, t.z - player.z) || 1; tx = t.x - (t.x - player.x) / d * (t.r + .9); tz = t.z - (t.z - player.z) / d * (t.r + .9); }
   else { tx = player.x + Math.sin(player.face) * 6; tz = player.z + Math.cos(player.face) * 6; }
+  { const dx = tx - player.x, dz = tz - player.z, d = Math.hypot(dx, dz), mx = LEAP_MAX * (1 + rank('wide') * .1); if (d > mx) { let k = mx; while (k > 0 && (wallAt(player.x + dx / d * k, player.z + dz / d * k) || !freeAt(player.x + dx / d * k, player.z + dz / d * k, .4))) k -= .5; k = Math.max(0, k); tx = player.x + dx / d * k; tz = player.z + dz / d * k; } } // a far target: jump 15 m (Far Reach: further) towards it, back off a wall, then walk
   player.cd.leap = now + 4; player.mp -= 12; channel = null; moveTarget = null; walkTo = null; chase = t || null;
   player.leap = { t: 0, x0: player.x, z0: player.z, x1: tx, z1: tz }; player.iframe = now + .55; player.face = Math.atan2(tx - player.x, tz - player.z); SFX.dodge();
 }
@@ -3113,7 +3117,7 @@ function update(dt) {
     player.x = lerp(L.x0, L.x1, L.t); player.z = lerp(L.z0, L.z1, L.t);
     if (L.t >= 1) { player.leap = null; landLeap(); }
   }
-  if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
+  if (joy.on && !player.leap && !player.dead) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ;
     if (cls === 'turf') for (const e of enemies) { // the shoulder push: shoves (no damage) whatever it runs into, once per dash
       if (e.dead || e.rise < 1 || e.big || player.shoved.includes(e) || Math.hypot(e.x - player.x, e.z - player.z) > e.r + .9) continue;
@@ -3127,15 +3131,16 @@ function update(dt) {
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
-  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead && !(now < (player.blinkT || 0));
+  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !(player.dead && (now - player.deadT > 1.8 || !MD.canFall(player.h))) && !(now < (player.blinkT || 0)); // falling takes about a second, then the body fades into the respawn
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
-  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
+  hg.rotation.x = player.roll > 0 && cls === 'turf' ? .35 : 0; // a forward lean in the shoulder push (the Poacher's roll is in the animation)
   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const B = player.blow || PLAIN, sk = (now - player.swingT) / (player.swingDur || .3), swingLast = player.swingT >= (player.shotT || -9);
   const ak = bare() ? (now - (player.punchT || -9)) / .3 : swingLast ? sk : (now - player.shotT) / (player.shotDur || .3); // the pose follows the last swing or cast (fists: only a real punch, not gathering or cooking)
   if (!(ak >= 0 && ak < 1)) player.h.style = null; // a finished blow or cast leaves no pose behind (channelling uses the class pose)
   player.h.work = !!work;
   player.h.air = !!player.leap; // in the air: the feet do not plant
+  player.h.dead = player.dead; player.h.push = player.roll > 0 && cls === 'turf';
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
   if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead && !lungeBlocked()) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
   if (sk > B.hit && !player.swingHit && !player.dead) {
@@ -3458,4 +3463,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
