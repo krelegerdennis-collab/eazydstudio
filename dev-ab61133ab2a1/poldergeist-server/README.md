@@ -23,11 +23,16 @@ One small Node process for the game:
 - **Skills** (rules v4): Digging, Foraging and Trapping at gathering spots (`nodes` in world.json), Smithing and Brewing in town.
   `gather` checks that you stand by the spot, have the level, waited the work time and that the spot is not used up (per hero);
   the server rolls what you get and answers `got`. `craft` and `upgrade` (class-set pieces +1..+3) take materials from the pouch.
+- **Duels** (`duel.js`, rules v11): two heroes the server keeps, at most `DUEL.LV` levels apart, challenge each other
+  (`dq`, then `da`). The server keeps a duel HP pool for both (`duelHp`: full HP from class, level, gear and Hide) and checks
+  every hit (`pd`: kind, class, range, rate, at most `duelMax` = half the hero's `hitMax`). Real HP is not touched: whoever
+  drops to 1 duel HP loses (`de`); leaving, walking `DUEL.FAR` apart or `DUEL.T` seconds also end it. `dI`, `ds`, `ph`
+  and `de` only come from the server.
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on
   `poldergeist/v1/u/<their id>` (only they can read it). Messages a player may not send are dropped quietly.
-- **`/health`**: `{ ok, online, world, rules, heroes, players, camps, monsters }`.
+- **`/health`**: `{ ok, online, world, rules, heroes, players, camps, monsters, duels }`.
 
 ### world.json
 

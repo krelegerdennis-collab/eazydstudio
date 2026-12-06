@@ -11,11 +11,16 @@ const text = f => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p).map(x => join(n, x)) : [n]; });
 
 // 1. the game and server code parses
-for (const f of [`${PLAY}/game3d.js`, `${PLAY}/models.js`, `${PLAY}/rules.js`, `${SRV}/hero.js`, `${SRV}/server.js`, `${SRV}/world.js`, `${SRV}/rules.mjs`]) {
+for (const f of [`${PLAY}/game3d.js`, `${PLAY}/models.js`, `${PLAY}/rules.js`, `${SRV}/hero.js`, `${SRV}/duel.js`, `${SRV}/server.js`, `${SRV}/world.js`, `${SRV}/rules.mjs`]) {
   let err = '';
   try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message).split('\n').slice(0, 4).join(' '); }
   ok(!err, `syntax ${f}${err ? ': ' + err : ''}`);
 }
+
+// every server file another one loads is copied into the server image
+{ const cp = (text(`${SRV}/Dockerfile`).match(/^COPY (?!package)(.+) \.\/$/m) || [, ''])[1].split(' ');
+  const need = new Set(['server.js']); for (const f of ['server.js', 'world.js', 'hero.js', 'duel.js']) for (const m of text(`${SRV}/${f}`).matchAll(/(?:require|import)\('\.\/([\w.]+?)(?:\.js)?'\)/g)) need.add(/\.\w+$/.test(m[1]) ? m[1] : m[1] + '.js');
+  const miss = [...need].filter(f => !cp.includes(f)); ok(!miss.length, `server image has every server file${miss.length ? ': missing ' + miss.join(', ') : ''}`); }
 
 // 2. client and server share one rules file
 ok(text(`${PLAY}/rules.js`) === text(`${SRV}/rules.mjs`), 'rules.js (game) equals rules.mjs (server)');
