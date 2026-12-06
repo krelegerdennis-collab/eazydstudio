@@ -1,13 +1,15 @@
 // POLDERGEIST duels: two heroes the server keeps challenge each other. The server keeps a duel HP pool for both,
 // checks every hit (kind, class, range, rate, the most that hero can deal) and decides who wins. Your own HP is not
 // touched: whoever drops to 1 duel HP loses. Nobody dies, nobody loses anything. Rules in rules.mjs (DUEL, duelHp, duelMax).
-//   from a player: dq {to} challenge · da {to} accept a challenge from to · dn {to} "No thanks" to to · pd {to, k, d} a hit · dx give up
-//   from us:       dI {a, b} a challenges b · ds {a, b, ha, hb, go} it starts (go: seconds of countdown) ·
-//                  ph {a, b, d, hp} a hit b for d, b has hp left · de {w, l, why} it ended (w null: a draw)
+//   from a player: dq {to} challenge · da {to} accept a challenge from to · dn {to} "No thanks" to to · pd {to, k, d, c} a hit · dx give up
+//   from us:       dI {a, b} a challenges b · ds {a, b, ha, hb, go, cx, cz, r} it starts (go: s of countdown; the ring) ·
+//                  ph {a, b, d, hp} a hit b for d, b has hp left · de {w, l, why} it ended (w null: a draw) · ph.c: the hitter
+//                  said it was a crit. Whoever leaves, changes area or leaves the ring (r around cx, cz) loses
 //   and on the player's own topic, why a challenge did not go out: herr {m}
 'use strict';
 module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {} }) {
   const D = RU.DUEL, hyp = Math.hypot, clock = () => Date.now() / 1000;
+  const RING_SLACK = 3; // m past the ring's edge before it counts: the positions we know lag a little behind
   const quiet = new Map(); // 'a>b' -> until when a may not challenge b (one per ASK s; NO s after b said no)
   const asks = new Map();  // challenger id -> { to, t }
   const duels = new Map(); // player id -> duel (both ids point at the same one)
@@ -41,9 +43,9 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     } else if (o.t === 'da' && typeof o.to === 'string') { // accepting a challenge from o.to (made in the last 30 s)
       const q = asks.get(o.to); if (!q || q.to !== id || t - q.t > 30) return tell(id, 'That challenge is no longer open.');
       asks.delete(o.to); const no = whyNot(o.to, id); if (no) return tell(id, no);
-      const a = o.to, b = id, U = { a, b, ar, go: t + D.GO, t0: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
+      const a = o.to, b = id, A = players.get(a), B = players.get(b), U = { cx: (A.x + B.x) / 2, cz: (A.z + B.z) / 2, a, b, ar, go: t + D.GO, t0: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
       U.mx = { ...U.hp }; duels.set(a, U); duels.set(b, U);
-      pub({ t: 'ds', a, b, ha: U.hp[a], hb: U.hp[b], go: D.GO }, ar);
+      pub({ t: 'ds', a, b, ha: U.hp[a], hb: U.hp[b], go: D.GO, cx: U.cx, cz: U.cz, r: D.FAR / 2 }, ar);
     } else if (o.t === 'pd' && typeof o.to === 'string') { // a hit in a duel
       const U = duels.get(id), H = typeof o.k === 'string' && Object.hasOwn(RU.HIT, o.k) && RU.HIT[o.k];
       if (!U || U.over || t < U.go || ar !== U.ar || !H || !Number.isFinite(o.d) || o.d <= 0) return;
@@ -56,12 +58,12 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
       const d = Math.min(Math.round(o.d), RU.duelMax(h, o.k, t), RU.duelBudget(h, t) - used); if (!(d > 0)) return;
       W.push([t, d]);
       U.hp[to] = Math.max(1, U.hp[to] - d);
-      pub({ t: 'ph', a: id, b: to, d, hp: U.hp[to] }, ar);
+      pub({ t: 'ph', a: id, b: to, d, hp: U.hp[to], c: o.c === 1 ? 1 : 0 }, ar); // c: the hitter's own crit flag, only for the number's colour
       if (U.hp[to] <= 1) end(U, id, 'won');
     } else if (o.t === 'dx') { const U = duels.get(id); if (U) end(U, id === U.a ? U.b : U.a, 'gave up'); }
   }
   function onPresence(id) { seen.set(id, clock()); }
-  // every tick: a duel ends when someone leaves, goes to another area or walks far off, or after T seconds (a draw)
+  // every tick: a duel ends when someone leaves, goes to another area or out of the ring (they lose), or after T seconds (a draw)
   function tick() {
     const t = clock();
     for (const [id, q] of asks) if (t - q.t > 30) asks.delete(id);
@@ -70,7 +72,10 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     for (const U of new Set(duels.values())) {
       const A = players.get(U.a), B = players.get(U.b), gone = id => !players.get(id) || !heroOf(id) || t - (seen.get(id) || 0) > 6 || players.get(id).a !== U.ar;
       if (gone(U.a) || gone(U.b)) { end(U, gone(U.a) && gone(U.b) ? null : gone(U.a) ? U.b : U.a, 'left'); continue; }
-      if (hyp(A.x - B.x, A.z - B.z) > D.FAR) { end(U, null, 'apart'); continue; }
+      // the ring: DUEL.FAR across, around where the duel started. The game keeps an honest hero inside it; whoever is out
+      // (RING_SLACK m for positions that lag behind) left the ring and loses: walking or forging, a respawn elsewhere. Both out: a draw
+      const oa = hyp(A.x - U.cx, A.z - U.cz) > D.FAR / 2 + RING_SLACK, ob = hyp(B.x - U.cx, B.z - U.cz) > D.FAR / 2 + RING_SLACK;
+      if (oa || ob) { end(U, oa && ob ? null : oa ? U.b : U.a, 'ring'); continue; }
       if (t - U.go > D.T) end(U, null, 'time');
     }
   }

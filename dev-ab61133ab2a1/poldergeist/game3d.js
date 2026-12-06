@@ -1703,6 +1703,7 @@ function portalMesh(x, z) {
 }
 function readScroll() { work = null;
   if (player.dead || channel) return;
+  if (DU.foe) { toast('Not during a duel: give up first (/yield)'); return; }
   if (!ATILE && Math.hypot(player.x, player.z) < 30) { toast('You are already in Millbrook'); return; }
   if (!pots.ret) { toast('No Scroll of Return · Healer Helen sells them'); return; }
   channel = { t: 0, x: player.x, z: player.z }; moveTarget = null; chase = null; SFX.channel(); log('You read the Scroll of Return…', 'sys');
@@ -2653,7 +2654,7 @@ function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys');
 // ---- duels: challenge a wanderer (Lv within RU.DUEL.LV) by clicking them. The server keeps a duel HP pool for both of you and
 // checks every hit (duel.js); your own HP is not touched. Whoever drops to 1 duel HP loses: nobody dies, nobody loses anything.
 // While it lasts, the opponent is one more target among the enemies (e.duel), so every attack works on them.
-const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1, inv: null }; // inv: an open challenge to you {id, t}
+const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1, inv: null, ring: null }; // inv: an open challenge to you {id, t} · ring: the duel ring
 const duelOk = () => heroMode() && !DU.foe && !player.dead;
 { const b = $('#dquit'); if (b) b.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); duelQuit(); }); }
 function duelBtn(P) {
@@ -2682,11 +2683,12 @@ function duelMsg(o) {
     DU.me = DU.mxMe = o.a === me ? o.ha : o.hb; DU.go = now + o.go; DU.cd = -1;
     DU.foe = { duel: 1, id: other, peer: P, name: nm, lv: P.lv || 1, hp: mx, maxHp: mx, x: P.x, z: P.z, h: P.h, r: .5, rise: 1, dead: 0, kx: 0, kz: 0, base: 1, kind: 'duel', state: 'chase', hx: P.x, hz: P.z, label: document.createElement('div') };
     enemies.push(DU.foe); DU.inv = null; if ($('#pinv').dataset.k !== 'party') $('#pinv').style.display = 'none';
-    log(`A duel with ${nm} begins: down to 1 HP wins. /yield gives up.`, 'party');
+    if (num(o.cx, 3000) && num(o.cz, 3000) && num(o.r, 100) && o.r > 2) duelRingMake(o.cx, o.cz, o.r);
+    log(`A duel with ${nm} begins: down to 1 HP wins. Stay inside the ring: whoever leaves it loses. /yield gives up.`, 'party'); toast('Stay inside the ring');
   } else if (o.t === 'ph') {
     if (!DU.foe || !num(o.d, 1e5) || !num(o.hp, 1e5)) return;
     if (o.b === me) { DU.me = o.hp; dmgText(player.x, 2.3, player.z, '-' + o.d, '#ff9a6a'); flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); SFX.hurt(); buzz(30); shake = Math.max(shake, .2); log(`${nm} hits you for ${o.d} (duel)`, 'dmg-in'); }
-    else DU.foe.hp = o.hp;
+    else { DU.foe.hp = o.hp; const F = DU.foe, c = o.c === 1; dmgText(F.x, 2.4, F.z, c ? o.d + '!' : o.d, c ? '#ffcf3a' : '#ffe9a0', c); }
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
 }
 function duelAskUI(P) {
@@ -2700,22 +2702,43 @@ function duelHit(e, d, src) {
   if (now < DU.go) return;
   const k = src ? HIT_KEY[src] : 'melee'; if (!k) return;
   const crit = isCrit(); d = Math.max(1, Math.round(d * (crit ? RU.DUEL.CRIT : 1) * RU.DUEL.MUL));
-  netPub({ t: 'pd', to: e.id, k, d });
+  netPub({ t: 'pd', to: e.id, k, d, c: crit ? 1 : 0 });
   lastHit = e; lastHitT = now; hitstop = Math.max(hitstop, crit ? .07 : .04); shake = Math.max(shake, crit ? .3 : .12); SFX.hit(crit); buzz(crit ? 20 : 10);
   punchCam(e.x - player.x, e.z - player.z, crit ? .3 : .12); emit(e.x, 1.1, e.z, { n: crit ? 24 : 10, color: [1, .85, .5], size: 14, life: .45, speed: 3 });
-  dmgText(e.x, 2.4, e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : '#ffe9a0', crit);
+  // the number itself comes back from the server (ph, with our crit flag): it may cut a hit down
 }
 function duelEnd(res, why) {
-  const F = DU.foe; if (!F) return; DU.foe = null;
+  const F = DU.foe; if (!F) return; DU.foe = null; duelRingDrop();
   const i = enemies.indexOf(F); if (i >= 0) enemies.splice(i, 1);
   if (chase === F) chase = null; if (aimEnemy === F) aimEnemy = null; if (lastHit === F) lastHit = null;
-  const why2 = why === 'gave up' ? ' (gave up)' : why === 'left' ? ' (left)' : why === 'apart' ? ': you walked too far apart' : why === 'time' ? ': time is up' : '';
-  const t = res === 'win' ? `You win the duel against ${F.name}!${why2}` : res === 'lose' ? `${F.name} wins the duel${why2}.` : res === 'draw' ? `The duel with ${F.name} is a draw${why2}.` : `The duel with ${F.name} is over.`;
+  const who = res === 'win' ? 'they' : 'you', why2 = why === 'gave up' ? ` (${who} gave up)` : why === 'left' ? ` (${who} left)` : why === 'ring' ? ` (${who} left the ring)` : why === 'time' ? ' (time is up)' : '';
+  const t = res === 'win' ? `You win the duel against ${F.name}${why2}!` : res === 'lose' ? `${F.name} wins the duel${why2}.` : res === 'draw' ? `The duel with ${F.name} is a draw${why2}.` : `The duel with ${F.name} is over.`;
   toast(t); log(t, 'party'); if (res === 'win') { SFX.level && SFX.level(); emit(player.x, 1.4, player.z, { n: 60, color: [1, .85, .4], size: 16, life: .8, speed: 4 }); }
+}
+// the duel ring: DUEL.FAR across, around where the duel started (the server's numbers). Drawn on the ground; walking, a dash,
+// a Blink or a Leap stop at its edge. Whoever is out of it loses (the server checks); a teleport far away is not pulled back.
+function duelRingMake(x, z, r) {
+  duelRingDrop(); const N = 160, w = .16, pos = [], idx = []; // dashed (every other piece), so it never reads as a path
+  for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    for (const rr of [r - w, r + w]) { const px = x + c * rr, pz = z + s * rr; pos.push(px, heightAt(px, pz) + .09, pz); }
+    if (i < N && i % 2 === 0) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false }));
+  scene.add(m); DU.ring = { x, z, r, m, warn: 0 };
+}
+function duelRingDrop() { const R = DU.ring; if (!R) return; scene.remove(R.m); R.m.geometry.dispose(); R.m.material.dispose(); DU.ring = null; }
+function duelRingKeep() {
+  const R = DU.ring; if (!R) return; R.m.material.opacity = .6 + .3 * Math.sin(now * 4); if (player.dead) return;
+  const dx = player.x - R.x, dz = player.z - R.z, d = Math.hypot(dx, dz), lim = R.r - .4;
+  if (d <= lim || d > R.r + 8) return; // inside, or far off after a teleport (that already left the ring)
+  player.x = R.x + dx / d * lim; player.z = R.z + dz / d * lim; moveTarget = null; walkTo = null;
+  if (player.leap) { player.leap.x1 = player.x; player.leap.z1 = player.z; }
+  if (now > R.warn) { R.warn = now + 2; toast('The edge of the duel ring'); }
 }
 function duelQuit() { if (DU.foe) { netPub({ t: 'dx' }); log('You give up the duel.', 'party'); } else log('You are not in a duel.', 'sys'); }
 function duelTick() {
   const bar = $('#duel'); if (!bar) return;
+  document.body.classList.toggle('duel', !!DU.foe); // on a phone, toasts move below the duel bar
   if (!DU.foe) { bar.style.display = 'none'; return; }
   if (!srvWorld()) return duelEnd(null, 'left');
   DU.foe.lv = DU.foe.peer.lv || DU.foe.lv;
@@ -3106,6 +3129,7 @@ function update(dt) {
     if (!bare()) slashFx(B);
     if (B.heavy && !bare()) heavyFx(fx, fz);
   }
+  duelRingKeep();
   const town = inTown(player.x, player.z);
   lightTick(); netTick(dt); wispTick(dt); trapTick(); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
   if (!player.dead && now > tpCool && !channel && !player.leap) {
