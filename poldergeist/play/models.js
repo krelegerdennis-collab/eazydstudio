@@ -228,14 +228,14 @@ function legIK(R, s, T, pitch) { // T: where the ankle should be (world); pitch:
 // a foot is planted for 42% of the cycle (duty; a short flight in between, as in a jog), steps short enough for the leg to reach; returns the cycle phase (radians) for the arms and body; false = not done here (use the simple swing)
 function plantFeet(R, h, speed, dt) {
   const Lg = ready[R.c].leg;
-  if (!Lg || h.far || speed > 8 || !(dt >= 0)) { if (R.gait) { R.gait.reset = 1; R.gait.moving = false; } return false; }
+  if (!Lg || h.far || h.air || speed > 8 || !(dt >= 0)) { if (R.gait) { R.gait.reset = 1; R.gait.moving = false; R.gait.v.set(0, 0, 0); } return false; } // (a teleport keeps its speed: see below)
   dt = Math.max(dt, 1e-4); // a paused frame (dt 0) keeps the feet where they are
   R.g.updateMatrixWorld(true);
   const G = R.gait || (R.gait = { u: 0, lead: new THREE.Vector3(), ws: R.root.getWorldScale(new THREE.Vector3()).x, v: new THREE.Vector3(), last: new THREE.Vector3(), reset: 1, moving: false,
     f: { L: { P: new THREE.Vector3(), lift: new THREE.Vector3(), land: new THREE.Vector3(), cur: new THREE.Vector3(), st: true, step: -1 }, R: { P: new THREE.Vector3(), lift: new THREE.Vector3(), land: new THREE.Vector3(), cur: new THREE.Vector3(), st: true, step: -1 } } });
   const ws = G.ws, pos = R.root.getWorldPosition(_g0), ground = pos.y;
   const home = (s, out) => out.set(Lg[s].x, 0, Lg[s].z).applyMatrix4(R.root.matrixWorld).setY(ground);
-  if (G.last.distanceTo(pos) > 1.5) G.reset = 1; // teleport, blink, a peer that jumped: plant both feet again instead of a burst of speed
+  if (G.last.distanceTo(pos) > .5 + 12 * dt) G.reset = 1; // teleport, blink, a peer that jumped (faster than 12 m/s): plant both feet again instead of a burst of speed
   if (G.reset) { G.reset = 0; G.fresh = 1; G.last.copy(pos); G.moving = false; for (const s of ['L', 'R']) { home(s, G.f[s].P); G.f[s].st = true; G.f[s].step = -1; } }
   G.v.lerp(_g1.set((pos.x - G.last.x) / dt, 0, (pos.z - G.last.z) / dt), 1 - Math.exp(-dt * 12)); G.last.copy(pos);
   const sp = G.v.length(), run = R.runS, moving = sp > .25 && speed > .05;
@@ -354,7 +354,7 @@ export function animateRig(h, speed, dt, attackK) {
       const gl = R.weapon.userData.gripL; if (gl) reach(R, 'L', gl.getWorldPosition(_t2));
     }
   }
-  if (h.far) R.fkey = undefined; // no fade from a pose remembered while far away
+  if (h.far) { R.fkey = undefined; R.fT = 9; } // no fade from a pose remembered while far away
   else if (R.hold === 'hand' || R.bare) fadeUpper(R, (k > 0 ? 'a' + (h.style || '') : '') + (R.bare ? 'b' : '') + W, k > 0 ? .07 : .15, dt);
 }
 
