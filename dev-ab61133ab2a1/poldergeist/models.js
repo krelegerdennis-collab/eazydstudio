@@ -228,22 +228,26 @@ function legIK(R, s, T, pitch) { // T: where the ankle should be (world); pitch:
 // a foot is planted for 42% of the cycle (duty; a short flight in between, as in a jog), steps short enough for the leg to reach; returns the cycle phase (radians) for the arms and body; false = not done here (use the simple swing)
 function plantFeet(R, h, speed, dt) {
   const Lg = ready[R.c].leg;
-  if (!Lg || h.far || speed > 8 || !(dt > 0)) { if (R.gait) R.gait.reset = 1; return false; }
+  if (!Lg || h.far || speed > 8 || !(dt >= 0)) { if (R.gait) { R.gait.reset = 1; R.gait.moving = false; } return false; }
+  dt = Math.max(dt, 1e-4); // a paused frame (dt 0) keeps the feet where they are
   R.g.updateMatrixWorld(true);
   const G = R.gait || (R.gait = { u: 0, lead: new THREE.Vector3(), ws: R.root.getWorldScale(new THREE.Vector3()).x, v: new THREE.Vector3(), last: new THREE.Vector3(), reset: 1, moving: false,
     f: { L: { P: new THREE.Vector3(), lift: new THREE.Vector3(), land: new THREE.Vector3(), cur: new THREE.Vector3(), st: true, step: -1 }, R: { P: new THREE.Vector3(), lift: new THREE.Vector3(), land: new THREE.Vector3(), cur: new THREE.Vector3(), st: true, step: -1 } } });
   const ws = G.ws, pos = R.root.getWorldPosition(_g0), ground = pos.y;
   const home = (s, out) => out.set(Lg[s].x, 0, Lg[s].z).applyMatrix4(R.root.matrixWorld).setY(ground);
-  if (G.reset) { G.reset = 0; G.last.copy(pos); G.v.set(0, 0, 0); for (const s of ['L', 'R']) { home(s, G.f[s].P); G.f[s].st = true; G.f[s].step = -1; } }
+  if (G.last.distanceTo(pos) > 1.5) G.reset = 1; // teleport, blink, a peer that jumped: plant both feet again instead of a burst of speed
+  if (G.reset) { G.reset = 0; G.fresh = 1; G.last.copy(pos); G.moving = false; for (const s of ['L', 'R']) { home(s, G.f[s].P); G.f[s].st = true; G.f[s].step = -1; } }
   G.v.lerp(_g1.set((pos.x - G.last.x) / dt, 0, (pos.z - G.last.z) / dt), 1 - Math.exp(-dt * 12)); G.last.copy(pos);
   const sp = G.v.length(), run = R.runS, moving = sp > .25 && speed > .05;
   const f = .8 + .2 * Math.max(sp, 1), duty = .42, reach = (Lg.L.a + Lg.L.b) * ws;
   if (moving && !G.moving) { // start walking with the foot that is furthest behind
     const dL = home('L', _g2).distanceTo(G.f.L.P), dR = home('R', _g2).distanceTo(G.f.R.P);
-    G.u = dL >= dR ? .5 : 0; // that foot is just off the ground, the other one just planted for (const s of ['L', 'R']) { G.f[s].st = true; G.f[s].step = -1; }
+    G.u = dL >= dR ? .5 : 0; // that foot is just off the ground, the other one just planted
+    for (const s of ['L', 'R']) { const F = G.f[s]; if (F.step >= 0) F.P.copy(F.cur).setY(ground); F.st = true; F.step = -1; } // a small step in place ends where the foot is now
+    if (G.fresh) for (const s of ['L', 'R']) home(s, G.f[s].P).addScaledVector(G.v, duty / f * .5); // already running (teleport): plant where a running foot lands
   }
   if (!moving && G.moving) for (const s of ['L', 'R']) { const F = G.f[s]; if (!F.st) { F.st = true; F.step = 0; F.lift.copy(F.cur); F.p0 = F.pitch || 0; } } // a foot in the air finishes as a small step
-  G.moving = moving;
+  G.moving = moving; G.fresh = 0;
   if (moving) G.u = (G.u + f * dt) % 1;
   const lead = G.lead.copy(G.v).multiplyScalar(duty / f * .5);
   let stepping = false; for (const s of ['L', 'R']) if (G.f[s].step >= 0) stepping = true;
@@ -292,11 +296,11 @@ export function beats(k, c = .45) {
 // --- soft changes of the upper body (start or end of a blow, fists, gathering): crossfade from the last frame's pose
 const UPPER = /^J_Bip_C_(Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_(Shoulder|UpperArm|LowerArm|Hand)$/, _qf = new THREE.Quaternion();
 function fadeUpper(R, key, dur, dt) {
-  if (!R.up) { R.up = Object.keys(R.b).filter(n => UPPER.test(n)); R.last = R.up.map(() => new THREE.Quaternion()); R.snap = R.up.map(() => new THREE.Quaternion()); R.fT = 9; }
-  if (R.fkey !== undefined && key !== R.fkey) { R.up.forEach((n, i) => R.snap[i].copy(R.last[i])); R.fT = 0; R.fD = dur; }
+  if (!R.upBones) { R.upBones = Object.keys(R.b).filter(n => UPPER.test(n)); R.last = R.upBones.map(() => new THREE.Quaternion()); R.snap = R.upBones.map(() => new THREE.Quaternion()); R.fT = 9; }
+  if (R.fkey !== undefined && key !== R.fkey) { R.upBones.forEach((n, i) => R.snap[i].copy(R.last[i])); R.fT = 0; R.fD = dur; }
   R.fkey = key;
-  if (R.fT < R.fD) { R.fT += dt; const w = smooth(R.fT / R.fD); R.up.forEach((n, i) => { const q = R.b[n].quaternion; _qf.copy(q); q.slerpQuaternions(R.snap[i], _qf, w); }); }
-  R.up.forEach((n, i) => R.last[i].copy(R.b[n].quaternion));
+  if (R.fT < R.fD) { R.fT += dt; const w = smooth(R.fT / R.fD); R.upBones.forEach((n, i) => { const q = R.b[n].quaternion; _qf.copy(q); q.slerpQuaternions(R.snap[i], _qf, w); }); }
+  R.upBones.forEach((n, i) => R.last[i].copy(R.b[n].quaternion));
 }
 
 // speed in m/s, attackK 0..1 while an attack plays; roll and death are done by the game on h.g
@@ -350,7 +354,8 @@ export function animateRig(h, speed, dt, attackK) {
       const gl = R.weapon.userData.gripL; if (gl) reach(R, 'L', gl.getWorldPosition(_t2));
     }
   }
-  if (!h.far && (R.hold === 'hand' || R.bare)) fadeUpper(R, (k > 0 ? 'a' + (h.style || '') : '') + (R.bare ? 'b' : '') + W, k > 0 ? .07 : .15, dt);
+  if (h.far) R.fkey = undefined; // no fade from a pose remembered while far away
+  else if (R.hold === 'hand' || R.bare) fadeUpper(R, (k > 0 ? 'a' + (h.style || '') : '') + (R.bare ? 'b' : '') + W, k > 0 ? .07 : .15, dt);
 }
 
 // held weapon in the right hand, shield or lantern in the left. An attack has two beats: 'up' (wind up / raise) and 'down' (chop / thrust).
