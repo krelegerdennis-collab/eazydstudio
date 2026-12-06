@@ -23,6 +23,7 @@ const ATILE = AREA === '0_0' ? null : await (async () => {
   } catch (e) { console.warn('area', AREA, 'could not be loaded', e); return null; }
 })();
 if (!ATILE) AREA = '0_0';
+const MB_PROPS = ATILE ? null : fetch('./tiles/0_0/props.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null); // Millbrook's extras from the world builder (walls, towers, gatehouses, lamps)
 const MB_GATES = ATILE ? null : fetch('./tiles/0_0/gates.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null); // Millbrook's gates: asked for now, used when the gates are built
 const R = Math.random;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -120,6 +121,13 @@ const inDun = x => x > 500;
 // colliders live in an 8-unit hash grid so a big map stays cheap
 const BG = 8, bgrid = new Map(), blockers = [];
 let MUTE = false; // while true, nothing seeded is built: an area from a tile places its own things
+// Millbrook's extras (tiles/0_0/props.json, set before the scatter): models and lamps to add, and seeded trees, willows and boulders to leave out.
+// One left out is still rolled (the seed stays the same) and blocks while the scatter runs, so the rest lands where it always did; its blocker goes after.
+let MBP = null; const SKIPPED = [];
+function seedPut(t, x, z, obj, b) {
+  if (MBP && !MUTE && MBP.skip.some(s => s[0] === t && Math.abs(s[1] - x) < .06 && Math.abs(s[2] - z) < .06)) { SKIPPED.push(b); addBlocker(b); return; }
+  bake(obj); addBlocker(b);
+}
 function addBlocker(b) { if (MUTE) return;
   blockers.push(b); const e = b.r ?? Math.hypot(b.hw, b.hd);
   for (let cz = Math.floor((b.z - e) / BG); cz <= Math.floor((b.z + e) / BG); cz++) for (let cx = Math.floor((b.x - e) / BG); cx <= Math.floor((b.x + e) / BG); cx++) {
@@ -290,7 +298,7 @@ function addTree(x, z) {
     const a = S() * Math.PI * 2; br.position.set(Math.cos(a) * .4, 2.6 + S() * 1.4, Math.sin(a) * .4);
     br.rotation.set(Math.sin(a) * .9, 0, -Math.cos(a) * .9); g.add(br);
   }
-  g.position.set(x, heightAt(x, z), z); g.rotation.y = S() * 6; bake(g); addBlocker({ x, z, r: .5 });
+  g.position.set(x, heightAt(x, z), z); g.rotation.y = S() * 6; seedPut('tree', x, z, g, { x, z, r: .5 });
 }
 // pollard willow (knotwilg): a stubby trunk with a crown of straight young shoots, lining the ditches
 function addWillow(x, z) {
@@ -302,7 +310,7 @@ function addWillow(x, z) {
     sh.position.set(Math.cos(a) * .3 + Math.cos(a) * Math.sin(tilt) * l / 2, 2.1 + Math.cos(tilt) * l / 2, Math.sin(a) * .3 + Math.sin(a) * Math.sin(tilt) * l / 2);
     sh.rotation.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt); g.add(sh);
   }
-  g.position.set(x, heightAt(x, z) - .05, z); g.rotation.y = S() * 6; bake(g); addBlocker({ x, z, r: .55 });
+  g.position.set(x, heightAt(x, z) - .05, z); g.rotation.y = S() * 6; seedPut('willow', x, z, g, { x, z, r: .55 });
 }
 function addDolmen(x, z, rot) {
   const g = new THREE.Group(), st = lam(0x6a6a62);
@@ -324,7 +332,7 @@ function addBoulder(x, z, s) {
   for (let i = 0; i < pos.count; i++) { const k = .75 + hash2(pos.getX(i) * 7 + x, pos.getZ(i) * 7 + z) * .45; pos.setXYZ(i, pos.getX(i) * k, pos.getY(i) * k * .7, pos.getZ(i) * k); }
   const m = new THREE.Mesh(geo, boulderMat);
   m.scale.setScalar(s); m.position.set(x, heightAt(x, z) + s * .15, z); m.rotation.y = S() * 6;
-  bake(m); addBlocker({ x, z, r: s * .9 });
+  seedPut('boulder', x, z, m, { x, z, r: s * .9 });
 }
 // a gabled house: whitewashed or brick walls, dark thatch, warm lit windows
 function houseGroup(L, D, H, wall, opt = {}) {
@@ -593,6 +601,12 @@ buildCrypt(DUN2, { wall: 0x5e6e68, cap: 0x9ab0a6, torch: 0x9fd0ff, light: 0x6aa8
 // standing water in the church nave
 { const m = new THREE.Mesh(new THREE.PlaneGeometry(52, 60), new THREE.MeshBasicMaterial({ color: 0x0a1a22, transparent: true, opacity: .55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(DUN2.x0 + 30, .04, DUN2.z0 + 34); scene.add(m); }
 // scattered props, from the same seed every time
+MBP = await (MB_PROPS || Promise.resolve(null)).then(j => {
+  const num = v => typeof v === 'number' && Number.isFinite(v), inMap = o => num(o.x) && num(o.z) && Math.abs(o.x) <= EDGE && Math.abs(o.z) <= EDGE;
+  if (!j || !Array.isArray(j.add) || !Array.isArray(j.skip) || j.add.length > 400 || j.skip.length > 200) return null;
+  return { add: j.add.filter(o => o && (o.t === 'lamp' || (o.t === 'model' && typeof o.m === 'string' && /^[\w-]{1,64}$/.test(o.m))) && inMap(o) && ['rot', 'w', 'd', 'gap'].every(k => o[k] === undefined || num(o[k]))),
+    skip: j.skip.filter(s => Array.isArray(s) && ['tree', 'willow', 'boulder'].includes(s[0]) && num(s[1]) && num(s[2])) };
+});
 function okSpot(x, z, m) { return Math.hypot(x, z) > 30 && Math.max(Math.abs(x), Math.abs(z)) < EDGE - 3 && pondDepth(x, z) < .02 && pathD(x, z) > m + 2.2 && freeAt(x, z, m + .6) && Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + 4; }
 for (const D of DITCHES) for (let x = D.x0 + 3; x < D.x1 - 2; x += 5 + S() * 4) { const z = D.z + 2.4; if (okSpot(x, z, .6) && S() < .8) addWillow(x, z); }
 for (let t = 0; t < 3000; t++) {
@@ -613,6 +627,11 @@ const MODEL_TURN = Math.PI; // one fixed turn for every model from the 3D pipeli
 const doorModel = o => o.t === 'model' && TENT && Math.hypot(o.x - TENT.x, o.z - TENT.z) < 3;
 const modelW = o => Math.min(Math.max(+o.w || 6, 1), 40), w9 = o => o ? modelW(o) : 0;
 MUTE = false;
+if (SKIPPED.length) { // the left-out seeded things lose their blockers now that the scatter is done
+  const gone = new Set(SKIPPED); for (let i = blockers.length - 1; i >= 0; i--) if (gone.has(blockers[i])) blockers.splice(i, 1);
+  for (const [k, l] of bgrid) { const r = l.filter(b => !gone.has(b)); if (r.length) bgrid.set(k, r); else bgrid.delete(k); }
+}
+if (MBP) for (const o of MBP.add) placeProp(o);
 if (ATILE) { LAMPS.length = 0; placeTile(); ENT.x = ENT.tx = ENT2.x = ENT2.tx = 1e5; if (TDUN) barrowDoor(); }
 // the way down into a tile's own crypt: a long grassy barrow with a stone doorway, its mouth toward the middle of the map
 function barrowDoor() {
@@ -681,9 +700,10 @@ function placeModel(o, onFail) {
     g.updateMatrixWorld(true); g.traverse(m => { m.matrixAutoUpdate = false; }); scene.add(g);
   });
 }
-function placeTile() {
+function placeTile() { for (const o of ATILE.props) placeProp(o); }
+function placeProp(o) {
   const wood = lam(0x3a2a1c);
-  for (const o of ATILE.props) {
+  {
     const x = o.x, z = o.z, rot = o.rot || 0, y = heightAt(x, z), put = (g, r) => { g.position.set(x, y, z); g.rotation.y = rot; bake(g); addBlocker({ x, z, r }); };
     switch (o.t) {
       case 'tree': addTree(x, z); break;
