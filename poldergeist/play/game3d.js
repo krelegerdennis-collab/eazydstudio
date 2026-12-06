@@ -1614,7 +1614,8 @@ function recalc() {
   player.hp = Math.max(1, Math.round(player.maxHp * hpFrac)); player.mp = player.maxMp * mpFrac;
 }
 const lvlMul = () => 1 + (lvl - 1) * .05;
-const dmgRoll = (lo, hi, fire) => Math.round((ri(lo, hi) + stats.dmg) * (1 + stats.dmgPct / 100) * lvlMul() * (fire ? 1 + stats.fire / 100 : 1 + rank('spade') * .06));
+const dmgRoll = (lo, hi, fire) => RU.dmgOf(ri(lo, hi), stats, lvl, fire, rank('spade')); // the same sum the server checks hits with (rules.js)
+const hitRoll = k => { const H = RU.HIT[k]; return dmgRoll(H.lo, H.hi, H.fire); };
 const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
 const better = it => { if (!it || RU.wearBlock(it, cls, lvl)) return false; const cur = gear[it.slot]; return !cur || score(it) > score(cur); };
 const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3 }[k] ?? 30), 0);
@@ -2161,10 +2162,12 @@ function aggro(e) {
   e.state = 'chase';
   if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
 }
+// which kind of hit (rules.js HIT) each source is: the server checks the damage against that kind
+const HIT_KEY = { Fist: 'fist', 'Peat Leap': 'leap', Aftershock: 'after', 'Spade Sweep': 'sweep', Earthquake: 'quake', 'Marsh Fire': 'nova', Colourburst: 'bolt', "Will-o'-Wisp": 'wisp', 'Ghost Nova': 'gnova', Crossbow: 'arrow', 'Bear Trap': 'trap', 'Rain of Bolts': 'rain', Thorns: 'thorns', Bleeding: 'bleed', Burning: 'burn' };
 function hurtEnemy(e, d, kb, src, brk) {
   if (e.dead) return;
-  if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); }
-  const crit = isCrit(); if (crit) d = Math.round(d * (1.8 + rank('gut') * .15));
+  if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'ix', c: e.camp.i, j: e.camp.members.indexOf(e) }); } // we run this camp: tell the others
+  const crit = isCrit(); if (crit) d = Math.round(d * RU.critMul(rank('gut')));
   aggro(e); lastHit = e; lastHitT = now;
   hitstop = Math.max(hitstop, crit ? .09 : .045); shake = Math.max(shake, crit ? .35 : .15);
   combo++; comboT = 2.2; if (combo >= 3) { const c = $('#combo'); c.textContent = combo + ' HIT'; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
@@ -2172,7 +2175,7 @@ function hurtEnemy(e, d, kb, src, brk) {
   flattenGrass(e.x, e.z, .9);
   log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
   e.hp -= d; e.flash = .12; e.myHit = now; e.tg = NET.id;
-  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d, ix: brk ? 1 : undefined });
+  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d, k: src ? HIT_KEY[src] : 'melee', ix: brk ? 1 : undefined }); // a source missing from HIT_KEY is not counted by the server: add it there
   if (stats.leech) player.hp = Math.min(player.maxHp, player.hp + d * stats.leech / 100);
   const big = e.big;
   if (src === 'Colourburst' && (stats.burn || rank('wild'))) e.burn = Math.max(e.burn || 0, (stats.burn ? 3 : 0) + rank('wild')); dmgText(e.x, 2.4 * (big ? e.base * .8 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
@@ -2190,7 +2193,7 @@ function killEnemy(e) {
     if (big && !e.boss) { shake = .9; slowmo = 1.2; vign = .8; }
     if (e.boss) { shake = 1.4; slowmo = 2.5; vign = 1; toast(`${e.name} has fallen!`); log(e.kind === 'king' ? 'The Wyvern Herald has fallen. His master stirs in the Spire…' : e.kind === 'wyvernlord' ? 'The Wyvern Lord has fallen. The Spire goes still, and the beasts have no master.' : `${e.name} has fallen. The crypt goes quiet.`, 'kill'); }
     if (credit) dropOrbs(e.x, e.z, e.boss ? 30 : big ? 14 : 3);
-    if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, dmgRoll(10, 16), null, 'Ghost Nova'); }, 60); }
+    if (stats.nova && credit) { const ex = e.x, ez = e.z; ring(ex, ez, .4, 0x9fd0ff, .5, 8); for (let k = 0; k < 50; k++) { const a = k / 50 * 6.28; emit(ex, .6, ez, { n: 1, color: [.6, .85, 1], size: 14, life: .5, speed: .1, vx: Math.cos(a) * 8, vz: Math.sin(a) * 8 }); } setTimeout(() => { for (const o of enemies) if (!o.dead && o !== e && Math.hypot(o.x - ex, o.z - ez) < 3.5) hurtEnemy(o, hitRoll('gnova'), null, 'Ghost Nova'); }, 60); }
     SFX.die(e.kind); buzz(big ? [60, 40, 120] : 30);
     if (!e.ghost) addCorpse(e); if (mine) dropLoot(e);
     const gx = RU.killXp(lvl, e.lv, e.xp);
@@ -2223,9 +2226,9 @@ const bare = () => !gear.weapon, FIST_DMG = [4, 7];
 const CHAIN = [
   { style: 'turf', dur: .3, hit: .45, cd: .42, step: .25, dmg: 1, kb: 2.4, cone: .2, arc: 1, r: 2 },
   { style: 'turfSweep', dur: .3, hit: .45, cd: .42, step: .3, dmg: 1.1, kb: 3, cone: -.3, arc: 2.6, r: 2.1 },
-  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: 1.6, kb: 5, cone: .2, arc: 1.5, r: 2.5, heavy: 1, brk: 1 }];
+  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: RU.FIN_MUL, kb: 5, cone: .2, arc: 1.5, r: 2.5, heavy: 1, brk: 1 }];
 // the third blow is the hero's own choice (Talents panel): Smash throws them back and breaks a wind-up, Rend pushes less but they bleed 3 s
-const FIN = { smash: CHAIN[2], rend: { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .5, dmg: 1.25, kb: 1.8, cone: .2, arc: 1.5, r: 2.5, bleed: .3 } };
+const FIN = { smash: CHAIN[2], rend: { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .5, dmg: RU.REND_MUL, kb: 1.8, cone: .2, arc: 1.5, r: 2.5, bleed: RU.BLEED } };
 let finisher = (() => { try { return localStorage.getItem('pg.fin') === 'rend' ? 'rend' : 'smash'; } catch (e) { return 'smash'; } })();
 const PLAIN = { style: null, dur: .3, hit: .45, step: .25, dmg: 1, kb: 2.3, cone: .2, arc: 1, r: 2 };
 function plainSwing() { player.blow = null; player.swingDur = .3; player.h.style = null; } // gathering, cooking and skills use the plain pose
@@ -2332,7 +2335,7 @@ function aftershock(x, z, r, lo, hi, src) {
 function landLeap() {
   const rr = 1 + rank('wide') * .1; aftershock(player.x, player.z, 2.8 * rr, 20, 28, 'Aftershock'); shake = .5; hitstop = .06; fovPunch = 2; SFX.slam(); buzz(30); flattenGrass(player.x, player.z, 3 * rr);
   ring(player.x, player.z, .4, 0xe8a060, .45, 6 * rr); emit(player.x, .3, player.z, { n: 90, color: [.75, .6, .4], size: 16, life: .6, speed: 5, up: .4 });
-  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 2.8 * rr + e.r) hurtEnemy(e, dmgRoll(20, 28), { x: dx / d * 3, z: dz / d * 3 }, 'Peat Leap'); }
+  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 2.8 * rr + e.r) hurtEnemy(e, hitRoll('leap'), { x: dx / d * 3, z: dz / d * 3 }, 'Peat Leap'); }
 }
 function nova() {
   if (player.dead || now < (player.cd.nova || 0) || player.mp < 20) return;
@@ -2342,7 +2345,7 @@ function novaBlast() {
   const rr = 1 + rank('wide') * .1; shake = .35; fovPunch = 2.5; hitstop = .05; SFX.boom(); buzz(20); flattenGrass(player.x, player.z, 4 * rr);
   ring(player.x, player.z, .5, 0xff7a2a, .5, 9 * rr); boomP.set(player.x, 1, player.z); boomT = .45;
   for (let k = 0; k < 110; k++) { const a = k / 110 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .4, player.z + Math.sin(a) * .6, { n: 1, color: [1, .5 + R() * .3, .15], size: 18, life: .5, speed: .1, vx: Math.cos(a) * 9 * rr, vz: Math.sin(a) * 9 * rr, vy: 1, drag: 3 }); }
-  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 4.2 * rr + e.r) { hurtEnemy(e, dmgRoll(20, 28, true), { x: dx / d * 2, z: dz / d * 2 }, 'Marsh Fire', 1); e.burn = Math.max(e.burn || 0, 2 + rank('wild')); } }
+  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 4.2 * rr + e.r) { hurtEnemy(e, hitRoll('nova'), { x: dx / d * 2, z: dz / d * 2 }, 'Marsh Fire', 1); e.burn = Math.max(e.burn || 0, 2 + rank('wild')); } }
 }
 function fireArrow(t, ang) {
   let dx, dz; if (t) { dx = t.x - player.x; dz = t.z - player.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; } else { dx = Math.sin(player.face); dz = Math.cos(player.face); }
@@ -2389,7 +2392,7 @@ function quake() {
   for (let k = 0; k < 3; k++) setTimeout(() => {
     shake = .6; SFX.slam(); buzz(40); flattenGrass(x, z, rr); ring(x, z, .5, 0xd89a50, .5, rr * (.7 + k * .15));
     emit(x, .3, z, { n: 140, color: [.7, .6, .45], size: 16, life: .7, speed: 7, up: .4 });
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 1; if (d < rr + e.r) hurtEnemy(e, dmgRoll(16, 22), { x: dx / d * 1.5, z: dz / d * 1.5 }, 'Earthquake'); }
+    for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 1; if (d < rr + e.r) hurtEnemy(e, hitRoll('quake'), { x: dx / d * 1.5, z: dz / d * 1.5 }, 'Earthquake'); }
   }, k * 450);
 }
 function moonwort() {
@@ -2406,7 +2409,7 @@ function wispTick(dt) {
     m.visible = on; if (!on) return;
     const a = now * 2.4 + i * 2.094, x = player.x + Math.cos(a) * 2.3, z = player.z + Math.sin(a) * 2.3, y = heightAt(player.x, player.z) + 1.3 + Math.sin(now * 3 + i) * .2;
     m.position.set(x, y, z); if (R() < dt * 30) emit(x, y, z, { n: 1, color: [.7, 1, .9], size: 10, life: .5, speed: .2 }); if (i === 0) wantLight(x, y, z, 0x9fffd0, 6, 6);
-    if (now > (player.wispHit || 0)) for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - x, e.z - z) < e.r + .8) { hurtEnemy(e, dmgRoll(7, 10, true), null, 'Will-o\'-Wisp'); player.wispHit = now + .35; break; } }
+    if (now > (player.wispHit || 0)) for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - x, e.z - z) < e.r + .8) { hurtEnemy(e, hitRoll('wisp'), null, 'Will-o\'-Wisp'); player.wispHit = now + .35; break; } }
   });
 }
 const traps = [];
@@ -2420,7 +2423,7 @@ function trap() {
 function trapTick() {
   for (let i = traps.length - 1; i >= 0; i--) {
     const T = traps[i]; let hit = now > T.until;
-    if (!hit) for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - T.x, e.z - T.z) < e.r + .6) { hurtEnemy(e, dmgRoll(30, 40), null, 'Bear Trap'); e.root = now + 3; hit = true; SFX.slam(); emit(T.x, .4, T.z, { n: 40, color: [.9, .9, .8], size: 12, life: .4, speed: 4 }); break; } }
+    if (!hit) for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - T.x, e.z - T.z) < e.r + .6) { hurtEnemy(e, hitRoll('trap'), null, 'Bear Trap'); e.root = now + 3; hit = true; SFX.slam(); emit(T.x, .4, T.z, { n: 40, color: [.9, .9, .8], size: 12, life: .4, speed: 4 }); break; } }
     if (hit) { scene.remove(T.g); traps.splice(i, 1); }
   }
 }
@@ -2431,7 +2434,7 @@ function rain() {
   for (let k = 0; k < 8; k++) setTimeout(() => {
     for (let j = 0; j < 3; j++) { const a = R() * 6.28, r = Math.sqrt(R()) * rr, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, y = heightAt(x, z);
       emit(x, y + 4, z, { n: 6, color: [.95, .92, .8], size: 9, life: .25, speed: .2, vy: -16, drag: 0 }); emit(x, y + .2, z, { n: 8, color: [.8, .75, .6], size: 9, life: .3, speed: 2 });
-      for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - x, e.z - z) < e.r + 1.1) hurtEnemy(e, dmgRoll(8, 12), null, 'Rain of Bolts'); } }
+      for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - x, e.z - z) < e.r + 1.1) hurtEnemy(e, hitRoll('rain'), null, 'Rain of Bolts'); } }
     SFX.shot();
   }, 200 + k * 230);
 }
@@ -2448,7 +2451,7 @@ function sweep() {
   player.cd.sweep = now + 2.5; player.mp -= 15; player.swingT = now; player.swingHit = true; shake = .3; channel = null; plainSwing(); player.h.style = cls === 'turf' ? 'turfSweep' : null;
   ring(player.x, player.z, .5, 0xffcf7a, .45, 7 * rr); fovPunch = 2.5; hitstop = .05; SFX.sweep(); buzz(20); flattenGrass(player.x, player.z, 3.6 * rr);
   for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .5, player.z + Math.sin(a) * .6, { n: 1, color: [1, .75, .35], size: 18, life: .45, speed: .1, vx: Math.cos(a) * 7 * rr, vz: Math.sin(a) * 7 * rr, vy: .5, drag: 3 }); }
-  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 * rr + e.r) hurtEnemy(e, dmgRoll(22, 31), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
+  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.2 * rr + e.r) hurtEnemy(e, hitRoll('sweep'), { x: dx / d * 3, z: dz / d * 3 }, 'Spade Sweep'); }
   aftershock(player.x, player.z, 3.2 * rr, 22, 31);
 }
 
@@ -2574,7 +2577,8 @@ function heroMsg(o) {
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
   const from = o.id, srv = from === 'srv'; // 'srv' is the game server itself; the relay refuses that id from players
-  if (o.t === 'w') { if (srv && o.v === worldV()) { NET.worldT = now; NET.rv = o.rv; heroHello(); } return; }
+  if (o.t === 'w') { if (srv && o.rv > RU.RULES_V && !NET.rvWarn) { NET.rvWarn = 1; toast('A new version of the game is out: reload the page'); log('A new version of the game is out: reload the page to keep playing with the server.'); }
+    if (srv && o.v === worldV()) { NET.worldT = now; NET.rv = o.rv; heroHello(); } return; }
   if (o.t === 's' && Array.isArray(o.cs)) {
     for (const [ci, ms] of o.cs) {
       const c = CAMPS[ci]; if (!c || !Array.isArray(ms)) continue;
@@ -2958,8 +2962,8 @@ function enemyAttack(e, d, T) {
   if (d <= 1.3 + e.r && now > e.cd && !big) {
     e.cd = now + 1.3; e.atkT = now + WINDUP + .05; const gh = e.ghost; windupFx(e);
     e.wuTimer = setTimeout(() => {
-      e.wuTimer = null; if (e.dead) return;
-      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name)); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
+      e.wuTimer = null; e.wuFx = null; if (e.dead) return;
+      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name)); if (stats.thorns) hurtEnemy(e, RU.HIT.thorns.flat, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
       else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
     }, WINDUP * 1000);
     if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) });
@@ -3015,8 +3019,8 @@ function update(dt) {
   if (sk > B.hit && !player.swingHit && !player.dead) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
-    if (bare()) { for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.6 + e.r && (dx * fx + dz * fz) / (d || 1) > .4) { hurtEnemy(e, dmgRoll(FIST_DMG[0], FIST_DMG[1]), { x: dx / d * .8, z: dz / d * .8 }, 'Fist'); break; } } }
-    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 * B.r / 2 + e.r && (dx * fx + dz * fz) / (d || 1) > B.cone) { const hd = Math.round(dmgRoll(12, 19) * CLASSES[cls].melee * B.dmg); hurtEnemy(e, hd, { x: dx / d * B.kb, z: dz / d * B.kb }, null, B.brk); if (B.bleed && !e.dead) { e.bleed = 3; e.bleedT = 1; e.bleedD = Math.max(1, Math.round(hd * B.bleed)); } } }
+    if (bare()) { for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.6 + e.r && (dx * fx + dz * fz) / (d || 1) > .4) { hurtEnemy(e, hitRoll('fist'), { x: dx / d * .8, z: dz / d * .8 }, 'Fist'); break; } } }
+    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 * B.r / 2 + e.r && (dx * fx + dz * fz) / (d || 1) > B.cone) { const hd = Math.round(hitRoll('melee') * RU.MELEE_MUL[cls] * B.dmg); hurtEnemy(e, hd, { x: dx / d * B.kb, z: dz / d * B.kb }, null, B.brk); if (B.bleed && !e.dead) { e.bleed = 3; e.bleedT = 1; e.bleedD = Math.max(1, Math.round(hd * B.bleed)); } } }
     if (!bare()) slashFx(B);
     if (B.heavy && !bare()) heavyFx(fx, fz);
   }
@@ -3075,7 +3079,7 @@ function update(dt) {
     }
     if (e.state === 'return') {
       const rx = e.hx - e.x, rz = e.hz - e.z;
-      if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; }
+      if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; e.bleed = 0; }
       else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
     }
     }
@@ -3096,8 +3100,8 @@ function update(dt) {
     if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18; e.h.g.scale.set(e.base * (1 + q * .22), e.base * (1 - q * .2), e.base * (1 + q * .22)); }
     if (ghost && e.rise < 1) e.h.mats[0].opacity *= e.rise;
     if (e.bleed > 0) { e.bleed -= dt; e.bleedT -= dt; if (R() < dt * 12) emit(e.x + (R() - .5) * .5, .7 + R() * .6, e.z + (R() - .5) * .5, { n: 1, color: [.75, .08, .08], size: 9, life: .5, speed: .2, vy: -1 });
-      if (e.bleedT <= 0) { e.bleedT = 1; e.hp -= e.bleedD; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: e.bleedD }); dmgText(e.x, 2.2, e.z, e.bleedD, '#e04848'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Bleeding'); } }
-    if (e.burn > 0) { e.burn -= dt; e.burnT = (e.burnT || 0) - dt; if (R() < dt * 25) emit(e.x + (R() - .5) * .6, .6 + R(), e.z + (R() - .5) * .6, { n: 1, color: [1, .5, .1], size: 10, life: .5, speed: .3, vy: 1.2 }); if (e.burnT <= 0) { e.burnT = .5; e.hp -= 4; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: 4 }); dmgText(e.x, 2.2, e.z, 4, '#ff8a3a'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Burning'); } }
+      if (e.bleedT <= 0) { e.bleedT = 1; e.hp -= e.bleedD; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: e.bleedD, k: 'bleed' }); dmgText(e.x, 2.2, e.z, e.bleedD, '#e04848'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Bleeding'); } }
+    if (e.burn > 0) { e.burn -= dt; e.burnT = (e.burnT || 0) - dt; if (R() < dt * 25) emit(e.x + (R() - .5) * .6, .6 + R(), e.z + (R() - .5) * .6, { n: 1, color: [1, .5, .1], size: 10, life: .5, speed: .3, vy: 1.2 }); if (e.burnT <= 0) { e.burnT = .5; e.hp -= RU.HIT.burn.flat; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: RU.HIT.burn.flat, k: 'burn' }); dmgText(e.x, 2.2, e.z, 4, '#ff8a3a'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Burning'); } }
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
   // villagers: idle, turn to face you, the smith hammers away
@@ -3137,7 +3141,7 @@ function update(dt) {
     if (b.arrow) {
       emit(b.x, b.y, b.z, { n: 2, color: [.9, .88, .75], size: 9, life: .12, speed: .1 });
       let hit = b.t > .85 || wall;
-      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : dmgRoll(14, 20), { x: b.vx * .04, z: b.vz * .04 }, 'Crossbow'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
+      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Crossbow'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
       if (hit) { emit(b.x, b.y, b.z, { n: 14, color: [.9, .85, .7], size: 10, life: .3, speed: 2.5 }); bolts.splice(i, 1); }
       continue;
     }
@@ -3145,7 +3149,7 @@ function update(dt) {
     if (R() < .5) emit(b.x, b.y, b.z, { n: 1, color: [1, .9, .5], size: 9, life: .7, speed: .2, grav: -1 });
     wantLight(b.x, b.y, b.z, 0xff8a30, 18 + R() * 4, 10);
     let hit = b.t > 1.6 || wall;
-    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, dmgRoll(16, 23, true), { x: b.vx * .15, z: b.vz * .15 }, 'Colourburst'); hit = true; break; } }
+    for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .4) { hurtEnemy(e, hitRoll('bolt'), { x: b.vx * .15, z: b.vz * .15 }, 'Colourburst'); hit = true; break; } }
     if (hit) { emit(b.x, b.y, b.z, { n: 70, color: [1, .6, .2], size: 18, life: .7, speed: 4.5 }); emit(b.x, b.y, b.z, { n: 25, color: [1, .9, .55], size: 12, life: 1, speed: 2, grav: -1.5 }); boomP.set(b.x, b.y, b.z); boomT = .45; SFX.boom(); flattenGrass(b.x, b.z, 2.2); scorch(b.x, b.z); bolts.splice(i, 1); }
   }
   boomT = Math.max(0, boomT - dt); if (boomT > 0) wantLight(boomP.x, boomP.y, boomP.z, 0xffa040, boomT * 70, 14);
