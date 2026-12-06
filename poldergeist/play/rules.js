@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 8;
+export const RULES_V = 9;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -287,3 +287,40 @@ export const UPGRADES = [
 export const upgNeed = (U, mats) => U.alt && !hasMats(mats, U.need) && hasMats(mats, U.alt) ? U.alt : U.need;
 export const hasMats = (mats, need) => Object.entries(need).every(([m, n]) => (mats[m] || 0) >= n);
 export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) if ((mats[m] -= n) <= 0) delete mats[m]; };
+
+// ---- hits: the game rolls them, the server checks each one against the most that hit could do
+// lo, hi: the base roll; fire: fire damage (fire stat) or not (Thorne's Spade talent); mul: the most the roll is multiplied by;
+// crit: it can crit; flat: a fixed amount instead of a roll; n: hits on one monster per second at most; r: reach from the hero (m)
+export const MELEE_MUL = { turf: 1.1, herb: .75, poach: .85 };
+export const FIN_MUL = 1.6;  // the heaviest blow of the combo (Smash)
+export const REND_MUL = 1.25, BLEED = .3; // Rend: a lighter third blow, then each bleed tick is this much of it (before a crit)
+export const HIT = {
+  melee: { lo: 12, hi: 19, mul: 'melee', crit: 1, n: 4, r: 4 }, fist: { lo: 4, hi: 7, crit: 1, n: 4, r: 4 },
+  leap: { lo: 20, hi: 28, crit: 1, n: 2, r: 8 }, after: { lo: 20, hi: 31, mul: 'after', crit: 1, n: 2, r: 8 },
+  sweep: { lo: 22, hi: 31, crit: 1, n: 2, r: 8 }, quake: { lo: 16, hi: 22, crit: 1, n: 4, r: 9 },
+  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9 }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30 },
+  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30 }, gnova: { lo: 10, hi: 16, crit: 1, n: 5, r: 30 },
+  arrow: { lo: 14, hi: 20, crit: 1, n: 9, r: 40 }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40 }, rain: { lo: 8, hi: 12, crit: 1, n: 8, r: 30 },
+  thorns: { flat: 12, crit: 1, n: 3, r: 6 }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40 }, burn: { flat: 4, n: 3, r: 40 },
+};
+export const lvlMul = lvl => 1 + (lvl - 1) * .05;
+export const critMul = gut => 1.8 + gut * .15;
+// one roll of damage: the same sum in the game and on the server
+export const dmgOf = (base, st, lvl, fire, spade) => Math.round((base + st.dmg) * (1 + st.dmgPct / 100) * lvlMul(lvl) * (fire ? 1 + st.fire / 100 : 1 + spade * .06));
+// the stats a hero hits with: gear, set bonuses, draughts still working (t: seconds since 1970), the Candlelight talent
+export function hitStats(h, t) {
+  const st = { dmg: 0, dmgPct: 0, fire: 0 }, gear = Object.values(h.gear || {}).filter(Boolean);
+  for (const it of gear) for (const k in st) st[k] += it.stats && it.stats[k] || 0;
+  for (const S of ALL_SETS) { const n = gear.filter(g => g.set === S.id).length; for (const b in S.bonus) if (n >= +b) for (const k in st) st[k] += S.bonus[b][k] || 0; }
+  for (const b in h.buffs || {}) if (h.buffs[b] > t && BUFFS[b]) st.dmgPct += BUFFS[b].dmgPct || 0;
+  st.fire += ((h.tal || {}).kaars || 0) * 10;
+  return st;
+}
+// the most one hit of kind k can do for this hero (a draught that ran out in the last 5 s still counts: the clocks differ a little)
+export function hitMax(h, k, t) {
+  const H = HIT[k]; if (!H) return 0;
+  const tal = h.tal || {}, lvl = h.lvl || 1, st = hitStats(h, t - 5);
+  const mul = H.mul === 'melee' ? (MELEE_MUL[h.cls] || 1) * FIN_MUL : H.mul === 'after' ? (tal.after || 0) * .2 : H.mul === 'bleed' ? (MELEE_MUL[h.cls] || 1) * REND_MUL * BLEED : 1;
+  const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul;
+  return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1)) + 2;
+}
