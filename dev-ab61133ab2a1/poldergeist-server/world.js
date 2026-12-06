@@ -103,9 +103,13 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       const g = spawn(sk, x, z, k.lv - (sk === 'ghost' ? 2 : 1), k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
     }
   }
+  // healing takes back unchecked damage first, so it never counts against a later fight
+  function healLoose(e, h0) { let back = e.hp - h0; if (!e.lz || back <= 0) return; for (const [id, d] of e.lz) { const t = Math.min(d, back); back -= t; if (d - t > 0) e.lz.set(id, d - t); else e.lz.delete(id); if (back <= 0) break; } }
   function kill(e) {
     e.dead = true; const c = e.camp; if (c.members.every(m => m.dead)) c.clearAt = now + 1; // the dead stay in the snapshots for a second
-    if (!heroes || (e.loose || 0) > e.maxHp * .5) return; // mostly killed by players without a server hero: no loot or XP for anyone
+    // mostly killed by players who still have no server hero: their damage could not be checked, so no loot or XP for anyone
+    let loose = 0; for (const [id, d] of e.lz || []) if (!heroes || !heroes.heroOf(id)) loose += d;
+    if (!heroes || loose > e.maxHp * .5) return;
     // who earned it: everyone who hit it in the last 20 s, and their party members close by
     const ids = new Set(), near = P => P && P.a === c.a && hyp(P.x - e.x, P.z - e.z) < 40;
     for (const [id, t] of e.hits) if (now - t < 20) ids.add(id);
@@ -185,8 +189,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       }
       if (e.state === 'return') {
         const rx = e.hx - e.x, rz = e.hz - e.z;
-        if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; }
-        else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
+        if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.lz = null; }
+        else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); const h0 = e.hp; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); healLoose(e, h0); }
       }
       if (spd) { e.x += tx * spd * dt; e.z += tz * spd * dt; }
       if (!e.ghost) collide(e, e.r, e.camp.A);
@@ -221,7 +225,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 80) return; // all hits of one player, on all monsters (area attacks on a group)
     const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000));
     if (!(d > 0)) return; // never NaN or nothing
-    if (!own) e.loose = (e.loose || 0) + d; // damage we could not check against a hero
+    if (!own) { e.lz ||= new Map(); e.lz.set(id, (e.lz.get(id) || 0) + d); } // damage we could not check against a hero (yet: hits before the hello is answered)
     e.hp -= d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
     // a heavy blow (Smash, Marsh Fire) breaks a wind-up
     if (o.ix === 1 && e.wuTimer && (o.k === 'melee' || o.k === 'nova') && d >= 5) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
