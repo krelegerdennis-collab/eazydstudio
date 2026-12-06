@@ -142,7 +142,7 @@ const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Ma
 
 // ---------- renderer ----------
 // detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen (Graphics low forces 'lo'; high cannot raise a touch screen).
-// hi: sharper picture (up to 2 pixels per screen point, smoothing), finer shadows, sharp textures at a slant; lo: model files from
+// hi: sharper picture (up to 2 pixels per screen point, smoothing below 1.5); lo: model files from
 // models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
 const COARSE = matchMedia('(pointer:coarse)').matches;
 let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
@@ -150,7 +150,7 @@ const DPR0 = window.devicePixelRatio || 1;
 // smoothing as before this tier existed (a pc screen below 1.5 pixels per point); low detail chosen by hand turns it off
 const renderer = new THREE.WebGLRenderer({ antialias: !COARSE && Q0 !== 'low' && DPR0 < 1.5, powerPreference: 'high-performance' });
 const TIER = Q0 === 'low' || COARSE ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
-MD.setTier(TIER, TIER === 'hi' ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1);
+MD.setTier(TIER);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();

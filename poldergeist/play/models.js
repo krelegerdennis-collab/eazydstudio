@@ -26,12 +26,11 @@ const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
 // detail tier, set once by the game before any model loads: 'hi' (pc) or 'lo' (phone). On 'lo' a model listed in models/lo.json
 // loads as <name>.lo.glb (fewer triangles, smaller textures), falling back to <name>.glb; 'hi' asks nothing extra.
-// aniso: texture sharpness at a slant (1 = off)
 // A model asked for before setTier (the hero prefetch at the top of game3d.js) waits until the tier is known.
 // A page that never calls setTier (the wikis show heroes with this file) gets the normal models after 2 s.
-let tierSet; const TIER = { t: 'hi', aniso: 1, lo: new Promise(r => { tierSet = r; setTimeout(() => r(new Set()), 2000); }) };
-export function setTier(t, aniso) {
-  TIER.t = t === 'lo' ? 'lo' : 'hi'; TIER.aniso = Math.max(1, aniso | 0);
+let tierSet; const TIER = { t: 'hi', lo: new Promise(r => { tierSet = r; setTimeout(() => r(new Set()), 2000); }) };
+export function setTier(t) {
+  TIER.t = t === 'lo' ? 'lo' : 'hi';
   tierSet(TIER.t !== 'lo' ? new Set() : Promise.race([fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []), new Promise(r => setTimeout(() => r([]), 3000))]).catch(() => []) // a stalled request: after 3 s the normal models
     .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : [])));
 }
@@ -123,7 +122,6 @@ function toLambert(m, glow) {
   // a glow map (runes) lights up fully; otherwise the texture lights itself a little
   const L = new THREE.MeshLambertMaterial({ map: m.map, color: 0xffffff, transparent: m.transparent, alphaTest: m.alphaTest || (m.transparent ? .5 : 0), side: m.side, emissive: m.emissiveMap ? new THREE.Color(1, 1, 1) : new THREE.Color(glow, glow, glow), emissiveMap: m.emissiveMap || m.map });
   if (L.transparent && L.alphaTest) L.transparent = false;
-  if (L.map && TIER.aniso > 1 && L.map.anisotropy !== TIER.aniso) { L.map.anisotropy = TIER.aniso; L.map.needsUpdate = true; }
   L.userData.base = L.emissive.clone(); return L;
 }
 
