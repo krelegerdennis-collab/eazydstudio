@@ -169,7 +169,7 @@ function clipPose(R, h, speed, run, dt) {
     if (!D.use[i] && !D.arm[i]) continue; // only the bones the clip drives (their parents are driven too)
     const q = clipQ(C.Idle_Loop, ti, i, nb, R.cd[i]);
     if (lw > .001) { clipQ(W, R.cu + W.lphase, i, nb, _c0); if (jw > .001) _c0.slerp(clipQ(J, R.cu + J.lphase, i, nb, _c1), jw); q.slerp(_c0, lw); }
-    if (aw > 0 && D.use[i]) q.slerp(clipQ1(A.c, A.t, i, nb, _c0), i ? aw : .6 * aw * (1 - .7 * lw)); // a blow: the torso plays its clip (the hips less, and less while running: the legs keep stepping)
+    if (aw > 0) q.slerp(clipQ1(A.c, A.t, i, nb, _c0), i ? aw : .6 * aw * (1 - .7 * lw)); // a blow: torso and arms play its clip (the hips less, and less while running: the legs keep stepping); the arms too, or they would turn back against the torso
     if (hw > 0) { clipQ1(HC, 0, i, nb, _c1).invert(); clipQ1(HC, ht, i, nb, _c0).multiply(_c1); _c0.premultiply(R.hy).multiply(_c1.copy(R.hy).invert()); q.premultiply(_c1.identity().slerp(_c0, hw)); } // the knock, from the clip's first frame
   }
   for (let i = 0; i < nb; i++) { // in the hero's rig: the turn relative to the parent's clip turn
