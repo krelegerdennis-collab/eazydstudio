@@ -24,7 +24,18 @@ const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68]; // tier 2 and 3 shown on 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
-const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
+// detail tier, set once by the game before any model loads: 'hi' (pc) or 'lo' (phone). On 'lo' a model listed in models/lo.json
+// loads as <name>.lo.glb (fewer triangles, smaller textures), falling back to <name>.glb; 'hi' asks nothing extra.
+// The game calls setTier before its first model; a page that never calls it (the wikis) stays on 'hi'.
+// 'hi' starts every download at once, as before the tier existed: waiting would bunch them up behind the world build.
+const TIER = { t: 'hi', lo: null };
+export function setTier(t) {
+  TIER.t = t === 'lo' ? 'lo' : 'hi';
+  if (TIER.t === 'lo') TIER.lo = Promise.race([fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []), new Promise(r => setTimeout(() => r([]), 3000))]).catch(() => []) // a stalled request: after 3 s the normal models
+    .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : []));
+}
+const glb = (name, why) => loader.loadAsync(base + name + '.glb').catch(e => { console.warn(why, name, e.message); return null; });
+const get = name => { if (!files.has(name)) files.set(name, !TIER.lo ? glb(name, 'model') : TIER.lo.then(L => L.has(name) ? glb(name + '.lo', 'model lo').then(G => G || glb(name, 'model')) : glb(name, 'model'))); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
 export const cloneRig = g => skClone(g); // a copy with its own skeletons (dispose them when done)
 export const isReady = c => !!ready[c];
@@ -86,7 +97,10 @@ function itemPiece(R, key) {
   if (!meta || !sock) return null;
   const G = IT.glb.get(key);
   if (!G) { // load once; the hero shows its usual weapon until the model is here, then everyone is dressed again
-    if (!IT.want.has(key)) { IT.want.add(key); loader.loadAsync(base + 'items/' + key + '.glb?v=' + meta.ver).then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+    if (!IT.want.has(key)) { IT.want.add(key); // on a phone, an item with lo: true in items.json has a lighter items/<key>.lo.glb
+      const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
+      loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
+        .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
     return null;
   }
   const src = G.scene.clone(true);
