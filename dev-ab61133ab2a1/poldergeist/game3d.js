@@ -3106,7 +3106,7 @@ function update(dt) {
     player.x = lerp(L.x0, L.x1, L.t); player.z = lerp(L.z0, L.z1, L.t);
     if (L.t >= 1) { player.leap = null; landLeap(); }
   }
-  if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
+  if (joy.on && !player.leap && !player.dead) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ;
     if (cls === 'turf') for (const e of enemies) { // the shoulder push: shoves (no damage) whatever it runs into, once per dash
       if (e.dead || e.rise < 1 || e.big || player.shoved.includes(e) || Math.hypot(e.x - player.x, e.z - player.z) > e.r + .9) continue;

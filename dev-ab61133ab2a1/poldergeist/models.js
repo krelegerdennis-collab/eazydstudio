@@ -179,10 +179,10 @@ function clipPose(R, h, speed, run, dt) {
 // whole-body clips (death, the Poacher's roll): every mapped bone, legs and arms too, blended over the pose made above with weight w
 const UPY = new THREE.Vector3(0, 1, 0), _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fq3 = new THREE.Quaternion(), _fp = new THREE.Vector3(), _fp1 = new THREE.Vector3();
 function fullBody(R, h, dt) {
-  const D = CLIPS.d, C = D.C, nb = D.bones.length, F = R.full || (R.full = { dE: -1, rN: h.rollN || 0, rE: 9, rD: .24, w: [0, 0], d: D.bones.map(() => new THREE.Quaternion()) });
-  if (h.dead) { if (F.dE < 0) F.dE = 0; F.dE += dt; } else if (F.dE >= 0) { F.dE = -1; F.w[0] = F.w[1] = 0; F.c = null; } // respawned (a teleport): standing at once
-  if ((h.rollN || 0) !== F.rN) { F.rN = h.rollN || 0; F.w0 = F.rE < F.rD + .35 ? F.w[0] : 0; F.rE = 0; F.rD = Math.max(.1, h.rollDur || .24); } // a roll right after a roll starts from the weight it had (no jump)
-  F.rE += dt;
+  const D = CLIPS.d, C = D.C, nb = D.bones.length, F = R.full || (R.full = { dE: -1, rN: h.rollN || 0, rE: 9, rD: .24, w: [0, 0], d: D.bones.map(() => new THREE.Quaternion()), last: D.bones.map(() => new THREE.Quaternion()), snap: D.bones.map(() => new THREE.Quaternion()), sT: 9 });
+  if (h.dead) { if (F.rE >= F.rD + .35) { if (F.dE < 0) F.dE = 0; F.dE += dt; } } else if (F.dE >= 0) { F.dE = -1; F.w[0] = F.w[1] = 0; F.c = null; } // respawned (a teleport): standing at once
+  if ((h.rollN || 0) !== F.rN) { F.rN = h.rollN || 0; F.w0 = F.rE < F.rD + .35 ? F.w[0] : 0; if (F.w0 > .05) { F.last.forEach((q, i) => F.snap[i].copy(q)); F.sT = 0; } F.rE = 0; F.rD = Math.max(.1, h.rollDur || .24); } // a roll right after a roll starts from the weight it had (no jump)
+  F.rE += dt; // (slain while getting up from a roll: the roll ends first, then the fall)
   // the roll: the dive and the roll on the ground during the dash (55% of the clip), getting up in .35 s after it while the clip fades
   let c = null, t = 0, w = 0;
   if (F.dE >= 0 && C.Death01) { c = C.Death01; t = F.dE / c.dur; w = spring(F.w, 1, 14, dt); }
@@ -198,6 +198,8 @@ function fullBody(R, h, dt) {
     if (p < 0) _fq.copy(F.d[i]); else _fq.copy(F.d[p]).invert().multiply(F.d[i]); // E: the turn relative to the parent's
     _fq2.copy(r.Rwi).multiply(_fq).multiply(r.Rw); _fq.copy(r.q0).multiply(_fq2); b.quaternion.slerp(_fq, w);
   }
+  if (F.sT < .1) { F.sT += dt; const k = smooth(F.sT / .1); for (let i = 0; i < nb; i++) { const b = R.b[D.bones[i]]; if (b) { _fq.copy(b.quaternion); b.quaternion.slerpQuaternions(F.snap[i], _fq, k); } } } // a roll on a roll: from the last pose, over .1 s
+  for (let i = 0; i < nb; i++) { const b = R.b[D.bones[i]]; if (b) F.last[i].copy(b.quaternion); }
   const hp = R.b.J_Bip_C_Hips.position; hp.x += (R.hipsX0 - hp.x) * w; hp.y += (R.hips0 - .015 + clipY1(c, t) / 1000 * R.hips0 / D.hip0 - hp.y) * w;
   if (A && ch) { R.root.updateMatrixWorld(true); const q2 = R.root.getWorldQuaternion(_fq2).invert().multiply(ch.getWorldQuaternion(_fq)), dq = q2.multiply(_fq3.invert()), p2 = R.root.worldToLocal(ch.getWorldPosition(_fp));
     A.position.sub(_fp1).applyQuaternion(dq).add(p2); A.quaternion.premultiply(dq); }
