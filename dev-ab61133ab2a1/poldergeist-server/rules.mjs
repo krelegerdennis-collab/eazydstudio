@@ -345,7 +345,7 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // ---- duels: two heroes challenge each other; the server keeps a duel HP pool for both and checks every hit.
 // Your own HP is not touched: whoever drops to 1 duel HP loses, nobody dies and nobody loses anything.
 // MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
-// GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: walk this far apart and the duel ends;
+// GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: the duel ring across (whoever leaves it loses);
 // DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
 // NO: after a "No thanks" that hero can't challenge you again for NO s
 export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60 };
