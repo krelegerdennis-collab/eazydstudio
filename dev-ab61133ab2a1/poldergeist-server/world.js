@@ -60,7 +60,10 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!d || d.bye) return players.delete(id);
     if (!Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 3000 || Math.abs(d.z) > 3000) return;
     const P = players.get(id) || { dmgT: 0, dmgN: 0 };
-    P.x = d.x; P.z = d.z; P.a = typeof d.ar === 'string' && d.ar.length < 8 ? d.ar : MAIN; P.l = Number.isFinite(d.l) ? d.l | 0 : 1; P.c = typeof d.c === 'string' ? d.c.slice(0, 8) : null; P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
+    P.x = d.x; P.z = d.z; P.a = typeof d.ar === 'string' && d.ar.length < 8 ? d.ar : MAIN; P.l = Number.isFinite(d.l) ? d.l | 0 : 1;
+    // the class and level we check the hits of a player without a server hero with: the class stays, the level rises one step per 30 s at most
+    if (P.c === undefined) P.c = typeof d.c === 'string' ? d.c.slice(0, 8) : null;
+    if (P.lc === undefined || P.l < P.lc) { P.lc = P.l; P.lcT = now; } else if (P.l > P.lc && now - P.lcT > 30) { P.lc++; P.lcT = now; } P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
   }
   const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z, P.a);
   function nearestPlayer(x, z, max, a) {
@@ -209,12 +212,13 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const P = players.get(id), c = P && P.a === a && AREAS[a] && AREAS[a].list[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
     const RU = opts.RU, H = RU && typeof o.k === 'string' && Object.hasOwn(RU.HIT, o.k) && RU.HIT[o.k];
     if (!P || !e || e.dead || !H || !Number.isFinite(o.d) || o.d <= 0 || hyp(P.x - e.x, P.z - e.z) > H.r + 6) return; // a little slack: the position we know lags behind
-    const h = heroes && heroes.heroOf(id) || RU.looseHero(P.c, Math.max(1, Math.min(RU.MAXLV, P.l | 0)));
+    const h = heroes && heroes.heroOf(id) || RU.looseHero(P.c, Math.max(1, Math.min(RU.MAXLV, P.lc | 0)));
     if (!RU.hitAllowed(h, o.k)) return; // not this hero's class, or not its item
     // each kind of hit lands on one monster at most n times a second, and never harder than the hero's gear, level and talents allow
     const hk = id + ':' + o.k, N = e.hk.get(hk); if (N && now - N.t < 1) { if (++N.n > H.n) return; } else e.hk.set(hk, { t: now, n: 1 });
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 80) return; // all hits of one player, on all monsters (area attacks on a group)
     const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000));
+    if (!(d > 0)) return; // never NaN or nothing
     e.hp -= d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
     // a heavy blow (Smash, Marsh Fire) breaks a wind-up
     if (o.ix === 1 && e.wuTimer && (o.k === 'melee' || o.k === 'nova') && d >= 5) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
