@@ -141,8 +141,16 @@ function freeSpot(x, z) { if (freeAt(x, z, .5)) return { x, z };
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer:coarse)').matches && (window.devicePixelRatio || 1) < 1.5, // sharp screens need no extra smoothing
-  powerPreference: 'high-performance' });
+// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen or without a graphics card (Graphics high / low choose it instead of auto).
+// hi: sharper picture (up to 2 pixels per screen point, smoothing), finer shadows, sharp textures at a slant; lo: model files from
+// models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
+const COARSE = matchMedia('(pointer:coarse)').matches;
+const SOFT = (() => { try { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); // no graphics card: drawn by the processor
+  const r = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; g && g.getExtension('WEBGL_lose_context')?.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(r); } catch (e) { return false; } })();
+let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
+const TIER = Q0 === 'high' ? 'hi' : Q0 === 'low' ? 'lo' : COARSE || SOFT ? 'lo' : 'hi';
+const renderer = new THREE.WebGLRenderer({ antialias: TIER === 'hi' && !COARSE, powerPreference: 'high-performance' });
+MD.setTier(TIER, TIER === 'hi' ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -154,7 +162,7 @@ const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 140);
 let W = 0, H = 0, dpr = 1, rScale = 1, camFit = 1; // rScale: render resolution, lowered on slow devices
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 function resize() {
-  dpr = Math.min(1.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; // dpr cap: more pixels cost a lot of speed and look about the same
+  dpr = Math.min(TIER === 'hi' ? 2 : 1.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; // dpr cap per tier: more pixels cost a lot of speed
   renderer.setPixelRatio(dpr * rScale); renderer.setSize(W, H);
   rtRefl.setSize(Math.ceil(W * dpr * rScale / 3), Math.ceil(H * dpr * rScale / 3));
   camera.aspect = mirrorCam.aspect = W / H; camFit = W < H ? Math.min(1.8, Math.pow(H / W, .6)) : 1; // a tall phone screen: step back so the sides fit
@@ -164,7 +172,7 @@ function resize() {
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight(0x7a8cae, 0x2a2418, 2.6); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa8bcdc, 3.2);
-moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
+moon.castShadow = true; moon.shadow.mapSize.setScalar(TIER === 'hi' ? 4096 : 1024); // finer shadow edges on a pc, a quarter of the memory on a phone
 Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
@@ -2819,7 +2827,8 @@ function toggleSet(force) {
   el.innerHTML = `<div class="ih"><b>SETTINGS</b><button data-a="close">✕</button></div>
   <label>Sound <input type="range" min="0" max="1" step=".05" value="${SFX.vol}" data-s="vol"></label>
   <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
-  <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
+  <div class="row">Graphics ${[['auto', 'auto'], ['high', 'high (pc)'], ['low', 'low (phone)']].map(([m, n]) => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="dim">Now: ${TIER === 'hi' ? 'high' : 'low'} detail. Model detail, sharpness and shadows change after a reload.</div>
   <div class="row">Heroes ${['auto', '3d', 'simple'].map(m => `<button data-m3d="${m}" class="${m3dMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">View <button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button><button data-v="fps" class="${showFps ? 'on' : ''}">Show FPS</button></div>
   <div class="sec">CHARACTER</div>
@@ -3308,7 +3317,8 @@ function hud() {
   if (pr.textContent !== ptxt) { pr.textContent = ptxt; pr.style.display = ptxt ? 'block' : 'none'; }
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });
-  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
+  const RI = renderer.info; // the main pass of the last frame: what the budget per map counts
+  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · X ${Math.round(player.x)} Y ${Math.round(player.z)} · ${TIER} · ${Math.round(RI.render.triangles / 1000)}k tris · ${RI.render.calls} calls · ${RI.memory.textures} tex · ${RI.memory.geometries} geo`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto', showFps = false;

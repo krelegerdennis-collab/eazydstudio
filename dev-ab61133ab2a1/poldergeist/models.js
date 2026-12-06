@@ -24,7 +24,18 @@ const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68]; // tier 2 and 3 shown on 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
-const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
+// detail tier, set once by the game before any model loads: 'hi' (pc) or 'lo' (phone). On 'lo' a model listed in models/lo.json
+// loads as <name>.lo.glb (fewer triangles, smaller textures), falling back to <name>.glb; 'hi' asks nothing extra.
+// aniso: texture sharpness at a slant (1 = off)
+// A model asked for before setTier (the hero prefetch at the top of game3d.js) waits until the tier is known.
+let tierSet; const TIER = { t: 'hi', aniso: 1, lo: new Promise(r => { tierSet = r; }) };
+export function setTier(t, aniso) {
+  TIER.t = t === 'lo' ? 'lo' : 'hi'; TIER.aniso = Math.max(1, aniso | 0);
+  tierSet(TIER.t !== 'lo' ? new Set() : fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => [])
+    .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : [])));
+}
+const glb = (name, why) => loader.loadAsync(base + name + '.glb').catch(e => { console.warn(why, name, e.message); return null; });
+const get = name => { if (!files.has(name)) files.set(name, TIER.lo.then(L => L.has(name) ? glb(name + '.lo', 'model lo').then(G => G || glb(name, 'model')) : glb(name, 'model'))); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
 export const cloneRig = g => skClone(g); // a copy with its own skeletons (dispose them when done)
 export const isReady = c => !!ready[c];
@@ -86,7 +97,10 @@ function itemPiece(R, key) {
   if (!meta || !sock) return null;
   const G = IT.glb.get(key);
   if (!G) { // load once; the hero shows its usual weapon until the model is here, then everyone is dressed again
-    if (!IT.want.has(key)) { IT.want.add(key); loader.loadAsync(base + 'items/' + key + '.glb?v=' + meta.ver).then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+    if (!IT.want.has(key)) { IT.want.add(key); // on a phone, an item with lo: true in items.json has a lighter items/<key>.lo.glb
+      const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
+      loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
+        .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
     return null;
   }
   const src = G.scene.clone(true);
@@ -108,6 +122,7 @@ function toLambert(m, glow) {
   // a glow map (runes) lights up fully; otherwise the texture lights itself a little
   const L = new THREE.MeshLambertMaterial({ map: m.map, color: 0xffffff, transparent: m.transparent, alphaTest: m.alphaTest || (m.transparent ? .5 : 0), side: m.side, emissive: m.emissiveMap ? new THREE.Color(1, 1, 1) : new THREE.Color(glow, glow, glow), emissiveMap: m.emissiveMap || m.map });
   if (L.transparent && L.alphaTest) L.transparent = false;
+  if (L.map && TIER.aniso > 1 && L.map.anisotropy !== TIER.aniso) { L.map.anisotropy = TIER.aniso; L.map.needsUpdate = true; }
   L.userData.base = L.emissive.clone(); return L;
 }
 
