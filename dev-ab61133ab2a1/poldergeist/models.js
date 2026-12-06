@@ -31,7 +31,7 @@ const files = new Map(), ready = {}, pending = {};
 let tierSet; const TIER = { t: 'hi', aniso: 1, lo: new Promise(r => { tierSet = r; }) };
 export function setTier(t, aniso) {
   TIER.t = t === 'lo' ? 'lo' : 'hi'; TIER.aniso = Math.max(1, aniso | 0);
-  tierSet(TIER.t !== 'lo' ? new Set() : fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => [])
+  tierSet(TIER.t !== 'lo' ? new Set() : Promise.race([fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []), new Promise(r => setTimeout(() => r([]), 3000))]).catch(() => []) // a stalled request: after 3 s the normal models
     .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : [])));
 }
 const glb = (name, why) => loader.loadAsync(base + name + '.glb').catch(e => { console.warn(why, name, e.message); return null; });

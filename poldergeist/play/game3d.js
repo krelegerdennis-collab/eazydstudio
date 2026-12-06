@@ -145,8 +145,10 @@ const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Ma
 // hi: sharper picture (up to 2 pixels per screen point, smoothing), finer shadows, sharp textures at a slant; lo: model files from
 // models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
 const COARSE = matchMedia('(pointer:coarse)').matches;
-const SOFT = (() => { try { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); // no graphics card: drawn by the processor
-  const r = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; g && g.getExtension('WEBGL_lose_context')?.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(r); } catch (e) { return false; } })();
+// no graphics card: drawn by the processor (also when no WebGL2 context can be made, or the renderer can't be named)
+const SOFT = (() => { try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (!g) return true;
+  const x = g.getExtension('WEBGL_debug_renderer_info'), r = [x && g.getParameter(x.UNMASKED_RENDERER_WEBGL), g.getParameter(g.RENDERER)].filter(Boolean).join(' ');
+  g.getExtension('WEBGL_lose_context')?.loseContext(); return !r || /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(r); } catch (e) { return true; } })();
 let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
 const TIER = Q0 === 'low' || COARSE || (SOFT && Q0 !== 'high') ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
 const DPR0 = window.devicePixelRatio || 1;
@@ -173,7 +175,7 @@ function resize() {
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight(0x7a8cae, 0x2a2418, 2.6); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa8bcdc, 3.2);
-moon.castShadow = true; moon.shadow.mapSize.setScalar(TIER === 'lo' ? 1024 : DPR0 < 1.5 ? 4096 : 2048); // finer shadow edges on a plain pc screen; sharp (scaled) screens keep 2048, a phone 1024
+moon.castShadow = true; moon.shadow.mapSize.setScalar(TIER === 'lo' ? 1024 : 2048); // a pc keeps the 2048 it had; a phone a quarter of that memory
 Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
@@ -2829,7 +2831,7 @@ function toggleSet(force) {
   <label>Sound <input type="range" min="0" max="1" step=".05" value="${SFX.vol}" data-s="vol"></label>
   <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
   <div class="row">Graphics ${[['auto', 'auto'], ['high', 'high (pc)'], ['low', 'low (phone)']].map(([m, n]) => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${n}</button>`).join('')}</div>
-  <div class="dim">Now: ${TIER === 'hi' ? 'high' : 'low'} detail. Model detail, sharpness and shadows change after a reload.</div>
+  <div class="dim">Now: ${TIER === 'hi' ? 'high' : 'low'} detail.${COARSE ? ' A touch screen always uses low detail.' : ' Model detail, sharpness and shadows change after a reload.'}</div>
   <div class="row">Heroes ${['auto', '3d', 'simple'].map(m => `<button data-m3d="${m}" class="${m3dMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">View <button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button><button data-v="fps" class="${showFps ? 'on' : ''}">Show FPS</button></div>
   <div class="sec">CHARACTER</div>
@@ -3319,14 +3321,14 @@ function hud() {
   if (pr.textContent !== ptxt) { pr.textContent = ptxt; pr.style.display = ptxt ? 'block' : 'none'; }
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });
-  const RI = renderer.info; // the main pass of the last frame: what the budget per map counts
+  const RI = renderer.info; // the last frame, shadow pass included: what the budget per map counts
   $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · ${TIER} · ${Math.round(RI.render.triangles / 1000)}k tris · ${RI.render.calls} calls · ${RI.memory.textures} tex · ${RI.memory.geometries} geo · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto', showFps = false;
 try { showFps = localStorage.getItem('pg.fps') === '1'; } catch (e) {}
 document.body.classList.toggle('fps', showFps); // the FPS line: off unless the player turns it on (settings)
-try { qMode = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
+qMode = Q0;
 function setQuality(m) {
   qMode = m; try { localStorage.setItem('pg.q', m); } catch (e) {}
   if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; rScale = .6; }
