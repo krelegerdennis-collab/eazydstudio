@@ -114,8 +114,55 @@ function toLambert(m, glow) {
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _m = new THREE.Matrix4();
 const qe = (x, y, z) => _q2.setFromEuler(_e.set(x, y, z, 'YXZ'));
-function rot(R, name, x, y = 0, z = 0) { const b = R.b[name], r = R.rest[name]; if (!b) return; _q.copy(r.Rwi).multiply(qe(x, y, z)).multiply(r.Rw); b.quaternion.copy(r.q0).multiply(_q); }
-function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].q0); }
+
+function rot(R, name, x, y = 0, z = 0) { const b = R.b[name], r = R.rest[name]; if (!b) return; _q.copy(r.Rwi).multiply(qe(x, y, z)); const c = R.cb && R.cb[name]; if (c) _q.multiply(c); b.quaternion.copy(r.q0).multiply(_q.multiply(r.Rw)); }
+function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].q0); if (R.cb) for (const n in R.cb) rot(R, n, 0); }
+
+
+
+
+
+export const CLIPS = { on: true, d: null };
+const CLIP_BONES = /^J_Bip_C_(Hips|Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_Shoulder$/;
+fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
+  if (!d || !d.clips || !d.bones) return;
+  const i16 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
+  const C = {}, nb = d.bones.length; for (const k in d.clips) { const c = d.clips[k]; if (c.missing || !c.q) continue; let q, hy;
+    try { q = i16(c.q); hy = i16(c.hy); } catch (e) { console.warn('clips', k, e.message); continue; }
+    if (!(c.n > 1) || !(c.dur > 0) || q.length !== c.n * nb * 4 || hy.length !== c.n) { console.warn('clips', k, 'wrong size'); continue; }
+    const m = hy.reduce((a, v) => a + v, 0) / hy.length, bob = k === 'Jog_Fwd_Loop' ? .45 : 1;
+    C[k] = { n: c.n, dur: c.dur, lphase: c.lphase || 0, q: Float32Array.from(q, v => v / 32767), hy: Float32Array.from(hy, v => m + (v - m) * bob) }; }
+  if (C.Idle_Loop && C.Walk_Loop && C.Jog_Fwd_Loop && d.hip0 > 0) CLIPS.d = { bones: d.bones, hip0: d.hip0, use: d.bones.map(n => CLIP_BONES.test(n)), C };
+}).catch(e => console.warn('clips', e.message));
+const _c0 = new THREE.Quaternion(), _c1 = new THREE.Quaternion(), _c3 = new THREE.Quaternion();
+function clipQ(c, t, i, nb, out) {
+  const x = (t % 1 + 1) % 1 * c.n, f0 = Math.floor(x) % c.n, f1 = (f0 + 1) % c.n, a = x - Math.floor(x), q = c.q, o = (f0 * nb + i) * 4, p = (f1 * nb + i) * 4;
+  return out.set(q[o], q[o + 1], q[o + 2], q[o + 3]).slerp(_c3.set(q[p], q[p + 1], q[p + 2], q[p + 3]), a).normalize();
+}
+const clipY = (c, t) => { const x = (t % 1 + 1) % 1 * c.n, f0 = Math.floor(x) % c.n, a = x - Math.floor(x); return c.hy[f0] + (c.hy[(f0 + 1) % c.n] - c.hy[f0]) * a; };
+const spring = (S, to, k, dt) => { dt = Math.min(dt, .05); S[1] += ((to - S[0]) * k * k - 2 * k * S[1]) * dt; S[0] = Math.min(1, Math.max(0, S[0] + S[1] * dt)); return S[0]; };
+
+function clipPose(R, h, speed, run, dt) {
+  const D = CLIPS.d, nb = D.bones.length, C = D.C;
+  if (!R.cb) { R.cb = {}; R.cd = D.bones.map(() => new THREE.Quaternion()); R.cpar = D.bones.map(n => { let p = R.b[n] && R.b[n].parent; while (p && !D.bones.includes(p.name)) p = p.parent; return p ? D.bones.indexOf(p.name) : -1; }); R.ct = 0; R.cu = 0; R.coff = 0; R.cmv = false; R.jw = [0, 0]; R.lw = [0, 0]; }
+
+  R.ct += dt; const mv = !!(R.gait && R.gait.moving);
+  if (mv) { if (!R.cmv) R.coff = ((R.cu - R.gait.u) % 1 + 1.5) % 1 - .5; R.coff *= Math.exp(-dt * 5); R.cu = ((R.gait.u + R.coff) % 1 + 1) % 1; }
+  R.cmv = mv;
+  const jw = spring(R.jw, smooth((speed - 1.2) / 1.5), 9, dt), lw = spring(R.lw, mv ? run : 0, 11, dt);
+  const ti = R.ct / C.Idle_Loop.dur, W = C.Walk_Loop, J = C.Jog_Fwd_Loop;
+  for (let i = 0; i < nb; i++) {
+    if (!D.use[i]) continue;
+    const q = clipQ(C.Idle_Loop, ti, i, nb, R.cd[i]);
+    if (lw > .001) { clipQ(W, R.cu + W.lphase, i, nb, _c0); if (jw > .001) _c0.slerp(clipQ(J, R.cu + J.lphase, i, nb, _c1), jw); q.slerp(_c0, lw); }
+  }
+  for (let i = 0; i < nb; i++) {
+    if (!D.use[i] || !R.b[D.bones[i]]) continue; const p = R.cpar[i], e = R.cb[D.bones[i]] || (R.cb[D.bones[i]] = new THREE.Quaternion());
+    if (p < 0) e.copy(R.cd[i]); else e.copy(R.cd[p]).invert().multiply(R.cd[i]);
+  }
+  const hy = clipY(C.Idle_Loop, ti) * (1 - lw) + (clipY(W, R.cu + W.lphase) * (1 - jw) + clipY(J, R.cu + J.lphase) * jw) * lw;
+  return hy / 1000 * R.hips0 / D.hip0;
+}
 
 export function makeRig(c, glow = .35) {
   const D = ready[c]; if (!D) return null;
@@ -320,14 +367,17 @@ export function animateRig(h, speed, dt, attackK) {
   const S = R.hold === 'hand' && !R.bare ? STYLE[h.style] || STYLE[R.c] || STYLE['man-at-arms'] : null, k = attackK > 0 ? attackK : 0;
   const [up, down] = !S ? [0, 0] : S.hold ? [k < .25 ? smooth(k / .25) : 1 - smooth((k - .8) / .2), 0] : beats(k, S.hit);
   const tw = S ? S.twist : 0;
+  const useClip = CLIPS.on && CLIPS.d && !h.far, cy = useClip ? clipPose(R, h, speed, run, dt) : 0, pb = useClip ? 0 : 1;
+  if (!useClip) R.cb = null;
   restPose(R);
 
-  const u = R.gait && R.gait.moving ? R.gait.u * Math.PI * 2 : null, s = u == null ? 0 : Math.cos(u) * run, sway = Math.sin(tm / 1700) * (1 - run) * (1 - W);
-  rot(R, 'J_Bip_C_Hips', -.03 * down * tw, -.2 * s + (.12 * up - .18 * down) * tw, .05 * sway - (u == null ? 0 : .04 * Math.sin(2 * u) * run));
-  rot(R, 'J_Bip_C_Spine', .08 * run + .02 * br + W * (.45 + .08 * Math.sin(tm / 160)) + (.14 * down - .05 * up) * tw, s * .12 * (1 - aimK) + .2 * s, -.04 * sway);
-  rot(R, 'J_Bip_C_Chest', .03 * br, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run, .2 * aimK);
-  R.b.J_Bip_C_Hips.position.x = R.hipsX0 + .025 * sway;
-  R.b.J_Bip_C_Hips.position.y = R.hips0 - .05 * W - .045 * run - .035 * down * tw + (u == null ? 0 : -.03 * run * Math.cos(4 * u - .42 * Math.PI)) - .015 + .004 * br;
+  const u = R.gait && R.gait.moving ? R.gait.u * Math.PI * 2 : null, s = useClip ? Math.cos(R.cu * Math.PI * 2) * R.lw[0] : u == null ? 0 : Math.cos(u) * run,
+    sway = Math.sin(tm / 1700) * (1 - run) * (1 - W);
+  rot(R, 'J_Bip_C_Hips', -.03 * down * tw, -.2 * s * pb + (.12 * up - .18 * down) * tw, (.05 * sway - (u == null ? 0 : .04 * Math.sin(2 * u) * run)) * pb);
+  rot(R, 'J_Bip_C_Spine', (.08 * run + .02 * br) * pb + W * (.45 + .08 * Math.sin(tm / 160)) + (.14 * down - .05 * up) * tw, (s * .12 * (1 - aimK) + .2 * s) * pb, -.04 * sway * pb);
+  rot(R, 'J_Bip_C_Chest', .03 * br * pb, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run * pb, .2 * aimK);
+  R.b.J_Bip_C_Hips.position.x = R.hipsX0 + .025 * sway * pb;
+  R.b.J_Bip_C_Hips.position.y = R.hips0 - .05 * W - .035 * down * tw - .015 + cy + pb * (-.045 * run + (u == null ? 0 : -.03 * run * Math.cos(4 * u - .42 * Math.PI)) + .004 * br);
 
   const ph = plantFeet(R, h, speed, dt);
   if (ph === false) {
