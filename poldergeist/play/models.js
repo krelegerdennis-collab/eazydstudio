@@ -123,6 +123,7 @@ function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].
 // They drive the torso, neck, head and shoulders; legs (foot planting), arms and held pieces stay as below.
 // Without the file (or CLIPS.on = false) the heroes move as before.
 export const CLIPS = { on: true, d: null };
+export const canFall = h => !!(CLIPS.on && CLIPS.d && CLIPS.d.C.Death01 && h && h.rig && !h.far); // the game keeps a slain hero visible while the fall plays
 const CLIP_BONES = /^J_Bip_C_(Hips|Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_Shoulder$/;
 fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (!d || !d.clips || !d.bones) return;
@@ -152,8 +153,8 @@ function clipPose(R, h, speed, run, dt) {
   if (!R.cb) { R.cb = {}; R.cd = D.bones.map(() => new THREE.Quaternion()); R.cpar = D.bones.map(n => { let p = R.b[n] && R.b[n].parent; while (p && !D.bones.includes(p.name)) p = p.parent; return p ? D.bones.indexOf(p.name) : -1; }); R.ct = 0; R.cu = 0; R.coff = 0; R.cmv = false; R.jw = [0, 0]; R.lw = [0, 0]; R.hitN = h.hitN || 0; R.hitE = 9; R.hy = new THREE.Quaternion(); }
   // a hit: a short knock of the torso and head (Hit_Chest / Hit_Head in turn), turned to where the blow came from, on top of what the body does
   if ((h.hitN || 0) !== R.hitN) { R.hitN = h.hitN || 0; R.hitE = 0; R.hitC = R.hitN % 2 ? C.Hit_Chest : C.Hit_Head;
-    const dx = h.hitX || 0, dz = h.hitZ || 0; let a = 0; if (dx || dz) { _v.set(dx, 0, dz).applyQuaternion(R.root.getWorldQuaternion(_c1).invert()); a = Math.atan2(_v.x, _v.z); } R.hy.setFromAxisAngle(UPY, a); }
-  R.hitE += dt; const HC = R.hitC, ht = HC ? R.hitE / HC.dur : 9, hw = ht < 1 ? smooth(ht / .12) * (1 - smooth((ht - .55) / .45)) : 0;
+    const dx = h.hitX || 0, dz = h.hitZ || 0; let a = 0; if (dx || dz) { _v.set(dx, 0, dz).applyQuaternion(R.root.getWorldQuaternion(_c1).invert()); a = Math.atan2(_v.x, _v.z); } R.hy.setFromAxisAngle(UPY, a + Math.PI); } // the clips double over forward: turned around, the body recoils away from the blow
+  R.hitE += dt; const HC = R.hitC, ht = HC ? R.hitE / HC.dur : 9, hw = ht < 1 ? .6 * smooth(ht / .12) * (1 - smooth((ht - .55) / .45)) : 0; // 60%: a recoil of about 15-25 degrees
   // the clip's step follows the feet; when walking starts, it catches up from where it was instead of jumping
   R.ct += dt; const mv = !!(R.gait && R.gait.moving);
   if (mv) { if (!R.cmv) R.coff = R.lw[0] < .05 ? 0 : ((R.cu - R.gait.u) % 1 + 1.5) % 1 - .5; // barely blended in: in step at once (no catching up backwards)
@@ -179,13 +180,13 @@ function clipPose(R, h, speed, run, dt) {
 const UPY = new THREE.Vector3(0, 1, 0), _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fq3 = new THREE.Quaternion(), _fp = new THREE.Vector3(), _fp1 = new THREE.Vector3();
 function fullBody(R, h, dt) {
   const D = CLIPS.d, C = D.C, nb = D.bones.length, F = R.full || (R.full = { dE: -1, rN: h.rollN || 0, rE: 9, rD: .24, w: [0, 0], d: D.bones.map(() => new THREE.Quaternion()) });
-  if (h.dead) { if (F.dE < 0) F.dE = 0; F.dE += dt; } else F.dE = -1;
-  if ((h.rollN || 0) !== F.rN) { F.rN = h.rollN || 0; F.rE = 0; F.rD = Math.max(.1, h.rollDur || .24); }
+  if (h.dead) { if (F.dE < 0) F.dE = 0; F.dE += dt; } else if (F.dE >= 0) { F.dE = -1; F.w[0] = F.w[1] = 0; F.c = null; } // respawned (a teleport): standing at once
+  if ((h.rollN || 0) !== F.rN) { F.rN = h.rollN || 0; F.w0 = F.rE < F.rD + .35 ? F.w[0] : 0; F.rE = 0; F.rD = Math.max(.1, h.rollDur || .24); } // a roll right after a roll starts from the weight it had (no jump)
   F.rE += dt;
   // the roll: the dive and the roll on the ground during the dash (55% of the clip), getting up in .35 s after it while the clip fades
   let c = null, t = 0, w = 0;
   if (F.dE >= 0 && C.Death01) { c = C.Death01; t = F.dE / c.dur; w = spring(F.w, 1, 14, dt); }
-  else if (C.Roll && F.rE < F.rD + .35) { c = C.Roll; t = F.rE < F.rD ? .55 * F.rE / F.rD : .55 + .45 * (F.rE - F.rD) / .35; w = smooth(F.rE / .04) * (1 - smooth((t - .7) / .3)); F.w[0] = w; F.w[1] = 0; }
+  else if (C.Roll && F.rE < F.rD + .35) { c = C.Roll; t = F.rE < F.rD ? .55 * F.rE / F.rD : .55 + .45 * (F.rE - F.rD) / .35; w = Math.max(smooth(F.rE / .04), F.w0 || 0) * (1 - smooth((t - .7) / .3)); F.w[0] = w; F.w[1] = 0; }
   else { w = spring(F.w, 0, 14, dt); c = F.c; t = F.t; }
   F.c = c; F.t = t; if (!c || w < .002) return false;
   for (let i = 0; i < nb; i++) clipQ1(c, t, i, nb, F.d[i]);
@@ -446,6 +447,7 @@ export function animateRig(h, speed, dt, attackK) {
   }
   if (h.far) { R.fkey = undefined; R.fT = 9; } // no fade from a pose remembered while far away
   else if (R.hold === 'hand' || R.bare) fadeUpper(R, (k > 0 ? 'a' + (h.style || '') : '') + (R.bare ? 'b' : '') + W, k > 0 ? .07 : .15, dt);
+  if (!useClip && R.full) { R.full.rN = h.rollN || 0; R.full.dE = -1; R.full.rE = 9; } // switched off: nothing left to play when it comes back
   if (useClip && fullBody(R, h, dt) && R.gait) R.gait.reset = 1; // after a roll or a death the feet are planted again
 }
 
