@@ -6,6 +6,13 @@
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
+// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen (Graphics low forces 'lo'; high cannot raise a touch screen).
+// hi: sharper picture (up to 2 pixels per screen point, smoothing below 1.5); lo: model files from
+// models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
+const COARSE = matchMedia('(pointer:coarse)').matches;
+let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
+const TIER = Q0 === 'low' || COARSE ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
+MD.setTier(TIER); // before the first model is asked for
 // your hero's 3D model starts downloading now, while the world below is being built
 try { const c0 = (JSON.parse(localStorage.getItem('pg.save2') || '{}') || {}).cls || 'turf'; if (localStorage.getItem('pg.m3d') !== 'simple') MD.prefetch(c0); } catch (e) {}
 
@@ -141,8 +148,9 @@ function freeSpot(x, z) { if (freeAt(x, z, .5)) return { x, z };
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: !matchMedia('(pointer:coarse)').matches && (window.devicePixelRatio || 1) < 1.5, // sharp screens need no extra smoothing
-  powerPreference: 'high-performance' });
+const DPR0 = window.devicePixelRatio || 1;
+// smoothing as before this tier existed (a pc screen below 1.5 pixels per point); low detail chosen by hand turns it off
+const renderer = new THREE.WebGLRenderer({ antialias: !COARSE && Q0 !== 'low' && DPR0 < 1.5, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -154,7 +162,7 @@ const mirrorCam = new THREE.PerspectiveCamera(38, 1, .5, 140);
 let W = 0, H = 0, dpr = 1, rScale = 1, camFit = 1; // rScale: render resolution, lowered on slow devices
 const rtRefl = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, type: THREE.HalfFloatType });
 function resize() {
-  dpr = Math.min(1.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; // dpr cap: more pixels cost a lot of speed and look about the same
+  dpr = Math.min(TIER === 'hi' ? 2 : 1.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; // dpr cap per tier: more pixels cost a lot of speed
   renderer.setPixelRatio(dpr * rScale); renderer.setSize(W, H);
   rtRefl.setSize(Math.ceil(W * dpr * rScale / 3), Math.ceil(H * dpr * rScale / 3));
   camera.aspect = mirrorCam.aspect = W / H; camFit = W < H ? Math.min(1.8, Math.pow(H / W, .6)) : 1; // a tall phone screen: step back so the sides fit
@@ -164,7 +172,7 @@ function resize() {
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight(0x7a8cae, 0x2a2418, 2.6); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa8bcdc, 3.2);
-moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048);
+moon.castShadow = true; moon.shadow.mapSize.setScalar(TIER === 'lo' ? 1024 : 2048); // a pc keeps the 2048 it had; a phone a quarter of that memory
 Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
@@ -2252,10 +2260,11 @@ function hurtPlayer(d, src, mlv) {
   if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); }
   if (d >= Math.max(8, player.maxHp * .1) && pend.some(P => P.mp)) { let mp = 0; for (let i = pend.length - 1; i >= 0; i--) if (pend[i].mp) { mp += pend[i].mp; pend.splice(i, 1); } player.mp = Math.min(player.maxMp, player.mp + Math.floor(mp)); player.h.style = null; dmgText(player.x, 2.9, player.z, 'cast broken', '#ffd060'); }
   SFX.hurt(); buzz(40); channel = null;
+  const hs = nearestEnemy(8); player.h.hitN = (player.h.hitN || 0) + 1; player.h.hitX = hs ? hs.x - player.x : 0; player.h.hitZ = hs ? hs.z - player.z : 0; // the body takes the knock from that side
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .6 + d / 40); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
-    player.dead = true; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
+    player.dead = true; player.deadT = now; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     log(`You were slain by ${src}.`, 'dmg-in');
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
@@ -2346,6 +2355,7 @@ function dodge() { work = null;
   if (cls === 'herb') return blink(ux, uz);
   player.roll = player.dash.t; player.iframe = now + player.dash.t + .04; player.shoved = []; player.trail = 0;
   if (cls === 'turf') shake = Math.max(shake, .12);
+  else { player.h.rollN = (player.h.rollN || 0) + 1; player.h.rollDur = player.dash.t; } // the Poacher rolls
   for (let k = 0; k < 14; k++) emit(player.x, .3, player.z, { n: 1, color: cls === 'poach' ? [.25, .25, .3] : [.6, .6, .55], size: 12, life: .5, speed: 1.5, up: .3 });
 }
 function nearestEnemy(maxD, not) { let best = null, bd = maxD; for (const e of enemies) { if (e.dead || e.rise < 1 || e === not) continue; const d = Math.hypot(e.x - player.x, e.z - player.z); if (d < bd) { bd = d; best = e; } } return best; }
@@ -2362,11 +2372,13 @@ function useSkill(k) { work = null;
   if (now < (player.cd[sk.id] || 0)) return;
   ({ bolt: castBolt, sweep, leap, nova, shot, volley, guard, quake, heal: moonwort, wisp: wisps3, trap, rain })[sk.id]();
 }
+const LEAP_MAX = 15; // m: the longest Leap, also at a target far away
 function leap() {
   if (player.dead || now < (player.cd.leap || 0) || player.mp < 12) return;
   const t = aimEnemy || nearestEnemy(10); let tx, tz;
   if (t) { const d = Math.hypot(t.x - player.x, t.z - player.z) || 1; tx = t.x - (t.x - player.x) / d * (t.r + .9); tz = t.z - (t.z - player.z) / d * (t.r + .9); }
   else { tx = player.x + Math.sin(player.face) * 6; tz = player.z + Math.cos(player.face) * 6; }
+  { const dx = tx - player.x, dz = tz - player.z, d = Math.hypot(dx, dz), mx = LEAP_MAX * (1 + rank('wide') * .1); if (d > mx) { let k = mx; while (k > 0 && (wallAt(player.x + dx / d * k, player.z + dz / d * k) || !freeAt(player.x + dx / d * k, player.z + dz / d * k, .4))) k -= .5; k = Math.max(0, k); tx = player.x + dx / d * k; tz = player.z + dz / d * k; } } // a far target: jump 15 m (Far Reach: further) towards it, back off a wall, then walk
   player.cd.leap = now + 4; player.mp -= 12; channel = null; moveTarget = null; walkTo = null; chase = t || null;
   player.leap = { t: 0, x0: player.x, z0: player.z, x1: tx, z1: tz }; player.iframe = now + .55; player.face = Math.atan2(tx - player.x, tz - player.z); SFX.dodge();
 }
@@ -2885,7 +2897,8 @@ function toggleSet(force) {
   el.innerHTML = `<div class="ih"><b>SETTINGS</b><button data-a="close">✕</button></div>
   <label>Sound <input type="range" min="0" max="1" step=".05" value="${SFX.vol}" data-s="vol"></label>
   <label>Music <input type="range" min="0" max="1" step=".05" value="${SFX.mvol}" data-s="mvol"></label>
-  <div class="row">Graphics ${['auto', 'high', 'low'].map(m => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
+  <div class="row">Graphics ${[['auto', 'auto'], ['high', 'high (pc)'], ['low', 'low (phone)']].map(([m, n]) => `<button data-q="${m}" class="${qMode === m ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="dim">Now: ${TIER === 'hi' ? 'high' : 'low'} detail.${COARSE ? ' A touch screen always uses low detail.' : ' Model detail, sharpness and shadows change after a reload.'}</div>
   <div class="row">Heroes ${['auto', '3d', 'simple'].map(m => `<button data-m3d="${m}" class="${m3dMode === m ? 'on' : ''}">${m}</button>`).join('')}</div>
   <div class="row">View <button data-v="mute" class="${SFX.muted ? 'on' : ''}">Mute</button><button data-v="fps" class="${showFps ? 'on' : ''}">Show FPS</button></div>
   <div class="sec">CHARACTER</div>
@@ -3139,7 +3152,7 @@ function update(dt) {
     player.x = lerp(L.x0, L.x1, L.t); player.z = lerp(L.z0, L.z1, L.t);
     if (L.t >= 1) { player.leap = null; landLeap(); }
   }
-  if (joy.on && !player.leap) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
+  if (joy.on && !player.leap && !player.dead) { mx = joy.dx; mz = joy.dy; moveTarget = null; chase = null; walkTo = null; channel = null; work = null; }
   if (player.roll > 0) { player.roll -= dt; mx = player.rollX; mz = player.rollZ;
     if (cls === 'turf') for (const e of enemies) { // the shoulder push: shoves (no damage) whatever it runs into, once per dash
       if (e.dead || e.rise < 1 || e.big || player.shoved.includes(e) || Math.hypot(e.x - player.x, e.z - player.z) > e.r + .9) continue;
@@ -3153,15 +3166,16 @@ function update(dt) {
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
-  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead && !(now < (player.blinkT || 0));
+  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !(player.dead && (now - player.deadT > 1.8 || !MD.canFall(player.h))) && !(now < (player.blinkT || 0)); // falling takes about a second, then the body fades into the respawn
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
-  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
+  hg.rotation.x = player.roll > 0 && cls === 'turf' ? .35 : 0; // a forward lean in the shoulder push (the Poacher's roll is in the animation)
   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const B = player.blow || PLAIN, sk = (now - player.swingT) / (player.swingDur || .3), swingLast = player.swingT >= (player.shotT || -9);
   const ak = bare() ? (now - (player.punchT || -9)) / .3 : swingLast ? sk : (now - player.shotT) / (player.shotDur || .3); // the pose follows the last swing or cast (fists: only a real punch, not gathering or cooking)
   if (!(ak >= 0 && ak < 1)) player.h.style = null; // a finished blow or cast leaves no pose behind (channelling uses the class pose)
   player.h.work = !!work;
   player.h.air = !!player.leap; // in the air: the feet do not plant
+  player.h.dead = player.dead; player.h.push = player.roll > 0 && cls === 'turf';
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
   if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead && !lungeBlocked()) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
   if (sk > B.hit && !player.swingHit && !player.dead) {
@@ -3378,13 +3392,14 @@ function hud() {
   if (pr.textContent !== ptxt) { pr.textContent = ptxt; pr.style.display = ptxt ? 'block' : 'none'; }
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });
-  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
+  const RI = renderer.info; // the last frame, shadow pass included: what the budget per map counts
+  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · ${TIER} · ${Math.round(RI.render.triangles / 1000)}k tris · ${RI.render.calls} calls · ${RI.memory.textures} tex · ${RI.memory.geometries} geo · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto', showFps = false;
 try { showFps = localStorage.getItem('pg.fps') === '1'; } catch (e) {}
 document.body.classList.toggle('fps', showFps); // the FPS line: off unless the player turns it on (settings)
-try { qMode = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
+qMode = Q0;
 function setQuality(m) {
   qMode = m; try { localStorage.setItem('pg.q', m); } catch (e) {}
   if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; rScale = .6; }
@@ -3486,4 +3501,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
