@@ -604,7 +604,7 @@ buildCrypt(DUN2, { wall: 0x5e6e68, cap: 0x9ab0a6, torch: 0x9fd0ff, light: 0x6aa8
 MBP = await (MB_PROPS || Promise.resolve(null)).then(j => {
   const num = v => typeof v === 'number' && Number.isFinite(v), inMap = o => num(o.x) && num(o.z) && Math.abs(o.x) <= EDGE && Math.abs(o.z) <= EDGE;
   if (!j || !Array.isArray(j.add) || !Array.isArray(j.skip) || j.add.length > 400 || j.skip.length > 200) return null;
-  return { add: j.add.filter(o => o && (o.t === 'lamp' || (o.t === 'model' && typeof o.m === 'string' && /^[\w-]{1,64}$/.test(o.m))) && inMap(o) && ['rot', 'w', 'd', 'gap'].every(k => o[k] === undefined || num(o[k]))),
+  return { add: j.add.filter(o => o && (o.t === 'lamp' || (o.t === 'model' && typeof o.m === 'string' && /^[\w-]{1,64}$/.test(o.m))) && inMap(o) && ['rot', 'w', 'd', 'fw', 'gap'].every(k => o[k] === undefined || num(o[k]))),
     skip: j.skip.filter(s => Array.isArray(s) && ['tree', 'willow', 'boulder'].includes(s[0]) && num(s[1]) && num(s[2])) };
 });
 function okSpot(x, z, m) { return Math.hypot(x, z) > 30 && Math.max(Math.abs(x), Math.abs(z)) < EDGE - 3 && pondDepth(x, z) < .02 && pathD(x, z) > m + 2.2 && freeAt(x, z, m + .6) && Math.hypot(x - ARENA.x, z - ARENA.z) > ARENA.r + 4; }
@@ -681,9 +681,11 @@ buildStatic();
 function placeModel(o, onFail) {
   const w = modelW(o), rot = (+o.rot || 0) + MODEL_TURN, gap = Math.min(Math.max(+o.gap || 0, 0), w * .8);
   if (o.door) { /* a crypt's door: barrowDoor sets its blockers */ }
-  else if (!gap && +o.d > 0) { // a wall: d deep, w long; a row of blockers along it, so you walk along it and not through it
-    const ax = Math.cos(rot), az = -Math.sin(rot), r = Math.min(+o.d, w) / 2, L = w / 2 - r, n = Math.max(1, Math.ceil(2 * L / (r * 1.6)));
-    for (let i = 0; i <= n; i++) { const t = n ? -L + 2 * L * i / n : 0; addBlocker({ x: o.x + ax * t, z: o.z + az * t, r }); }
+  else if (!gap && +o.d > 0) { // a wall or a building: its footprint is fw (else w) along the front and d front to back; rows of blockers over it (one row for a wall), so you walk around it and not through it
+    const X = +o.fw > 0 ? Math.min(+o.fw, w) : w, d = Math.min(+o.d, w), ax = Math.cos(rot), az = -Math.sin(rot), r = Math.min(d, X, 4) / 2, L = X / 2 - r, D = d / 2 - r;
+    const n = Math.max(1, Math.ceil(2 * L / (r * 1.6))), m = D > .01 ? Math.ceil(2 * D / (r * 1.6)) : 0;
+    for (let j = 0; j <= m; j++) { const s = m ? -D + 2 * D * j / m : 0;
+      for (let i = 0; i <= n; i++) { const t = n ? -L + 2 * L * i / n : 0; addBlocker({ x: o.x + ax * t - az * s, z: o.z + az * t + ax * s, r }); } }
   }
   else if (!gap) addBlocker({ x: o.x, z: o.z, r: w * .45 });
   else { // a gate: a way through the middle (gap m wide, front to back), blockers along both sides
