@@ -337,5 +337,7 @@ export function hitMax(h, k, t, mlv) {
 // ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
 // till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
 export const GAP_FREE = 2;
-export const dmgOutMul = gap => Math.max(.3, Math.min(1, 1 - (gap - GAP_FREE) * .0875));
-export const dmgInMul = gap => 1 + Math.max(0, gap - GAP_FREE) * .1;
+export const GAP_MAX = 10; // from 10 levels above you it gets no worse
+const gapOf = gap => Number.isFinite(gap) ? Math.max(0, Math.min(GAP_MAX, gap) - GAP_FREE) : 0; // no level known: no gap
+export const dmgOutMul = gap => 1 - gapOf(gap) * .0875;
+export const dmgInMul = gap => 1 + gapOf(gap) * .1;
