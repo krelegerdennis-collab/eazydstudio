@@ -345,8 +345,10 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // ---- duels: two heroes challenge each other; the server keeps a duel HP pool for both and checks every hit.
 // Your own HP is not touched: whoever drops to 1 duel HP loses, nobody dies and nobody loses anything.
 // MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
-// GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: walk this far apart and the duel ends
-export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40 };
+// GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: walk this far apart and the duel ends;
+// DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
+// NO: after a "No thanks" that hero can't challenge you again for NO s
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60 };
 export const CLASS_HP = { turf: [110, 16], herb: [85, 11], poach: [95, 13] }; // HP at level 1, HP per level (the game's classes use these too)
 // a hero's duel HP: its full HP from class, level, gear, set bonuses and the Hide talent (like the game's own max HP)
 export function duelHp(h) {
@@ -355,5 +357,7 @@ export function duelHp(h) {
   for (const S of ALL_SETS) { const n = gear.filter(g => g.set === S.id).length; for (const b in S.bonus) if (n >= +b) hp += S.bonus[b].hp || 0; }
   return Math.round(C[0] + (lvl - 1) * C[1] + hp + ((h.tal || {}).hide || 0) * 10);
 }
-// the most one hit of kind k can do to another hero in a duel (no level gap between heroes)
-export const duelMax = (h, k, t) => Math.ceil(hitMax(h, k, t) * DUEL.MUL);
+// the most one hit of kind k can do to another hero in a duel (no level gap between heroes; a crit is DUEL.CRIT, not the full crit)
+export const duelMax = (h, k, t) => { const H = HIT[k]; return H ? Math.ceil(hitMax(h, k, t) * DUEL.MUL * (H.crit ? DUEL.CRIT / critMul((h.tal || {}).gut || 0) : 1)) : 0; };
+// the most all of a hero's hits together can do in one second of a duel: DUEL.DPS times its biggest hit
+export const duelBudget = (h, t) => Math.floor(DUEL.DPS * Math.max(0, ...Object.keys(HIT).filter(k => hitAllowed(h, k)).map(k => duelMax(h, k, t))));

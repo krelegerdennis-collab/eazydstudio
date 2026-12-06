@@ -2637,13 +2637,14 @@ function netSnap() {
 }
 // parties: invite by clicking a wanderer or with /invite name
 function partyAsk(P, pid) {
-  const el = $('#pinv'); el.style.display = 'block';
+  const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'party';
   el.innerHTML = `<div>${P.nm} invites you to a party.</div><button data-pa="yes">Join</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes') { NET.pid = pid; netPub({ t: 'join', pid }); log(`You join ${P.nm}'s party. Kills nearby count for everyone.`, 'party'); NET.sendT = 0; } };
   SFX.talk(); log(`${P.nm} invites you to a party.`, 'party');
 }
 function peerMenu(P) {
-  const el = $('#pinv'); el.style.display = 'block';
+  if (DU.inv && DU.inv.id === P.id && now - DU.inv.t < 30) return duelAskUI(P); // they challenged you: answer that first
+  const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'menu';
   const inP = NET.pid && P.pid === NET.pid;
   el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}${duelBtn(P)}<button data-pa="no">Close</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); else if (b.dataset.pa === 'duel') duelAsk(P); };
@@ -2652,7 +2653,7 @@ function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys');
 // ---- duels: challenge a wanderer (Lv within RU.DUEL.LV) by clicking them. The server keeps a duel HP pool for both of you and
 // checks every hit (duel.js); your own HP is not touched. Whoever drops to 1 duel HP loses: nobody dies, nobody loses anything.
 // While it lasts, the opponent is one more target among the enemies (e.duel), so every attack works on them.
-const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1 };
+const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1, inv: null }; // inv: an open challenge to you {id, t}
 const duelOk = () => heroMode() && !DU.foe && !player.dead;
 { const b = $('#dquit'); if (b) b.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); duelQuit(); }); }
 function duelBtn(P) {
@@ -2663,29 +2664,36 @@ function duelBtn(P) {
 function duelAsk(P) {
   if (!duelOk()) return;
   if (Math.hypot(P.x - player.x, P.z - player.z) > RU.DUEL.R) return log(`Walk closer to ${P.nm} to challenge them.`, 'sys');
-  netPub({ t: 'dq', to: P.id }); log(`You challenge ${P.nm} to a duel…`, 'party');
+  netPub({ t: 'dq', to: P.id }); // the server answers with the challenge (dI), or tells us why not
 }
 function duelMsg(o) {
   const me = NET.id, mine = o.a === me || o.b === me, other = o.a === me ? o.b : o.a, P = NET.peers.get(other), nm = P ? P.nm : 'A wanderer';
   if (!mine) { if (o.t === 'de' && o.w) { const W = NET.peers.get(o.w), L = NET.peers.get(o.l); if (W && L) log(`${W.nm} beats ${L.nm} in a duel.`, 'sys'); } return; }
   if (o.t === 'dI') {
-    if (o.a === me || !P) return;
-    const el = $('#pinv'); el.style.display = 'block';
-    el.innerHTML = `<div>${nm} (Lv ${P.lv || 1}) challenges you to a duel.</div><div class="dim">To 1 HP: nobody dies or loses anything.</div><button data-pa="yes">Accept</button><button data-pa="no">No thanks</button>`;
-    el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes' && duelOk() && NET.peers.has(other)) netPub({ t: 'da', to: other }); };
-    SFX.talk(); log(`${nm} challenges you to a duel.`, 'party');
+    if (o.a === me) { log(`You challenge ${nm} to a duel…`, 'party'); return; }
+    if (!P) return;
+    DU.inv = { id: other, t: now }; SFX.talk();
+    const el = $('#pinv');
+    if (el.style.display === 'block' && el.dataset.k === 'party') log(`${nm} challenges you to a duel: click them to answer.`, 'party');
+    else { log(`${nm} challenges you to a duel.`, 'party'); duelAskUI(P); }
   } else if (o.t === 'ds') {
     if (!P || DU.foe || !num(o.ha, 1e5) || !num(o.hb, 1e5) || !num(o.go, 10)) return;
     const mx = o.a === me ? o.hb : o.ha;
     DU.me = DU.mxMe = o.a === me ? o.ha : o.hb; DU.go = now + o.go; DU.cd = -1;
     DU.foe = { duel: 1, id: other, peer: P, name: nm, lv: P.lv || 1, hp: mx, maxHp: mx, x: P.x, z: P.z, h: P.h, r: .5, rise: 1, dead: 0, kx: 0, kz: 0, base: 1, kind: 'duel', state: 'chase', hx: P.x, hz: P.z, label: document.createElement('div') };
-    enemies.push(DU.foe); $('#pinv').style.display = 'none';
+    enemies.push(DU.foe); DU.inv = null; if ($('#pinv').dataset.k !== 'party') $('#pinv').style.display = 'none';
     log(`A duel with ${nm} begins: down to 1 HP wins. /yield gives up.`, 'party');
   } else if (o.t === 'ph') {
     if (!DU.foe || !num(o.d, 1e5) || !num(o.hp, 1e5)) return;
     if (o.b === me) { DU.me = o.hp; dmgText(player.x, 2.3, player.z, '-' + o.d, '#ff9a6a'); flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); SFX.hurt(); buzz(30); shake = Math.max(shake, .2); log(`${nm} hits you for ${o.d} (duel)`, 'dmg-in'); }
     else DU.foe.hp = o.hp;
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
+}
+function duelAskUI(P) {
+  const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'duel';
+  el.innerHTML = `<div>${P.nm} (Lv ${P.lv || 1}) challenges you to a duel.</div><div class="dim">To 1 HP: nobody dies or loses anything.</div><button data-pa="yes">Accept</button><button data-pa="no">No thanks</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; DU.inv = null;
+    if (b.dataset.pa === 'yes' && duelOk() && NET.peers.has(P.id)) netPub({ t: 'da', to: P.id }); else if (b.dataset.pa === 'no') netPub({ t: 'dn', to: P.id }); };
 }
 // a hit on the opponent: the duel scale (half, crits x1.4), then the server decides what lands
 function duelHit(e, d, src) {
@@ -2712,7 +2720,7 @@ function duelTick() {
   if (!srvWorld()) return duelEnd(null, 'left');
   DU.foe.lv = DU.foe.peer.lv || DU.foe.lv;
   bar.style.display = 'block';
-  const c = Math.ceil(DU.go - now); if (c !== DU.cd) { DU.cd = c; if (c > 0) { toast(String(c)); SFX.talk(); } else if (c === 0) toast('Fight!'); }
+  const c = Math.ceil(DU.go - now); if (c !== DU.cd) { DU.cd = c; bar.querySelector('.dt span').textContent = c > 0 ? `⚔ DUEL · ${c}` : c > -2 ? '⚔ DUEL · FIGHT!' : '⚔ DUEL'; if (c > 0) SFX.talk(); }
   bar.querySelector('.dme i').style.width = DU.me / DU.mxMe * 100 + '%'; bar.querySelector('.dme b').textContent = `You ${DU.me}`;
   bar.querySelector('.dfo i').style.width = DU.foe.hp / DU.foe.maxHp * 100 + '%'; bar.querySelector('.dfo b').textContent = `${DU.foe.name} ${DU.foe.hp}`;
 }

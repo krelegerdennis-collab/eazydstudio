@@ -56,7 +56,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
   const pins = new Map();    // id -> { c, lc, lcT, seen }: class and level a player without a server hero is checked as
   const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
-  const duels = opts.RU && heroes ? require('./duel')({ RU: opts.RU, pub, players, heroes }) : null;
+  const duels = opts.RU && heroes ? require('./duel')({ RU: opts.RU, pub, players, heroes, tell: (id, m) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify({ t: 'herr', m })), qos: 0, retain: false, dup: false }, () => {}) }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);
@@ -236,7 +236,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!client) return;
     const t = packet.topic;
     if (t.startsWith(TOP + 'p/')) onPresence(t.slice(TOP.length + 2), packet.payload.toString());
-    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); else if (o && duels && ['dq', 'da', 'pd', 'dx'].includes(o.t)) duels.onMsg(o.id, o, a); }
+    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); else if (o && duels && ['dq', 'da', 'dn', 'pd', 'dx'].includes(o.t)) duels.onMsg(o.id, o, a); }
     else if (t === TOP + 'srv' && heroes) {
       let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (!o || typeof o.id !== 'string') return;
       if (o.t === 'hello') heroes.hello(o.id, o, String((client.req && client.req.headers && client.req.headers['fly-client-ip']) || (client.req && client.req.socket && client.req.socket.remoteAddress) || '?'));
