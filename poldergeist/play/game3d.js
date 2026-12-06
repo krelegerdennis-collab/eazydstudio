@@ -134,6 +134,10 @@ function addBlocker(b) { if (MUTE) return;
     const k = cx * 4096 + cz; let l = bgrid.get(k); if (!l) bgrid.set(k, l = []); l.push(b);
   }
 }
+// the nearest spot around (x, z) where the hero fits: a save can lie where a building now stands
+function freeSpot(x, z) { if (freeAt(x, z, .5)) return { x, z };
+  for (let r = 1; r <= 40; r++) for (let k = 0, n = Math.ceil(r * 6); k < n; k++) { const a = k / n * 6.2832, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (Math.max(Math.abs(X), Math.abs(Z)) < EDGE - 1 && freeAt(X, Z, .5)) return { x: X, z: Z }; }
+  return { x, z }; }
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
@@ -1927,7 +1931,7 @@ function load() {
     if (d.fresh) return false;
     if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
     lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
-    if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { player.x = d.x; player.z = d.z; }
+    if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
     return true;
