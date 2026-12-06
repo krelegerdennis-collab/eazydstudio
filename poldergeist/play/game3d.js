@@ -2217,10 +2217,11 @@ function hurtPlayer(d, src, mlv) {
   if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); }
   if (d >= Math.max(8, player.maxHp * .1) && pend.some(P => P.mp)) { let mp = 0; for (let i = pend.length - 1; i >= 0; i--) if (pend[i].mp) { mp += pend[i].mp; pend.splice(i, 1); } player.mp = Math.min(player.maxMp, player.mp + Math.floor(mp)); player.h.style = null; dmgText(player.x, 2.9, player.z, 'cast broken', '#ffd060'); }
   SFX.hurt(); buzz(40); channel = null;
+  const hs = nearestEnemy(8); player.h.hitN = (player.h.hitN || 0) + 1; player.h.hitX = hs ? hs.x - player.x : 0; player.h.hitZ = hs ? hs.z - player.z : 0; // the body takes the knock from that side
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .6 + d / 40); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
-    player.dead = true; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
+    player.dead = true; player.deadT = now; toast('Slain by ' + src + '. You wake up in Millbrook…'); emit(player.x, 1, player.z, { n: 120, color: [1, .5, .3], size: 20, life: 1.2, speed: 3 });
     log(`You were slain by ${src}.`, 'dmg-in');
     setTimeout(() => { player.dead = false; recalc(); player.hp = player.maxHp; player.mp = player.maxMp; if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else { teleport(0, 5); save(); } }, 2600);
   }
@@ -2311,6 +2312,7 @@ function dodge() { work = null;
   if (cls === 'herb') return blink(ux, uz);
   player.roll = player.dash.t; player.iframe = now + player.dash.t + .04; player.shoved = []; player.trail = 0;
   if (cls === 'turf') shake = Math.max(shake, .12);
+  else { player.h.rollN = (player.h.rollN || 0) + 1; player.h.rollDur = player.dash.t; } // the Poacher rolls
   for (let k = 0; k < 14; k++) emit(player.x, .3, player.z, { n: 1, color: cls === 'poach' ? [.25, .25, .3] : [.6, .6, .55], size: 12, life: .5, speed: 1.5, up: .3 });
 }
 function nearestEnemy(maxD, not) { let best = null, bd = maxD; for (const e of enemies) { if (e.dead || e.rise < 1 || e === not) continue; const d = Math.hypot(e.x - player.x, e.z - player.z); if (d < bd) { bd = d; best = e; } } return best; }
@@ -3118,15 +3120,16 @@ function update(dt) {
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
-  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !player.dead && !(now < (player.blinkT || 0));
+  const hg = player.h.g; hg.position.set(player.x, py, player.z); hg.visible = !(player.dead && now - player.deadT > 1.8) && !(now < (player.blinkT || 0)); // falling takes about a second, then the body fades into the respawn
   hg.rotation.y = lerpAngle(hg.rotation.y, player.face, Math.min(1, dt * 14));
-  hg.rotation.x = player.roll > 0 ? (cls === 'turf' ? .35 : .15) : 0; // a forward lean while dashing
+  hg.rotation.x = player.roll > 0 && cls === 'turf' ? .35 : 0; // a forward lean in the shoulder push (the Poacher's roll is in the animation)
   if (player.leap) hg.position.y += Math.sin(player.leap.t * Math.PI) * 2.2;
   const B = player.blow || PLAIN, sk = (now - player.swingT) / (player.swingDur || .3), swingLast = player.swingT >= (player.shotT || -9);
   const ak = bare() ? (now - (player.punchT || -9)) / .3 : swingLast ? sk : (now - player.shotT) / (player.shotDur || .3); // the pose follows the last swing or cast (fists: only a real punch, not gathering or cooking)
   if (!(ak >= 0 && ak < 1)) player.h.style = null; // a finished blow or cast leaves no pose behind (channelling uses the class pose)
   player.h.work = !!work;
   player.h.air = !!player.leap; // in the air: the feet do not plant
+  player.h.dead = player.dead; player.h.push = player.roll > 0 && cls === 'turf';
   animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
   if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead && !lungeBlocked()) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
   if (sk > B.hit && !player.swingHit && !player.dead) {
