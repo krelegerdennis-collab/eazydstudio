@@ -59,10 +59,16 @@
   .lbl.mebub{transform:translate(-50%,-100%);background:rgba(0,0,0,.75);border:1px solid #8a7430;color:#fff;padding:2px 6px;max-width:220px;white-space:normal}
   .lbl.peer .hb i{background:#4ac04a}
   .slot.nomana{animation:nomana .5s}@keyframes nomana{0%,60%{box-shadow:inset 0 0 0 2px #e04a3a;background:#2a0a08}100%{box-shadow:none}}
-  body.menu #party,body.menu #mm,body.menu #chat,body.menu #hotbar,body.menu #menu,body.menu #quest,body.menu #labels,body.menu #stats,body.menu #joy{visibility:hidden}
+  body.menu #party,body.menu #duel,body.menu #mm,body.menu #chat,body.menu #hotbar,body.menu #menu,body.menu #quest,body.menu #labels,body.menu #stats,body.menu #joy{visibility:hidden}
   #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#ffcf7a;font:bold 18px var(--mono);letter-spacing:.3em;z-index:30;background:#000}
   #boot small{color:#6a6658;font-size:10px;letter-spacing:.1em;font-weight:normal;animation:blink 1.2s steps(2) infinite}@keyframes blink{50%{opacity:.3}}
   #pinv{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);display:none;z-index:9;padding:10px 12px;min-width:220px;text-align:center;line-height:1.6}
+  #duel{position:fixed;left:50%;top:8px;transform:translateX(-50%);display:none;z-index:6;padding:5px 8px;width:300px;max-width:calc(100% - 140px);font:11px var(--mono);pointer-events:auto}
+  @media (max-width:700px),(pointer:coarse){#duel{top:118px;width:280px;max-width:calc(100% - 16px)}#duel .dt button{min-height:30px;padding:4px 12px;font-size:11px}body.duel #toast{top:196px}}
+  #duel .dt{display:flex;justify-content:space-between;align-items:center;color:#ffcf7a;letter-spacing:.08em;margin-bottom:3px}
+  #duel .dt button{background:#151515;border:1px solid var(--line);color:#ddd;font:10px var(--mono);padding:2px 6px;cursor:pointer}
+  #duel .db{position:relative;height:13px;background:#2a0a08;margin-top:2px}#duel .db i{position:absolute;left:0;top:0;bottom:0;background:#c04a3a}#duel .dme i{background:#4ac04a}
+  #duel .db b{position:relative;padding-left:4px;font-weight:normal;color:#fff;text-shadow:0 0 3px #000;font-size:10px;line-height:13px;white-space:nowrap;overflow:hidden}
   #pinv b{color:#9fe0ff;font-weight:normal}#pinv .dim{color:#8fe08f}
   #pinv button{display:block;width:100%;margin-top:6px;background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);padding:5px;cursor:pointer}
   #pinv button:first-of-type{color:#ffe7a8;border-color:#8a7430}
@@ -203,12 +209,13 @@
   #taltrees{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
   #tal .sec{color:#8a8678;letter-spacing:.1em;margin-bottom:4px}
   .talent{position:relative;border:1px solid #2e2e2e;padding:5px 32px 5px 6px;margin-bottom:5px;background:#0a0a0a}.talent.has{border-color:#6a5a2a}
+  .fin{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fin .sec{width:100%}#tal .fin button{flex:1 1 180px;min-height:40px;text-align:left;border:1px solid #2e2e2e;background:#0a0a0a;color:#8a8678;padding:6px 10px}.fin button b{color:#e8dcc0;margin-right:4px}#tal .fin button.on{border:2px solid #ffd84a;background:#1d1808;color:#e8dcc0}
   .talent .tn{color:#e8dcc0}.talent .tn span{color:#ffd84a;margin-left:4px}.talent .td{color:#8a8678;margin-top:2px}
   .talent button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;padding:0!important}
   #talbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
-  #wmap{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
-  #wmap canvas{width:min(92vw,92vh);height:min(92vw,92vh);border:1px solid #555;image-rendering:pixelated}
-  #wmap .wh{position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#aaa;font-size:10px}
+  #wmap{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
+  #wmap canvas{width:min(92vw,86vh);height:min(92vw,86vh);border:1px solid #555;image-rendering:pixelated}
+  #wmap .wh{margin-top:6px;max-width:92vw;text-align:center;color:#aaa;font-size:10px}
   /* ---- touch screens (phones and tablets): an action cluster, a folding menu ---- */
   @media (pointer:coarse){
     #hotbar{left:auto;right:8px;bottom:8px;transform:none;padding:3px}
@@ -297,7 +304,7 @@
 <div id="help" class="box"><div class="ih"><b>HELP</b><span><a class="wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Open the wiki</a> <button data-a="close">✕</button></span></div><div id="helplist"></div></div>
 <div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
-<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
+<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click the map to walk there · click outside to close</div></div>
 <div id="chat" class="box">
   <div class="tabs"><b class="on">General</b><b id="onl">Offline</b></div>
   <div id="log"></div>
@@ -305,6 +312,7 @@
 </div>
 <div id="joy"><i></i></div>
 <div id="pinv" class="box"></div>
+<div id="duel" class="box"><div class="dt"><span>⚔ DUEL</span><button id="dquit">Give up</button></div><div class="db dme"><i></i><b></b></div><div class="db dfo"><i></i><b></b></div></div>
 <div id="set" class="box"></div>
 <div id="tut" class="box"></div>
 <div id="start">

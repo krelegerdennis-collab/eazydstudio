@@ -240,5 +240,6 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     changed(H);
   }
 
-  return { hello, act, bye, forget, onKill, flushAll, owns: code => heroes.has(code), count: () => heroes.size };
+  const heroOf = id => { const H = sessions.get(id); return H ? H.h : null; }; // the hero a player plays, to check their hits
+  return { hello, act, bye, forget, onKill, flushAll, heroOf, owns: code => heroes.has(code), count: () => heroes.size };
 };

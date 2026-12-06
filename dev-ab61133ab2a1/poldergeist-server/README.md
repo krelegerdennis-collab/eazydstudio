@@ -23,11 +23,20 @@ One small Node process for the game:
 - **Skills** (rules v4): Digging, Foraging and Trapping at gathering spots (`nodes` in world.json), Smithing and Brewing in town.
   `gather` checks that you stand by the spot, have the level, waited the work time and that the spot is not used up (per hero);
   the server rolls what you get and answers `got`. `craft` and `upgrade` (class-set pieces +1..+3) take materials from the pouch.
+- **Duels** (`duel.js`, rules v11): two heroes the server keeps, at most `DUEL.LV` levels apart, challenge each other
+  (`dq`, then `da`). The server keeps a duel HP pool for both (`duelHp`: full HP from class, level, gear and Hide) and checks
+  every hit (`pd`: kind, class, range, rate, at most `duelMax` = half the hero's `hitMax` with the duel crit, and all hits
+  together at most `duelBudget` per second; a hit over it is cut down, and `ph` says what landed). Real HP is not touched:
+  whoever drops to 1 duel HP loses (`de`). Whoever leaves or changes area loses too, and so does whoever leaves the duel ring
+  (`DUEL.FAR` across, around where the duel started, or the Tourney Field ring both heroes stand in (`DUEL_RINGS`), sent in `ds`; 1.5 m slack). The game draws the ring and keeps
+  you inside: a Scroll of Return, dungeon stairs, gates and the portal do not work during a duel (and the scroll stops when a challenge goes out or is accepted). After `DUEL.T` seconds it is a draw. The hitter's crit flag comes back in `ph.c`, only for the colour. A hero challenges
+  the same hero at most once per `DUEL.ASK` s, not at all for `DUEL.NO` s after a "No thanks" (`dn`), and hears why a
+  challenge did not go out (`herr`). `dI`, `ds`, `ph` and `de` only come from the server.
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on
   `poldergeist/v1/u/<their id>` (only they can read it). Messages a player may not send are dropped quietly.
-- **`/health`**: `{ ok, online, world, rules, heroes, players, camps, monsters }`.
+- **`/health`**: `{ ok, online, world, rules, heroes, players, camps, monsters, duels }`.
 
 ### world.json
 

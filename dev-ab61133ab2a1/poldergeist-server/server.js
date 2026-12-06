@@ -44,7 +44,7 @@ aedes.authorizePublish = (client, packet, cb) => {
   if (!kind || packet.payload.length > LIMIT[kind] || packet.retain) return cb(new Error('no'));
   const now = Date.now(), r = client.rate ??= { chat: 0, n: 0, t: now };
   if (now - r.t > 1000) { r.t = now; r.n = 0; }
-  if (++r.n > 60) return cb(new Error('flood'));
+  if (++r.n > 120) return cb(new Error('flood')); // area attacks on a pack send one hit per monster
   if (kind === 'chat') { if (now - r.chat < 1000) return cb(new Error('slow')); r.chat = now; }
   if (WORLD) {
     // players speak only for themselves; monster news (snapshots, hits, slams, shots) comes from the server
@@ -60,7 +60,7 @@ aedes.on('client', () => online++); aedes.on('clientDisconnect', () => online--)
 
 // ---- the shared world: the server runs the monsters (WORLD=off turns it off; players then share monsters among themselves)
 // and keeps every online hero: XP, gold, loot and items only change on the server (hero.js, rules.mjs)
-const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w']);
+const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w', 'dI', 'ds', 'ph', 'de']); // de/ds/dI/ph: duel news (duel.js)
 const IMPORT_UNTIL = Date.parse(process.env.IMPORT_UNTIL || '2026-12-17T23:59:59Z'); // until then, existing heroes move over as they are
 const allowNew = ip => saveCount < MAX_SAVES && allowWrite(ip, true) && ++saveCount > 0;
 let WORLD = null;

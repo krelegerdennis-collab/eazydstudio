@@ -11,14 +11,27 @@ const text = f => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const walk = d => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p).map(x => join(n, x)) : [n]; });
 
 // 1. the game and server code parses
-for (const f of [`${PLAY}/game3d.js`, `${PLAY}/models.js`, `${PLAY}/rules.js`, `${SRV}/hero.js`, `${SRV}/server.js`, `${SRV}/world.js`, `${SRV}/rules.mjs`]) {
+for (const f of [`${PLAY}/game3d.js`, `${PLAY}/models.js`, `${PLAY}/rules.js`, `${SRV}/hero.js`, `${SRV}/duel.js`, `${SRV}/server.js`, `${SRV}/world.js`, `${SRV}/rules.mjs`]) {
   let err = '';
   try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message).split('\n').slice(0, 4).join(' '); }
   ok(!err, `syntax ${f}${err ? ': ' + err : ''}`);
 }
 
+// every server file another one loads is copied into the server image
+{ const cp = (text(`${SRV}/Dockerfile`).match(/^COPY (?!package)(.+) \.\/$/m) || [, ''])[1].split(' ');
+  const need = new Set(['server.js']); for (const f of ['server.js', 'world.js', 'hero.js', 'duel.js']) for (const m of text(`${SRV}/${f}`).matchAll(/(?:require|import)\('\.\/([\w.]+?)(?:\.js)?'\)/g)) need.add(/\.\w+$/.test(m[1]) ? m[1] : m[1] + '.js');
+  const miss = [...need].filter(f => !cp.includes(f)); ok(!miss.length, `server image has every server file${miss.length ? ': missing ' + miss.join(', ') : ''}`); }
+
 // 2. client and server share one rules file
 ok(text(`${PLAY}/rules.js`) === text(`${SRV}/rules.mjs`), 'rules.js (game) equals rules.mjs (server)');
+// the Tourney Field's duel rings: the server's list (DUEL_RINGS) matches the duel marks of the tiles the game loads
+{ const m = /export const DUEL_RINGS = (\{.*\});/.exec(text(`${DEV}/rules.js`)), RINGS = m ? new Function('return ' + m[1])() : null;
+  ok(!!RINGS, 'rules.js has DUEL_RINGS');
+  const tiles = readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`)), seen = {};
+  for (const t of tiles) { const ms = (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).marks || []).filter(k => k.duel === true); if (ms.length) seen[t] = ms.map(k => [k.x, k.z, k.r]); }
+  const want = Object.fromEntries(Object.entries(RINGS || {}).map(([t, L]) => [t, L.map(([x, z]) => [x, z, 20])]));
+  const key = o => JSON.stringify(Object.keys(o).sort().map(t => [t, o[t].map(v => v.join(',')).sort()]));
+  ok(key(seen) === key(want), `duel rings in the tiles match DUEL_RINGS (${Object.values(seen).flat().length} rings, r = DUEL.FAR / 2)`); }
 
 // 3. the dev copy and the live copy of the game are the same (index.html aside: the live one is a redirect)
 const devFiles = walk(DEV).filter(f => f !== 'index.html').sort(), playFiles = walk(PLAY).filter(f => f !== 'index.html').sort();

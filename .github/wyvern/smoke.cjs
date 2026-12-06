@@ -38,6 +38,7 @@ async function open(b, phone) {
     await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click()); await sleep(5000); // a script click, as in 1b: a real mouse event can time out on a slow software-GPU runner
     ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu')), 'game starts after Begin');
     ok(await p.evaluate(() => { const c = document.querySelector('#gl'); return c.width > 100 && c.height > 100; }), 'the 3D canvas has a real size');
+    console.log('note', await p.evaluate(() => document.querySelector('#stats').textContent)); // fps, detail tier (hi/lo), triangles, draw calls
     ok(await seen(p) > 12, 'the 3D world is visible (screen not black)');
     ok(/^TIP 1\//.test(await p.evaluate(() => document.querySelector('#tut').innerText)), 'first tutorial tip shows');
     await p.keyboard.press('KeyH'); await sleep(400);

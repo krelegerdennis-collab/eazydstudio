@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 7;
+export const RULES_V = 12;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -129,20 +129,30 @@ export function renameItem(it) {
 }
 export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
 export const priceOf = it => itemValue(it) * 3;
-// what a slain monster drops: a list of { gold } and { rar, ilvl } (the caller makes the items).
+// what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
-export function lootRoll(R, m, goldPct) {
-  const out = [], gf = 1 + goldPct / 100;
-  if (m.elite) { out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) }); out.push({ rar: R() < .15 ? 4 : 2, ilvl: m.lv }); out.push({ rar: 1, ilvl: m.lv }); }
-  if (m.boss && R() < .4) out.push({ rar: 4, ilvl: m.lv });
-  if (!m.boss && !m.elite && R() < .004) out.push({ rar: 4, ilvl: m.lv });
-  if (R() < (m.boss ? .5 : m.elite ? .2 : .03)) out.push({ cset: setTierFor(Math.min(m.lv, m.hero || m.lv)) });
-  const big = m.big && !m.boss, king = m.boss, n = king ? 5 : big ? 3 : R() < .5 ? 1 : 0;
-  if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
-  for (let k = 0; k < n; k++) {
-    const r = R(), rar = king ? (k < (m.king ? 2 : 1) ? 3 : 2) : big ? (k === 0 ? (r < .2 ? 3 : 2) : r < .5 ? 2 : 1) : r < .02 ? 3 : r < .1 ? 2 : r < .36 ? 1 : 0;
-    out.push({ rar, ilvl: m.lv });
+// one roll on the drop table, per kill of a plain monster: set 1/250, legendary 1/150, rare 1/50, magic 1/10, common 1/3, else nothing.
+// elites, big monsters and the extra boss items roll with x4 odds on everything above common and never come up empty (at least magic).
+export const DROP = [[4, 1 / 250], [3, 1 / 150], [2, 1 / 50], [1, 1 / 10], [0, 1 / 3]];
+function dropOne(R, m, mul) {
+  let u = R();
+  for (const [rar, p] of DROP) {
+    const q = rar ? p * mul : p;
+    if (u < q) return rar === 4 ? (R() < .5 ? { cset: setTierFor(Math.min(m.lv, m.hero || m.lv)) } : { rar: 4, ilvl: m.lv }) : { rar: mul > 1 ? Math.max(1, rar) : rar, ilvl: m.lv };
+    u -= q;
   }
+  return mul > 1 ? { rar: 1, ilvl: m.lv } : null;
+}
+export function lootRoll(R, m, goldPct) {
+  const out = [], gf = 1 + goldPct / 100, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
+  if (m.elite) out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) });
+  if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
+  if (king) {
+    // a boss: one sure item that is legendary 1 in 3 (the Wyvern King: 1 in 2), else rare; a set piece 1 in 10; and two x4 rolls
+    out.push({ rar: R() < (m.king ? 1 / 2 : 1 / 3) ? 3 : 2, ilvl: m.lv });
+    if (R() < .1) out.push(R() < .5 ? { cset: setTierFor(Math.min(m.lv, m.hero || m.lv)) } : { rar: 4, ilvl: m.lv });
+    push(dropOne(R, m, 4)); push(dropOne(R, m, 4));
+  } else push(dropOne(R, m, m.elite || big ? 4 : 1));
   return out;
 }
 // experience for a kill: less when the monster is far below your level
@@ -277,3 +287,82 @@ export const UPGRADES = [
 export const upgNeed = (U, mats) => U.alt && !hasMats(mats, U.need) && hasMats(mats, U.alt) ? U.alt : U.need;
 export const hasMats = (mats, need) => Object.entries(need).every(([m, n]) => (mats[m] || 0) >= n);
 export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) if ((mats[m] -= n) <= 0) delete mats[m]; };
+
+// ---- hits: the game rolls them, the server checks each one against the most that hit could do
+// lo, hi: the base roll; fire: fire damage (fire stat) or not (Thorne's Spade talent); mul: the most the roll is multiplied by;
+// crit: it can crit; flat: a fixed amount instead of a roll; n: hits on one monster per second at most; r: reach from the hero (m);
+// cls: only that class has it; item: only with that item flag (gear or set bonus)
+export const MELEE_MUL = { turf: 1.1, herb: .75, poach: .85 };
+export const FIN_MUL = 1.6;  // the heaviest blow of the combo (Smash)
+export const REND_MUL = 1.25, BLEED = .3; // Rend: a lighter third blow, then each bleed tick is this much of it (before a crit)
+export const HIT = {
+  melee: { lo: 12, hi: 19, mul: 'melee', crit: 1, n: 4, r: 4 }, fist: { lo: 4, hi: 7, crit: 1, n: 4, r: 4 },
+  leap: { lo: 20, hi: 28, crit: 1, n: 2, r: 8, cls: 'turf' }, after: { lo: 20, hi: 31, mul: 'after', crit: 1, n: 2, r: 8, cls: 'turf' },
+  sweep: { lo: 22, hi: 31, crit: 1, n: 2, r: 8, cls: 'turf' }, quake: { lo: 16, hi: 22, crit: 1, n: 4, r: 9, cls: 'turf' },
+  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9, cls: 'herb' }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30, cls: 'herb' },
+  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30, cls: 'herb' }, gnova: { lo: 10, hi: 16, crit: 1, n: 8, r: 30, item: 'nova' },
+  arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach' }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach' },
+  thorns: { flat: 12, crit: 1, n: 3, r: 6, item: 'thorns' }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40, cls: 'turf' }, burn: { flat: 4, n: 3, r: 40, cls: 'herb' },
+};
+export const lvlMul = lvl => 1 + (lvl - 1) * .05;
+export const critMul = gut => 1.8 + gut * .15;
+// one roll of damage: the same sum in the game and on the server
+export const dmgOf = (base, st, lvl, fire, spade) => Math.round((base + st.dmg) * (1 + st.dmgPct / 100) * lvlMul(lvl) * (fire ? 1 + st.fire / 100 : 1 + spade * .06));
+// the stats a hero hits with: gear, set bonuses, draughts still working (t: seconds since 1970), the Candlelight talent
+export function hitStats(h, t) {
+  const st = { dmg: 0, dmgPct: 0, fire: 0 }, gear = Object.values(h.gear || {}).filter(Boolean);
+  for (const it of gear) for (const k in st) st[k] += it.stats && it.stats[k] || 0;
+  for (const S of ALL_SETS) { const n = gear.filter(g => g.set === S.id).length; for (const b in S.bonus) if (n >= +b) for (const k in st) st[k] += S.bonus[b][k] || 0; }
+  for (const b in h.buffs || {}) if (h.buffs[b] > t && BUFFS[b]) st.dmgPct += BUFFS[b].dmgPct || 0;
+  st.fire += ((h.tal || {}).kaars || 0) * 10;
+  return st;
+}
+const hasFlag = (h, f) => { const gear = Object.values(h.gear || {}).filter(Boolean); return gear.some(it => it.stats && it.stats[f]) || ALL_SETS.some(S => { const n = gear.filter(g => g.set === S.id).length; return Object.entries(S.bonus).some(([b, B]) => n >= +b && B[f]); }); };
+// can this hero deal this kind of hit at all (its class, an item flag)
+export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls || H.cls === h.cls) && (!H.item || hasFlag(h, H.item)); };
+// a player the server holds no hero for (the server copy is off, or not there yet): checked as a well-geared hero of the class and level it reports
+// (world.js keeps that class for the session and lets that level rise one step at a time); no item flags: Ghost Nova and Thorns need a server hero
+export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, lvl - 1); // gear of its level, strong in damage; any one talent could be full
+  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; }; // such damage never pays out loot either (world.js kill)
+// the most one hit of kind k can do for this hero on a monster of level mlv (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
+export function hitMax(h, k, t, mlv) {
+  const H = HIT[k]; if (!H) return 0;
+  const tal = h.tal || {}, lvl = h.lvl || 1, st = hitStats(h, t - 5);
+  const mul = H.mul === 'melee' ? (MELEE_MUL[h.cls] || 1) * FIN_MUL : H.mul === 'after' ? (tal.after || 0) * .2 : H.mul === 'bleed' ? (MELEE_MUL[h.cls] || 1) * REND_MUL * BLEED : 1;
+  const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul;
+  const gap = Number.isFinite(mlv) ? dmgOutMul(mlv - lvl) : 1; // a monster far above you takes less
+  return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * gap * 1.05) + 2;
+}
+
+// ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
+// till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
+export const GAP_FREE = 2;
+export const GAP_MAX = 10; // from 10 levels above you it gets no worse
+const gapOf = gap => Number.isFinite(gap) ? Math.max(0, Math.min(GAP_MAX, gap) - GAP_FREE) : 0; // no level known: no gap
+export const dmgOutMul = gap => 1 - gapOf(gap) * .0875;
+export const dmgInMul = gap => 1 + gapOf(gap) * .1;
+
+// ---- duels: two heroes challenge each other; the server keeps a duel HP pool for both and checks every hit.
+// Your own HP is not touched: whoever drops to 1 duel HP loses, nobody dies and nobody loses anything.
+// MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
+// GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: the duel ring across (whoever leaves it loses);
+// DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
+// NO: after a "No thanks" that hero can't challenge you again for NO s
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60 };
+// the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
+// inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
+export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
+// the arena ring both heroes stand in (1 m inside its edge), or null
+export const duelRingAt = (ar, A, B) => (DUEL_RINGS[ar] || []).find(([x, z]) => [A, B].every(P => Math.hypot(P.x - x, P.z - z) <= DUEL.FAR / 2 - 1)) || null;
+export const CLASS_HP = { turf: [110, 16], herb: [85, 11], poach: [95, 13] }; // HP at level 1, HP per level (the game's classes use these too)
+// a hero's duel HP: its full HP from class, level, gear, set bonuses and the Hide talent (like the game's own max HP)
+export function duelHp(h) {
+  const C = CLASS_HP[h.cls] || CLASS_HP.turf, lvl = h.lvl || 1, gear = Object.values(h.gear || {}).filter(Boolean);
+  let hp = 0; for (const it of gear) hp += it.stats && it.stats.hp || 0;
+  for (const S of ALL_SETS) { const n = gear.filter(g => g.set === S.id).length; for (const b in S.bonus) if (n >= +b) hp += S.bonus[b].hp || 0; }
+  return Math.round(C[0] + (lvl - 1) * C[1] + hp + ((h.tal || {}).hide || 0) * 10);
+}
+// the most one hit of kind k can do to another hero in a duel (no level gap between heroes; a crit is DUEL.CRIT, not the full crit)
+export const duelMax = (h, k, t) => { const H = HIT[k]; return H ? Math.ceil(hitMax(h, k, t) * DUEL.MUL * (H.crit ? DUEL.CRIT / critMul((h.tal || {}).gut || 0) : 1)) : 0; };
+// the most all of a hero's hits together can do in one second of a duel: DUEL.DPS times its biggest hit
+export const duelBudget = (h, t) => Math.floor(DUEL.DPS * Math.max(0, ...Object.keys(HIT).filter(k => hitAllowed(h, k)).map(k => duelMax(h, k, t))));

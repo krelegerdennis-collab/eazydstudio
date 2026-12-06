@@ -8,7 +8,7 @@
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 const W = require('./world.json');
 
-const TICK = .1, SNAP = .2, BEAT = 2;
+const TICK = .1, SNAP = .2, BEAT = 2, WINDUP = .45;
 const R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ri = (a, b) => a + Math.floor(R() * (b - a + 1));
 // areas: Millbrook (with its two crypts far to the east) is the top level of world.json, other map tiles are in W.areas.
 // Every area has its own camps, obstacles and gathering spots, in its own coordinates.
@@ -54,13 +54,19 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
 
   // ---- players, from their presence messages
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
+  const pins = new Map();    // id -> { c, lc, lcT, seen }: class and level a player without a server hero is checked as
   const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
+  const duels = opts.RU && heroes ? require('./duel')({ RU: opts.RU, pub, players, heroes, tell: (id, m) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify({ t: 'herr', m })), qos: 0, retain: false, dup: false }, () => {}) }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);
     if (!Number.isFinite(d.x) || !Number.isFinite(d.z) || Math.abs(d.x) > 3000 || Math.abs(d.z) > 3000) return;
     const P = players.get(id) || { dmgT: 0, dmgN: 0 };
-    P.x = d.x; P.z = d.z; P.a = typeof d.ar === 'string' && d.ar.length < 8 ? d.ar : MAIN; P.l = Number.isFinite(d.l) ? d.l | 0 : 1; P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
+    P.x = d.x; P.z = d.z; P.a = typeof d.ar === 'string' && d.ar.length < 8 ? d.ar : MAIN; P.l = Number.isFinite(d.l) ? d.l | 0 : 1;
+    // the class and level we check the hits of a player without a server hero with: the class stays, the level rises one step per 30 s at most
+    // (kept apart from players, so leaving and coming back does not reset it)
+    const Q = pins.get(id) || { c: typeof d.c === 'string' ? d.c.slice(0, 8) : null, lc: P.l, lcT: now }; Q.seen = now; pins.set(id, Q);
+    if (P.l < Q.lc) { Q.lc = P.l; Q.lcT = now; } else if (P.l > Q.lc && now - Q.lcT > 30) { Q.lc++; Q.lcT = now; } P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P); if (duels) duels.onPresence(id);
   }
   const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z, P.a);
   function nearestPlayer(x, z, max, a) {
@@ -76,7 +82,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   function spawn(kind, x, z, lv, camp, rising) {
     const K = W.kinds[kind], hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
     return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)),
-      xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: !!(K.boss && camp && camp.boss), ranged: K.ranged, passive: !!K.passive, flee: !!K.flee,
+      xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), hk: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: !!(K.boss && camp && camp.boss), ranged: K.ranged, passive: !!K.passive, flee: !!K.flee,
       ghost: kind === 'ghost' || kind === 'witte', elite: -1, tg: null, sums: 0 };
   }
   function makeElite(e, k) { if (e.elite >= 0 || e.boss || W.kinds[e.kind].boss) return; e.elite = k; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4; }
@@ -98,9 +104,11 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       const g = spawn(sk, x, z, k.lv - (sk === 'ghost' ? 2 : 1), k.camp, true); g.state = 'chase'; g.tg = k.tg; k.camp.members.push(g);
     }
   }
+  // healing takes back unchecked damage first, so it never counts against a later fight
+  function healLoose(e, h0) { if (e.loose > 0 && e.hp > h0) e.loose = Math.max(0, e.loose - (e.hp - h0)); }
   function kill(e) {
     e.dead = true; const c = e.camp; if (c.members.every(m => m.dead)) c.clearAt = now + 1; // the dead stay in the snapshots for a second
-    if (!heroes) return;
+    if (!heroes || (e.loose || 0) > e.maxHp * .5) return; // mostly killed by damage we could not check: no loot or XP for anyone
     // who earned it: everyone who hit it in the last 20 s, and their party members close by
     const ids = new Set(), near = P => P && P.a === c.a && hyp(P.x - e.x, P.z - e.z) < 40;
     for (const [id, t] of e.hits) if (now - t < 20) ids.add(id);
@@ -110,20 +118,21 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   // a boss's cone (the same as the game's bossCone): it stops, marks the ground ahead; each player checks whether they stood in it
   function cone(e) {
     const C = W.kinds[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
-    pub({ t: 'cn', x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
+    pub({ t: 'cn', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
     return 0;
   }
   function attack(e, d, T) {
     const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : aName(e.name);
     if (e.big && d < reach && now > e.slamCd) {
       e.slamCd = now + (e.boss ? 3.2 : 4.5); e.atkT = now + 1.1;
-      pub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
+      pub({ t: 'sl', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
       return 0;
     }
     if (d > 1.2 + e.r && now > e.atkT) return e.speed;
     if (d <= 1.3 + e.r && now > e.cd && !e.big) {
-      e.cd = now + 1.3; e.atkT = now + .3;
-      setTimeout(() => { if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, 280);
+      // the wind-up (WINDUP s, the same as the game): players see it coming; a heavy blow (ix) breaks it
+      e.cd = now + 1.3; e.atkT = now + WINDUP + .05; pub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) }, e.camp.a);
+      e.wuTimer = setTimeout(() => { e.wuTimer = null; if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, lv: e.lv, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, WINDUP * 1000);
     }
     return 0;
   }
@@ -172,15 +181,15 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
           const dx = T.x - e.x, dz = T.z - e.z, d = hyp(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d;
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
-            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
+            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', lv: e.lv, x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
           } else if (W.kinds[e.kind].cone && e.boss && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
           else spd = attack(e, d, T);
         }
       }
       if (e.state === 'return') {
         const rx = e.hx - e.x, rz = e.hz - e.z;
-        if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; }
-        else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
+        if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.loose = 0; }
+        else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); const h0 = e.hp; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); healLoose(e, h0); }
       }
       if (spd) { e.x += tx * spd * dt; e.z += tz * spd * dt; }
       if (!e.ghost) collide(e, e.r, e.camp.A);
@@ -206,9 +215,19 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   // ---- damage from players: checked, then applied
   function onDamage(id, o, a) {
     const P = players.get(id), c = P && P.a === a && AREAS[a] && AREAS[a].list[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
-    if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
-    if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
-    e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
+    const RU = opts.RU, H = RU && typeof o.k === 'string' && Object.hasOwn(RU.HIT, o.k) && RU.HIT[o.k];
+    if (!P || !e || e.dead || !H || !Number.isFinite(o.d) || o.d <= 0 || hyp(P.x - e.x, P.z - e.z) > H.r + 6) return; // a little slack: the position we know lags behind
+    const own = heroes && heroes.heroOf(id), Q = pins.get(id), h = own || RU.looseHero(Q && Q.c, Math.max(1, Math.min(RU.MAXLV, Q ? Q.lc | 0 : 1)));
+    if (!RU.hitAllowed(h, o.k)) return; // not this hero's class, or not its item
+    // each kind of hit lands on one monster at most n times a second, and never harder than the hero's gear, level and talents allow
+    const hk = id + ':' + o.k, N = e.hk.get(hk); if (N && now - N.t < 1) { if (++N.n > H.n) return; } else e.hk.set(hk, { t: now, n: 1 });
+    if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 80) return; // all hits of one player, on all monsters (area attacks on a group)
+    const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000, e.lv)); // a monster far above the hero takes less (the level gap)
+    if (!(d > 0)) return; // never NaN or nothing
+    if (!own) e.loose = (e.loose || 0) + d; // damage we could not check against a hero: decided now, and it stays unchecked
+    e.hp -= d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
+    // a heavy blow (the Man-at-Arms' Smash, Marsh Fire) breaks a wind-up
+    if (o.ix === 1 && e.wuTimer && (o.k === 'melee' && h.cls === 'turf' || o.k === 'nova') && d >= 5) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
     if (W.kinds[e.kind].summon && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
@@ -217,22 +236,23 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!client) return;
     const t = packet.topic;
     if (t.startsWith(TOP + 'p/')) onPresence(t.slice(TOP.length + 2), packet.payload.toString());
-    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); }
+    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); else if (o && duels && ['dq', 'da', 'dn', 'pd', 'dx'].includes(o.t)) duels.onMsg(o.id, o, a); }
     else if (t === TOP + 'srv' && heroes) {
       let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (!o || typeof o.id !== 'string') return;
       if (o.t === 'hello') heroes.hello(o.id, o, String((client.req && client.req.headers && client.req.headers['fly-client-ip']) || (client.req && client.req.socket && client.req.socket.remoteAddress) || '?'));
       else if (o.t === 'act') heroes.act(o.id, o);
     }
   });
-  aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) { const id = client.id.slice(3); players.delete(id); if (heroes) heroes.bye(id); } });
+  aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) { const id = client.id.slice(3); players.delete(id); if (duels) duels.drop(id); if (heroes) heroes.bye(id); } });
 
   let snapT = 0, beatT = 0;
   setInterval(() => {
     const t = clock(), dt = Math.min(.5, t - now); now = t;
     for (const [id, P] of players) if (now - P.seen > 12) players.delete(id);
-    step(dt);
+    for (const [id, Q] of pins) if (now - Q.seen > 600) pins.delete(id);
+    step(dt); if (duels) duels.tick();
     if ((snapT -= dt) <= 0) { snapT = SNAP; snapshot(); }
     if ((beatT -= dt) <= 0) { beatT = BEAT; for (const A of Object.values(AREAS)) pub({ t: 'w', v: A.v, rv: heroes ? opts.RU.RULES_V : 0 }, A.id); }
   }, TICK * 1000);
-  return { v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0) }) };
+  return { v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0), duels: duels ? duels.count() : 0 }) };
 };
