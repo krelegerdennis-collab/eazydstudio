@@ -470,7 +470,7 @@ export function createHud(container, opts = {}) {
         for (let t = 0; t < nTeams; t++) { segs[t].classList.toggle('mine', t === myT); legs[t].classList.toggle('mine', t === myT); }
       }
       if (cache.phase === 'countdown' && snap.phase === 'play') cb('onUiSound', 'go');
-      if (tutArmed && tutI < 0 && snap.phase === 'play') { tutArmed = false; tutShow(0); }
+      if (tutArmed && tutI < 0 && snap.phase === 'play' && card.classList.contains('hidden')) { tutArmed = false; tutShow(0); }   // after the race card
       cache.phase = snap.phase;
       // countdown
       let cnt = '';
