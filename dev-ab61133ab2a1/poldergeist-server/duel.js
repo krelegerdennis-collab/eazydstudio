@@ -9,7 +9,7 @@
 'use strict';
 module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {} }) {
   const D = RU.DUEL, hyp = Math.hypot, clock = () => Date.now() / 1000;
-  const RING_SLACK = 3; // m past the ring's edge before it counts: the positions we know lag a little behind
+  const RING_SLACK = 1.5; // m past the ring's edge before it counts: the game itself stops a hero 0.4 m inside, this covers rounding and a late position
   const quiet = new Map(); // 'a>b' -> until when a may not challenge b (one per ASK s; NO s after b said no)
   const asks = new Map();  // challenger id -> { to, t }
   const duels = new Map(); // player id -> duel (both ids point at the same one)
