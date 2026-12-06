@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 12;
+export const RULES_V = 13;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -104,6 +104,7 @@ export const wearBlock = (it, cls, lvl) => it.cls && it.cls !== cls ? 'class' : 
 export const gearCode = gear => CSET_SLOTS.map(s => gear[s] && gear[s].cs ? gear[s].t : 0).join('');
 export const ilvlScale = ilvl => .55 + ilvl * .075;
 // one item of rarity rar (0 common, 1 magic, 2 rare, 3 legendary, 4 set) at item level ilvl, with this id
+// (rarity 5, ember, is never rolled: ember gear is only sold by the Reeve, see emberItem)
 export function makeItem(R, rar, ilvl, id) {
   const sc = ilvlScale(ilvl);
   if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * Math.max(.7, sc))); return { id, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
@@ -127,7 +128,7 @@ export function renameItem(it) {
   if (typeof it.name === 'string') it.name = it.name.replace(LEGACY_RE, (m, a, o) => a + LEGACY_NAMES[o]);
   return it;
 }
-export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
+export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : it.em ? emberValue(it.em) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
 export const priceOf = it => itemValue(it) * 3;
 // what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
@@ -216,6 +217,8 @@ export const MATS = {
   marigold: { n: 'Marigold', g: '✿', css: '#ffb040' }, silverleaf: { n: 'Silverleaf', g: '✿', css: '#cfe6f2' }, nightshade: { n: 'Nightshade', g: '✿', css: '#b97aff' },
   hide: { n: 'Rabbit Hide', g: '◗', css: '#c8a070' }, pelt: { n: 'Fox Pelt', g: '◗', css: '#e8803a' }, scale: { n: 'Wyvern Scale', g: '◗', css: '#5ad0a0' },
   starmetal: { n: 'Starmetal', g: '◆', css: '#ffe27a' }, moonpetal: { n: 'Moonpetal', g: '✿', css: '#9ad8ff' }, drakehide: { n: 'Drake Hide', g: '◗', css: '#ff5a7a' },
+  // dropped by monsters in the Wild Marches (WILD below); the Reeve stores them
+  ember: { n: 'Brimstone Ember', g: '✦', css: '#ff7a3a' },
   roach: { n: 'Raw Roach', g: '≈', css: '#b0c0c8' }, pike: { n: 'Raw Pike', g: '≈', css: '#8ab07a' }, eel: { n: 'Raw Eel', g: '≈', css: '#7a8aa0' }, sturgeon: { n: 'Raw Sturgeon', g: '≈', css: '#c8b0e0' },
   // cooked fish: eat it (pouch or the food button) to heal a share of your life over a few seconds
   c_roach: { n: 'Cooked Roach', g: '♨', css: '#e0b070', food: { hp: .2, t: 8 } }, c_pike: { n: 'Cooked Pike', g: '♨', css: '#e8a050', food: { hp: .35, t: 10 } },
@@ -347,8 +350,8 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
 // GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: the duel ring across (whoever leaves it loses);
 // DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
-// NO: after a "No thanks" that hero can't challenge you again for NO s
-export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60 };
+// NO: after a "No thanks" that hero can't challenge you again for NO s; OPEN: a challenge can be accepted for OPEN s
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60, OPEN: 30 };
 // the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
 // inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
 export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
@@ -366,3 +369,41 @@ export function duelHp(h) {
 export const duelMax = (h, k, t) => { const H = HIT[k]; return H ? Math.ceil(hitMax(h, k, t) * DUEL.MUL * (H.crit ? DUEL.CRIT / critMul((h.tal || {}).gut || 0) : 1)) : 0; };
 // the most all of a hero's hits together can do in one second of a duel: DUEL.DPS times its biggest hit
 export const duelBudget = (h, t) => Math.floor(DUEL.DPS * Math.max(0, ...Object.keys(HIT).filter(k => hitAllowed(h, k)).map(k => duelMax(h, k, t))));
+
+// ---- the Wild Marches: the map tiles east of the King's Chase. How wild it is (1..MAX) follows the world X (TILE_M * i + local x):
+// Wild 1 at X0 (the west edge of the Marches), Wild MAX at X0 + SPAN (the far east). Monsters slain there drop Brimstone Embers
+// (emberDrop: a material in the pouch); the Reeve at the gate (a tile person with shop: 'embers', never inside the Marches,
+// check.mjs checks that) keeps them as stored embers and sells ember gear for stored embers only.
+export const WILD = { AREAS: ['3_-2', '3_-1', '4_-1', '4_-2'], X0: 900, SPAN: 720, MAX: 45 };
+export const TILE_M = 360;
+// the Wild level at local x in area ar (0 = not in the Wild Marches)
+export const wildAt = (ar, x) => !WILD.AREAS.includes(ar) || !Number.isFinite(x) ? 0
+  : Math.max(1, Math.min(WILD.MAX, Math.round(1 + (WILD.MAX - 1) * (TILE_M * parseInt(ar, 10) + x - WILD.X0) / WILD.SPAN)));
+// embers for one kill at that Wild level (each hero the kill counts for gets them)
+export const emberDrop = wild => wild > 0 ? 1 + Math.floor(wild / 10) : 0;
+// EMBER_MAX: most stored embers; REEVE_R: how close to the Reeve you stand to deal with him (m; his panel closes at 7 m, 1 m slack for the position the server knows)
+export const EMBER_MAX = 99999, REEVE_R = 8;
+// Ember gear: rarity 5, sold by the Reeve for stored embers. stats scale with the buyer's level (ilvlScale, like a dropped item of that level);
+// pvp stats do not scale and work only in the Wild Marches, against other heroes (not yet: fights between heroes come later).
+// pvpDef: % less damage from heroes; pvpDmg: % more damage to heroes. cls: only that class wears it; cost: stored embers.
+// k is the item's art key: its name in lower case with dashes (the icon atlas uses the same with underscores, like every named item).
+export const EMBER_ITEMS = [
+  { k: 'ember-charm', n: 'Ember Charm', slot: 'ring', g: 'o', cost: 40, stats: { hp: 12, crit: 3, regen: 1 } },
+  { k: 'brimstone-lantern', n: 'Brimstone Lantern', slot: 'offhand', g: 'ò', cost: 80, stats: { fire: 22, mp: 10, armor: 4 } },
+  { k: 'reeves-coat', n: 'Reeve\'s Coat', slot: 'chest', g: '[', cost: 150, stats: { armor: 12, hp: 24 }, pvp: { pvpDef: 15 } },
+  { k: 'cinder-axe', n: 'Cinder Axe', slot: 'weapon', g: '/', cls: 'turf', cost: 250, stats: { dmg: 10, dmgPct: 20, hp: 10 }, pvp: { pvpDmg: 10 } },
+  { k: 'cinder-staff', n: 'Cinder Staff', slot: 'weapon', g: '|', cls: 'herb', cost: 250, stats: { dmg: 5, fire: 30, mp: 15 }, pvp: { pvpDmg: 10 } },
+  { k: 'cinder-knife', n: 'Cinder Knife', slot: 'weapon', g: '†', cls: 'poach', cost: 250, stats: { dmg: 9, dmgPct: 15, crit: 4 }, pvp: { pvpDmg: 10 } },
+];
+export const PVP_KEYS = ['pvpDef', 'pvpDmg'];
+// one piece of ember gear (key k) at item level ilvl (the buyer's level), with this id; null for an unknown key
+export function emberItem(k, ilvl, id) {
+  const E = EMBER_ITEMS.find(E => E.k === k); if (!E) return null;
+  ilvl = Math.max(1, Math.min(MAXLV, Math.round(ilvl) || 1));
+  const sc = ilvlScale(ilvl), stats = {}; for (const s in E.stats) stats[s] = Math.max(1, Math.round(E.stats[s] * sc));
+  const it = { id, name: E.n, slot: E.slot, g: E.g, rar: 5, ilvl, stats: { ...stats, ...E.pvp }, em: E.k };
+  if (E.cls) it.cls = E.cls;
+  return it;
+}
+// what a shop pays for a piece of ember gear: two gold per ember it cost
+export const emberValue = k => { const E = EMBER_ITEMS.find(E => E.k === k); return E ? E.cost * 2 : 1; };

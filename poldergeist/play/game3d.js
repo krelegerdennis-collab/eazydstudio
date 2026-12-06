@@ -996,11 +996,12 @@ const NPCS = [
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 // people who live out in the wild come with their map tile; some of them have a task for you
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
+  Reeve: { skin: 0xb8907a, coat: 0x6a2a1e, coat2: 0x52201a, hood: 0x2a1e18, legs: 0x2a2018, boots: 0x1e1612, cape: 0x4a1a14, glow: .35, scale: 1.45 },
   _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
 if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
   const tx = v => String(v || '').replace(/[<>&]/g, '').slice(0, 400), q = t.quest;
   const Q = q && typeof q.kind === 'string' && q.need > 0 ? { t: tx(q.t), kind: q.kind, need: q.need | 0, lv: q.lv | 0, gold: q.gold | 0, rar: clamp(q.rar | 0, 0, 3), text: tx(q.text), done: tx(q.done) } : null;
-  NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
+  NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, shop: t.shop === 'embers' ? 'embers' : null, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
 }
 for (const n of NPCS) {
   const [x, z] = n.tid !== undefined ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
@@ -1464,6 +1465,7 @@ const RARITY = [
   { n: 'Rare', c: 0xffd84a, css: '#ffd84a', glyph: [1, .85, .3] },
   { n: 'Legendary', c: 0xff8a20, css: '#ff9a3a', glyph: [1, .55, .15] },
   { n: 'Set', c: 0x4ae04a, css: '#5ae05a', glyph: [.35, 1, .35] },
+  { n: 'Ember', c: 0xff4a3a, css: '#ff5a46', glyph: [1, .3, .25] }, // only from the Reeve, for Brimstone Embers
 ];
 // ---------- items: slots, affixes, legendaries ----------
 const SLOTS = { weapon: 'Weapon', offhand: 'Off-hand', head: 'Head', chest: 'Chest', legs: 'Legs', hands: 'Hands', feet: 'Feet', amulet: 'Amulet', ring: 'Ring' };
@@ -1476,6 +1478,7 @@ const ICON_BASES = [...BASES.map(B => B.n), ...Object.values(RU.CLASS_START).map
 function itemIcon(it) {
   if (!it || !it.name) return '';
   if (it.cs) return `cs_${it.set}_${it.slot}`;
+  if (it.em && ICONS.map && Object.hasOwn(ICONS.map.keys, iconSlug(it.name))) return iconSlug(it.name); // ember gear: its own icon once the atlas has one, else the base in its name
   if (it.set || it.rar === 3) return iconSlug(it.name);
   const B = ICON_BASES.find(n => it.name.includes(n)); return B ? iconSlug(B) : '';
 }
@@ -1508,7 +1511,8 @@ function refreshIcons() {
 }
 // how each stat reads in tooltips
 const STAT_TXT = { dmg: v => `+${v} Damage`, dmgPct: v => `+${v}% Damage`, fire: v => `+${v}% Fire Damage`, hp: v => `+${v} Life`, mp: v => `+${v} Mana`, armor: v => `+${v} Armour`,
-  crit: v => `+${v}% Critical Chance`, speed: v => `+${v}% Movement Speed`, regen: v => `+${v} Life per Second`, leech: v => `${v}% Life Steal`, gold: v => `+${v}% Gold Found`, burn: () => 'Hits set enemies on fire', nova: () => 'Kills release a ghost-fire nova', thorns: () => 'Melee attackers take 12 damage' };
+  crit: v => `+${v}% Critical Chance`, speed: v => `+${v}% Movement Speed`, regen: v => `+${v} Life per Second`, leech: v => `${v}% Life Steal`, gold: v => `+${v}% Gold Found`, burn: () => 'Hits set enemies on fire', nova: () => 'Kills release a ghost-fire nova', thorns: () => 'Melee attackers take 12 damage',
+  pvpDef: v => `In the Wild Marches: ${v}% less damage from heroes`, pvpDmg: v => `In the Wild Marches: +${v}% damage to heroes` };
 const setCount = id => Object.values(gear).filter(g => g && g.set === id).length;
 const ri = (a, b) => a + Math.floor(R() * (b - a + 1));
 let itemId = 1;
@@ -1599,7 +1603,7 @@ function toggleTal(force) { const el = $('#tal'), on = force ?? el.style.display
 
 // ---------- character stats from level, talents and equipment ----------
 const BAG_N = RU.BAG_N, bag = Array(BAG_N).fill(null), gear = {};
-const stats = { dmg: 0, dmgPct: 0, fire: 0, hp: 0, mp: 0, armor: 0, crit: 0, speed: 0, regen: 0, leech: 0, gold: 0, burn: 0, nova: 0, thorns: 0 };
+const stats = { dmg: 0, dmgPct: 0, fire: 0, hp: 0, mp: 0, armor: 0, crit: 0, speed: 0, regen: 0, leech: 0, gold: 0, burn: 0, nova: 0, thorns: 0, pvpDef: 0, pvpDmg: 0 };
 function recalc() {
   for (const k in stats) stats[k] = 0;
   for (const s in gear) if (gear[s]) for (const k in gear[s].stats) stats[k] += gear[s].stats[k];
@@ -1618,14 +1622,14 @@ const dmgRoll = (lo, hi, fire) => RU.dmgOf(ri(lo, hi), stats, lvl, fire, rank('s
 const hitRoll = k => { const H = RU.HIT[k]; return dmgRoll(H.lo, H.hi, H.fire); };
 const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
 const better = it => { if (!it || RU.wearBlock(it, cls, lvl)) return false; const cur = gear[it.slot]; return !cur || score(it) > score(cur); };
-const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3 }[k] ?? 30), 0);
+const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3, pvpDef: .5, pvpDmg: .5 }[k] ?? 30), 0);
 
 function tipHTML(it, cmp, price) {
   const st = Object.entries(it.stats).map(([k, v]) => `<div class="st">${STAT_TXT[k](v)}</div>`).join('');
   return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div></div></div>${st}` +
     (it.set ? (S1 => `<div class="tset"><div>${S1.n} (${setCount(S1.id)}/${S1.pieces.length})</div>${S1.pieces.map(P => `<div class="${Object.values(gear).some(g => g && g.name === P.n) ? 'on' : ''}">· ${P.n}</div>`).join('')}${Object.entries(S1.bonus).map(([t, b]) => `<div class="${setCount(S1.id) >= +t ? 'on' : ''}">(${t}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</div>`).join('')}</div>`)(RU.setById(it.set)) : '') +
     (it.req || it.cls ? `<div class="tt" style="color:${RU.wearBlock(it, cls, lvl) ? '#ff6a5a' : '#a8a898'}">${it.cls ? CLASSES[it.cls].n + ' only' : ''}${it.cls && it.req ? ' · ' : ''}${it.req ? 'requires level ' + it.req : ''}</div>` : '') +
-    (price ? `<div class="tv">Costs ${price} gold</div>` : `<div class="tv">Sells for ${itemValue(it)} gold</div>`) + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
+    (price ? `<div class="tv">Costs ${typeof price === 'string' ? price : price + ' gold'}</div>` : `<div class="tv">Sells for ${itemValue(it)} gold</div>`) + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
 }
 function slotHTML(it, where, i) {
   if (!it) return `<div class="is empty" data-w="${where}" data-i="${i}">${where === 'gear' ? `<span class="sl">${SLOTS[i]}</span>` : ''}</div>`;
@@ -1680,6 +1684,7 @@ function applyLook() {
 const POTS = RU.POTS.map(p => ({ ...p, price: () => p.price(lvl) }));
 const pots = { hp1: 3, hp2: 0, mp: 1, ret: 1 };
 const sk = {}, mats = {}; // skill XP per skill, materials in the pouch
+let embers = 0; // Brimstone Embers the Reeve keeps for you (carried ones are mats.ember)
 function drink(kind) {
   if (player.dead || now < player.cd.pot) return;
   const id = kind === 'hp' ? (pots.hp2 && player.maxHp - player.hp > player.maxHp * .45 ? 'hp2' : pots.hp1 ? 'hp1' : pots.hp2 ? 'hp2' : null) : pots.mp ? 'mp' : null;
@@ -1809,6 +1814,14 @@ function renderShop() {
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
+  } else if (n.shop === 'embers') {
+    // the Reeve: hand in the embers you carry (he keeps them), buy ember gear with stored embers. Only for a hero the realm keeps.
+    const carry = mats.ember || 0, on = heroMode();
+    txt = !on ? 'I only deal with heroes the realm keeps. Come back when you play online.' : carry ? `${carry} embers? Good. Hand them over and I keep them safe.` : 'Bring me Brimstone Embers from the Wild Marches. I keep them safe, and I trade gear for them.';
+    body = `<div class="qbox"><b>EMBERS</b> Carried <b>${carry}</b> · Stored <b>${embers}</b><br><span>Monsters in the Wild Marches drop them: the wilder, the more.</span></div><button class="wide" data-reeve="in" ${on && carry ? '' : 'disabled'}>${carry ? `Hand in ${carry} ember${carry > 1 ? 's' : ''}` : 'Hand in'}</button>` +
+      `<div class="sec">FOR STORED EMBERS</div>` + RU.EMBER_ITEMS.filter(E => !E.cls || E.cls === cls).map(E => { const it = RU.emberItem(E.k, lvl, 0), ok = embers >= E.cost;
+        return `<div class="row" data-emb="${E.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[5].css}">${E.n}<small>${SLOTS[E.slot]} · ${Object.entries(it.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr" style="color:${ok ? '#6ad04a' : '#e8c060'}">${Math.min(embers, E.cost)} / ${E.cost}</b><button data-buyem="${E.k}" ${on && ok ? '' : 'disabled'}>Buy</button></div>`; }).join('') +
+      `<div class="dim2">Ember gear grows with your level: it is made for the level you buy it at.</div>`;
   } else if (n.tid !== undefined) {
     const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 3)].n.toLowerCase()} item · XP`;
     if (!Q) txt = 'Safe roads to you, traveller.';
@@ -1862,6 +1875,19 @@ function buySet(key) {
   const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; }
   it.id = itemId++; gold -= price; bag[fi] = it; srvAct({ a: 'buyset', k: it.set, s: it.slot }); SFX.coin(); log(`You buy ${it.name}.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
 }
+// the Reeve: hand in carried embers, buy ember gear (the server checks both: you stand by him, outside the Wild)
+function reeveIn() {
+  const n = mats.ember || 0; if (!heroMode()) return toast('The Reeve only deals with heroes the realm keeps'); if (!n) return toast('You carry no embers');
+  srvAct({ a: 'reeve' }); embers = Math.min(RU.EMBER_MAX, embers + n); delete mats.ember; SFX.coin();
+  log(`You hand ${n} Brimstone Ember${n > 1 ? 's' : ''} to the Reeve. Stored: ${embers}.`, 'loot'); renderShop(); renderSkl(); save();
+}
+function buyEmber(k) {
+  const E = RU.EMBER_ITEMS.find(E => E.k === k); if (!E) return; if (!heroMode()) return toast('The Reeve only deals with heroes the realm keeps');
+  if (E.cls && E.cls !== cls) return toast(`Only a ${CLASSES[E.cls].n} can use that`);
+  if (embers < E.cost) return toast(`You need ${E.cost - embers} more stored embers`);
+  const fi = bag.indexOf(null); if (fi < 0) return toast('Your bag is full');
+  const it = RU.emberItem(k, lvl, itemId++); embers -= E.cost; bag[fi] = it; srvAct({ a: 'buyember', k }); SFX.coin(); log(`You buy ${it.name} for ${E.cost} embers.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
+}
 function questAct(a) {
   srvAct({ a: 'q', v: a });
   if (a === 'accept') { Object.assign(quest, quest.offer, { state: 'active', have: 0, offer: null }); log(`Bounty accepted: slay ${quest.need} ${KINDS[quest.kind].plural}.`, 'sys'); SFX.talk(); }
@@ -1894,7 +1920,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -1934,7 +1960,7 @@ function load() {
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
     if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
-    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX);
+    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
@@ -2032,6 +2058,15 @@ function gainXp(n) {
 }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 let zoneI = -1, zoneT = 0;
+// the Wild Marches: a "Wild N" badge on the minimap, and a word when you come in (once a visit: walking on to the next wild tile says nothing)
+function wildTick() {
+  const w = RU.wildAt(AREA, player.x), el = $('#wildb');
+  if (el && w !== wildTick.w) { el.textContent = w ? `Wild ${w}` : ''; el.style.display = w ? 'block' : 'none'; }
+  wildTick.w = w;
+  if (wildTick.told || document.body.classList.contains('menu')) return;
+  wildTick.told = 1; let seen = null; try { seen = sessionStorage.getItem('pg.wild'); if (w) sessionStorage.setItem('pg.wild', '1'); else sessionStorage.removeItem('pg.wild'); } catch (e) {}
+  if (w && seen !== '1') { const t = `The Wild Marches · Wild ${w}: monsters here drop Brimstone Embers. Hand them to the Reeve at the gate.`; toast(t); log(t, 'sys'); }
+}
 function banner(t, sub) { const el = $('#zone'); el.innerHTML = `${t}<small>${sub}</small>`; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function zoneBanner(i) { SFX.zone(i); const Z = zoneInfo(i), el = $('#zone'); el.innerHTML = `${Z.n}<small>${Z.sub}</small>`; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); log(`You enter ${Z.n}.`, 'sys'); }
 const v3 = new THREE.Vector3();
@@ -2544,7 +2579,7 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}) }])),
-  npcs: NPCS.filter(n => n.quest).map(n => ({ id: n.tid, x: n.x, z: n.z, quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } })),
+  npcs: NPCS.filter(n => n.quest || n.shop).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
@@ -2560,7 +2595,7 @@ async function heroHello() {
   } catch (e) {}
 }
 function applyHero(h, st, srvNow) {
-  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId;
+  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX);
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
   for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
@@ -2574,11 +2609,11 @@ const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d
 function heroMsg(o) {
   if (!o) return;
   if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock, o.now); }
-  else if (o.t === 'kill') { kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
+  else if (o.t === 'kill') { if (num(o.em, 100) && o.em > 0) { log(`+${o.em} Brimstone Ember${o.em > 1 ? 's' : ''}`, 'loot'); dmgText(player.x, 2.8, player.z, `+${o.em} ✦`, RU.MATS.ember.css); } kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
   else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
-  else if (o.t === 'herr') { if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); }
+  else if (o.t === 'herr') { DU.out = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
@@ -2666,7 +2701,7 @@ function duelBtn(P) {
 function duelAsk(P) {
   if (!duelOk()) return;
   if (Math.hypot(P.x - player.x, P.z - player.z) > RU.DUEL.R) return log(`Walk closer to ${P.nm} to challenge them.`, 'sys');
-  netPub({ t: 'dq', to: P.id }); channel = null; DU.out = now + RU.DUEL.ASK; // the server answers with the challenge (dI), or tells us why not; no scroll while it is open
+  netPub({ t: 'dq', to: P.id }); channel = null; DU.out = now + RU.DUEL.OPEN; // the server answers with the challenge (dI), or tells us why not; no scroll while it is open
 }
 function duelMsg(o) {
   const me = NET.id, mine = o.a === me || o.b === me, other = o.a === me ? o.b : o.a, P = NET.peers.get(other), nm = P ? P.nm : 'A wanderer';
@@ -3162,7 +3197,7 @@ function update(dt) {
   const lw = player.h.g.userData.lantern.getWorldPosition(v3);
   lantern.position.set(lw.x, lw.y + .1, lw.z); lantern.intensity = player.dead ? 0 : 18 + Math.sin(now * 13) * 1.2 + R() * 1.5;
   // camps wake up as you approach and fall asleep behind you
-  if (now > campT) { campT = now + .4; campTick(); const zi = zoneAt(player.x, player.z); if (zi !== zoneI) { SFX.zone(zi); if (zoneI >= 0) zoneBanner(zi); zoneI = zi; } }
+  if (now > campT) { campT = now + .4; campTick(); wildTick(); const zi = zoneAt(player.x, player.z); if (zi !== zoneI) { SFX.zone(zi); if (zoneI >= 0) zoneBanner(zi); zoneI = zi; } }
   if (now > saveT) { saveT = now + 12; save(); }
   // enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
@@ -3334,6 +3369,7 @@ function hud() {
     const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : 3.1, n.z);
     n.label.style.left = p.x + 'px'; n.label.style.top = p.y + 'px'; n.label.style.display = p.vis && d < 40 ? '' : 'none';
     if (n.id === 'jelte') { const m = n.label.firstChild; if (m.textContent !== mk) m.textContent = mk; m.style.color = mc; }
+    if (n.shop === 'embers') { const m = n.label.firstChild, k = mats.ember > 0 ? '✦' : ''; if (m.textContent !== k) { m.textContent = k; m.style.color = RU.MATS.ember.css; } }
     if (n.quest) { const T = tq[tqKey(n)], m = n.label.firstChild, k = !T ? (lvl >= n.quest.lv ? '!' : '') : T.s === 'paid' ? '' : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = T && T.s === 'active' ? '#8a8a8a' : '#ffd84a'; }
     if (n.id === 'trijntje') { const S0 = STORY[story.i], m = n.label.firstChild, k = !S0 ? '' : story.state === 'none' ? (lvl >= S0.lv ? '!' : '') : '?'; if (m.textContent !== k) m.textContent = k; m.style.color = story.state === 'active' ? '#8a8a8a' : '#ffd84a'; }
   }
@@ -3408,15 +3444,17 @@ function frame() {
   inv.addEventListener('pointerup', ev => { const H = hold; endHold(); if (H && ev.timeStamp - H.t >= HOLD_MS && bag[H.i] === H.it) { lastTap = { it: null, t: 0 }; buzz(25); sell(H.i); } });
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
+  const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
     if (row && !b && ev.pointerType === 'touch') { const it = stock[+row.dataset.stock]; if (it) showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); }
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[it.t - 1]); }
+    const erow = ev.target.closest('[data-emb]'); if (erow && !b && ev.pointerType === 'touch') emberTip(erow.dataset.emb, ev);
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq);
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem);
   });
-  npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
+  npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
   $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
@@ -3448,4 +3486,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

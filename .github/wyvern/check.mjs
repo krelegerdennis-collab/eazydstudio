@@ -25,13 +25,24 @@ for (const f of [`${PLAY}/game3d.js`, `${PLAY}/models.js`, `${PLAY}/rules.js`, `
 // 2. client and server share one rules file
 ok(text(`${PLAY}/rules.js`) === text(`${SRV}/rules.mjs`), 'rules.js (game) equals rules.mjs (server)');
 // the Tourney Field's duel rings: the server's list (DUEL_RINGS) matches the duel marks of the tiles the game loads
-{ const m = /export const DUEL_RINGS = (\{.*\});/.exec(text(`${DEV}/rules.js`)), RINGS = m ? new Function('return ' + m[1])() : null;
+{ const m = /export const DUEL_RINGS = (\{.*\});/.exec(text(`${DEV}/rules.js`)), RINGS = m ? new Function('return ' + m[1])() : null, FAR = +(/FAR: (\d+)/.exec(text(`${DEV}/rules.js`)) || [])[1];
   ok(!!RINGS, 'rules.js has DUEL_RINGS');
   const tiles = readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`)), seen = {};
   for (const t of tiles) { const ms = (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).marks || []).filter(k => k.duel === true); if (ms.length) seen[t] = ms.map(k => [k.x, k.z, k.r]); }
-  const want = Object.fromEntries(Object.entries(RINGS || {}).map(([t, L]) => [t, L.map(([x, z]) => [x, z, 20])]));
+  const want = Object.fromEntries(Object.entries(RINGS || {}).map(([t, L]) => [t, L.map(([x, z]) => [x, z, FAR / 2])]));
   const key = o => JSON.stringify(Object.keys(o).sort().map(t => [t, o[t].map(v => v.join(',')).sort()]));
   ok(key(seen) === key(want), `duel rings in the tiles match DUEL_RINGS (${Object.values(seen).flat().length} rings, r = DUEL.FAR / 2)`); }
+// the Wild Marches: ember gear keys are their names with dashes (the art tools derive them that way); every WILD area is a tile the server knows, its zones say the Wild levels wildAt gives at its west and east edge,
+// and every Reeve (a tile person with shop 'embers') stands outside the Marches and is in the server's world.json at the same spot
+{ const RU = await import('../../' + DEV + '/rules.js'), W = JSON.parse(text(`${SRV}/world.json`)), tiles = readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`));
+  ok(RU.EMBER_ITEMS.every(E => E.k === E.n.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')), 'every ember item key is its name with dashes');
+  const miss = RU.WILD.AREAS.filter(t => !tiles.includes(t) || !(W.areas || {})[t]); ok(!miss.length, `every WILD area is a tile in world.json${miss.length ? ': missing ' + miss.join(', ') : ''}`);
+  const bad = RU.WILD.AREAS.filter(t => tiles.includes(t)).filter(t => { const w = [RU.wildAt(t, -180), RU.wildAt(t, 180)]; return !(JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).zones || []).every(Z => Array.isArray(Z.wild) && Z.wild[0] === w[0] && Z.wild[1] === w[1]); });
+  ok(!bad.length, `the zones of the WILD tiles match wildAt${bad.length ? ': ' + bad.join(', ') : ''}`);
+  const reeves = tiles.flatMap(t => (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).npcs || []).filter(n => n.shop === 'embers').map(n => ({ t, ...n })));
+  ok(reeves.length > 0 && reeves.every(n => !RU.WILD.AREAS.includes(n.t) && !RU.wildAt(n.t, n.x)), `every Reeve stands outside the Wild Marches (${reeves.map(n => n.t).join(', ') || 'none'})`);
+  const lost = reeves.filter(n => !((W.areas || {})[n.t] && (W.areas[n.t].npcs || []).some(N => N.shop === 'embers' && N.id === n.id && Math.hypot(N.x - n.x, N.z - n.z) < .01)));
+  ok(!lost.length, `world.json knows every Reeve${lost.length ? ': run tools/world-dump.js (' + lost.map(n => n.t).join(', ') + ')' : ''}`); }
 
 // 3. the dev copy and the live copy of the game are the same (index.html aside: the live one is a redirect)
 const devFiles = walk(DEV).filter(f => f !== 'index.html').sort(), playFiles = walk(PLAY).filter(f => f !== 'index.html').sort();
@@ -67,7 +78,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     ok(Object.values(J.keys).every(i => Number.isInteger(i) && i >= 0 && i < J.cols * J.rows), 'every icon index fits in the atlas');
     const RU = await import('../../' + PLAY + '/rules.js'), slug = s => s.toLowerCase().replace(/'/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
     const want = [...RU.BASES.map(B => slug(B.n)), ...Object.values(RU.CLASS_START).map(S => slug(S.name)), ...RU.LEGENDARIES.map(L => slug(L.n)), ...RU.SETS.flatMap(S => S.pieces.map(P => slug(P.n))),
-      ...RU.CLASS_SETS.flatMap(S => S.pieces.map(P => `cs_${S.id}_${P.slot}`)), ...RU.POTS.map(P => 'pot_' + P.id), ...RU.MAT_IDS.map(m => 'mat_' + m)];
+      ...RU.CLASS_SETS.flatMap(S => S.pieces.map(P => `cs_${S.id}_${P.slot}`)), ...RU.POTS.map(P => 'pot_' + P.id), ...RU.MAT_IDS.map(m => 'mat_' + m), ...RU.EMBER_ITEMS.map(E => slug(E.n))];
     const miss = want.filter(k => !(k in J.keys));
     console.log(`note ${want.length - miss.length}/${want.length} items have an icon${miss.length ? '; no icon yet (old glyph): ' + miss.join(', ') : ''}`);
   }

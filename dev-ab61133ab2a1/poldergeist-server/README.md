@@ -32,6 +32,15 @@ One small Node process for the game:
   you inside: a Scroll of Return, dungeon stairs, gates and the portal do not work during a duel (and the scroll stops when a challenge goes out or is accepted). After `DUEL.T` seconds it is a draw. The hitter's crit flag comes back in `ph.c`, only for the colour. A hero challenges
   the same hero at most once per `DUEL.ASK` s, not at all for `DUEL.NO` s after a "No thanks" (`dn`), and hears why a
   challenge did not go out (`herr`). `dI`, `ds`, `ph` and `de` only come from the server.
+- **The Wild Marches and embers** (rules v13): the tiles in `WILD.AREAS` (3_-2, 3_-1, 4_-1, 4_-2). `wildAt(area, x)` gives the
+  Wild level from the world X (`360 * i + x`): 1 at `WILD.X0` (900) up to `WILD.MAX` (45) at `X0 + SPAN` (1620); 0 outside the Marches.
+  Every kill the server credits there gives each credited hero `emberDrop(wild)` = 1 + floor(wild / 10) Brimstone Embers in
+  `mats.ember` (up to `MAT_MAX`; the `kill` message carries `em`). Carried embers are a plain material. The Reeve (a tile person with
+  `shop: 'embers'`, in world.json `areas[a].npcs`; never inside the Marches, check.mjs checks that) keeps them: `reeve` moves all carried
+  embers into `h.embers` (stored, up to `EMBER_MAX`), and `buyember {k}` buys a piece of `EMBER_ITEMS` for its `cost` in stored embers
+  (bag space, weapons only for their class; rarity 5, stats scaled to the buyer's level like `makeItem`, plus `pvpDef` / `pvpDmg`, which
+  do nothing yet). Both only within `REEVE_R` m of a Reeve of your area, never in a wild area. Embers and ember gear are never imported from a
+  save that the server did not keep (`cleanHero` sets them to 0 / drops them).
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on
@@ -40,7 +49,8 @@ One small Node process for the game:
 
 ### world.json
 
-The server's copy of the map: camps, monster kinds, round obstacles and the dungeon walls. It comes from the
+The server's copy of the map: camps, monster kinds, round obstacles, the dungeon walls, gathering spots and the tile
+people the server needs (`npcs`: those with a task, and the Reeves with `shop: 'embers'`). It comes from the
 game itself. After changing camps, monster stats or obstacles in `game3d.js`, run `tools/world-dump.js` (see the
 top of that file) and redeploy. Until then the game sees that the fingerprints differ and falls back to sharing
 monsters among the players.
