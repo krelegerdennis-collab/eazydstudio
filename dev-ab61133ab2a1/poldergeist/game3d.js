@@ -141,15 +141,16 @@ function freeSpot(x, z) { if (freeAt(x, z, .5)) return { x, z };
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen or without a graphics card (Graphics high / low choose it instead of auto).
+// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen or without a graphics card (Graphics low forces 'lo'; high forces 'hi' except on a touch screen).
 // hi: sharper picture (up to 2 pixels per screen point, smoothing), finer shadows, sharp textures at a slant; lo: model files from
 // models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
 const COARSE = matchMedia('(pointer:coarse)').matches;
 const SOFT = (() => { try { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); // no graphics card: drawn by the processor
   const r = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; g && g.getExtension('WEBGL_lose_context')?.loseContext(); return /swiftshader|llvmpipe|software|basic render/i.test(r); } catch (e) { return false; } })();
 let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
-const TIER = Q0 === 'high' ? 'hi' : Q0 === 'low' ? 'lo' : COARSE || SOFT ? 'lo' : 'hi';
-const renderer = new THREE.WebGLRenderer({ antialias: TIER === 'hi' && !COARSE, powerPreference: 'high-performance' });
+const TIER = Q0 === 'low' || COARSE || (SOFT && Q0 !== 'high') ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
+const DPR0 = window.devicePixelRatio || 1;
+const renderer = new THREE.WebGLRenderer({ antialias: TIER === 'hi' && DPR0 < 1.5, powerPreference: 'high-performance' });
 MD.setTier(TIER, TIER === 'hi' ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
@@ -172,7 +173,7 @@ function resize() {
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight(0x7a8cae, 0x2a2418, 2.6); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa8bcdc, 3.2);
-moon.castShadow = true; moon.shadow.mapSize.setScalar(TIER === 'hi' ? 4096 : 1024); // finer shadow edges on a pc, a quarter of the memory on a phone
+moon.castShadow = true; moon.shadow.mapSize.setScalar(TIER === 'lo' ? 1024 : DPR0 < 1.5 ? 4096 : 2048); // finer shadow edges on a plain pc screen; sharp (scaled) screens keep 2048, a phone 1024
 Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 90 });
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
@@ -3319,7 +3320,7 @@ function hud() {
   $('#cast').style.display = channel ? 'block' : 'none'; if (channel) $('#cast i').style.width = Math.min(100, channel.t / 1.3 * 100) + '%';
   document.querySelectorAll('#hotbar .cd').forEach(el => { const a = el.parentElement.dataset.a, sk = a[0] === 's' && a.length === 2 ? CLASSES[cls].skills[+a[1] - 1] : null, k = sk ? sk.id : a === 'dodge' ? 'roll' : 'pot'; const tot = sk ? sk.cd : k === 'roll' ? .9 : 1; if (sk) el.parentElement.classList.toggle('locked', (sk.lv || 0) > lvl); el.style.height = clamp(((player.cd[k] || 0) - now) / tot, 0, 1) * 100 + '%'; });
   const RI = renderer.info; // the main pass of the last frame: what the budget per map counts
-  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · X ${Math.round(player.x)} Y ${Math.round(player.z)} · ${TIER} · ${Math.round(RI.render.triangles / 1000)}k tris · ${RI.render.calls} calls · ${RI.memory.textures} tex · ${RI.memory.geometries} geo`;
+  $('#stats').textContent = `FPS ${fps} · ${Math.round(rScale * 100)}% · ${TIER} · ${Math.round(RI.render.triangles / 1000)}k tris · ${RI.render.calls} calls · ${RI.memory.textures} tex · ${RI.memory.geometries} geo · X ${Math.round(player.x)} Y ${Math.round(player.z)}`;
 }
 // auto quality: on slow devices thin the grass, then drop the reflection pass, then shadows
 let slow = 0, qLevel = 0, reflOn = true, qMode = 'auto', showFps = false;
