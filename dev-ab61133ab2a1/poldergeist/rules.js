@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 7;
+export const RULES_V = 8;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -129,20 +129,30 @@ export function renameItem(it) {
 }
 export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
 export const priceOf = it => itemValue(it) * 3;
-// what a slain monster drops: a list of { gold } and { rar, ilvl } (the caller makes the items).
+// what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
-export function lootRoll(R, m, goldPct) {
-  const out = [], gf = 1 + goldPct / 100;
-  if (m.elite) { out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) }); out.push({ rar: R() < .15 ? 4 : 2, ilvl: m.lv }); out.push({ rar: 1, ilvl: m.lv }); }
-  if (m.boss && R() < .4) out.push({ rar: 4, ilvl: m.lv });
-  if (!m.boss && !m.elite && R() < .004) out.push({ rar: 4, ilvl: m.lv });
-  if (R() < (m.boss ? .5 : m.elite ? .2 : .03)) out.push({ cset: setTierFor(Math.min(m.lv, m.hero || m.lv)) });
-  const big = m.big && !m.boss, king = m.boss, n = king ? 5 : big ? 3 : R() < .5 ? 1 : 0;
-  if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
-  for (let k = 0; k < n; k++) {
-    const r = R(), rar = king ? (k < (m.king ? 2 : 1) ? 3 : 2) : big ? (k === 0 ? (r < .2 ? 3 : 2) : r < .5 ? 2 : 1) : r < .02 ? 3 : r < .1 ? 2 : r < .36 ? 1 : 0;
-    out.push({ rar, ilvl: m.lv });
+// one roll on the drop table, per kill of a plain monster: set 1/250, legendary 1/150, rare 1/50, magic 1/10, common 1/3, else nothing.
+// elites, big monsters and the extra boss items roll with x4 odds on everything above common and never come up empty (at least magic).
+export const DROP = [[4, 1 / 250], [3, 1 / 150], [2, 1 / 50], [1, 1 / 10], [0, 1 / 3]];
+function dropOne(R, m, mul) {
+  let u = R();
+  for (const [rar, p] of DROP) {
+    const q = rar ? p * mul : p;
+    if (u < q) return rar === 4 ? (R() < .5 ? { cset: setTierFor(Math.min(m.lv, m.hero || m.lv)) } : { rar: 4, ilvl: m.lv }) : { rar: mul > 1 ? Math.max(1, rar) : rar, ilvl: m.lv };
+    u -= q;
   }
+  return mul > 1 ? { rar: 1, ilvl: m.lv } : null;
+}
+export function lootRoll(R, m, goldPct) {
+  const out = [], gf = 1 + goldPct / 100, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
+  if (m.elite) out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) });
+  if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
+  if (king) {
+    // a boss: one sure item that is legendary 1 in 3 (the Wyvern King: 1 in 2), else rare; a set piece 1 in 10; and two x4 rolls
+    out.push({ rar: R() < (m.king ? 1 / 2 : 1 / 3) ? 3 : 2, ilvl: m.lv });
+    if (R() < .1) out.push(R() < .5 ? { cset: setTierFor(Math.min(m.lv, m.hero || m.lv)) } : { rar: 4, ilvl: m.lv });
+    push(dropOne(R, m, 4)); push(dropOne(R, m, 4));
+  } else push(dropOne(R, m, m.elite || big ? 4 : 1));
   return out;
 }
 // experience for a kill: less when the monster is far below your level
