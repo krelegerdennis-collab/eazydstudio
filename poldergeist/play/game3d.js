@@ -1587,7 +1587,7 @@ const talentPoints = () => lvl - 1 - Object.values(tal).reduce((a, b) => a + b, 
 function renderTal() {
   const free = talentPoints();
   $('#talpts').textContent = free > 0 ? `${free} point${free > 1 ? 's' : ''} to spend` : 'no points left · one per level';
-  $('#taltrees').innerHTML = TREES.map((T, ti) => `<div class="tree"><div class="sec">${T.toUpperCase()}${ti === CLASSES[cls].tree ? ' <span class="mine">· your path</span>' : ''}</div>` + TALENTS.filter(t => t.t === ti).map(t => {
+  $('#taltrees').innerHTML = (cls === 'turf' ? `<div class="fin"><div class="sec">COMBO FINISHER · your third blow</div>${[['smash', 'Smash', 'throws them back and breaks a wind-up'], ['rend', 'Rend', 'pushes less, they bleed for 3 s']].map(([k, n, d]) => `<button data-fin="${k}" class="${finisher === k ? 'on' : ''}"><b>${n}</b> ${d}</button>`).join('')}</div>` : '') + TREES.map((T, ti) => `<div class="tree"><div class="sec">${T.toUpperCase()}${ti === CLASSES[cls].tree ? ' <span class="mine">· your path</span>' : ''}</div>` + TALENTS.filter(t => t.t === ti).map(t => {
     const r = rank(t.id);
     return `<div class="talent${r ? ' has' : ''}"><div class="tn">${t.n} <span>${r}/5</span></div><div class="td">${t.d(Math.max(1, r))}</div><button data-tal="${t.id}" ${free > 0 && r < 5 ? '' : 'disabled'}>+</button></div>`;
   }).join('') + '</div>').join('');
@@ -2160,8 +2160,9 @@ function aggro(e) {
   e.state = 'chase';
   if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
 }
-function hurtEnemy(e, d, kb, src) {
+function hurtEnemy(e, d, kb, src, brk) {
   if (e.dead) return;
+  if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now; dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); }
   const crit = isCrit(); if (crit) d = Math.round(d * (1.8 + rank('gut') * .15));
   aggro(e); lastHit = e; lastHitT = now;
   hitstop = Math.max(hitstop, crit ? .09 : .045); shake = Math.max(shake, crit ? .35 : .15);
@@ -2170,7 +2171,7 @@ function hurtEnemy(e, d, kb, src) {
   flattenGrass(e.x, e.z, .9);
   log(`${src ? src + ' hits' : 'You hit'} ${e.name} for ${d} damage`, 'dmg-out');
   e.hp -= d; e.flash = .12; e.myHit = now; e.tg = NET.id;
-  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d });
+  if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d, ix: brk ? 1 : undefined });
   if (stats.leech) player.hp = Math.min(player.maxHp, player.hp + d * stats.leech / 100);
   const big = e.big;
   if (src === 'Colourburst' && (stats.burn || rank('wild'))) e.burn = Math.max(e.burn || 0, (stats.burn ? 3 : 0) + rank('wild')); dmgText(e.x, 2.4 * (big ? e.base * .8 : 1), e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : d > 20 ? '#ffe9a0' : '#fff', crit);
@@ -2202,7 +2203,9 @@ function summon(k) {
 function hurtPlayer(d, src) {
   if (player.dead) return;
   if (now < player.iframe) { dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff'); return; }
-  d = reduce(d); if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); } SFX.hurt(); buzz(40); channel = null;
+  d = reduce(d);
+  if (d >= Math.max(8, player.maxHp * .1) && pend.some(P => P.mp)) { let mp = 0; for (let i = pend.length - 1; i >= 0; i--) if (pend[i].mp) { mp += pend[i].mp; pend.splice(i, 1); } player.mp = Math.min(player.maxMp, player.mp + mp); player.h.style = null; dmgText(player.x, 2.9, player.z, 'cast broken', '#ffd060'); }
+  if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); } SFX.hurt(); buzz(40); channel = null;
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .6 + d / 40); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
@@ -2218,13 +2221,16 @@ const bare = () => !gear.weapon, FIST_DMG = [4, 7];
 const CHAIN = [
   { style: 'turf', dur: .3, hit: .45, cd: .42, step: .25, dmg: 1, kb: 2.4, cone: .2, arc: 1, r: 2 },
   { style: 'turfSweep', dur: .3, hit: .45, cd: .42, step: .3, dmg: 1.1, kb: 3, cone: -.3, arc: 2.6, r: 2.1 },
-  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: 1.6, kb: 5, cone: .2, arc: 1.5, r: 2.5, heavy: 1 }];
+  { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .75, dmg: 1.6, kb: 5, cone: .2, arc: 1.5, r: 2.5, heavy: 1, brk: 1 }];
+// the third blow is the hero's own choice (Talents panel): Smash throws them back and breaks a wind-up, Rend pushes less but they bleed 3 s
+const FIN = { smash: CHAIN[2], rend: { style: 'turfHeavy', dur: .42, hit: .52, cd: .62, step: .5, dmg: 1.25, kb: 1.8, cone: .2, arc: 1.5, r: 2.5, bleed: .3 } };
+let finisher = (() => { try { return localStorage.getItem('pg.fin') === 'rend' ? 'rend' : 'smash'; } catch (e) { return 'smash'; } })();
 const PLAIN = { style: null, dur: .3, hit: .45, step: .25, dmg: 1, kb: 2.3, cone: .2, arc: 1, r: 2 };
 function plainSwing() { player.blow = null; player.swingDur = .3; player.h.style = null; } // gathering, cooking and skills use the plain pose
 function swing() {
   if (player.dead || player.leap || now - player.swingT < (bare() ? .4 : (player.blow && player.blow.cd) || (cls === 'poach' ? .34 : .45))) return;
   const chain = cls === 'turf' && !bare(); player.chain = chain && player.blow && player.blow.style && now - player.swingT < .9 ? (player.chain + 1) % 3 : 0;
-  player.blow = chain ? CHAIN[player.chain] : PLAIN; player.swingDur = player.blow.dur; player.h.style = player.blow.style;
+  player.blow = chain ? (player.chain === 2 ? FIN[finisher] : CHAIN[player.chain]) : PLAIN; player.swingDur = player.blow.dur; player.h.style = player.blow.style;
   player.swingT = now; player.swingHit = false; channel = null; player.atkN = (player.atkN || 0) + 1; // atkN: peers start the blow once per attack
   if (bare()) { player.h.punchL = !player.h.punchL; player.punchT = now; SFX.punch(); } else SFX.swing();
 }
@@ -2245,7 +2251,7 @@ function heavyFx(fx, fz) {
 }
 // effects that land a moment after their cast starts (after the staff thrust or slam); game time, so hitstop and slow motion hold them too
 const pend = [];
-const later = (t, fn) => pend.push({ at: now + t, fn });
+const later = (t, fn, mp = 0) => pend.push({ at: now + t, fn, mp }); // mp > 0: a cast; a hard hit breaks it and gives the mana back
 function pendTick() { for (let i = pend.length - 1; i >= 0; i--) if (now >= pend[i].at) { const P = pend.splice(i, 1)[0]; if (!player.dead) P.fn(); } }
 // the lunge stops at an enemy in front instead of stepping into its body
 function lungeBlocked() { const fx = Math.sin(player.face), fz = Math.cos(player.face);
@@ -2328,13 +2334,13 @@ function landLeap() {
 }
 function nova() {
   if (player.dead || now < (player.cd.nova || 0) || player.mp < 20) return;
-  player.cd.nova = now + 3; player.mp -= 20; channel = null; castPose('herbSlam', .45); chargeFx(1); later(.2, novaBlast); // the blast comes when the staff hits the ground
+  player.cd.nova = now + 3; player.mp -= 20; channel = null; castPose('herbSlam', .45); chargeFx(1); later(.2, novaBlast, 20); // the blast comes when the staff hits the ground
 }
 function novaBlast() {
   const rr = 1 + rank('wide') * .1; shake = .35; fovPunch = 2.5; hitstop = .05; SFX.boom(); buzz(20); flattenGrass(player.x, player.z, 4 * rr);
   ring(player.x, player.z, .5, 0xff7a2a, .5, 9 * rr); boomP.set(player.x, 1, player.z); boomT = .45;
   for (let k = 0; k < 110; k++) { const a = k / 110 * Math.PI * 2; emit(player.x + Math.cos(a) * .6, .4, player.z + Math.sin(a) * .6, { n: 1, color: [1, .5 + R() * .3, .15], size: 18, life: .5, speed: .1, vx: Math.cos(a) * 9 * rr, vz: Math.sin(a) * 9 * rr, vy: 1, drag: 3 }); }
-  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 4.2 * rr + e.r) { hurtEnemy(e, dmgRoll(20, 28, true), { x: dx / d * 2, z: dz / d * 2 }, 'Marsh Fire'); e.burn = Math.max(e.burn || 0, 2 + rank('wild')); } }
+  for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz) || 1; if (d < 4.2 * rr + e.r) { hurtEnemy(e, dmgRoll(20, 28, true), { x: dx / d * 2, z: dz / d * 2 }, 'Marsh Fire', 1); e.burn = Math.max(e.burn || 0, 2 + rank('wild')); } }
 }
 function fireArrow(t, ang) {
   let dx, dz; if (t) { dx = t.x - player.x; dz = t.z - player.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; } else { dx = Math.sin(player.face); dz = Math.cos(player.face); }
@@ -2431,8 +2437,8 @@ function castBolt() {
   if (player.dead || now < player.cd.bolt || player.mp < 6) return;
   player.cd.bolt = now + .5; player.mp -= 6; channel = null;
   const t = aimEnemy || nearestEnemy(16); if (t) player.face = Math.atan2(t.x - player.x, t.z - player.z);
-  castPose('herb', .3); chargeFx(.6); later(.1, () => fireBolt(t && !t.dead ? t : nearestEnemy(16))); // the bolt leaves with the staff thrust
-  if (R() < rank('twin') * .12) later(.24, () => fireBolt(nearestEnemy(16, t) || (t && !t.dead ? t : null)));
+  castPose('herb', .3); chargeFx(.6); later(.1, () => fireBolt(t && !t.dead ? t : nearestEnemy(16)), 6); // the bolt leaves with the staff thrust
+  if (R() < rank('twin') * .12) later(.24, () => fireBolt(nearestEnemy(16, t) || (t && !t.dead ? t : null)), .001); // a free echo: broken with the cast, nothing to give back
 }
 function sweep() {
   if (player.dead || now < player.cd.sweep || player.mp < 15) return;
@@ -2597,9 +2603,11 @@ function monMsg(o) {
     const c = CAMPS[o.c], e = c && c.active && !c.pup && c.members[o.j];
     if (!e || e.dead || !num(o.d, 5000)) return;
     e.hp -= o.d; e.flash = .12; if (e.state === 'idle') { e.tg = from; aggro(e); }
+    if (o.ix === 1 && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now; dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); }
     dmgText(e.x, 2.2 * (e.big ? e.base * .8 : 1), e.z, Math.round(o.d), '#9fe0ff');
     if (e.hp <= 0) killEnemy(e);
   } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
+  else if ((o.t === 'wu' || o.t === 'ix') && Number.isInteger(o.c) && Number.isInteger(o.j)) { const c = CAMPS[o.c], e = c && c.active && c.members[o.j]; if (e && !e.dead) { if (o.t === 'wu') windupFx(e); else dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
   else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
@@ -2925,6 +2933,9 @@ function coneAt(o, e) {
     if (o.d) { log(`${o.s} breathes fire on you!`, 'dmg-in'); hurtPlayer(o.d, o.s); }
   }, o.w * 1000);
 }
+// a monster's blow: it winds up for WINDUP s with a red ring on the ground where it lands, so you can step out (or break it with a heavy blow)
+const WINDUP = .45;
+function windupFx(e) { ring(e.x, e.z, 1.8 + e.r, 0xff4a30, WINDUP, 0); e.flash = Math.max(e.flash || 0, .08); emit(e.x, 2 * (e.big ? e.base * .8 : 1), e.z, { n: 6, color: [1, .35, .2], size: 12, life: WINDUP, speed: .6 }); }
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, reach = king ? 5 : 3.4;
   if (big && d < reach && now > e.slamCd) {
@@ -2934,12 +2945,13 @@ function enemyAttack(e, d, T) {
   }
   if (d > 1.2 + e.r && now > e.atkT) return e.speed;
   if (d <= 1.3 + e.r && now > e.cd && !big) {
-    e.cd = now + 1.3; e.atkT = now + .3; const gh = e.ghost;
-    setTimeout(() => {
-      if (e.dead) return;
+    e.cd = now + 1.3; e.atkT = now + WINDUP + .05; const gh = e.ghost; windupFx(e);
+    e.wuTimer = setTimeout(() => {
+      e.wuTimer = null; if (e.dead) return;
       if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name)); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
       else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
-    }, 280);
+    }, WINDUP * 1000);
+    if (e.camp && e.camp.pup === false && NET.id) netPub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) });
   }
   return 0;
 }
@@ -2993,7 +3005,7 @@ function update(dt) {
     player.swingHit = true;
     const fx = Math.sin(player.face), fz = Math.cos(player.face);
     if (bare()) { for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.6 + e.r && (dx * fx + dz * fz) / (d || 1) > .4) { hurtEnemy(e, dmgRoll(FIST_DMG[0], FIST_DMG[1]), { x: dx / d * .8, z: dz / d * .8 }, 'Fist'); break; } } }
-    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 * B.r / 2 + e.r && (dx * fx + dz * fz) / (d || 1) > B.cone) hurtEnemy(e, Math.round(dmgRoll(12, 19) * CLASSES[cls].melee * B.dmg), { x: dx / d * B.kb, z: dz / d * B.kb }); }
+    else for (const e of enemies) { if (e.dead || e.rise < 1) continue; const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 1.9 * B.r / 2 + e.r && (dx * fx + dz * fz) / (d || 1) > B.cone) { const hd = Math.round(dmgRoll(12, 19) * CLASSES[cls].melee * B.dmg); hurtEnemy(e, hd, { x: dx / d * B.kb, z: dz / d * B.kb }, null, B.brk); if (B.bleed && !e.dead) { e.bleed = 3; e.bleedT = 1; e.bleedD = Math.max(1, Math.round(hd * B.bleed)); } } }
     if (!bare()) slashFx(B);
     if (B.heavy && !bare()) heavyFx(fx, fz);
   }
@@ -3072,6 +3084,8 @@ function update(dt) {
     animate(e.h, pup ? e.pspd : spd, dt, ak);
     if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18; e.h.g.scale.set(e.base * (1 + q * .22), e.base * (1 - q * .2), e.base * (1 + q * .22)); }
     if (ghost && e.rise < 1) e.h.mats[0].opacity *= e.rise;
+    if (e.bleed > 0) { e.bleed -= dt; e.bleedT -= dt; if (R() < dt * 12) emit(e.x + (R() - .5) * .5, .7 + R() * .6, e.z + (R() - .5) * .5, { n: 1, color: [.75, .08, .08], size: 9, life: .5, speed: .2, vy: -1 });
+      if (e.bleedT <= 0) { e.bleedT = 1; e.hp -= e.bleedD; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: e.bleedD }); dmgText(e.x, 2.2, e.z, e.bleedD, '#e04848'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Bleeding'); } }
     if (e.burn > 0) { e.burn -= dt; e.burnT = (e.burnT || 0) - dt; if (R() < dt * 25) emit(e.x + (R() - .5) * .6, .6 + R(), e.z + (R() - .5) * .6, { n: 1, color: [1, .5, .1], size: 10, life: .5, speed: .3, vy: 1.2 }); if (e.burnT <= 0) { e.burnT = .5; e.hp -= 4; if (e.camp && e.camp.pup) netPub({ t: 'd', c: e.camp.i, j: e.camp.members.indexOf(e), d: 4 }); dmgText(e.x, 2.2, e.z, 4, '#ff8a3a'); if (e.hp <= 0) hurtEnemy(e, 1, null, 'Burning'); } }
     if (e.flash > 0) { e.flash -= dt; flash(e.h, e.flash > 0 ? .9 : 0); }
   }
@@ -3274,7 +3288,7 @@ function frame() {
   $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
   $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.a === 'allm') { renderSkl.all = !renderSkl.all; renderSkl(); } else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
-  $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); });
+  $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); else if (b.dataset.fin && FIN[b.dataset.fin]) { finisher = b.dataset.fin; try { localStorage.setItem('pg.fin', finisher); } catch (e) {} renderTal(); } });
   $('#wmap').addEventListener('pointerdown', ev => { ev.stopPropagation(); // a click on the map walks the hero there (outside: just close)
     const r = wmc.getBoundingClientRect();
     if (ev.target === wmc && r.width && !envDun && !player.dead && !travel.go) {

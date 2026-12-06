@@ -8,7 +8,7 @@
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 const W = require('./world.json');
 
-const TICK = .1, SNAP = .2, BEAT = 2;
+const TICK = .1, SNAP = .2, BEAT = 2, WINDUP = .45;
 const R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ri = (a, b) => a + Math.floor(R() * (b - a + 1));
 // areas: Millbrook (with its two crypts far to the east) is the top level of world.json, other map tiles are in W.areas.
 // Every area has its own camps, obstacles and gathering spots, in its own coordinates.
@@ -122,8 +122,9 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     }
     if (d > 1.2 + e.r && now > e.atkT) return e.speed;
     if (d <= 1.3 + e.r && now > e.cd && !e.big) {
-      e.cd = now + 1.3; e.atkT = now + .3;
-      setTimeout(() => { if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, 280);
+      // the wind-up (WINDUP s, the same as the game): players see it coming; a heavy blow (ix) breaks it
+      e.cd = now + 1.3; e.atkT = now + WINDUP + .05; pub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) }, e.camp.a);
+      e.wuTimer = setTimeout(() => { e.wuTimer = null; if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, WINDUP * 1000);
     }
     return 0;
   }
@@ -209,6 +210,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
     e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
+    if (o.ix === 1 && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now; pub({ t: 'ix', c: c.i, j: o.j }, a); }
     if (W.kinds[e.kind].summon && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
