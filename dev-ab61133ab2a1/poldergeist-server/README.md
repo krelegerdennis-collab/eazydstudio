@@ -27,11 +27,11 @@ One small Node process for the game:
   (`dq`, then `da`). The server keeps a duel HP pool for both (`duelHp`: full HP from class, level, gear and Hide) and checks
   every hit (`pd`: kind, class, range, rate, at most `duelMax` = half the hero's `hitMax` with the duel crit, and all hits
   together at most `duelBudget` per second; a hit over it is cut down, and `ph` says what landed). Real HP is not touched:
-  whoever drops to 1 duel HP loses (`de`). Whoever leaves, changes area or walks off loses too (`DUEL.FAR` apart: the one who
-  moved more since the last tick they were close; the same both ways is a draw); after `DUEL.T` seconds it is a draw. The
-  hitter's crit flag comes back in `ph.c`, only for the colour. A hero challenges the same hero at most once per `DUEL.ASK` s,
-  not at all for `DUEL.NO` s after a "No thanks" (`dn`), and hears why a challenge did not go out (`herr`). `dI`, `ds`,
-  `ph` and `de` only come from the server.
+  whoever drops to 1 duel HP loses (`de`). Whoever leaves, changes area or walks off loses too (`DUEL.FAR` apart: the one
+  whose own move since the last tick they were close added more to the gap, else a draw); after `DUEL.T` seconds it is a
+  draw. The hitter's crit flag comes back in `ph.c`, only for the colour. A hero challenges the same hero at most once per
+  `DUEL.ASK` s, not at all for `DUEL.NO` s after a "No thanks" (`dn`), and hears why a challenge did not go out (`herr`).
+  `dI`, `ds`, `ph` and `de` only come from the server.
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for
   items, loot, prices, levels and quests. Copy it again after changing it, raise `RULES_V`, and redeploy.
 - **Messages**: players publish to `poldergeist/v1/srv` (only the server reads it) and get answers on

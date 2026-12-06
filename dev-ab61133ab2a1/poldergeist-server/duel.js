@@ -71,11 +71,12 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     for (const U of new Set(duels.values())) {
       const A = players.get(U.a), B = players.get(U.b), gone = id => !players.get(id) || !heroOf(id) || t - (seen.get(id) || 0) > 6 || players.get(id).a !== U.ar;
       if (gone(U.a) || gone(U.b)) { end(U, gone(U.a) && gone(U.b) ? null : gone(U.a) ? U.b : U.a, 'left'); continue; }
-      // too far apart: whoever moved more since the last tick they were still close made the gap (walked off, ran home, died,
-      // read a scroll, jumped) and loses; the same distance both ways is a draw
+      // too far apart: whoever's own move since the last tick they were still close added more to the gap (walked off, ran
+      // home, died, read a scroll, jumped) loses; a chaser who moves sideways or closes in adds nothing. Within 1 cm: a draw
       if (hyp(A.x - B.x, A.z - B.z) > D.FAR) {
-        const ma = hyp(A.x - U.last[U.a][0], A.z - U.last[U.a][1]), mb = hyp(B.x - U.last[U.b][0], B.z - U.last[U.b][1]);
-        end(U, ma > mb ? U.b : mb > ma ? U.a : null, 'walked off'); continue;
+        const [ax, az] = U.last[U.a], [bx, bz] = U.last[U.b], was = hyp(ax - bx, az - bz);
+        const ga = hyp(A.x - bx, A.z - bz) - was, gb = hyp(B.x - ax, B.z - az) - was;
+        end(U, ga > gb + .01 ? U.b : gb > ga + .01 ? U.a : null, 'walked off'); continue;
       }
       U.last[U.a] = [A.x, A.z]; U.last[U.b] = [B.x, B.z];
       if (t - U.go > D.T) end(U, null, 'time');
