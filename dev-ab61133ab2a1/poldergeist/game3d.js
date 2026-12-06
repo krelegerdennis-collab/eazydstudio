@@ -943,15 +943,15 @@ function flushLights() {
 // ---------- the player ----------
 const player = { iframe: 0, roll: 0, rollX: 0, rollZ: 0, x: 0, z: 5, vx: 0, vz: 0, face: Math.PI, hp: 100, maxHp: 100, mp: 50, maxMp: 50, swingT: -9, swingHit: false, cd: { bolt: 0, sweep: 0, roll: 0, pot: 0 }, dead: false, name: 'Wat' };
 const CLASSES = {
-  turf: { n: 'Man-at-Arms', d: 'Knight of the Realm. A heavy axe and a suit of armor: wade into battle with honor.', hp: [110, 16], mp: [45, 4], melee: 1.1, cape: 0x8a2a22, tree: 0,
+  turf: { n: 'Man-at-Arms', d: 'Knight of the Realm. A heavy axe and a suit of armor: wade into battle with honor.', hp: RU.CLASS_HP.turf, mp: [45, 4], melee: 1.1, cape: 0x8a2a22, tree: 0,
     look: { skin: 0xc8a488, coat: 0x6a5c4a, coat2: 0x4e4436, hood: 0x3a3e46, shoulder: 0x7a7468, sleeve: 0x5a4e40, legs: 0x3a3228, cape: 0x8a2a22, spade: true, lantern: true, glow: .35, scale: 1.4 },
     skills: [{ id: 'sweep', n: 'Battle Swing', ic: '@', col: '#e8d090', mp: 15, cd: 2.5 }, { id: 'leap', n: 'Warrior\'s Leap', ic: '^', col: '#e8a060', mp: 12, cd: 4 }, { id: 'guard', n: 'Shield Wall', ic: '#', col: '#a8c870', mp: 18, cd: 12, lv: 6 }, { id: 'quake', n: 'Seismic Strike', ic: '≈', col: '#d89a50', mp: 30, cd: 10, lv: 12 }],
     start: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } } },
-  herb: { n: 'Alchemist', d: 'Apothecary. Herbal remedies and concoctions, used to heal and harm from afar.', hp: [85, 11], mp: [70, 7], melee: .75, cape: 0x4a3a5a, tree: 1,
+  herb: { n: 'Alchemist', d: 'Apothecary. Herbal remedies and concoctions, used to heal and harm from afar.', hp: RU.CLASS_HP.herb, mp: [70, 7], melee: .75, cape: 0x4a3a5a, tree: 1,
     look: { skin: 0xd0a890, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, shoulder: 0x5a6a3a, sleeve: 0x3a4a2a, legs: 0x2a2a20, cape: 0x4a3a5a, staff: true, lantern: true, glow: .35, scale: 1.4 },
     skills: [{ id: 'bolt', n: 'Colourburst', ic: '*', col: '#ffb040', mp: 6, cd: .5 }, { id: 'nova', n: 'Blaze', ic: 'O', col: '#ff7a3a', mp: 20, cd: 3 }, { id: 'heal', n: 'Golden Balm', ic: '+', col: '#8fe08f', mp: 25, cd: 8, lv: 6 }, { id: 'wisp', n: 'Glimmer', ic: '°', col: '#cfffe8', mp: 30, cd: 14, lv: 12 }],
     start: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } } },
-  poach: { n: 'Poacher', d: 'Poacher. A swift crossbow and a stealthy approach: deadly critical hits from the shadows.', hp: [95, 13], mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
+  poach: { n: 'Poacher', d: 'Poacher. A swift crossbow and a stealthy approach: deadly critical hits from the shadows.', hp: RU.CLASS_HP.poach, mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
     look: { skin: 0xc8a080, coat: 0x2e3a26, coat2: 0x26301e, hood: 0x22301e, shoulder: 0x4a4030, sleeve: 0x3a3020, legs: 0x2a2418, cape: 0x3a4a2a, skirt: false, bow: true, lantern: true, glow: .35, scale: 1.4 },
     skills: [{ id: 'shot', n: 'Crossbow Bolt', ic: '-', col: '#d8d8c0', mp: 4, cd: .35 }, { id: 'volley', n: 'Hail of Bolts', ic: '%', col: '#d8c890', mp: 14, cd: 2.5 }, { id: 'trap', n: 'Hunter\'s Trap', ic: 'x', col: '#c8c8b0', mp: 12, cd: 6, lv: 6 }, { id: 'rain', n: 'Rain of Arrows', ic: '\'', col: '#e8e0b0', mp: 28, cd: 10, lv: 12 }],
     start: { name: 'Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } },
@@ -2158,7 +2158,7 @@ function fleeStep(e, T, hd) {
 }
 function punchCam(dx, dz, k) { const l = Math.hypot(dx, dz) || 1; kick.x += dx / l * k; kick.z += dz / l * k; }
 function aggro(e) {
-  if (e.dead || e.state === 'return') return;
+  if (e.dead || e.duel || e.state === 'return') return;
   if (e.passive) { e.fleeT = now + 3; e.fx = player.x; e.fz = player.z; return; } // hit: it bolts
   e.state = 'chase';
   if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
@@ -2167,6 +2167,7 @@ function aggro(e) {
 const HIT_KEY = { Fist: 'fist', 'Peat Leap': 'leap', Aftershock: 'after', 'Spade Sweep': 'sweep', Earthquake: 'quake', 'Marsh Fire': 'nova', Colourburst: 'bolt', "Will-o'-Wisp": 'wisp', 'Ghost Nova': 'gnova', Crossbow: 'arrow', 'Bear Trap': 'trap', 'Rain of Bolts': 'rain', Thorns: 'thorns', Bleeding: 'bleed', Burning: 'burn' };
 function hurtEnemy(e, d, kb, src, brk) {
   if (e.dead) return;
+  if (e.duel) return duelHit(e, d, src);
   if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'ix', c: e.camp.i, j: e.camp.members.indexOf(e) }); } // we run this camp: tell the others
   const crit = isCrit(); if (crit) d = Math.round(d * RU.critMul(rank('gut')));
   d = Math.max(1, Math.round(d * RU.dmgOutMul(e.lv - lvl))); // a monster far above you takes less (rules.js)
@@ -2622,6 +2623,7 @@ function monMsg(o) {
   else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k, null, o.lv);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40), lv: o.lv }); SFX.wail(); }
+  else if (srv && (o.t === 'dI' || o.t === 'ds' || o.t === 'ph' || o.t === 'de') && typeof o.a === 'string' && typeof o.b === 'string') duelMsg(o);
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
   else if (o.t === 'pc' && o.pid === NET.pid && typeof o.m === 'string') log(`[Party] ${cleanName(o.n) || 'Wanderer'}: ${o.m.slice(0, 120)}`, 'party');
   else if (o.t === 'heal' && o.pid === NET.pid && num(o.x, 3000) && num(o.z, 3000) && Math.hypot(o.x - player.x, o.z - player.z) < 14 && !player.dead) { const amt = Math.round(player.maxHp * .25); player.hp = Math.min(player.maxHp, player.hp + amt); dmgText(player.x, 2.6, player.z, '+' + amt, '#8fe08f'); emit(player.x, 1, player.z, { n: 50, color: [.55, 1, .55], size: 12, life: .9, speed: 1.5, vy: 2 }); }
@@ -2643,17 +2645,85 @@ function partyAsk(P, pid) {
 function peerMenu(P) {
   const el = $('#pinv'); el.style.display = 'block';
   const inP = NET.pid && P.pid === NET.pid;
-  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}<button data-pa="no">Close</button>`;
-  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); };
+  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}${duelBtn(P)}<button data-pa="no">Close</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); else if (b.dataset.pa === 'duel') duelAsk(P); };
 }
 function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys'); if (!NET.pid) NET.pid = NET.id; netPub({ t: 'inv', to: P.id, pid: NET.pid }); NET.sendT = 0; log(`You invite ${P.nm} to your party.`, 'party'); }
+// ---- duels: challenge a wanderer (Lv within RU.DUEL.LV) by clicking them. The server keeps a duel HP pool for both of you and
+// checks every hit (duel.js); your own HP is not touched. Whoever drops to 1 duel HP loses: nobody dies, nobody loses anything.
+// While it lasts, the opponent is one more target among the enemies (e.duel), so every attack works on them.
+const DU = { foe: null, go: 0, me: 0, mx: 0, cd: -1 };
+const duelOk = () => heroMode() && !DU.foe && !player.dead;
+{ const b = $('#dquit'); if (b) b.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); duelQuit(); }); }
+function duelBtn(P) {
+  if (!heroMode()) return '';
+  if (DU.foe) return '<div class="dim">You are in a duel</div>';
+  return Math.abs((P.lv || 1) - lvl) > RU.DUEL.LV ? `<div class="dim">Too far apart in level to duel (${RU.DUEL.LV} at most)</div>` : '<button data-pa="duel">Challenge to a duel</button>';
+}
+function duelAsk(P) {
+  if (!duelOk()) return;
+  if (Math.hypot(P.x - player.x, P.z - player.z) > RU.DUEL.R) return log(`Walk closer to ${P.nm} to challenge them.`, 'sys');
+  netPub({ t: 'dq', to: P.id }); log(`You challenge ${P.nm} to a duel…`, 'party');
+}
+function duelMsg(o) {
+  const me = NET.id, mine = o.a === me || o.b === me, other = o.a === me ? o.b : o.a, P = NET.peers.get(other), nm = P ? P.nm : 'A wanderer';
+  if (!mine) { if (o.t === 'de' && o.w) { const W = NET.peers.get(o.w), L = NET.peers.get(o.l); if (W && L) log(`${W.nm} beats ${L.nm} in a duel.`, 'sys'); } return; }
+  if (o.t === 'dI') {
+    if (o.a === me || !P) return;
+    const el = $('#pinv'); el.style.display = 'block';
+    el.innerHTML = `<div>${nm} (Lv ${P.lv || 1}) challenges you to a duel.</div><div class="dim">To 1 HP: nobody dies or loses anything.</div><button data-pa="yes">Accept</button><button data-pa="no">No thanks</button>`;
+    el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes' && duelOk() && NET.peers.has(other)) netPub({ t: 'da', to: other }); };
+    SFX.talk(); log(`${nm} challenges you to a duel.`, 'party');
+  } else if (o.t === 'ds') {
+    if (!P || DU.foe || !num(o.ha, 1e5) || !num(o.hb, 1e5) || !num(o.go, 10)) return;
+    const mx = o.a === me ? o.hb : o.ha;
+    DU.me = DU.mxMe = o.a === me ? o.ha : o.hb; DU.go = now + o.go; DU.cd = -1;
+    DU.foe = { duel: 1, id: other, peer: P, name: nm, lv: P.lv || 1, hp: mx, maxHp: mx, x: P.x, z: P.z, h: P.h, r: .5, rise: 1, dead: 0, kx: 0, kz: 0, base: 1, kind: 'duel', state: 'chase', hx: P.x, hz: P.z, label: document.createElement('div') };
+    enemies.push(DU.foe); $('#pinv').style.display = 'none';
+    log(`A duel with ${nm} begins: down to 1 HP wins. /yield gives up.`, 'party');
+  } else if (o.t === 'ph') {
+    if (!DU.foe || !num(o.d, 1e5) || !num(o.hp, 1e5)) return;
+    if (o.b === me) { DU.me = o.hp; dmgText(player.x, 2.3, player.z, '-' + o.d, '#ff9a6a'); flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); SFX.hurt(); buzz(30); shake = Math.max(shake, .2); log(`${nm} hits you for ${o.d} (duel)`, 'dmg-in'); }
+    else DU.foe.hp = o.hp;
+  } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
+}
+// a hit on the opponent: the duel scale (half, crits x1.4), then the server decides what lands
+function duelHit(e, d, src) {
+  if (now < DU.go) return;
+  const k = src ? HIT_KEY[src] : 'melee'; if (!k) return;
+  const crit = isCrit(); d = Math.max(1, Math.round(d * (crit ? RU.DUEL.CRIT : 1) * RU.DUEL.MUL));
+  netPub({ t: 'pd', to: e.id, k, d });
+  lastHit = e; lastHitT = now; hitstop = Math.max(hitstop, crit ? .07 : .04); shake = Math.max(shake, crit ? .3 : .12); SFX.hit(crit); buzz(crit ? 20 : 10);
+  punchCam(e.x - player.x, e.z - player.z, crit ? .3 : .12); emit(e.x, 1.1, e.z, { n: crit ? 24 : 10, color: [1, .85, .5], size: 14, life: .45, speed: 3 });
+  dmgText(e.x, 2.4, e.z, crit ? d + '!' : d, crit ? '#ffcf3a' : '#ffe9a0', crit);
+}
+function duelEnd(res, why) {
+  const F = DU.foe; if (!F) return; DU.foe = null;
+  const i = enemies.indexOf(F); if (i >= 0) enemies.splice(i, 1);
+  if (chase === F) chase = null; if (aimEnemy === F) aimEnemy = null; if (lastHit === F) lastHit = null;
+  const why2 = why === 'gave up' ? ' (gave up)' : why === 'left' ? ' (left)' : why === 'apart' ? ': you walked too far apart' : why === 'time' ? ': time is up' : '';
+  const t = res === 'win' ? `You win the duel against ${F.name}!${why2}` : res === 'lose' ? `${F.name} wins the duel${why2}.` : res === 'draw' ? `The duel with ${F.name} is a draw${why2}.` : `The duel with ${F.name} is over.`;
+  toast(t); log(t, 'party'); if (res === 'win') { SFX.level && SFX.level(); emit(player.x, 1.4, player.z, { n: 60, color: [1, .85, .4], size: 16, life: .8, speed: 4 }); }
+}
+function duelQuit() { if (DU.foe) { netPub({ t: 'dx' }); log('You give up the duel.', 'party'); } else log('You are not in a duel.', 'sys'); }
+function duelTick() {
+  const bar = $('#duel'); if (!bar) return;
+  if (!DU.foe) { bar.style.display = 'none'; return; }
+  if (!srvWorld()) return duelEnd(null, 'left');
+  DU.foe.lv = DU.foe.peer.lv || DU.foe.lv;
+  bar.style.display = 'block';
+  const c = Math.ceil(DU.go - now); if (c !== DU.cd) { DU.cd = c; if (c > 0) { toast(String(c)); SFX.talk(); } else if (c === 0) toast('Fight!'); }
+  bar.querySelector('.dme i').style.width = DU.me / DU.mxMe * 100 + '%'; bar.querySelector('.dme b').textContent = `You ${DU.me}`;
+  bar.querySelector('.dfo i').style.width = DU.foe.hp / DU.foe.maxHp * 100 + '%'; bar.querySelector('.dfo b').textContent = `${DU.foe.name} ${DU.foe.hp}`;
+}
 function command(txt) {
   const [c, ...rest] = txt.slice(1).split(' '), arg = rest.join(' ').trim();
   if (c === 'invite' || c === 'inv') { const P = [...NET.peers.values()].find(P => (P.nm || '').toLowerCase() === arg.toLowerCase()); if (P) invite(P); else log(`Nobody called "${arg}" is nearby.`, 'sys'); }
   else if (c === 'leave') { if (NET.pid) { NET.pid = null; NET.sendT = 0; log('You leave the party.', 'party'); } }
   else if (c === 'p') { if (!NET.pid) return log('You are not in a party.', 'sys'); log(`[Party] ${player.name}: ${arg}`, 'party'); netPub({ t: 'pc', pid: NET.pid, n: player.name, m: arg.slice(0, 120) }); }
+  else if (c === 'yield' || c === 'giveup') duelQuit();
   else if (c === 'who') log(`Online: ${[player.name, ...[...NET.peers.values()].map(P => P.nm)].join(', ')}`, 'sys');
-  else log('Commands: /invite name · /leave · /p message (party chat) · /who', 'sys');
+  else log('Commands: /invite name · /leave · /p message (party chat) · /yield (give up a duel) · /who', 'sys');
 }
 function netStart() {
   if (NET.c || NET.loading || Q.has('offline')) return; NET.loading = true;
@@ -2696,7 +2766,7 @@ function netMsg(t, raw) {
   const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
-function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; scene.remove(P.h.g); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
+function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; if (DU.foe && DU.foe.id === id) duelEnd(null, 'left'); scene.remove(P.h.g); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
 function netTick(dt) {
   for (const P of NET.peers.values()) {
     if (now - P.seen > 9) { dropPeer(P.id); continue; }
@@ -3055,6 +3125,7 @@ function update(dt) {
   // enemies
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i], ghost = e.ghost;
+    if (e.duel) { e.x = e.peer.x; e.z = e.peer.z; e.kx = e.kz = 0; continue; }
     if (e.dead) { e.dead += dt; if (dying(e, dt)) removeEnemy(e); continue; }
     if (e.rise < 1) { if (e.rise === 0 && Math.hypot(e.x - player.x, e.z - player.z) < 14) SFX.rise(); e.rise = Math.min(1, e.rise + dt * .5); if (!ghost && R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
     const hd = Math.hypot(e.hx - e.x, e.hz - e.z), pup = e.camp && e.camp.pup;
@@ -3198,6 +3269,7 @@ function renderReflection() {
   water.visible = true; grass.visible = reeds.visible = true;
 }
 function hud() {
+  duelTick();
   const t = (aimEnemy && !aimEnemy.dead && aimEnemy) || (chase && !chase.dead && chase) || (lastHit && !lastHit.dead && now - lastHitT < 6 && lastHit);
   $('#party').innerHTML = frameHTML(player.name, player.hp, player.maxHp, player.mp, player.maxMp, `<b style="margin-left:0;text-align:left">${lvl} · <span style="color:#e8c060">${gold}g</span></b>`, lvl >= MAXLV ? 1 : xp / xpNeed(), 'me') +
     (NET.pid ? [...NET.peers.values()].filter(P => P.pid === NET.pid).map(P => frameHTML(`<span style="color:#8fe08f">${P.nm} · ${P.lv || 1}</span>`, Math.round(P.hp * 100), 100, 0, 0)).join('') : '') +
@@ -3209,6 +3281,7 @@ function hud() {
   const pp = project(player.x, -.2, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = player.name; pLabel.style.display = player.dead ? 'none' : '';
   if (now < (meBub.t || 0)) { const bp = project(player.x, 3.6, player.z); meBub.style.left = bp.x + 'px'; meBub.style.top = bp.y + 'px'; meBub.style.display = ''; } else meBub.style.display = 'none';
   for (const e of enemies) {
+    if (e.duel) continue;
     const big = e.big, p = project(e.x, big ? e.base * 1.95 : e.kind === 'witte' ? 2.8 : 2.2, e.z);
     e.label.style.left = p.x + 'px'; e.label.style.top = p.y + 'px'; e.label.style.display = p.vis && !e.dead && e.rise > .8 && Math.hypot(e.x - player.x, e.z - player.z) < 22 ? '' : 'none';
     e.label.querySelector('i').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
@@ -3333,4 +3406,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

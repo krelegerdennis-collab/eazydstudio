@@ -56,6 +56,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
   const pins = new Map();    // id -> { c, lc, lcT, seen }: class and level a player without a server hero is checked as
   const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
+  const duels = opts.RU && heroes ? require('./duel')({ RU: opts.RU, pub, players, heroes }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
     if (!d || d.bye) return players.delete(id);
@@ -65,7 +66,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     // the class and level we check the hits of a player without a server hero with: the class stays, the level rises one step per 30 s at most
     // (kept apart from players, so leaving and coming back does not reset it)
     const Q = pins.get(id) || { c: typeof d.c === 'string' ? d.c.slice(0, 8) : null, lc: P.l, lcT: now }; Q.seen = now; pins.set(id, Q);
-    if (P.l < Q.lc) { Q.lc = P.l; Q.lcT = now; } else if (P.l > Q.lc && now - Q.lcT > 30) { Q.lc++; Q.lcT = now; } P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P);
+    if (P.l < Q.lc) { Q.lc = P.l; Q.lcT = now; } else if (P.l > Q.lc && now - Q.lcT > 30) { Q.lc++; Q.lcT = now; } P.d = !!d.d; P.p = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.seen = now; players.set(id, P); if (duels) duels.onPresence(id);
   }
   const canSee = P => !P.d && now - P.seen < 3 && !inTown(P.x, P.z, P.a);
   function nearestPlayer(x, z, max, a) {
@@ -235,23 +236,23 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!client) return;
     const t = packet.topic;
     if (t.startsWith(TOP + 'p/')) onPresence(t.slice(TOP.length + 2), packet.payload.toString());
-    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); }
+    else if (t === TOP + 'm' || t.startsWith(TOP + 'a/')) { const a = t === TOP + 'm' ? MAIN : t.slice(TOP.length + 2, -2); if (!AREAS[a] || topicOf(a) !== t) return; let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (o && o.t === 'd') onDamage(o.id, o, a); else if (o && duels && ['dq', 'da', 'pd', 'dx'].includes(o.t)) duels.onMsg(o.id, o, a); }
     else if (t === TOP + 'srv' && heroes) {
       let o; try { o = JSON.parse(packet.payload); } catch (e) { return; } if (!o || typeof o.id !== 'string') return;
       if (o.t === 'hello') heroes.hello(o.id, o, String((client.req && client.req.headers && client.req.headers['fly-client-ip']) || (client.req && client.req.socket && client.req.socket.remoteAddress) || '?'));
       else if (o.t === 'act') heroes.act(o.id, o);
     }
   });
-  aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) { const id = client.id.slice(3); players.delete(id); if (heroes) heroes.bye(id); } });
+  aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) { const id = client.id.slice(3); players.delete(id); if (duels) duels.drop(id); if (heroes) heroes.bye(id); } });
 
   let snapT = 0, beatT = 0;
   setInterval(() => {
     const t = clock(), dt = Math.min(.5, t - now); now = t;
     for (const [id, P] of players) if (now - P.seen > 12) players.delete(id);
     for (const [id, Q] of pins) if (now - Q.seen > 600) pins.delete(id);
-    step(dt);
+    step(dt); if (duels) duels.tick();
     if ((snapT -= dt) <= 0) { snapT = SNAP; snapshot(); }
     if ((beatT -= dt) <= 0) { beatT = BEAT; for (const A of Object.values(AREAS)) pub({ t: 'w', v: A.v, rv: heroes ? opts.RU.RULES_V : 0 }, A.id); }
   }, TICK * 1000);
-  return { v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0) }) };
+  return { v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0), duels: duels ? duels.count() : 0 }) };
 };

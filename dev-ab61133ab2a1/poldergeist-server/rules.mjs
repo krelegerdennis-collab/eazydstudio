@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 10;
+export const RULES_V = 11;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -341,3 +341,19 @@ export const GAP_MAX = 10; // from 10 levels above you it gets no worse
 const gapOf = gap => Number.isFinite(gap) ? Math.max(0, Math.min(GAP_MAX, gap) - GAP_FREE) : 0; // no level known: no gap
 export const dmgOutMul = gap => 1 - gapOf(gap) * .0875;
 export const dmgInMul = gap => 1 + gapOf(gap) * .1;
+
+// ---- duels: two heroes challenge each other; the server keeps a duel HP pool for both and checks every hit.
+// Your own HP is not touched: whoever drops to 1 duel HP loses, nobody dies and nobody loses anything.
+// MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
+// GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: walk this far apart and the duel ends
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40 };
+export const CLASS_HP = { turf: [110, 16], herb: [85, 11], poach: [95, 13] }; // HP at level 1, HP per level (the game's classes use these too)
+// a hero's duel HP: its full HP from class, level, gear, set bonuses and the Hide talent (like the game's own max HP)
+export function duelHp(h) {
+  const C = CLASS_HP[h.cls] || CLASS_HP.turf, lvl = h.lvl || 1, gear = Object.values(h.gear || {}).filter(Boolean);
+  let hp = 0; for (const it of gear) hp += it.stats && it.stats.hp || 0;
+  for (const S of ALL_SETS) { const n = gear.filter(g => g.set === S.id).length; for (const b in S.bonus) if (n >= +b) hp += S.bonus[b].hp || 0; }
+  return Math.round(C[0] + (lvl - 1) * C[1] + hp + ((h.tal || {}).hide || 0) * 10);
+}
+// the most one hit of kind k can do to another hero in a duel (no level gap between heroes)
+export const duelMax = (h, k, t) => Math.ceil(hitMax(h, k, t) * DUEL.MUL);
