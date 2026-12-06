@@ -210,7 +210,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     if (!P || !e || e.dead || !Number.isFinite(o.d) || o.d <= 0 || o.d > 5000 || hyp(P.x - e.x, P.z - e.z) > 45) return;
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 25) return;
     e.hp -= o.d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
-    if (o.ix === 1 && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now; pub({ t: 'ix', c: c.i, j: o.j }, a); }
+    // a heavy blow breaks a wind-up: only a real hit, and at most twice a second per player
+    if (o.ix === 1 && e.wuTimer && o.d >= 5 && now - (P.ixT || -9) > .5) { P.ixT = now; clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
     if (W.kinds[e.kind].summon && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }

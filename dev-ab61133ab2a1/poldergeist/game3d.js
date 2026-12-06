@@ -1336,7 +1336,8 @@ function campTick() {
     } else if (c.active && c.pup && now - c.ownT > 2.5) c.pup = false; // the owner went quiet: we take over
   }
 }
-function removeEnemy(e) { scene.remove(e.h.g); e.label.remove(); const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1); }
+function wuStop(e) { if (e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; } for (const r of e.wuFx || []) r.t = r.dur; e.wuFx = null; }
+function removeEnemy(e) { wuStop(e); scene.remove(e.h.g); e.label.remove(); const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1); }
 
 // ---------- wisps: will-o'-the-wisps drifting over the haunted fen ----------
 const wisps = [];
@@ -2162,7 +2163,7 @@ function aggro(e) {
 }
 function hurtEnemy(e, d, kb, src, brk) {
   if (e.dead) return;
-  if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now; dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); }
+  if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); }
   const crit = isCrit(); if (crit) d = Math.round(d * (1.8 + rank('gut') * .15));
   aggro(e); lastHit = e; lastHitT = now;
   hitstop = Math.max(hitstop, crit ? .09 : .045); shake = Math.max(shake, crit ? .35 : .15);
@@ -2204,8 +2205,9 @@ function hurtPlayer(d, src) {
   if (player.dead) return;
   if (now < player.iframe) { dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff'); return; }
   d = reduce(d);
-  if (d >= Math.max(8, player.maxHp * .1) && pend.some(P => P.mp)) { let mp = 0; for (let i = pend.length - 1; i >= 0; i--) if (pend[i].mp) { mp += pend[i].mp; pend.splice(i, 1); } player.mp = Math.min(player.maxMp, player.mp + mp); player.h.style = null; dmgText(player.x, 2.9, player.z, 'cast broken', '#ffd060'); }
-  if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); } SFX.hurt(); buzz(40); channel = null;
+  if (player.guard > now) { d = Math.max(1, Math.round(d * .5)); emit(player.x, 1.2, player.z, { n: 12, color: [.6, .8, .4], size: 12, life: .4, speed: 2 }); }
+  if (d >= Math.max(8, player.maxHp * .1) && pend.some(P => P.mp)) { let mp = 0; for (let i = pend.length - 1; i >= 0; i--) if (pend[i].mp) { mp += pend[i].mp; pend.splice(i, 1); } player.mp = Math.min(player.maxMp, player.mp + Math.floor(mp)); player.h.style = null; dmgText(player.x, 2.9, player.z, 'cast broken', '#ffd060'); }
+  SFX.hurt(); buzz(40); channel = null;
   player.hp -= d; flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); shake = Math.max(shake, .3 + d / 60); hitstop = Math.max(hitstop, .04); vign = Math.max(vign, .6 + d / 40); combo = 0;
   dmgText(player.x, 2.3, player.z, '-' + d, '#ff6a6a'); log(`You take ${d} damage`, 'dmg-in');
   if (player.hp <= 0) {
@@ -2582,6 +2584,7 @@ function monMsg(o) {
         if (Math.hypot(c.x - player.x, c.z - player.z) > 78 || (srv && ms.every(m => Array.isArray(m) && m[6]))) continue;
         c.active = true; c.members = c.kinds.map((k, i) => { const a = i / c.kinds.length * 6.28 + c.x, rr = c.kinds.length > 1 ? 2.5 : 0; return spawnEnemy(k, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr, c.lv, c, false); }); c.members.forEach(e => born.add(e));
       }
+      if (!c.pup) c.members.forEach(wuStop); // they run this camp now: our pending blows are theirs to land
       c.pup = true; c.own = from; c.ownT = now;
       ms.forEach((m, j) => {
         if (!Array.isArray(m) || !num(m[0], 3000) || !num(m[1], 3000)) return;
@@ -2603,11 +2606,11 @@ function monMsg(o) {
     const c = CAMPS[o.c], e = c && c.active && !c.pup && c.members[o.j];
     if (!e || e.dead || !num(o.d, 5000)) return;
     e.hp -= o.d; e.flash = .12; if (e.state === 'idle') { e.tg = from; aggro(e); }
-    if (o.ix === 1 && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now; dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); }
+    if (o.ix === 1 && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); netPub({ t: 'ix', c: o.c, j: o.j }); }
     dmgText(e.x, 2.2 * (e.big ? e.base * .8 : 1), e.z, Math.round(o.d), '#9fe0ff');
     if (e.hp <= 0) killEnemy(e);
   } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
-  else if ((o.t === 'wu' || o.t === 'ix') && Number.isInteger(o.c) && Number.isInteger(o.j)) { const c = CAMPS[o.c], e = c && c.active && c.members[o.j]; if (e && !e.dead) { if (o.t === 'wu') windupFx(e); else dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); } }
+  else if ((o.t === 'wu' || o.t === 'ix') && Number.isInteger(o.c) && Number.isInteger(o.j)) { const c = CAMPS[o.c], e = c && c.active && c.members[o.j]; if (e && !e.dead) { if (o.t === 'wu') windupFx(e); else wuEnd(e); } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40));
   else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k);
@@ -2935,7 +2938,15 @@ function coneAt(o, e) {
 }
 // a monster's blow: it winds up for WINDUP s with a red ring on the ground where it lands, so you can step out (or break it with a heavy blow)
 const WINDUP = .45;
-function windupFx(e) { ring(e.x, e.z, 1.8 + e.r, 0xff4a30, WINDUP, 0); e.flash = Math.max(e.flash || 0, .08); emit(e.x, 2 * (e.big ? e.base * .8 : 1), e.z, { n: 6, color: [1, .35, .2], size: 12, life: WINDUP, speed: .6 }); }
+// the wind-up: a red disc fills out to the edge ring until the blow lands; drawn over the grass so it is never hidden
+function windupFx(e) {
+  const R = 1.8 + e.r, y = heightAt(e.x, e.z) + .1; ring(e.x, e.z, R, 0xff4a30, WINDUP, 0); const edge = rings[rings.length - 1];
+  const m = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: .25, depthTest: false, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(e.x, y, e.z); scene.add(m); const fill = { m, t: 0, dur: WINDUP, fill: 1, r: R }; rings.push(fill);
+  for (const r of [edge, fill]) { r.m.material.depthTest = false; r.m.renderOrder = 6; } e.wuFx = [edge, fill];
+  e.flash = Math.max(e.flash || 0, .08); emit(e.x, 2 * (e.big ? e.base * .8 : 1), e.z, { n: 6, color: [1, .35, .2], size: 12, life: WINDUP, speed: .6 });
+}
+function wuEnd(e) { wuStop(e); dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060'); }
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, reach = king ? 5 : 3.4;
   if (big && d < reach && now > e.slamCd) {
@@ -2951,7 +2962,7 @@ function enemyAttack(e, d, T) {
       if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name)); if (stats.thorns) hurtEnemy(e, 12, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
       else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
     }, WINDUP * 1000);
-    if (e.camp && e.camp.pup === false && NET.id) netPub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) });
+    if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) });
   }
   return 0;
 }
@@ -3151,7 +3162,7 @@ function update(dt) {
   pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = pGeo.attributes.color.needsUpdate = pGeo.attributes.size.needsUpdate = true;
   pMat.uniforms.scale.value = H * dpr * rScale / 30;
   // rings
-  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); rings.splice(i, 1); continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
+  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const k = r.t / r.dur; if (k >= 1) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); rings.splice(i, 1); continue; } if (r.fill) { r.m.scale.setScalar(.12 + .88 * k); r.m.material.opacity = .18 + .27 * k; continue; } if (r.grow) r.m.scale.setScalar(1 + k * r.grow); r.m.material.opacity = r.grow ? 1 - k : .5 + Math.sin(now * 20) * .3 + k * .2; }
   updateOrbs(dt); updateRemains(dt); updateDrops(dt); nodeTick(); updateEshots(dt); flushLights();
   comboT -= dt; if (comboT <= 0 && combo) { combo = 0; }
   // camera
