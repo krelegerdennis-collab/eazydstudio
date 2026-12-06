@@ -117,21 +117,21 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   // a boss's cone (the same as the game's bossCone): it stops, marks the ground ahead; each player checks whether they stood in it
   function cone(e) {
     const C = W.kinds[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
-    pub({ t: 'cn', x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
+    pub({ t: 'cn', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
     return 0;
   }
   function attack(e, d, T) {
     const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : aName(e.name);
     if (e.big && d < reach && now > e.slamCd) {
       e.slamCd = now + (e.boss ? 3.2 : 4.5); e.atkT = now + 1.1;
-      pub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
+      pub({ t: 'sl', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
       return 0;
     }
     if (d > 1.2 + e.r && now > e.atkT) return e.speed;
     if (d <= 1.3 + e.r && now > e.cd && !e.big) {
       // the wind-up (WINDUP s, the same as the game): players see it coming; a heavy blow (ix) breaks it
       e.cd = now + 1.3; e.atkT = now + WINDUP + .05; pub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) }, e.camp.a);
-      e.wuTimer = setTimeout(() => { e.wuTimer = null; if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, WINDUP * 1000);
+      e.wuTimer = setTimeout(() => { e.wuTimer = null; if (e.dead) return; const P = playerById(T.id, e.camp.a); if (P && hyp(P.x - e.x, P.z - e.z) < 2.4 + e.r) pub({ t: 'h', to: T.id, lv: e.lv, d: ri(e.dmg[0], e.dmg[1]), s: src }, e.camp.a); }, WINDUP * 1000);
     }
     return 0;
   }
@@ -180,7 +180,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
           const dx = T.x - e.x, dz = T.z - e.z, d = hyp(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d;
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
-            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
+            if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', lv: e.lv, x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
           } else if (W.kinds[e.kind].cone && e.boss && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
           else spd = attack(e, d, T);
         }
@@ -221,12 +221,12 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     // each kind of hit lands on one monster at most n times a second, and never harder than the hero's gear, level and talents allow
     const hk = id + ':' + o.k, N = e.hk.get(hk); if (N && now - N.t < 1) { if (++N.n > H.n) return; } else e.hk.set(hk, { t: now, n: 1 });
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 80) return; // all hits of one player, on all monsters (area attacks on a group)
-    const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000));
+    const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000, e.lv)); // a monster far above the hero takes less (the level gap)
     if (!(d > 0)) return; // never NaN or nothing
     if (!own) e.loose = (e.loose || 0) + d; // damage we could not check against a hero: decided now, and it stays unchecked
     e.hp -= d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
-    // a heavy blow (Smash, Marsh Fire) breaks a wind-up
-    if (o.ix === 1 && e.wuTimer && (o.k === 'melee' || o.k === 'nova') && d >= 5) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
+    // a heavy blow (the Man-at-Arms' Smash, Marsh Fire) breaks a wind-up
+    if (o.ix === 1 && e.wuTimer && (o.k === 'melee' && h.cls === 'turf' || o.k === 'nova') && d >= 5) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; pub({ t: 'ix', c: c.i, j: o.j }, a); }
     if (W.kinds[e.kind].summon && e.hp > 0) for (const th of [.66, .33]) if (e.hp / e.maxHp < th && !(e.sums & (th > .5 ? 1 : 2))) { e.sums |= th > .5 ? 1 : 2; summon(e); }
     if (e.hp <= 0) kill(e);
   }
