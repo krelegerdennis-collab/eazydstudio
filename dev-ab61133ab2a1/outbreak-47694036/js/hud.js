@@ -4,6 +4,10 @@
 // blok C: opts.settings (stored values for the settings panel), opts.onTutorialDone(); showGame({..., matchLength});
 //   damageFrom(id, bearing) / damageIds() / damageAim(id, bearing); armTutorial(); tutorialSignal('moved'|'shot'); setQualityInfo(text).
 // Loads css/hud.css itself (relative to this file). update() only touches the DOM when a value changed.
+// Accounts (6 Dec): setAccount(state), nameError(text), showFriends(), showTop(list), showRank(k); callbacks
+//   onFriendAdd(code)->Promise, onFriendRespond(id,yes), onFriendRemove(id), onInviteFriend(id), onJoinInvite(inv),
+//   onDismissInvite(inv), onTop(), onRestoreKey(key)->Promise, onCreateAccount(name)->Promise.
+import { TIERS } from './ranks.js';
 
 export const PEACE_LINES = [
   'We come in peace.',
@@ -23,26 +27,26 @@ export const PEACE_LINES = [
 export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto' };
 // blok C: first-match tutorial (non-blocking card). [title, text, advance-on signal or null, auto-advance s]
 const TUTORIAL = [
-  ['Lopen en richten', 'Klik in het beeld. WASD = lopen, muis = richten, Spatie = springen.', 'moved', 12],
-  ['Schieten', 'Linkermuisknop = schieten. Elk ras heeft zijn eigen wapen.', 'shot', 12],
-  ['Cocon en klonen', 'Schiet een vijand neer: hij wordt een cocon en na 5 s een kloon van jouw ras. We come in peace (probably).', null, 9],
-  ['Redden', 'Teamgenoot in een cocon (! op de radar)? Schiet op de cocon en hij staat weer op.', null, 9],
+  ['Move and aim', 'Click the screen. WASD = move, mouse = aim, Space = jump.', 'moved', 12],
+  ['Shoot', 'Left mouse button = shoot. Every race has its own weapon.', 'shot', 12],
+  ['Cocoon and clone', 'Take an enemy down: they become a cocoon and after 5 s a clone of your race. We come in peace (probably).', null, 9],
+  ['Rescue', 'Teammate in a cocoon (! on the radar)? Shoot the cocoon and they get back up.', null, 9],
 ];
 // UX fase 1 (6 Dec): one line per race weapon, for the race card, the lobby overview and the conversion card.
 export const RACE_INFO = [
-  'Boogschot met een sporenwolk. De boog wordt voor je berekend: zet het vizier gewoon op je doel.',
-  'E\u00e9n zwaar, snel schot. Lang herladen: richt goed.',
-  'Salvo van 3 vuurballen. Sterk op korte afstand.',
-  'Hagel van 6 korrels. Dodelijk dichtbij, zwak van ver.',
-  'Snelvuur. Houd de knop ingedrukt en blijf bewegen.',
+  'Lobbed shot with a spore cloud. The arc is worked out for you: just put the crosshair on your target.',
+  'One heavy, fast shot. Long reload: aim well.',
+  'Burst of 3 fireballs. Strong at short range.',
+  'Spread of 6 pellets. Deadly up close, weak from afar.',
+  'Rapid fire. Hold the button and keep moving.',
 ];
 // UX fase 1: one-time hints the first time you come near something ([title, text]); main decides when.
 export const HINTS = {
-  pickup: ['Power-up', 'Loop erover: schild (minder schade), snelvuur of +HP. Komt na 25 s terug.'],
-  pad: ['Springkussen', 'Stap erop en je vliegt ver weg. Handig om te vluchten of de toren te halen.'],
-  beacon: ['De toren', 'Sta met je ras bij de toren om hem te veroveren. Wie hem heeft, doet +10% schade.'],
-  base: ['Jouw basis', 'Hier start je ras. De muurtjes en de basis gaan niet stuk: goede dekking.'],
-  rescue: ['Redden', 'Een teamgenoot in een cocon (! op de radar)? Schiet op de cocon en hij staat weer op.'],
+  pickup: ['Power-up', 'Walk over it: shield (less damage), rapid fire or +HP. Comes back after 25 s.'],
+  pad: ['Jump pad', 'Step on it and you fly far away. Handy to escape or to reach the tower.'],
+  beacon: ['The tower', 'Stand by the tower with your race to capture it. Whoever holds it does +10% damage.'],
+  base: ['Your base', 'Your race starts here. The walls and the base cannot break: good cover.'],
+  rescue: ['Rescue', 'A teammate in a cocoon (! on the radar)? Shoot the cocoon and they get back up.'],
 };
 const ROOM_WORDS = ['ZORP', 'BLIP', 'GLOB', 'FLUX', 'NOVA', 'WOBL', 'SPLO', 'TINY', 'BOOP', 'GRUB', 'ZAPP', 'MOCH'];
 const store = {
@@ -50,8 +54,8 @@ const store = {
   set(k, v) { try { localStorage.setItem('twb.' + k, v); } catch (e) { /* private mode */ } },
 };
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
-const makeCode = () => ROOM_WORDS[Math.floor(Math.random() * ROOM_WORDS.length)] + '-' + (10 + Math.floor(Math.random() * 90));
-const KEYS = [['Muis', 'rondkijken / richten'], ['WASD', 'lopen'], ['LMB', 'schieten'], ['Spatie', 'springen'], ['Shift', 'dash'], ['Esc', 'muis vrij'], ['F3', 'ping / fps'], ['Gamepad', 'linkerstick lopen, rechterstick kijken, RT schieten, A springen, B dash']];
+export const makeCode = () => ROOM_WORDS[Math.floor(Math.random() * ROOM_WORDS.length)] + '-' + (10 + Math.floor(Math.random() * 90));
+const KEYS = [['Mouse', 'look / aim'], ['WASD', 'move'], ['LMB', 'shoot'], ['Space', 'jump'], ['Shift', 'dash'], ['Esc', 'free mouse'], ['F3', 'ping / fps'], ['Gamepad', 'left stick move, right stick look, RT shoot, A jump, B dash']];
 const RADAR_MAX = 25, RADAR_ENEMIES = 6, RADAR_HALF = Math.PI / 2;
 const FEED_MAX = 5, FEED_LIFE = 5000;
 
@@ -86,38 +90,71 @@ export function createHud(container, opts = {}) {
   const teamOf = new Map(); // id -> team, from snapshots
   let myTeam = 0, lastSnap = null;
 
-  // ================= start =================
-  const sStart = screens.start = el('div', 'hud-screen hidden', null, root);
-  el('h1', 'hud-title huge', 'OUTBREAK', sStart);
-  el('div', 'hud-kicker', 'Tiny World Builder', sStart);
-  const sub = el('div', 'hud-sub', null, sStart);
+  // ================= start (UI redesign 6 Dec: landing with PLAY left, friends right, races below) =================
+  const sStart = screens.start = el('div', 'hud-screen hud-landing hidden', null, root);
+  const lWrap = el('div', 'hud-land', null, sStart);
+  const lLeft = el('div', 'hud-land-left', null, lWrap);
+  el('div', 'hud-kicker', 'Tiny World Builder', lLeft);
+  el('h1', 'hud-title huge hud-logo', 'OUTBREAK', lLeft);
+  const sub = el('div', 'hud-sub', null, lLeft);
   sub.append('We come in peace ', el('i', '', '(probably)'));
-  const nameIn = el('input', 'hud-input', null, sStart);
-  nameIn.type = 'text'; nameIn.maxLength = config.lobby.nameMaxLength; nameIn.placeholder = 'Jouw naam'; nameIn.autocomplete = 'off'; nameIn.spellcheck = false;
-  nameIn.setAttribute('aria-label', 'Jouw naam');
+  el('div', 'hud-pitch', config.maxPlayers + ' players, ' + nTeams + ' alien races, one tiny planet. Whoever you take down joins your race.', lLeft);
+  // account badge (6 Dec): tier, points, wins/losses; hidden until the account is known
+  const prof = el('button', 'hud-prof hud-glass hidden', null, lLeft);
+  prof.title = 'Your rank: open the leaderboard';
+  const profTier = el('i', 'tier', '', prof);
+  const profTxt = el('span', '', '', prof);
+  prof.onclick = () => cb('onTop');
+  const nameIn = el('input', 'hud-input hud-name', null, lLeft);
+  nameIn.type = 'text'; nameIn.maxLength = config.lobby.nameMaxLength; nameIn.placeholder = 'Your name'; nameIn.autocomplete = 'off'; nameIn.spellcheck = false;
+  nameIn.setAttribute('aria-label', 'Your name');
   nameIn.value = store.get('name', '').slice(0, config.lobby.nameMaxLength);
-  const playBtn = el('button', 'hud-btn primary main', 'Spelen', sStart);
-  const curName = () => nameIn.value.trim() || 'Speler';
+  const nameErr = el('div', 'hud-nameerr hidden', '', lLeft);
+  nameIn.addEventListener('input', () => nameErr.classList.add('hidden'));
+  const playBtn = el('button', 'hud-btn primary main hud-play', 'Play', lLeft);
+  el('div', 'hud-meta hud-playnote', 'You warm up on the planet while the match fills up.', lLeft);
+  const curName = () => nameIn.value.trim() || 'Player';
   const doPlay = () => { store.set('name', nameIn.value.trim()); cb('onPlay', curName(), null); };
   playBtn.onclick = doPlay;
   const typing = (e) => e.stopPropagation();
   nameIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doPlay(); });
   nameIn.addEventListener('keyup', typing);
+  const row = el('div', 'hud-row hud-land-tools', null, lLeft);
+  const helpBtn = el('button', 'hud-btn', 'How to play', row); helpBtn.onclick = () => api.showHelp();
+  const setBtn = el('button', 'hud-btn', 'Settings', row); setBtn.onclick = () => api.showSettings(settings, 'start');
+  const fsBtn = el('button', 'hud-btn', 'Fullscreen', row); fsBtn.onclick = () => cb('onFullscreen');
 
-  const friends = el('div', 'hud-friends', null, sStart);
-  el('h3', '', 'Speel met vrienden', friends);
-  const frow = el('div', 'hud-row', null, friends);
+  const lRight = el('div', 'hud-land-right', null, lWrap);
+  const friends = el('div', 'hud-friends hud-glass', null, lRight);
+  const fHead = el('div', 'hud-fhead', null, friends);
+  el('h3', '', 'Play with friends', fHead);
+  const fAll = el('button', 'hud-btn small hud-fbtn', 'Friends', fHead);
+  const fBadge = el('i', 'hud-badge hidden', '', fAll);
+  fAll.onclick = () => api.showFriends();
+  const fOnline = el('div', 'hud-fonline hidden', null, friends);
+  el('div', 'hud-meta', 'Create a room, send the link and land in the same team.', friends);
+  const invite = el('div', 'hud-invite hidden', '', friends);
+  const frow = el('div', 'hud-row hud-joinrow', null, friends);
   const roomIn = el('input', 'hud-input small', null, frow);
-  roomIn.type = 'text'; roomIn.maxLength = 12; roomIn.placeholder = 'KAMERCODE'; roomIn.autocomplete = 'off'; roomIn.spellcheck = false;
-  roomIn.setAttribute('aria-label', 'Kamercode');
+  roomIn.type = 'text'; roomIn.maxLength = 12; roomIn.placeholder = 'ROOM CODE'; roomIn.autocomplete = 'off'; roomIn.spellcheck = false;
+  roomIn.setAttribute('aria-label', 'Room code');
   roomIn.value = cleanCode(store.get('room', ''));
-  const joinBtn = el('button', 'hud-btn main', 'Doe mee', frow);
-  const makeBtn = el('button', 'hud-btn main', 'Maak kamer', frow);
-  const madeBox = el('div', 'hud-codebox hidden', null, friends);
+  const joinBtn = el('button', 'hud-btn main', 'Join', frow);
+  const orEl = el('div', 'hud-or', 'or', friends);
+  const makeBtn = el('button', 'hud-btn main hud-make', 'Create room', friends);
+  const madeBox = el('div', 'hud-codebox hud-made hidden', null, friends);
+  el('div', 'hud-meta', 'Your room', madeBox);
   const madeCode = el('div', 'hud-code', '', madeBox);
-  const madeCopy = copyButton(() => roomIn.value);
-  madeBox.append(madeCopy);
-  el('div', 'hud-meta', 'Stuur de code naar je vrienden en klik op Doe mee.', madeBox);
+  const madeLink = el('div', 'hud-link', '', madeBox);
+  const madeBtns = el('div', 'hud-row', null, madeBox);
+  const shareUrl = (code) => { try { const u = new URL(location.href); u.hash = ''; u.searchParams.set('room', code); return u.href; } catch (e) { return code; } };
+  madeBtns.append(copyButton(() => shareUrl(cleanCode(roomIn.value)), 'Copy link'), copyButton(() => cleanCode(roomIn.value), 'Copy code'));
+  if (navigator.share) {
+    const sh = el('button', 'hud-btn small', 'Share', madeBtns);
+    sh.onclick = () => { const c = cleanCode(roomIn.value); navigator.share({ title: 'OUTBREAK', text: 'Join my OUTBREAK room ' + c, url: shareUrl(c) }).catch(() => {}); };
+  }
+  el('div', 'hud-meta', 'Friends open the link or type the code. Then everyone clicks Join.', madeBox);
+  void orEl;
   const doJoin = () => {
     const code = cleanCode(roomIn.value);
     // blok C: a code without letters/digits ('---') would silently land in the public queue
@@ -125,48 +162,190 @@ export function createHud(container, opts = {}) {
     store.set('name', nameIn.value.trim()); store.set('room', code); cb('onPlay', curName(), code);
   };
   joinBtn.onclick = doJoin;
-  makeBtn.onclick = () => {
-    const c = makeCode(); roomIn.value = c; madeCode.textContent = c; madeBox.classList.remove('hidden'); store.set('room', c);
-  };
+  const showMade = (c) => { roomIn.value = c; madeCode.textContent = c; madeLink.textContent = shareUrl(c); madeBox.classList.remove('hidden'); makeBtn.classList.add('hidden'); orEl.classList.add('hidden'); joinBtn.classList.add('primary'); store.set('room', c); };
+  makeBtn.onclick = () => showMade(makeCode());
   roomIn.addEventListener('input', () => { const c = cleanCode(roomIn.value); if (roomIn.value !== c) roomIn.value = c; });
   roomIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doJoin(); });
   roomIn.addEventListener('keyup', typing);
 
-  const keys = el('div', 'hud-keys chips', null, sStart);
-  for (const [k, v] of KEYS.slice(0, 7)) { const c = el('span', 'hud-chip', null, keys); el('b', '', k, c); c.append(' ' + v); }
-  const row = el('div', 'hud-row', null, sStart);
-  const fsBtn = el('button', 'hud-btn', 'Volledig scherm', row); fsBtn.onclick = () => cb('onFullscreen');
-  const setBtn = el('button', 'hud-btn', 'Instellingen', row); setBtn.onclick = () => api.showSettings(settings, 'start');
+  // the five races: portrait (rendered by the view, see setRacePortraits), name, weapon, one line
+  const landRaces = el('div', 'hud-land-races', null, sStart);
+  const racePics = [];
+  for (let t = 0; t < nTeams; t++) {
+    const c = el('div', 'hud-racecard hud-glass', null, landRaces);
+    c.style.setProperty('--c', colors[t]); c.style.setProperty('--d', (0.25 + t * 0.07).toFixed(2) + 's');
+    const pic = el('div', 'pic', null, c); el('span', 'ini', names[t][0], pic); racePics.push(pic);
+    el('b', '', names[t], c);
+    el('span', 'w', (config.weapons && config.weapons[t] && config.weapons[t].name) || '', c);
+    el('span', 'd', RACE_INFO[t] || '', c);
+  }
 
-  function copyButton(getText) {
-    const b = el('button', 'hud-btn small', 'Kopieer');
+  // ================= how to play =================
+  const sHelp = screens.help = el('div', 'hud-screen hidden', null, root);
+  const hPanel = el('div', 'hud-panel hud-help', null, sHelp);
+  el('h2', '', 'How to play', hPanel);
+  const hSteps = el('div', 'hud-steps', null, hPanel);
+  TUTORIAL.forEach(([t, d], i) => { const s = el('div', 'hud-step', null, hSteps); el('i', '', String(i + 1), s); el('b', '', t, s); el('span', '', d, s); });
+  for (const k of ['beacon', 'pad', 'pickup']) { const s = el('div', 'hud-step', null, hSteps); el('i', '', '+', s); el('b', '', HINTS[k][0], s); el('span', '', HINTS[k][1], s); }
+  el('h3', '', 'Controls', hPanel);
+  const hk = el('div', 'hud-keys', null, hPanel);
+  for (const [k, v] of KEYS) { el('b', '', k, hk); el('span', '', v, hk); }
+  const hBack = el('button', 'hud-btn', 'Back', hPanel);
+  const closeHelp = () => { if (sHelp.classList.contains('hidden')) return; sHelp.classList.add('hidden'); screens.start.classList.remove('hidden'); };
+  hBack.onclick = closeHelp;
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sHelp.classList.contains('hidden')) { e.stopPropagation(); closeHelp(); } }, true);
+
+  // ================= friends (6 Dec) =================
+  const sFr = screens.friends = el('div', 'hud-screen hidden', null, root);
+  const frP = el('div', 'hud-panel hud-frpanel', null, sFr);
+  el('h2', '', 'Friends', frP);
+  const frNoAcc = el('div', 'hud-frnoacc', null, frP);
+  el('div', 'hud-meta', 'Pick a name to get your own friend code. No e-mail, no password.', frNoAcc);
+  const frNoRow = el('div', 'hud-row', null, frNoAcc);
+  const frMake = el('button', 'hud-btn primary small', 'Create my account', frNoRow);
+  const frBody = el('div', 'hud-frbody', null, frP);
+  const frCodeRow = el('div', 'hud-frcode', null, frBody);
+  el('span', 'hud-meta', 'Your friend code', frCodeRow);
+  const frCode = el('b', 'hud-code', '', frCodeRow);
+  frCodeRow.append(copyButton(() => frCode.textContent, 'Copy'));
+  const frAddRow = el('div', 'hud-row', null, frBody);
+  const frAddIn = el('input', 'hud-input small', null, frAddRow);
+  frAddIn.type = 'text'; frAddIn.maxLength = 12; frAddIn.placeholder = 'FRIEND CODE'; frAddIn.autocomplete = 'off'; frAddIn.spellcheck = false;
+  frAddIn.setAttribute('aria-label', 'Friend code');
+  const frAddBtn = el('button', 'hud-btn main', 'Add', frAddRow);
+  const frMsg = el('div', 'hud-meta hud-frmsg', '', frBody);
+  const frReqH = el('h3', 'hidden', 'Requests', frBody);
+  const frReq = el('div', 'hud-frlist', null, frBody);
+  const frListH = el('h3', '', 'Your friends', frBody);
+  const frList = el('div', 'hud-frlist', null, frBody);
+  const frOut = el('div', 'hud-meta', '', frBody);
+  const frKey = el('details', 'hud-frkey', null, frP);
+  el('summary', '', 'Account key (play on another device)', frKey);
+  el('div', 'hud-meta', 'This key IS your account. Keep it secret. Paste it on another device to log in there.', frKey);
+  const frKeyRow = el('div', 'hud-row', null, frKey);
+  let accKey = '';
+  frKeyRow.append(copyButton(() => accKey, 'Copy my key'));
+  const frKeyIn = el('input', 'hud-input small hud-keyin', null, frKeyRow);
+  frKeyIn.type = 'password'; frKeyIn.placeholder = 'Paste a key'; frKeyIn.autocomplete = 'off'; frKeyIn.setAttribute('aria-label', 'Account key');
+  const frKeyBtn = el('button', 'hud-btn small', 'Use key', frKeyRow);
+  const frKeyMsg = el('div', 'hud-meta', '', frKey);
+  const frBack = el('button', 'hud-btn', 'Back', frP);
+  for (const i of [frAddIn, frKeyIn]) { i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') (i === frAddIn ? frAddBtn : frKeyBtn).click(); }); i.addEventListener('keyup', typing); }
+  frAddIn.addEventListener('input', () => { const c = cleanCode(frAddIn.value); if (frAddIn.value !== c) frAddIn.value = c; });
+  frAddBtn.onclick = async () => {
+    const c = cleanCode(frAddIn.value); if (!/[A-Z0-9]/.test(c)) { frAddIn.focus(); return; }
+    frAddBtn.disabled = true; frMsg.textContent = '…';
+    const r = (opts.onFriendAdd ? await opts.onFriendAdd(c) : null) || {};
+    frAddBtn.disabled = false;
+    frMsg.textContent = r.ok ? (r.accepted ? 'You and ' + r.name + ' are now friends!' : 'Request sent to ' + r.name + '.') : (r.errText || 'That did not work.');
+    if (r.ok) frAddIn.value = '';
+  };
+  frMake.onclick = async () => {
+    frMake.disabled = true;
+    const r = (opts.onCreateAccount ? await opts.onCreateAccount(curName()) : null) || {};
+    frMake.disabled = false;
+    if (!r.ok) { api.showStart(); api.nameError(r.errText || 'Pick a name first.'); }
+  };
+  frKeyBtn.onclick = async () => {
+    const k = frKeyIn.value.trim(); if (!k) return;
+    const r = (opts.onRestoreKey ? await opts.onRestoreKey(k) : null) || {};
+    frKeyMsg.textContent = r.ok ? 'Logged in. Welcome back!' : (r.errText || 'That key does not work.');
+    if (r.ok) frKeyIn.value = '';
+  };
+  let frFrom = 'start';
+  const closeFr = () => { if (sFr.classList.contains('hidden')) return; sFr.classList.add('hidden'); (screens[frFrom] || screens.start).classList.remove('hidden'); };
+  frBack.onclick = closeFr;
+
+  // ================= leaderboard (6 Dec) =================
+  const sTop = screens.top = el('div', 'hud-screen hidden', null, root);
+  const topP = el('div', 'hud-panel hud-toppanel', null, sTop);
+  el('h2', '', 'Leaderboard', topP);
+  const topTiers = el('div', 'hud-tiers', null, topP);
+  TIERS.forEach((t) => { const d = el('span', '', null, topTiers); const i = el('i', 'tier', '', d); i.style.background = t.color; d.append(t.name + ' ' + t.min + '+'); });
+  const topTable = el('table', 'hud-board hud-topboard', null, topP);
+  const topMe = el('div', 'hud-meta', '', topP);
+  el('div', 'hud-meta', 'Points only count in public matches. Win +25 (+5 if you win in your start race), lose -10, +1 per player you take down (max 5, bots do not count), leaving early -15.', topP);
+  const topBack = el('button', 'hud-btn', 'Back', topP);
+  topBack.onclick = () => { sTop.classList.add('hidden'); screens.start.classList.remove('hidden'); };
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!sFr.classList.contains('hidden')) { e.stopPropagation(); closeFr(); }
+    else if (!sTop.classList.contains('hidden')) { e.stopPropagation(); topBack.click(); }
+  }, true);
+
+  // ================= invite toasts (6 Dec): on the start screen and in the lobby =================
+  const toasts = el('div', 'hud-toasts', null, root);
+  let accState = null, toastKey = '';
+  const tierDot = (t, parent) => { const i = el('i', 'tier', '', parent); const T = TIERS[t] || null; if (T) { i.style.background = T.color; i.title = T.name; } else i.classList.add('none'); return i; };
+  const STATUS = { match: 'In a match', lobby: 'In the lobby', menu: 'In the menu', offline: 'Offline' };
+  function friendRow(f, parent, withInvite) {
+    const r = el('div', 'hud-frrow st-' + f.status, null, parent);
+    el('i', 'dot', '', r);
+    tierDot(f.tier, r);
+    el('b', '', f.name, r);
+    el('span', 'st', STATUS[f.status] || '', r);
+    if (withInvite && (f.status === 'menu' || f.status === 'lobby')) {
+      const b = el('button', 'hud-btn small', 'Invite', r);
+      b.onclick = () => { cb('onInviteFriend', f.id); b.textContent = 'Invited!'; b.disabled = true; };
+    }
+    return r;
+  }
+  function renderToasts() {
+    const inv = (accState && accState.invites) || [];
+    const key = inv.map((i) => i.from + ':' + i.code).join(',') + (screens.game.classList.contains('hidden') ? '' : 'g');
+    if (key === toastKey) return;
+    toastKey = key; toasts.textContent = '';
+    if (!screens.game.classList.contains('hidden')) return;   // never over a running match
+    for (const i of inv) {
+      const t = el('div', 'hud-toast hud-glass', null, toasts);
+      const tx = el('span', '', null, t); el('b', '', i.name, tx); tx.append(' invites you to room ' + i.code);
+      const j = el('button', 'hud-btn small primary', 'Join', t);
+      j.onclick = () => { cb('onDismissInvite', i); cb('onJoinInvite', i); };
+      const x = el('button', 'hud-btn small', '×', t); x.title = 'Ignore';
+      x.onclick = () => cb('onDismissInvite', i);
+    }
+  }
+
+  function copyButton(getText, label = 'Copy') {
+    const b = el('button', 'hud-btn small', label);
     b.onclick = async () => {
       const t = getText(); if (!t) return;
       let ok = false;
       try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {
         try { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e2) { /* ignore */ }
       }
-      b.textContent = ok ? 'Gekopieerd!' : 'Kopieer zelf';
-      setTimeout(() => { b.textContent = 'Kopieer'; }, 1500);
+      b.textContent = ok ? 'Copied!' : 'Copy it yourself';
+      setTimeout(() => { b.textContent = label; }, 1500);
     };
     return b;
   }
 
   // ================= lobby =================
-  const sLobby = screens.lobby = el('div', 'hud-screen hidden', null, root);
-  el('h1', 'hud-title', 'Zoeken naar spelers\u2026', sLobby);
-  el('div', 'hud-spin', null, sLobby);
-  const lobbyCount = el('div', 'hud-big', '', sLobby);
-  const lobbyInfo = el('div', 'hud-meta', '', sLobby);
-  const lobbyCodeBox = el('div', 'hud-codebox hidden', null, sLobby);
-  el('div', 'hud-meta', 'Kamercode: deel deze code met je vrienden', lobbyCodeBox);
+  const sLobby = screens.lobby = el('div', 'hud-screen hud-lobbyscreen hidden', null, root);
+  const lCard = el('div', 'hud-lobbycard hud-glass', null, sLobby);
+  el('h1', 'hud-title', 'Finding players\u2026', lCard);
+  const RING_C = 2 * Math.PI * 44;
+  const ringWrap = el('div', 'hud-ring', null, lCard);
+  ringWrap.innerHTML = '<svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" stroke-dasharray="' + RING_C.toFixed(1) + '" stroke-dashoffset="0"/></svg>';
+  const ringFg = ringWrap.querySelector('.fg');
+  const ringNum = el('b', '', '', ringWrap);
+  let ringTotal = 0;
+  const lobbyCount = el('div', 'hud-big', '', lCard);
+  const lobbyInfo = el('div', 'hud-meta', '', lCard);
+  const lobbyNames = el('div', 'hud-names', null, lCard);
+  const lobbyCodeBox = el('div', 'hud-codebox hud-lobbycode hidden', null, lCard);
+  el('div', 'hud-meta', 'Room code: share it with your friends', lobbyCodeBox);
   const lobbyCode = el('div', 'hud-code', '', lobbyCodeBox);
-  lobbyCodeBox.append(copyButton(() => lobbyCode.textContent));
-  const lobbyNames = el('div', 'hud-names', null, sLobby);
-  const lobbyPeace = el('div', 'hud-sub', '', sLobby);
+  const lobbyCodeBtns = el('div', 'hud-row', null, lobbyCodeBox);
+  lobbyCodeBtns.append(copyButton(() => shareUrl(lobbyCode.textContent), 'Copy link'), copyButton(() => lobbyCode.textContent, 'Copy code'));
+  const lobbyInv = el('div', 'hud-lobbyinv hidden', null, lCard);
+  el('div', 'hud-meta', 'Invite a friend', lobbyInv);
+  const lobbyInvList = el('div', 'hud-frlist', null, lobbyInv);
+  let lobbyRoom = null;
+  const lobbyPeace = el('div', 'hud-sub', '', lCard);
   // UX fase 1: while you wait, the five races and their weapons (you get one at the start)
   const lobbyRaces = el('div', 'hud-races', null, sLobby);
-  el('div', 'hud-meta', 'Je krijgt een ras bij de start. Wie neergaat, wordt een kloon van het ras dat hem raakte.', lobbyRaces);
+  el('div', 'hud-meta', 'You get a race at the start. Whoever goes down becomes a clone of the race that hit them.', lobbyRaces);
   for (let t = 0; t < nTeams; t++) {
     const r = el('div', 'hud-race-row', null, lobbyRaces);
     const n = el('b', '', names[t], r); n.style.color = colors[t];
@@ -174,7 +353,7 @@ export function createHud(container, opts = {}) {
     el('span', 'd', RACE_INFO[t] || '', r);
   }
   // blok C (QA): there was no way out of the lobby except reloading
-  const lobbyBack = el('button', 'hud-btn small', 'Terug', sLobby);
+  const lobbyBack = el('button', 'hud-btn small', 'Back', lCard);
   lobbyBack.onclick = () => cb('onLeave');
   let lobbyKey = '';
 
@@ -204,7 +383,7 @@ export function createHud(container, opts = {}) {
   const netEl = el('div', 'hud-net', '', game);
   const countEl = el('div', 'hud-count hidden', '', game);
   const infect = el('div', 'hud-infect hidden', null, game);
-  const infA = el('div', 'a', 'Je bent een cocon', infect);
+  const infA = el('div', 'a', 'You are a cocoon', infect);
   const infB = el('div', 'b', '', infect);
   const infBar = el('div', 'hud-infbar', null, infect);
   const infFill = el('div', 'hud-infbar-fill', null, infBar);
@@ -235,7 +414,7 @@ export function createHud(container, opts = {}) {
   const tutTitle = el('div', 'hud-tut-title', '', tut);
   const tutText = el('div', 'hud-tut-text', '', tut);
   const tutRow = el('div', 'hud-tut-row', null, tut);
-  const tutNext = el('button', 'hud-btn small', 'Volgende', tutRow);
+  const tutNext = el('button', 'hud-btn small', 'Next', tutRow);
   const tutStop = el('button', 'hud-btn small ghost', 'Niet meer tonen', tutRow);
   let tutI = -1, tutArmed = false, tutTimer = 0;
 
@@ -248,7 +427,7 @@ export function createHud(container, opts = {}) {
   const hm = el('div', 'hud-hitm hidden', null, game);
   for (const c of ['a', 'b', 'c', 'd']) el('i', c, null, hm);
   const kx = el('div', 'hud-killx hidden', '\u2715', game);
-  const lockHint = el('div', 'hud-lockhint hidden', 'Klik om te richten (Esc = muis vrij)', game);
+  const lockHint = el('div', 'hud-lockhint hidden', 'Click to aim (Esc = free mouse)', game);
 
   // radar strip (below the team bar)
   const radarEl = el('div', 'hud-radar hidden', null, top);
@@ -257,7 +436,14 @@ export function createHud(container, opts = {}) {
   const objTxt = el('span', 'hud-obj-txt', '', objEl);
   const objBar = el('div', 'hud-obj-bar', null, objEl);
   const objFill = el('div', 'hud-obj-fill', null, objBar);
-  const goalEl = el('div', 'hud-goal hidden', '', top);        // UX fase 3: what your team needs now
+  const goalEl = el('div', 'hud-goal hidden', '', top);
+  // practice (lobby warm-up): bar with the queue status instead of the match timer
+  const pracEl = el('div', 'hud-practice hidden', null, game);
+  const pracRing = el('i', 'hud-pring', '', pracEl);
+  const pracA = el('b', '', 'PRACTICE', pracEl);
+  const pracB = el('span', '', '', pracEl);
+  let pracTotal = 0;
+  let practice = false;        // UX fase 3: what your team needs now
   el('div', 'hud-radar-mid', null, radarEl);
   const rNodes = [];
   const edgeL = el('div', 'hud-radar-edge l hidden', '\u25C0', radarEl);
@@ -266,23 +452,24 @@ export function createHud(container, opts = {}) {
   let rLast = '';
 
   // ================= end =================
-  const sEnd = screens.end = el('div', 'hud-screen hidden', null, root);
+  const sEnd = screens.end = el('div', 'hud-screen hud-endscreen hidden', null, root);
   const endTitle = el('h1', 'hud-title', '', sEnd);
   const endReason = el('div', 'hud-sub', '', sEnd);
   const endBar = el('div', 'hud-endbar', null, sEnd);
   const endStats = el('div', 'hud-stats', null, sEnd);
+  const endRank = el('div', 'hud-rankbox hidden', null, sEnd);   // 6 Dec: points of this match
   const endTitleMe = el('div', 'hud-endme', '', sEnd);          // UX fase 4: your title + highlights
   const endHigh = el('div', 'hud-high', null, sEnd);
   const endBoard = el('table', 'hud-board', null, sEnd);
   const endNext = el('div', 'hud-meta', '', sEnd);
   const endRoom = el('div', 'hud-meta', '', sEnd);
-  const leaveBtn = el('button', 'hud-btn main', 'Terug naar menu', sEnd);
+  const leaveBtn = el('button', 'hud-btn main', 'Back to menu', sEnd);
   leaveBtn.onclick = () => cb('onLeave');
 
   // ================= settings =================
   const sSet = screens.settings = el('div', 'hud-screen hidden', null, root);
   const panel = el('div', 'hud-panel', null, sSet);
-  el('h2', '', 'Instellingen', panel);
+  el('h2', '', 'Settings', panel);
   const fields = {};
   function field(label, key, input, fmt) {
     const f = el('label', 'hud-field', null, panel); el('span', '', label, f);
@@ -302,27 +489,27 @@ export function createHud(container, opts = {}) {
     fields[key] = { input, out, fmt };
   }
   const rng = (min, max, step) => { const i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = step; return i; };
-  field('Muisgevoeligheid', 'sensitivity', rng(0.2, 3, 0.05), (v) => v.toFixed(2) + 'x');
+  field('Mouse sensitivity', 'sensitivity', rng(0.2, 3, 0.05), (v) => v.toFixed(2) + 'x');
   const invIn = document.createElement('input'); invIn.type = 'checkbox';
-  field('Y omkeren', 'invertY', invIn);
+  field('Invert Y', 'invertY', invIn);
   field('Volume', 'volume', rng(0, 1, 0.05), (v) => Math.round(v * 100) + '%');
   const muteIn = document.createElement('input'); muteIn.type = 'checkbox';
-  field('Geluid uit (mute)', 'muted', muteIn);
+  field('Mute sound', 'muted', muteIn);
   // blok C: Auto lowers the render scale (and effects) itself when the first ~10 s of a match run below ~45 fps
   const qSel = document.createElement('select'); qSel.dataset.str = '1';
-  for (const [v, t] of [['auto', 'Auto'], ['high', 'Hoog'], ['low', 'Laag']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; qSel.appendChild(o); }
-  field('Kwaliteit', 'quality', qSel);
+  for (const [v, t] of [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; qSel.appendChild(o); }
+  field('Quality', 'quality', qSel);
   const qInfo = el('div', 'hud-meta hud-qinfo', '', panel);
-  field('Render-schaal', 'renderScale', rng(0.5, 1.5, 0.05), (v) => v.toFixed(2) + 'x');
+  field('Render scale', 'renderScale', rng(0.5, 1.5, 0.05), (v) => v.toFixed(2) + 'x');
   // 'Schaduwen' removed: the toon renderer has no real-time shadows, so the toggle did nothing (lead, 5 Dec).
   const fpsSel = document.createElement('select');
-  for (const [v, t] of [[0, 'Uit'], [60, '60'], [144, '144']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; fpsSel.appendChild(o); }
+  for (const [v, t] of [[0, 'Off'], [60, '60'], [144, '144']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; fpsSel.appendChild(o); }
   field('FPS-limiet', 'fpsCap', fpsSel);
-  el('div', 'hud-meta', 'Tip: F3 toont ping en fps in het spel.', panel);
-  el('h3', '', 'Toetsen (alleen lezen)', panel);
+  el('div', 'hud-meta', 'Tip: F3 shows ping and fps in game.', panel);
+  el('h3', '', 'Controls (read only)', panel);
   const k2 = el('div', 'hud-keys', null, panel);
   for (const [k, v] of KEYS.slice(0, 7)) { el('b', '', k, k2); el('span', '', v, k2); }
-  const back = el('button', 'hud-btn', 'Terug', panel);
+  const back = el('button', 'hud-btn', 'Back', panel);
   const closeSettings = () => { if (sSet.classList.contains('hidden')) return; sSet.classList.add('hidden'); if (overlayBack) screens[overlayBack].classList.remove('hidden'); };
   back.onclick = closeSettings;
   sSet.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') closeSettings(); });
@@ -376,9 +563,9 @@ export function createHud(container, opts = {}) {
     if (i >= TUTORIAL.length) { tutEnd(true); return; }
     tutI = i;
     const [t, txt, , secs] = TUTORIAL[i];
-    tutStep.textContent = 'Uitleg ' + (i + 1) + '/' + TUTORIAL.length;
+    tutStep.textContent = 'How to play ' + (i + 1) + '/' + TUTORIAL.length;
     tutTitle.textContent = t; tutText.textContent = txt;
-    tutNext.textContent = i === TUTORIAL.length - 1 ? 'Klaar' : 'Volgende';
+    tutNext.textContent = i === TUTORIAL.length - 1 ? 'Done' : 'Next';
     tut.classList.remove('hidden'); tut.classList.remove('in'); void tut.offsetWidth; tut.classList.add('in');
     tutTimer = setTimeout(() => tutShow(i + 1), secs * 1000);
   }
@@ -399,29 +586,126 @@ export function createHud(container, opts = {}) {
 
   const api = {
     showStart({ lastName, lastRoom } = {}) {
-      hideAll(); screens.start.classList.remove('hidden');
+      hideAll(); screens.start.classList.remove('hidden'); ringTotal = 0;
       if (tutI >= 0 || tutArmed) tutEnd(false);
       if (lastName != null && lastName !== '') nameIn.value = String(lastName).slice(0, config.lobby.nameMaxLength);
       if (lastRoom != null && lastRoom !== '') roomIn.value = cleanCode(lastRoom);
+      // invited by a share link (?room=CODE): prefill and point at Join
+      let inv = ''; try { inv = cleanCode(new URLSearchParams(location.search).get('room') || ''); } catch (e) { /* ignore */ }
+      if (inv) { roomIn.value = inv; invite.textContent = 'You were invited to room ' + inv + '. Click Join!'; invite.classList.remove('hidden'); joinBtn.classList.add('primary'); }
       setTimeout(() => nameIn.focus(), 0);
+      renderToasts();
     },
-    showLobby({ humans = 1, max = config.maxPlayers, secondsLeft = 0, roomCode, names: nm } = {}) {
+    showHelp() { hideAll(); sHelp.classList.remove('hidden'); setTimeout(() => hBack.focus(), 0); },
+    /** Account state from js/account.js: {me, friends, incoming, outgoing, invites, online} (+ key). */
+    setAccount(st, key) {
+      accState = st || null; if (key !== undefined) accKey = key || '';
+      const me = st && st.me;
+      prof.classList.toggle('hidden', !me);
+      if (me) {
+        const T = TIERS[me.tier] || TIERS[0];
+        profTier.style.background = T.color;
+        profTxt.textContent = '';
+        el('b', '', me.name, profTxt);
+        profTxt.append(' • ' + T.name + ' ' + me.points + ' pts • ' + me.wins + 'W ' + me.losses + 'L');
+        if (document.activeElement !== nameIn && !nameIn.value.trim()) nameIn.value = me.name;
+      }
+      frNoAcc.classList.toggle('hidden', !!me); frBody.classList.toggle('hidden', !me);
+      frCode.textContent = me ? me.code : '';
+      const fr = (st && st.friends) || [], inc = (st && st.incoming) || [], out = (st && st.outgoing) || [];
+      fBadge.textContent = String(inc.length); fBadge.classList.toggle('hidden', !inc.length);
+      // requests
+      frReq.textContent = ''; frReqH.classList.toggle('hidden', !inc.length);
+      for (const q of inc) {
+        const r = el('div', 'hud-frrow', null, frReq); tierDot(q.tier, r); el('b', '', q.name, r); el('span', 'st', 'wants to be friends', r);
+        const y = el('button', 'hud-btn small primary', 'Accept', r); y.onclick = () => cb('onFriendRespond', q.id, true);
+        const n = el('button', 'hud-btn small', 'No', r); n.onclick = () => cb('onFriendRespond', q.id, false);
+      }
+      frList.textContent = '';
+      if (!fr.length) el('div', 'hud-meta', 'No friends yet. Send your code to a friend, or add theirs above.', frList);
+      for (const f of fr) {
+        const r = friendRow(f, frList, true);
+        const x = el('button', 'hud-btn small hud-x', '×', r); x.title = 'Remove friend';
+        x.onclick = () => { if (x.dataset.sure) cb('onFriendRemove', f.id); else { x.dataset.sure = '1'; x.textContent = 'Remove?'; } };
+      }
+      frListH.textContent = 'Your friends' + (fr.length ? ' (' + fr.filter((f) => f.status !== 'offline').length + ' online)' : '');
+      frOut.textContent = out.length ? 'Waiting for: ' + out.map((o) => o.name).join(', ') : '';
+      // landing: friends online (max 4)
+      const on = fr.filter((f) => f.status !== 'offline').slice(0, 4);
+      fOnline.textContent = ''; fOnline.classList.toggle('hidden', !on.length);
+      for (const f of on) friendRow(f, fOnline, true);
+      // lobby: invite list (only in a room with a code)
+      lobbyInvList.textContent = '';
+      const canInv = fr.filter((f) => f.status === 'menu');
+      lobbyInv.classList.toggle('hidden', !(lobbyRoom && canInv.length));
+      for (const f of canInv.slice(0, 4)) friendRow(f, lobbyInvList, true);
+      renderToasts();
+    },
+    nameError(text) { nameErr.textContent = text || ''; nameErr.classList.toggle('hidden', !text); if (text) { nameIn.focus(); nameIn.classList.remove('shake'); void nameIn.offsetWidth; nameIn.classList.add('shake'); } },
+    showFriends(from) {
+      frFrom = from || (screens.lobby.classList.contains('hidden') ? 'start' : 'lobby');
+      hideAll(); sFr.classList.remove('hidden'); frMsg.textContent = ''; frKeyMsg.textContent = '';
+      setTimeout(() => (accState && accState.me ? frAddIn : frMake).focus(), 0);
+    },
+    showTop(list = [], meId = null) {
+      hideAll(); sTop.classList.remove('hidden');
+      topTable.textContent = '';
+      const hd = el('tr', '', null, topTable);
+      for (const h of ['#', 'Name', 'Points', 'Wins', 'Matches']) el('th', '', h, hd);
+      if (!list.length) { const tr = el('tr', '', null, topTable); const td = el('td', '', 'No ranked matches yet. Be the first!', tr); td.colSpan = 5; }
+      for (const r of list) {
+        const tr = el('tr', r.id === meId ? 'me' : '', null, topTable);
+        el('td', '', String(r.rank), tr);
+        const n = el('td', 'nm', null, tr); tierDot(r.tier, n); n.append(r.name);
+        el('td', '', String(r.points), tr); el('td', '', String(r.wins), tr); el('td', '', String(r.matches), tr);
+      }
+      const me = accState && accState.me;
+      topMe.textContent = me ? 'You: ' + me.points + ' points (' + (TIERS[me.tier] || TIERS[0]).name + '), best ' + me.best + ', ' + me.kills + ' players taken down.' : 'Play a public match to get on the board.';
+      setTimeout(() => topBack.focus(), 0);
+    },
+    /** Ranked result {d, pts, tier, tn, up, win, hk, sr} from the server, shown on the end screen. */
+    showRank(k) {
+      if (!k) return;
+      endRank.textContent = ''; endRank.className = 'hud-rankbox' + (k.d >= 0 ? ' plus' : ' minus') + (k.up ? ' up' : '');
+      const T = TIERS[k.tier] || TIERS[0];
+      endRank.style.setProperty('--tc', T.color);
+      el('b', 'd', (k.d >= 0 ? '+' : '') + k.d, endRank);
+      const t = el('span', '', null, endRank); tierDot(k.tier, t); t.append(T.name + ' • ' + k.pts + ' points');
+      const parts = [k.win ? 'win ' + (k.sr ? '+30' : '+25') : 'loss -10'];
+      if (k.hk) parts.push(k.hk + ' takedown' + (k.hk > 1 ? 's' : '') + ' +' + k.hk);
+      el('span', 'why', parts.join(', '), endRank);
+      if (k.up) el('i', 'upi', 'Rank up! You reached ' + T.name, endRank);
+    },
+    /** UI redesign: portraits of the five races (data URLs, rendered by the view). */
+    setRacePortraits(urls) {
+      (urls || []).forEach((u, t) => { const p = racePics[t]; if (!p || !u) return; p.style.backgroundImage = 'url(' + u + ')'; p.classList.add('has'); });
+    },
+    showLobby({ humans = 1, max = config.maxPlayers, secondsLeft = 0, roomCode, names: nm, tiers } = {}) {
+      const wasHidden = screens.lobby.classList.contains('hidden');
       hideAll(); screens.lobby.classList.remove('hidden');
+      if (lobbyRoom !== (roomCode || null)) { lobbyRoom = roomCode || null; if (accState) api.setAccount(accState); }
+      if (wasHidden) { toastKey = '?'; renderToasts(); }
       const bots = Math.max(0, max - humans);
-      lobbyCount.textContent = humans + ' / ' + max + (humans === 1 ? ' mens' : ' mensen');
+      lobbyCount.textContent = humans + ' / ' + max + (humans === 1 ? ' human' : ' humans');
       const s = Math.max(0, Math.ceil(secondsLeft));
-      lobbyInfo.textContent = humans + (humans === 1 ? ' mens' : ' mensen') + ' + ' + bots + (bots === 1 ? ' bot' : ' bots') + ' \u2022 start over ' + s + ' s';
+      lobbyInfo.textContent = humans + (humans === 1 ? ' human' : ' humans') + ' + ' + bots + (bots === 1 ? ' bot' : ' bots') + ' \u2022 starts in ' + s + ' s';
+      if (secondsLeft > ringTotal) ringTotal = secondsLeft;
+      ringNum.textContent = String(s);
+      ringFg.setAttribute('stroke-dashoffset', (RING_C * (1 - (ringTotal > 0 ? Math.max(0, secondsLeft) / ringTotal : 0))).toFixed(1));
       lobbyCodeBox.classList.toggle('hidden', !roomCode);
       if (roomCode) lobbyCode.textContent = roomCode;
-      const key = Array.isArray(nm) ? nm.join('\u0001') : '';
+      const key = Array.isArray(nm) ? nm.join('\u0001') + '|' + (tiers || []).join(',') : '';
       if (key !== lobbyKey) {
         lobbyKey = key; lobbyNames.textContent = '';
-        if (Array.isArray(nm)) for (const n of nm) el('span', 'hud-chip', String(n), lobbyNames);
+        if (Array.isArray(nm)) nm.forEach((n, i) => { const c = el('span', 'hud-chip', null, lobbyNames); const t = tiers && tiers[i]; if (t >= 0) tierDot(t, c); c.append(String(n)); });
       }
       if (!lobbyPeace.textContent) lobbyPeace.textContent = PEACE_LINES[Math.floor(Math.random() * PEACE_LINES.length)];
     },
-    showGame({ myId, roster = [], matchLength: ml } = {}) {
+    showGame({ myId, roster = [], matchLength: ml, practice: pr = false } = {}) {
       hideAll(); game.classList.remove('hidden');
+      toastKey = '?'; renderToasts();   // invites never cover a running match
+      practice = !!pr; pracTotal = 0; pracRing.textContent = ''; pracEl.classList.toggle('hidden', !practice); game.classList.toggle('practice', practice);
+      if (practice) pracB.textContent = 'Warm up while the match fills up';
       matchLength = +ml > 0 ? +ml : config.match.length;
       for (const d of dmgPool) { d.until = 0; d.node.classList.add('hidden'); }
       cache.infBar = -1; cache.infBy = '';
@@ -443,16 +727,16 @@ export function createHud(container, opts = {}) {
       let total = 0, alive = 0;
       for (let t = 0; t < nTeams; t++) { total += counts[t] | 0; if ((counts[t] | 0) > 0) alive++; }
       total = total || 1;
-      setText(colorsEl, 'colors', alive + '/' + nTeams + ' rassen over');
+      setText(colorsEl, 'colors', alive + '/' + nTeams + ' races left');
       const rem = matchLength - (snap.time || 0);
       const low = snap.phase === 'play' && rem <= 60;   // UX fase 3: red timer from the last minute (was 30 s)
-      if (snap.phase === 'play' && rem <= 60 && rem > 55 && !cache.lastMin) {
+      if (!practice && snap.phase === 'play' && rem <= 60 && rem > 55 && !cache.lastMin) {
         cache.lastMin = true;
-        banner('LAATSTE MINUUT!', '#ff5a4a');
+        banner('LAST MINUTE!', '#ff5a4a');
         game.classList.remove('lastmin'); void game.offsetWidth; game.classList.add('lastmin');
         cb('onUiSound', 'lastStand');
       }
-      setText(timerEl, 'timer', snap.phase === 'countdown' ? fmtTime(matchLength) : fmtTime(rem));
+      setText(timerEl, 'timer', practice ? 'PRACTICE' : snap.phase === 'countdown' ? fmtTime(matchLength) : fmtTime(rem));
       if (low !== cache.low) { cache.low = low; timerEl.classList.toggle('low', low); }
       if (mine) myTeam = mine[1];
       const myT = mine ? mine[1] : -1;
@@ -479,8 +763,14 @@ export function createHud(container, opts = {}) {
         cnt = String(Math.max(1, Math.ceil(left)));
       }
       if (cnt !== cache.count) {
-        cache.count = cnt; countEl.classList.toggle('hidden', !cnt); countEl.textContent = cnt;
-        if (cnt) { countEl.classList.remove('pop'); void countEl.offsetWidth; countEl.classList.add('pop'); cb('onUiSound', 'countdown'); }
+        const wasCount = !!cache.count;
+        cache.count = cnt;
+        countEl.style.setProperty('--cc', colors[myTeam] || '#fff');
+        if (cnt) { countEl.classList.remove('hidden', 'go'); countEl.textContent = cnt; countEl.classList.remove('pop'); void countEl.offsetWidth; countEl.classList.add('pop'); cb('onUiSound', 'countdown'); }
+        else if (wasCount && snap.phase === 'play') {   // UI redesign: GO! after 3-2-1
+          countEl.textContent = 'GO!'; countEl.classList.remove('hidden', 'pop', 'go'); void countEl.offsetWidth; countEl.classList.add('go');
+          clearTimeout(countEl._t); countEl._t = setTimeout(() => { if (!cache.count) countEl.classList.add('hidden'); }, 800);
+        } else countEl.classList.add('hidden');
       }
       // me
       if (mine) {
@@ -499,7 +789,7 @@ export function createHud(container, opts = {}) {
           // blok C: "Je bent een cocon — je team kan je redden (5 s)" with a draining bar
           const cd = config.infection.countdown || 5, left = Math.max(0, Math.min(cd, +mine[10] || 0));
           const t = String(Math.ceil(left));
-          if (t !== cache.inf) { cache.inf = t; infB.textContent = 'Je team kan je redden (' + t + ' s)'; }
+          if (t !== cache.inf) { cache.inf = t; infB.textContent = 'Your team can rescue you (' + t + ' s)'; }
           const w = Math.round(left / cd * 1000) / 10;
           if (w !== cache.infBar) { cache.infBar = w; infFill.style.width = w + '%'; }
         }
@@ -514,7 +804,7 @@ export function createHud(container, opts = {}) {
       if (ev.type === 'ko' && ev.by === myId && ev.target !== myId) {
         // blok C: KO marker (bigger, gold) + banner; the 'hit' of the same tick came first and is overridden here
         hm.classList.remove('cocoon'); hm.classList.add('ko'); retrigger(hm, 'pop');
-        banner('Je hebt ' + nm(ev.target) + ' gecocond!', col(ev.target), true);
+        banner('You cocooned ' + nm(ev.target) + '!', col(ev.target), true);
       }
       if (ev.type === 'ko' && ev.target === myId) {
         infBy.textContent = ev.by != null && ev.by !== myId ? 'Gecocond door ' + nm(ev.by) : '';
@@ -527,11 +817,11 @@ export function createHud(container, opts = {}) {
       } else if (ev.type === 'objDestroyed' && ev.by === myId) {
         retrigger(kx, 'pop');
       } else if (ev.type === 'ko') {
-        feedAdd([[nm(ev.by), col(ev.by)], [' schiet ', null], [nm(ev.target), col(ev.target)], [' neer', null]]);
+        feedAdd([[nm(ev.by), col(ev.by)], [' downs ', null], [nm(ev.target), col(ev.target)]]);
       } else if (ev.type === 'converted') {
         const c = colors[ev.to];
         teamOf.set(ev.target, ev.to);
-        feedAdd([[nm(ev.target), c], [' is nu ' + names[ev.to], c]]);
+        feedAdd([[nm(ev.target), c], [' is now ' + names[ev.to], c]]);
         if (ev.target === myId) api.raceCard(ev.to, true);
         else if (ev.by === myId) banner('SPLIT!', c);
       } else if (ev.type === 'lastStand') {
@@ -544,36 +834,36 @@ export function createHud(container, opts = {}) {
         }
       } else if (ev.type === 'beacon') {
         const c = colors[ev.team] || '#fff';
-        feedAdd([[names[ev.team], c], [' veroveren de toren!', c]]);
-        banner(ev.team === myTeam ? 'Toren veroverd! +' + Math.round((config.beacon.damageBonus || 0) * 100) + '% schade' : names[ev.team] + ' hebben de toren', c, true);
+        feedAdd([[names[ev.team], c], [' capture the tower!', c]]);
+        banner(ev.team === myTeam ? 'Tower captured! +' + Math.round((config.beacon.damageBonus || 0) * 100) + '% damage' : names[ev.team] + ' hold the tower', c, true);
       } else if (ev.type === 'pickup') {
         if (ev.id === myId) banner(ev.what === 'shield' ? 'SCHILD!' : ev.what === 'rapid' ? 'SNELVUUR!' : '+' + (config.pickups.heal || 0) + ' HP', ev.what === 'shield' ? '#5ab8ff' : ev.what === 'rapid' ? '#ffb43a' : '#5fe07a', true);
       } else if (ev.type === 'rescued') {
-        if (ev.by == null) feedAdd([[nm(ev.target), col(ev.target)], [' staat weer op', null]]);
-        else feedAdd([[nm(ev.by), col(ev.by)], [' redt ', null], [nm(ev.target), col(ev.target)]]);
-        if (ev.target === myId) banner('Gered!', '#b6ff7a');
-        else if (ev.by === myId) banner('Gered! +1', '#b6ff7a', true);
+        if (ev.by == null) feedAdd([[nm(ev.target), col(ev.target)], [' is back up', null]]);
+        else feedAdd([[nm(ev.by), col(ev.by)], [' rescues ', null], [nm(ev.target), col(ev.target)]]);
+        if (ev.target === myId) banner('Rescued!', '#b6ff7a');
+        else if (ev.by === myId) banner('Rescue! +1', '#b6ff7a', true);
       }
     },
     showEnd({ winner, winners, reason, teamCounts = [], me: m = {}, nextInSeconds, scoreboard } = {}) {
       hideAll(); screens.end.classList.remove('hidden');
       if (tutI >= 0) tutEnd(false);   // interrupted: it comes back next match
       const ws = winners && winners.length ? winners : (winner != null && winner >= 0 ? [winner] : []);
-      endTitle.textContent = ws.length === 0 ? 'Gelijkspel' : ws.length > 1 ? ws.map((t) => names[t]).join(' & ') + ' winnen!' : names[ws[0]] + ' winnen!';
+      endTitle.textContent = ws.length === 0 ? 'Draw' : ws.length > 1 ? ws.map((t) => names[t]).join(' & ') + ' win!' : names[ws[0]] + ' win!';
       endTitle.style.cssText = '';
       if (ws.length === 1) { endTitle.style.background = 'none'; endTitle.style.webkitTextFillColor = colors[ws[0]]; endTitle.style.color = colors[ws[0]]; endTitle.style.filter = 'drop-shadow(0 0 .25em ' + colors[ws[0]] + '88) drop-shadow(0 4px 10px #000a)'; }
-      endReason.textContent = ({ oneColour: 'Hele planeet \u00e9\u00e9n kleur!', time: 'Tijd op: grootste ras wint' })[reason] || (reason || '');
+      endReason.textContent = ({ oneColour: 'The whole planet is one colour!', time: 'Time up: biggest race wins' })[reason] || (reason || '');
       endBar.textContent = '';
       const tot = teamCounts.reduce((a, b) => a + b, 0) || 1;
       teamCounts.forEach((c, t) => { if (!c) return; const d = el('div', '', names[t] + ' ' + c, endBar); d.style.background = colors[t]; d.style.width = (c / tot * 100) + '%'; });
       endStats.textContent = '';
-      for (const [k, label] of [['kills', 'Kills'], ['infections', 'Infecties'], ['rescues', 'Reddingen']]) {
+      for (const [k, label] of [['kills', 'Kills'], ['infections', 'Infections'], ['rescues', 'Rescues']]) {
         const d = el('div', '', label, endStats); const b = el('b', '', String(m[k] | 0)); d.prepend(b);
       }
       endBoard.textContent = '';
       if (Array.isArray(scoreboard) && scoreboard.length) {
         const hd = el('tr', '', null, endBoard);
-        for (const h of ['#', 'Naam', 'Ras', 'Kills', 'Infecties', 'Reddingen']) el('th', '', h, hd);
+        for (const h of ['#', 'Name', 'Race', 'Kills', 'Infections', 'Rescues']) el('th', '', h, hd);
         let rows = scoreboard.slice(0, 5).map((r, i) => [r, i + 1]);
         if (!rows.some(([r]) => r.me)) { const i = scoreboard.findIndex((r) => r.me); if (i >= 5) rows.push([scoreboard[i], i + 1]); }
         for (const [r, rank] of rows) {
@@ -589,13 +879,17 @@ export function createHud(container, opts = {}) {
       for (const h of (m.highlights || [])) {
         const d = el('div', 'hud-hi' + (h.record ? ' rec' : ''), null, endHigh);
         el('b', '', h.value, d); el('span', '', h.label, d);
-        if (h.record) el('i', '', 'Nieuw record!', d);
+        if (h.record) el('i', '', 'New record!', d);
       }
-      endRoom.textContent = m.room ? 'Je blijft in kamer ' + m.room + ' met je vrienden: het volgende potje start vanzelf.' : 'Het volgende potje start vanzelf. Blijf hier staan of ga terug naar het menu.';
+      endRank.textContent = ''; endRank.className = 'hud-rankbox';
+      endRank.classList.toggle('hidden', !m.ranked && !m.room);
+      if (m.room) el('span', 'why', 'Private room: no points. Public matches count for your rank.', endRank);
+      else if (m.ranked) el('span', 'why', 'Counting points\u2026', endRank);
+      endRoom.textContent = m.room ? 'You stay in room ' + m.room + ' with your friends: the next match starts by itself.' : 'The next match starts by itself. Stay here or go back to the menu.';
       api.setEndCountdown(nextInSeconds);
       setTimeout(() => leaveBtn.focus(), 0);
     },
-    setEndCountdown(n) { endNext.textContent = n != null ? 'Volgende potje over ' + Math.max(0, Math.ceil(n)) + ' s' : ''; },
+    setEndCountdown(n) { endNext.textContent = n != null ? 'Next match in ' + Math.max(0, Math.ceil(n)) + ' s' : ''; },
     showSettings(current, from) {
       settings = { ...DEFAULT_SETTINGS, ...settings, ...(current || {}) };
       syncSettings();
@@ -635,8 +929,8 @@ export function createHud(container, opts = {}) {
       if (!b) { if (cache.obj !== '') { cache.obj = ''; objEl.classList.add('hidden'); } }
       else {
         const arrow = b.bearing == null ? '' : Math.abs(b.bearing) < 0.35 ? '▲' : b.bearing > 0 ? '▶' : '◀';
-        const own = b.owner >= 0 ? names[b.owner] + ' (+' + Math.round((config.beacon.damageBonus || 0) * 100) + '% schade)' : 'neutraal';
-        const txt = 'Toren: ' + own + '  ' + arrow + ' ' + Math.round(b.dist) + ' m';
+        const own = b.owner >= 0 ? names[b.owner] + ' (+' + Math.round((config.beacon.damageBonus || 0) * 100) + '% damage)' : 'neutral';
+        const txt = 'Tower: ' + own + '  ' + arrow + ' ' + Math.round(b.dist) + ' m';
         if (cache.obj !== txt) { cache.obj = txt; objTxt.textContent = txt; objEl.classList.remove('hidden'); objTxt.style.color = b.owner >= 0 ? colors[b.owner] : '#fff'; }
         const w = b.cap >= 0 ? Math.round(b.progress * 100) : 0;
         if (cache.objW !== w || cache.objC !== b.cap) { cache.objW = w; cache.objC = b.cap; objFill.style.width = w + '%'; objFill.style.background = b.cap >= 0 ? colors[b.cap] : 'transparent'; objBar.classList.toggle('hidden', !(w > 0)); }
@@ -709,10 +1003,10 @@ export function createHud(container, opts = {}) {
     /** UX fase 1: big race card (start of the match, or converted = you became this race). */
     raceCard(team, converted) {
       if (!gameOn || !(team >= 0)) return;
-      cardKick.textContent = converted ? 'Je bent nu' : 'Jij bent';
+      cardKick.textContent = converted ? 'You are now' : 'You are';
       cardName.textContent = names[team]; cardName.style.color = colors[team];
       cardWeapon.textContent = (config.weapons && config.weapons[team] && config.weapons[team].name) || '';
-      cardLine.textContent = (converted ? 'Nieuw wapen! ' : '') + (RACE_INFO[team] || '');
+      cardLine.textContent = (converted ? 'New weapon! ' : '') + (RACE_INFO[team] || '');
       card.style.setProperty('--c', colors[team]);
       clearTimeout(cardTimer);
       retrigger(card, 'in');
@@ -728,7 +1022,7 @@ export function createHud(container, opts = {}) {
     },
     /** UX fase 1: in the cocoon: distance of the nearest teammate (null = nobody close). */
     cocoonHelp(dist) {
-      const t = dist == null ? 'Geen teamgenoot in de buurt' : dist < 4 ? 'Een teamgenoot staat naast je!' : 'Dichtstbijzijnde teamgenoot: ' + Math.round(dist) + ' m';
+      const t = dist == null ? 'No teammate nearby' : dist < 4 ? 'A teammate is right next to you!' : 'Nearest teammate: ' + Math.round(dist) + ' m';
       if (infHelp.textContent !== t) infHelp.textContent = t;
     },
     /** UX fase 2: reload ring, frac 0 = ready .. 1 = just fired; null hides it (fast weapons). */
@@ -750,6 +1044,16 @@ export function createHud(container, opts = {}) {
       if (cache.goal === k) return; cache.goal = k;
       goalEl.classList.toggle('hidden', !text);
       if (text) { goalEl.textContent = text; goalEl.style.color = color || '#fff'; }
+    },
+    /** Practice world: queue status (humans, max, secondsLeft, roomCode, full). */
+    practiceInfo({ humans = 1, max = config.maxPlayers, secondsLeft = 0, roomCode, full } = {}) {
+      if (!practice) return;
+      const s = Math.max(0, Math.ceil(secondsLeft));
+      if (secondsLeft > pracTotal) pracTotal = secondsLeft;
+      pracRing.textContent = full ? '\u2026' : String(s);
+      pracRing.style.setProperty('--p', (pracTotal > 0 ? Math.max(0, secondsLeft) / pracTotal : 0).toFixed(3));
+      const t = (full ? 'Server busy: the match starts when a slot is free' : 'Match in ' + s + ' s') + '  •  ' + humans + '/' + max + (humans === 1 ? ' player' : ' players') + (roomCode ? '  •  room ' + roomCode : '') + '  •  targets do not shoot back';
+      if (pracB.textContent !== t) pracB.textContent = t;
     },
     /** UX fase 3: a big moment banner (streaks). */
     moment(text, color) { if (!gameOn) return; for (const b of [...banners.querySelectorAll('.hud-banner.small')]) b.remove(); banner(text, color); },   // the streak replaces the KO line

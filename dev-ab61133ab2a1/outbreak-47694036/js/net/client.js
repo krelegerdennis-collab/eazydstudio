@@ -203,6 +203,7 @@ export function createClient(opts = {}) {
       const hello = { t: 'h', v: PROTOCOL_VERSION, n: opts.name || 'Player' };
       if (token) hello.tok = token;
       if (opts.code) hello.code = String(opts.code);
+      if (opts.account) hello.acc = String(opts.account);   // account key (6 Dec): your name + ranked points
       transport.send(encodeText(hello));
       startPing();
     };
@@ -253,6 +254,7 @@ export function createClient(opts = {}) {
         break;
       }
       case 'x': cb('onError')(m); break;
+      case 'k': cb('onRank')(m); break;   // ranked result: {d delta, pts, tier, tn tierName, up, win, hk, sr}
       default: break;
     }
   }

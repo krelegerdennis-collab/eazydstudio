@@ -2,12 +2,13 @@
 // input (js/input.js) and HUD (js/hud.js). Written by Claude (AI), lead director, 5 Dec 2026.
 // No game rules here: the server is the authority, the client predicts only its own movement.
 import { CONFIG } from './config.js';
-import { beaconInfo } from './sim.js';
+import { beaconInfo, createMatch, objectsForWelcome, kindIndex } from './sim.js';
 import { createClient } from './net/client.js';
 import { serverUrl } from './net/endpoint.js';
 import { createView } from './render/view.js';
 import { createInput } from './input.js';
-import { createHud, PEACE_LINES, DEFAULT_SETTINGS, HINTS } from './hud.js';
+import { createHud, PEACE_LINES, DEFAULT_SETTINGS, HINTS, makeCode } from './hud.js';
+import { createAccount, apiBaseFrom, ERR_TEXT } from './account.js';
 import { get as getSetting, set as setSetting, remove as removeSetting } from './render/settings.js';
 import { createAudio } from './audio.js';
 import { createWeaponClient } from './render/weapon.js';
@@ -44,8 +45,18 @@ const hud = createHud(hudEl, {
   config: CONFIG,
   settings,
   onTutorialDone: () => setSetting('tutorialDone', true),
-  onPlay: (name, code) => { audio.unlock(); setSetting('name', name); join(name, code || undefined); },
-  onLeave: () => { if (net) { const n = net; net = null; n.close(); } inGame = false; hud.showStart({ lastName: getSetting('name', '') }); },
+  onPlay: (name, code) => { audio.unlock(); setSetting('name', name); playAs(name, code || undefined); },
+  // accounts (6 Dec): js/account.js talks to the server API; the HUD only shows and asks
+  onCreateAccount: async (name) => { const r = await acct.ensure(name); if (r.ok && !r.guest) { setSetting('name', acct.state.me.name); hud.showFriends('start'); return r; } return { errText: r.guest ? ERR_TEXT.offline : (ERR_TEXT[r.err] || r.err) }; },
+  onFriendAdd: async (code) => { const r = await acct.addFriend(code); return { ...r, errText: ERR_TEXT[r.err] || r.err }; },
+  onFriendRespond: (id, yes) => acct.respond(id, yes),
+  onFriendRemove: (id) => acct.remove(id),
+  onInviteFriend: (id) => inviteFriend(id),
+  onJoinInvite: (inv) => { audio.unlock(); playAs(getSetting('name', '') || 'Player', inv.code); },
+  onDismissInvite: (inv) => acct.dismissInvite(inv.from, inv.code),
+  onTop: () => acct.top().then((list) => hud.showTop(list, acct.state.me && acct.state.me.id)),
+  onRestoreKey: async (k) => { const r = await acct.restore(k); if (r.ok) setSetting('name', acct.state.me.name); return { ...r, errText: ERR_TEXT[r.err] || r.err }; },
+  onLeave: () => { if (net) { const n = net; net = null; n.close(); } inGame = false; lobbyCode = null; hud.showStart({ lastName: getSetting('name', '') }); },
   onUiSound: (n) => audio.play(n),
   onSettings: (changes, all) => {
     settings = { ...settings, ...all };
@@ -58,6 +69,44 @@ const hud = createHud(hudEl, {
   },
 });
 hud.showStart({ lastName: getSetting('name', '') });
+const acct = createAccount({ apiBase: apiBaseFrom(serverUrl()), onChange: (st) => hud.setAccount(st, acct.key) });
+acct.start();
+let lobbyCode = null;   // room code of the forming room we are in (for invites)
+/** PLAY / Join: make sure the account exists (and has this name), then connect. Offline API = play as guest. */
+async function playAs(name, code) {
+  let r = { ok: true };
+  try { r = await acct.ensure(name); } catch (e) { r = { ok: true }; }
+  if (r.err) { hud.nameError(ERR_TEXT[r.err] || r.err); return; }
+  const nm = (acct.state.me && acct.state.me.name) || name;
+  setSetting('name', nm);
+  join(nm, code);
+}
+/** Invite a friend: into our current private room, or into a fresh room we open right now. */
+function inviteFriend(id) {
+  const code = lobbyCode || makeCode();
+  acct.invite(id, code);
+  if (code !== lobbyCode) { audio.unlock(); playAs(getSetting('name', '') || 'Player', code); }
+}
+// UI redesign 6 Dec: living menu background = a client-side world (fixed seed) with wandering figures near the tower
+const MENU_SEED = 7;
+let menuOb = null, menuFocus = null;
+function enterMenu() {
+  if (!menuOb) {
+    try {
+      menuOb = objectsForWelcome(createMatch({ seed: MENU_SEED, players: [], config: CONFIG }));
+      const bk = kindIndex('beacon', CONFIG), b = menuOb.find((o) => o[5] === bk);
+      if (b) {   // the group stands ~9 m from the tower, so it shows in the background
+        const u = [b[0], b[1], b[2]], l = Math.hypot(...u), R = CONFIG.planet.radius;
+        const t = [-u[2] / l, 0, u[0] / l], tl = Math.hypot(...t) || 1;
+        menuFocus = u.map((x, i) => x / l * R + t[i] / tl * 9);
+      }
+    } catch (e) { console.warn('[menu] world', e); menuOb = []; }
+  }
+  view.setObjects(menuOb, MENU_SEED);
+  view.setMenu(true, menuFocus);
+}
+enterMenu();
+view.racePortraits().then((u) => hud.setRacePortraits(u)).catch((e) => console.warn('[menu] portraits', e));
 
 function applySettings(s) {
   if (s.renderScale != null || s.quality != null) applyQuality();
@@ -90,8 +139,8 @@ function applyQuality() {
 }
 function qualityInfo(fps) {
   const q = settings.quality || 'auto';
-  const sc = 'schaal ' + (view.renderScale).toFixed(2) + 'x, effecten ' + Math.round(AUTO_FX[quality.level] * 100) + '%';
-  hud.setQualityInfo(q === 'auto' ? 'Auto' + (fps != null ? ' (' + Math.round(fps) + ' fps gemeten)' : '') + ': ' + sc : sc);
+  const sc = 'scale ' + (view.renderScale).toFixed(2) + 'x, effects ' + Math.round(AUTO_FX[quality.level] * 100) + '%';
+  hud.setQualityInfo(q === 'auto' ? 'Auto' + (fps != null ? ' (' + Math.round(fps) + ' fps measured)' : '') + ': ' + sc : sc);
 }
 /** Called every frame while a match is on screen. */
 function qualityFrame(now) {
@@ -144,9 +193,16 @@ function join(name, roomCode) {
   if (net) net.close();
   const url = serverUrl(); // js/net/endpoint.js: ?server= > itch-build meta > itch/file default > same-origin
   const code = roomCode || new URLSearchParams(location.search).get('room') || undefined;
+  lobbyCode = null;
   const client = net = createClient({
-    url, name, code,
-    onLobby: (m) => { inGame = false; phase = 'lobby'; hud.showLobby({ humans: m.n, max: m.max, secondsLeft: m.cd, roomCode: m.code, names: m.names }); },
+    url, name, code, account: acct.key || undefined,
+    onRank: (k) => { hud.showRank(k); acct.refresh(); },
+    onLobby: (m) => {
+      lobbyCode = m.code || null;
+      // practice world (lobby warm-up): keep playing, show the queue status in the practice bar
+      if (net && net.inMatch && net.welcome && net.welcome.pr) { hud.practiceInfo({ humans: m.n, max: m.max, secondsLeft: m.cd, roomCode: m.code, full: m.st === 'server-full' }); return; }
+      inGame = false; phase = 'lobby'; hud.showLobby({ humans: m.n, max: m.max, secondsLeft: m.cd, roomCode: m.code, names: m.names, tiers: m.tiers });
+    },
     onWelcome: (w) => {
       myId = w.id;
       mstat = newStats(); currentRoom = code || null; playSince = 0;
@@ -155,7 +211,7 @@ function join(name, roomCode) {
       if (net.local && net.local.face) view.setCameraForward(net.local.face, 0);
       setRoster(w.ro);
       // blok C: match length from the server (welcome.cfg.matchLength), not the local CONFIG
-      hud.showGame({ myId, roster: [...roster.values()], matchLength: w.cfg && w.cfg.matchLength });
+      hud.showGame({ myId, roster: [...roster.values()], matchLength: w.cfg && w.cfg.matchLength, practice: !!w.pr });
       if (!getSetting('tutorialDone', false)) hud.armTutorial();
       inGame = true;
     },
@@ -322,6 +378,8 @@ view.loop((now) => {
   const target = net && inGame && phase === 'play' && net.local && net.local.alive !== false ? weapon.spread : 0;
   shownSpread += (target - shownSpread) * (1 - Math.exp(-dtMs / 40));
   hud.setSpread(shownSpread, view.CAM.fov);
+  const wantMenu = !inGame && (!net || phase !== 'ended');
+  if (wantMenu !== view.menuOn) { if (wantMenu) enterMenu(); else view.setMenu(false); }
   view.frame(now, myId, net && inGame ? net.local : null);
   // pointer lock only while playing; HUD feedback for the crosshair and the radar strip
   const playing = !!(net && inGame && phase === 'play');
@@ -426,10 +484,10 @@ function uxTick(f, bh, now) {
   const col = CONFIG.teamColors, nm = CONFIG.teamNames;
   let g = null, gc = '#fff';
   if (meInf) g = null;
-  else if (nearCocoon && nearCocoon.dist < 25) { g = 'Red je teamgenoot: schiet op de cocon ' + arrowOf(cocoonBearing) + ' ' + Math.round(nearCocoon.dist) + ' m'; gc = '#b6ff7a'; if (!hintsSeen.rescue && now - lastHintAt > 8000) showHint('rescue'); }
-  else if (mine > 0 && mine <= 2 && most > mine) { g = 'Jullie zijn nog met ' + mine + ': blijf bij elkaar en red elkaar'; gc = '#ffb43a'; }
-  else if (bh && bh.owner !== myTeam) { g = bh.owner >= 0 ? 'Pak de toren terug van de ' + nm[bh.owner] + ' ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m' : 'De toren is vrij: pak hem voor +10% schade ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m'; gc = bh.owner >= 0 ? col[bh.owner] : '#ffffff'; }
-  else if (bh && bh.owner === myTeam) { g = 'Jullie hebben de toren: schiet vijanden neer, ze worden ' + nm[myTeam]; gc = col[myTeam]; }
+  else if (nearCocoon && nearCocoon.dist < 25) { g = 'Rescue your teammate: shoot the cocoon ' + arrowOf(cocoonBearing) + ' ' + Math.round(nearCocoon.dist) + ' m'; gc = '#b6ff7a'; if (!hintsSeen.rescue && now - lastHintAt > 8000) showHint('rescue'); }
+  else if (mine > 0 && mine <= 2 && most > mine) { g = 'Only ' + mine + ' of you left: stick together and rescue each other'; gc = '#ffb43a'; }
+  else if (bh && bh.owner !== myTeam) { g = bh.owner >= 0 ? 'Take the tower back from the ' + nm[bh.owner] + ' ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m' : 'The tower is free: take it for +10% damage ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m'; gc = bh.owner >= 0 ? col[bh.owner] : '#ffffff'; }
+  else if (bh && bh.owner === myTeam) { g = 'You hold the tower: take enemies down, they become ' + nm[myTeam]; gc = col[myTeam]; }
   hud.goal(g, gc);
 }
 /** Events -> streaks + match stats. */
@@ -441,9 +499,9 @@ function uxEvent(ev, snap) {
     mstat.streak = now - mstat.lastKo < 12000 ? mstat.streak + 1 : 1;
     mstat.lastKo = now; mstat.best = Math.max(mstat.best, mstat.streak);
     const c = CONFIG.teamColors[net && net.local ? net.local.team : 0];
-    if (mstat.streak === 2) hud.moment('DUBBEL!', c);
-    else if (mstat.streak === 3) hud.moment('DRIEDUBBEL!', c);
-    else if (mstat.streak >= 4) hud.moment('ONSTUITBAAR! x' + mstat.streak, c);
+    if (mstat.streak === 2) hud.moment('DOUBLE!', c);
+    else if (mstat.streak === 3) hud.moment('TRIPLE!', c);
+    else if (mstat.streak >= 4) hud.moment('UNSTOPPABLE! x' + mstat.streak, c);
   }
   if (ev.type === 'hit' && ev.target === myId && ev.by != null && ev.by !== myId) {
     const r = rowOf(snap, ev.by); hud.hurt(r ? CONFIG.teamColors[r[1]] : null);
@@ -458,21 +516,21 @@ function endExtras(kills, rescues) {
   const rec = getSetting('records', {}) || {};
   const isRec = (k, v) => { const r = v > 0 && v > (rec[k] || 0); if (r) rec[k] = v; return r; };
   const all = [
-    { k: 'dmg', value: String(dmg), label: 'schade gedaan', n: dmg, record: isRec('dmg', dmg) },
-    { k: 'kills', value: String(kills), label: 'gecocond', n: kills, record: isRec('kills', kills) },
-    { k: 'rescues', value: String(rescues), label: 'gered', n: rescues, record: isRec('rescues', rescues) },
-    { k: 'best', value: String(s.best), label: 'beste reeks', n: s.best, record: isRec('best', s.best) },
+    { k: 'dmg', value: String(dmg), label: 'damage dealt', n: dmg, record: isRec('dmg', dmg) },
+    { k: 'kills', value: String(kills), label: 'cocooned', n: kills, record: isRec('kills', kills) },
+    { k: 'rescues', value: String(rescues), label: 'rescued', n: rescues, record: isRec('rescues', rescues) },
+    { k: 'best', value: String(s.best), label: 'best streak', n: s.best, record: isRec('best', s.best) },
     { k: 'pickups', value: String(s.pickups), label: 'power-ups', n: s.pickups, record: false },
-    { k: 'races', value: String(s.races + 1), label: s.races ? 'rassen gespeeld' : 'ras gespeeld', n: s.races, record: false },
+    { k: 'races', value: String(s.races + 1), label: s.races ? 'races played' : 'race played', n: s.races, record: false },
   ];
   setSetting('records', rec);
   const pick = [all[0], all[1]];
   const third = rescues > 0 ? all[2] : s.best >= 2 ? all[3] : s.pickups > 0 ? all[4] : all[5];
   pick.push(third);
   for (const h of all) if (h.record && !pick.includes(h)) pick.push(h);
-  const title = kills >= 5 ? 'Cocon-koning' : rescues >= 2 ? 'Redder in nood' : dmg >= 300 ? 'Schademachine' : s.best >= 3 ? 'Op dreef'
-    : s.pickups >= 3 ? 'Verzamelaar' : s.races >= 2 ? 'Wisselaar' : s.pads >= 3 ? 'Springkussen-piloot' : 'Vredelievende bezoeker';
-  return { title: 'Jouw titel: ' + title, highlights: pick, room: currentRoom };
+  const title = kills >= 5 ? 'Cocoon King' : rescues >= 2 ? 'Lifesaver' : dmg >= 300 ? 'Damage Machine' : s.best >= 3 ? 'On a Roll'
+    : s.pickups >= 3 ? 'Collector' : s.races >= 2 ? 'Shapeshifter' : s.pads >= 3 ? 'Jump Pad Pilot' : 'Peaceful Visitor';
+  return { title: 'Your title: ' + title, highlights: pick, room: currentRoom, ranked: !currentRoom && !!acct.key };
 }
 
 // test handle (devtools / automated checks only)

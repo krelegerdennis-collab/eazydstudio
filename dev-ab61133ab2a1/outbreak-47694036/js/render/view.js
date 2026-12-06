@@ -684,6 +684,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     lastNow = nowMs;
     const dt = dtMs / 1000, nowS = nowMs / 1000;
     frameNo++;
+    if (menu.on) { menuFrame(dt, nowS); return; }
 
     // pick the two snapshots around the render time
     let s0 = null, s1 = null, alpha = 0, rt = 0;
@@ -837,6 +838,128 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     return frameOut;
   }
 
+  // ---- UI redesign 6 Dec: living menu background (orbiting camera, wandering figures of all races) ----
+  const MENU = { walkers: 10, area: 6.5, speed: 2.1, orbit: 0.07, camDist: 11, camH: 3.4, lookH: 0.4, hopEvery: 6, shotEvery: 3.5 };
+  const menu = { on: false, ang: 0.6, walkers: null, U: new THREE.Vector3(0, 1, 0), F: new THREE.Vector3(0, 0, 1), Rt: new THREE.Vector3(1, 0, 0) };
+  const mrand = (() => { let s = 12345; return () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296); })();
+  function menuWalker(i) {
+    const v = new PlayerVis(kit, config); v.id = -100 - i; v.lift = 0; scene.add(v.root); v.setTeam(i % config.teamColors.length);
+    const a = mrand() * Math.PI * 2, r = Math.sqrt(mrand()) * MENU.area;
+    return { v, x: Math.cos(a) * r, z: Math.sin(a) * r, h: mrand() * Math.PI * 2, tx: 0, tz: 0, wait: mrand() * 2, hopT: -1, nextHop: 2 + mrand() * MENU.hopEvery, nextShot: 1 + mrand() * MENU.shotEvery };
+  }
+  function menuPick(w) { const a = mrand() * Math.PI * 2, r = Math.sqrt(mrand()) * MENU.area; w.tx = Math.cos(a) * r; w.tz = Math.sin(a) * r; }
+  function menuTo(x, z, lift, out) {   // local plane -> unit position on the planet
+    return out.copy(menu.U).multiplyScalar(R).addScaledVector(menu.Rt, x).addScaledVector(menu.F, z).normalize().multiplyScalar(1 + 0 * lift);
+  }
+  const mP = new THREE.Vector3();
+  function menuFrame(dt, nowS) {
+    if (!menu.walkers) { menu.walkers = []; for (let i = 0; i < MENU.walkers; i++) { const w = menuWalker(i); menuPick(w); menu.walkers.push(w); } }
+    for (const w of menu.walkers) {
+      const v = w.v;
+      if (w.wait > 0) { w.wait -= dt; }
+      else {
+        const dx = w.tx - w.x, dz = w.tz - w.z, d = Math.hypot(dx, dz);
+        if (d < 0.4) { w.wait = 0.6 + mrand() * 2.2; menuPick(w); }
+        else {
+          const want = Math.atan2(dx, dz); let dh = want - w.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          w.h += dh * (1 - Math.exp(-5 * dt));
+          const s = MENU.speed * Math.min(1, d / 1.2);
+          w.x += Math.sin(w.h) * s * dt; w.z += Math.cos(w.h) * s * dt;
+        }
+      }
+      w.nextHop -= dt;
+      if (w.nextHop <= 0 && w.hopT < 0) { w.hopT = 0; w.nextHop = 3 + mrand() * MENU.hopEvery; }
+      let lift = 0;
+      if (w.hopT >= 0) { w.hopT += dt; const T = 0.7; if (w.hopT >= T) w.hopT = -1; else lift = 1.4 * 4 * (w.hopT / T) * (1 - w.hopT / T); }
+      w.nextShot -= dt;
+      if (w.nextShot <= 0) { w.nextShot = 1.5 + mrand() * MENU.shotEvery; v.shot(); }
+      menuTo(w.x, w.z, lift, mP);
+      v.p[0] = mP.x; v.p[1] = mP.y; v.p[2] = mP.z;
+      vT.copy(menu.Rt).multiplyScalar(Math.sin(w.h)).addScaledVector(menu.F, Math.cos(w.h));
+      v.f[0] = vT.x; v.f[1] = vT.y; v.f[2] = vT.z;
+      v.animate(dt, nowS, false, 0, -1, false, 0);
+      v.lift = lift;
+      v.locomote(dt, R, lift);
+      v.stepEvt = 0;
+      place(v.root, v.p[0], v.p[1], v.p[2], v.f[0], v.f[1], v.f[2], lift);
+      v.root.visible = true;
+    }
+    // camera: slow orbit around the group, looking a little down at it
+    menu.ang += dt * MENU.orbit;
+    const ca = Math.cos(menu.ang), sa = Math.sin(menu.ang);
+    vF.copy(menu.F).multiplyScalar(ca).addScaledVector(menu.Rt, sa);             // camera heading
+    pivotUp.copy(menu.U); camFwd.copy(vF);
+    camera.position.copy(menu.U).multiplyScalar(R + MENU.camH).addScaledVector(vF, -MENU.camDist);
+    camera.up.copy(menu.U);
+    vT.copy(menu.U).multiplyScalar(R + MENU.lookH).addScaledVector(vF, 2);
+    camera.lookAt(vT);
+    camera.updateMatrixWorld();
+    vT.copy(SUNW).addScaledVector(pivotUp, -SUNW.dot(pivotUp));
+    if (vT.lengthSq() > 1e-6) vT.normalize().multiplyScalar(0.6);
+    vT.add(pivotUp).normalize();
+    sun.target.position.copy(pivotUp).multiplyScalar(R);
+    sun.position.copy(sun.target.position).addScaledVector(vT, 50);
+    sun.target.updateMatrixWorld();
+    fx.update(dt);
+    world.update(dt, nowS, pivotUp, MENU.camH);
+    overlay.updatePops(dt, projectPop, scr);
+    planet.setTime(nowS);
+    if (warmPending) prewarm();
+    renderer.render(scene, camera);
+  }
+  function setMenu(on, focus) {
+    on = !!on;
+    if (focus) {
+      menu.U.set(focus[0], focus[1], focus[2]).normalize();
+      menu.F.set(0, 1, 0).addScaledVector(menu.U, -menu.U.y);
+      if (menu.F.lengthSq() < 1e-6) menu.F.set(1, 0, 0).addScaledVector(menu.U, -menu.U.x);
+      menu.F.normalize(); menu.Rt.crossVectors(menu.U, menu.F);
+    }
+    if (on === menu.on) return;
+    menu.on = on;
+    if (on) {
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0;
+      while (buf.length) spare.push(buf.pop());
+      while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
+      fx.clear();
+      for (const v of pool) { v.root.visible = false; overlay.hideLabel(v.id); }
+    } else if (menu.walkers) {
+      for (const w of menu.walkers) w.v.root.visible = false;
+    }
+  }
+  /** Portraits of the five races (transparent PNG data URLs) for the landing cards. */
+  async function racePortraits(size = 200) {
+    await ready;
+    const ps = new THREE.Scene();
+    ps.add(new THREE.HemisphereLight(0xdfe4ff, 0x40305a, 1.6));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(1.5, 2.5, 3); ps.add(key);
+    const H = kit.height;
+    const pc = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    pc.position.set(0, H * 0.6, H * 2.35); pc.lookAt(0, H * 0.48, 0);
+    const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    const px = new Uint8Array(size * size * 4);
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const c2 = cv.getContext('2d'), img = c2.createImageData(size, size);
+    const prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+    const out = [];
+    for (let t = 0; t < config.teamColors.length; t++) {
+      const v = new PlayerVis(kit, config); v.setTeam(t);
+      v.animate(0.016, 0, false, 0, -1, false, 0);
+      v.root.rotation.y = -0.45; ps.add(v.root);
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
+      renderer.render(ps, pc);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+      for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+      c2.putImageData(img, 0, 0);
+      out.push(cv.toDataURL('image/png'));
+      ps.remove(v.root);
+    }
+    renderer.setRenderTarget(null); renderer.setClearColor(prevClear, prevAlpha);
+    rt.dispose();
+    return out;
+  }
+
   // ---- loop with optional fps cap ----
   let raf = 0, nextAt = 0;
   function loop(cb) {
@@ -854,6 +977,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
 
   return {
     push, frame, cameraFrame, loop, shake,
+    setMenu, racePortraits, get menuOn() { return menu.on; },
     /** v4: camera recoil kick of `rad` (peak ~33 ms after the shot, springs back in ~150 ms; aim is not moved). */
     kick(rad) { if (rad > 0) kickV += rad * CAM.kickRate * Math.E; },
     get kickPitch() { return kickX; },
