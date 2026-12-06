@@ -30,7 +30,7 @@ const TUTORIAL = [
 ];
 // UX fase 1 (6 Dec): one line per race weapon, for the race card, the lobby overview and the conversion card.
 export const RACE_INFO = [
-  'Boogschot met een sporenwolk. Mik iets boven je doel, het schot zakt.',
+  'Boogschot met een sporenwolk. De boog wordt voor je berekend: zet het vizier gewoon op je doel.',
   'E\u00e9n zwaar, snel schot. Lang herladen: richt goed.',
   'Salvo van 3 vuurballen. Sterk op korte afstand.',
   'Hagel van 6 korrels. Dodelijk dichtbij, zwak van ver.',
@@ -752,7 +752,7 @@ export function createHud(container, opts = {}) {
       if (text) { goalEl.textContent = text; goalEl.style.color = color || '#fff'; }
     },
     /** UX fase 3: a big moment banner (streaks). */
-    moment(text, color) { if (gameOn) banner(text, color); },
+    moment(text, color) { if (!gameOn) return; for (const b of [...banners.querySelectorAll('.hud-banner.small')]) b.remove(); banner(text, color); },   // the streak replaces the KO line
     /** blok C: arm the first-match tutorial; it starts when the match goes to 'play'. */
     armTutorial() { if (tutI < 0) tutArmed = true; },
     /** blok C: progress signals from the game: 'moved' | 'shot'. */

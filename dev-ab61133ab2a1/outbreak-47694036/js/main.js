@@ -476,4 +476,4 @@ function endExtras(kills, rescues) {
 }
 
 // test handle (devtools / automated checks only)
-window.__outbreak = { get net() { return net; }, view, hud, input, audio, weapon, get myId() { return myId; }, quality, get settings() { return settings; }, get stats() { return mstat; } };
+window.__outbreak = { get net() { return net; }, view, hud, input, audio, weapon, get myId() { return myId; }, quality, get settings() { return settings; }, get stats() { return mstat; }, juice };
