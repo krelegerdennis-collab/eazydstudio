@@ -9,6 +9,9 @@
 'use strict';
 module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {} }) {
   const D = RU.DUEL, hyp = Math.hypot, clock = () => Date.now() / 1000;
+  // a step between two ticks over JUMP m (+ RUN m/s of quiet before a late position, at most 2 s) is more than any skill or
+  // run reaches (Leap ~10, Blink 6, at most 8 m/s); GAP_TAU: s over which a share of the gap fades
+  const JUMP = 12, RUN = 10, GAP_TAU = 1;
   const quiet = new Map(); // 'a>b' -> until when a may not challenge b (one per ASK s; NO s after b said no)
   const asks = new Map();  // challenger id -> { to, t }
   const duels = new Map(); // player id -> duel (both ids point at the same one)
@@ -42,7 +45,7 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     } else if (o.t === 'da' && typeof o.to === 'string') { // accepting a challenge from o.to (made in the last 30 s)
       const q = asks.get(o.to); if (!q || q.to !== id || t - q.t > 30) return tell(id, 'That challenge is no longer open.');
       asks.delete(o.to); const no = whyNot(o.to, id); if (no) return tell(id, no);
-      const a = o.to, b = id, A = players.get(a), B = players.get(b), U = { a, b, ar, go: t + D.GO, t0: t, last: { [a]: [A.x, A.z], [b]: [B.x, B.z] }, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
+      const a = o.to, b = id, A = players.get(a), B = players.get(b), U = { a, b, ar, go: t + D.GO, t0: t, last: { [a]: [A.x, A.z], [b]: [B.x, B.z] }, gap: { [a]: 0, [b]: 0 }, ls: { [a]: seen.get(a), [b]: seen.get(b) }, lt: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
       U.mx = { ...U.hp }; duels.set(a, U); duels.set(b, U);
       pub({ t: 'ds', a, b, ha: U.hp[a], hb: U.hp[b], go: D.GO }, ar);
     } else if (o.t === 'pd' && typeof o.to === 'string') { // a hit in a duel
@@ -71,14 +74,17 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     for (const U of new Set(duels.values())) {
       const A = players.get(U.a), B = players.get(U.b), gone = id => !players.get(id) || !heroOf(id) || t - (seen.get(id) || 0) > 6 || players.get(id).a !== U.ar;
       if (gone(U.a) || gone(U.b)) { end(U, gone(U.a) && gone(U.b) ? null : gone(U.a) ? U.b : U.a, 'left'); continue; }
-      // too far apart: whoever's own move since the last tick they were still close added more to the gap (walked off, ran
-      // home, died, read a scroll, jumped) loses; a chaser who moves sideways or closes in adds nothing. Within 1 cm: a draw
-      if (hyp(A.x - B.x, A.z - B.z) > D.FAR) {
-        const [ax, az] = U.last[U.a], [bx, bz] = U.last[U.b], was = hyp(ax - bx, az - bz);
-        const ga = hyp(A.x - bx, A.z - bz) - was, gb = hyp(B.x - ax, B.z - az) - was;
-        end(U, ga > gb + .01 ? U.b : gb > ga + .01 ? U.a : null, 'walked off'); continue;
-      }
-      U.last[U.a] = [A.x, A.z]; U.last[U.b] = [B.x, B.z];
+      // walking off. Each tick, what each hero's own move added to the gap (against the other's last position) goes into
+      // their share, which fades over GAP_TAU s: a chaser who closes in or moves sideways adds nothing or less than nothing.
+      // A step no skill can make (a scroll, a respawn, a forged jump: see JUMP) is walking off at once.
+      // Too far apart (DUEL.FAR): the larger share made the gap and loses; within 1 cm it is a draw.
+      const [ax, az] = U.last[U.a], [bx, bz] = U.last[U.b], was = hyp(ax - bx, az - bz), f = Math.exp(-(t - U.lt) / GAP_TAU);
+      const room = id => JUMP + RUN * Math.min(2, (seen.get(id) || 0) - (U.ls[id] || 0)); // a position after a quiet spell may come from further
+      const ja = hyp(A.x - ax, A.z - az) > room(U.a), jb = hyp(B.x - bx, B.z - bz) > room(U.b); U.ls[U.a] = seen.get(U.a); U.ls[U.b] = seen.get(U.b);
+      if (ja || jb) { end(U, ja && jb ? null : ja ? U.b : U.a, 'walked off'); continue; }
+      U.gap[U.a] = U.gap[U.a] * f + hyp(A.x - bx, A.z - bz) - was; U.gap[U.b] = U.gap[U.b] * f + hyp(B.x - ax, B.z - az) - was;
+      U.last[U.a] = [A.x, A.z]; U.last[U.b] = [B.x, B.z]; U.lt = t;
+      if (hyp(A.x - B.x, A.z - B.z) > D.FAR) { const ga = U.gap[U.a], gb = U.gap[U.b]; end(U, ga > gb + .01 ? U.b : gb > ga + .01 ? U.a : null, 'walked off'); continue; }
       if (t - U.go > D.T) end(U, null, 'time');
     }
   }
