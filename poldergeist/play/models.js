@@ -146,8 +146,11 @@ export function makeRig(c, glow = .35) {
     D.rest = {}; const rq = root.getWorldQuaternion(new THREE.Quaternion()).invert();
     for (const n in R.b) { const Rw = R.b[n].getWorldQuaternion(new THREE.Quaternion()).premultiply(rq); D.rest[n] = { q0: R.b[n].quaternion.clone(), Rw, Rwi: Rw.clone().invert() }; }
     D.hips = R.b.J_Bip_C_Hips.position.y;
+    // legs at rest in root space: where each ankle stands and how long the bones are (for the foot planting below)
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), P = n => R.b[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+    D.leg = {}; for (const s of ['L', 'R']) { const h = P(`J_Bip_${s}_UpperLeg`), k = P(`J_Bip_${s}_LowerLeg`), a = P(`J_Bip_${s}_Foot`); D.leg[s] = { x: a.x, z: a.z, y: a.y, a: h.distanceTo(k), b: k.distanceTo(a) }; }
   }
-  R.rest = D.rest; R.hips0 = D.hips;
+  R.rest = D.rest; R.hips0 = D.hips; R.hipsX0 = R.b.J_Bip_C_Hips.position.x;
   root.traverse(o => { if (o.isMesh) o.raycast = () => {}; });
   const hit = new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1.1, 2, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .95; g.add(hit); R.hit = hit;
   R.skinParent = (R.parts.lijf_romp || root).parent;
@@ -213,6 +216,108 @@ function reach(R, side, target) {
   }
 }
 
+// --- legs: in a gait cycle each foot is planted on the ground (it stays where it landed while the body moves over it)
+// or swings to where it lands next; two-bone IK bends the knee forward. Standing still the feet stay put and take a
+// small step when the body turned or drifted away from them. Far-away heroes and dashes use the simple swing.
+const _g6 = new THREE.Vector3(), _g0 = new THREE.Vector3(), _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3(), _g4 = new THREE.Vector3(), _g5 = new THREE.Vector3(), _gq = new THREE.Quaternion(), _gq2 = new THREE.Quaternion(), _gq3 = new THREE.Quaternion(), _ge = new THREE.Euler();
+const smooth = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+function aimBone(bone, child, target) { // turn a bone so its child lies on the line to target (world)
+  const bp = bone.getWorldPosition(_g1), a = child.getWorldPosition(_g2).sub(bp).normalize(), b = _g3.copy(target).sub(bp).normalize();
+  if (a.lengthSq() < 1e-8 || b.lengthSq() < 1e-8) return;
+  _gq.setFromUnitVectors(a, b); const pw = bone.parent.getWorldQuaternion(_gq2).invert(), bw = bone.getWorldQuaternion(_gq3);
+  bone.quaternion.copy(pw.multiply(_gq).multiply(bw)); bone.updateMatrixWorld(true);
+}
+function legIK(R, s, T, pitch) { // T: where the ankle should be (world); pitch: toes up (-) / down (+) in the character's frame
+  const up = R.b[`J_Bip_${s}_UpperLeg`], lo = R.b[`J_Bip_${s}_LowerLeg`], ft = R.b[`J_Bip_${s}_Foot`], L = ready[R.c].leg[s], k = R.gait.ws;
+  const a = L.a * k, b = L.b * k, H = up.getWorldPosition(_g4), n = _g5.copy(T).sub(H), d0 = Math.max(1e-4, n.length()); n.normalize();
+  // soft reach: the leg never snaps straight (a nearly straight knee would flick from frame to frame)
+  const da = (a + b) * .9, sf = (a + b) - da, d = d0 < da ? d0 : da + sf * (1 - Math.exp(-(d0 - da) / sf));
+  const x = (a * a - b * b + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, a * a - x * x));
+  const rq = R.root.getWorldQuaternion(_gq3), pole = _g0.set(Math.sign(L.x) * .15, 0, 1).applyQuaternion(rq); pole.addScaledVector(n, -pole.dot(n)).normalize();
+  const K = pole.multiplyScalar(hh).addScaledVector(n, x).add(H), A = _g6.copy(n).multiplyScalar(d).add(H);
+  aimBone(up, lo, K); aimBone(lo, ft, A);
+  // the foot keeps its rest turn in the character's frame (flat on the ground), plus the toe pitch
+  const want = R.root.getWorldQuaternion(_gq).multiply(_gq2.setFromEuler(_ge.set(pitch, 0, 0, 'YXZ'))).multiply(R.rest[`J_Bip_${s}_Foot`].Rw);
+  ft.quaternion.copy(lo.getWorldQuaternion(_gq3).invert().multiply(want));
+}
+// a foot is planted for 42% of the cycle (duty; a short flight in between, as in a jog), steps short enough for the leg to reach; returns the cycle phase (radians) for the arms and body; false = not done here (use the simple swing)
+function plantFeet(R, h, speed, dt) {
+  const Lg = ready[R.c].leg;
+  if (!Lg || h.far || h.air || speed > 8 || !(dt >= 0)) { if (R.gait) { R.gait.reset = 1; R.gait.moving = false; R.gait.v.set(0, 0, 0); } return false; } // (a teleport keeps its speed: see below)
+  dt = Math.max(dt, 1e-4); // a paused frame (dt 0) keeps the feet where they are
+  R.g.updateMatrixWorld(true);
+  const G = R.gait || (R.gait = { u: 0, lead: new THREE.Vector3(), ws: R.root.getWorldScale(new THREE.Vector3()).x, v: new THREE.Vector3(), last: new THREE.Vector3(), reset: 1, moving: false,
+    f: { L: { P: new THREE.Vector3(), lift: new THREE.Vector3(), land: new THREE.Vector3(), cur: new THREE.Vector3(), st: true, step: -1 }, R: { P: new THREE.Vector3(), lift: new THREE.Vector3(), land: new THREE.Vector3(), cur: new THREE.Vector3(), st: true, step: -1 } } });
+  const ws = G.ws, pos = R.root.getWorldPosition(_g0), ground = pos.y;
+  const home = (s, out) => out.set(Lg[s].x, 0, Lg[s].z).applyMatrix4(R.root.matrixWorld).setY(ground);
+  if (G.last.distanceTo(pos) > .5 + 12 * dt) G.reset = 1; // teleport, blink, a peer that jumped (faster than 12 m/s): plant both feet again instead of a burst of speed
+  if (G.reset) { G.reset = 0; G.fresh = 1; G.last.copy(pos); G.moving = false; for (const s of ['L', 'R']) { home(s, G.f[s].P); G.f[s].st = true; G.f[s].step = -1; } }
+  G.v.lerp(_g1.set((pos.x - G.last.x) / dt, 0, (pos.z - G.last.z) / dt), 1 - Math.exp(-dt * 12)); G.last.copy(pos);
+  const sp = G.v.length(), run = R.runS, moving = sp > .25 && speed > .05;
+  const f = .8 + .2 * Math.max(sp, 1), duty = .42, reach = (Lg.L.a + Lg.L.b) * ws;
+  if (moving && !G.moving) { // start walking with the foot that is furthest behind
+    const dL = home('L', _g2).distanceTo(G.f.L.P), dR = home('R', _g2).distanceTo(G.f.R.P);
+    G.u = dL >= dR ? .5 : 0; // that foot is just off the ground, the other one just planted
+    for (const s of ['L', 'R']) { const F = G.f[s]; if (F.step >= 0) F.P.copy(F.cur).setY(ground); F.st = true; F.step = -1; } // a small step in place ends where the foot is now
+    if (G.fresh) for (const s of ['L', 'R']) home(s, G.f[s].P).addScaledVector(G.v, duty / f * .5); // already running (teleport): plant where a running foot lands
+  }
+  if (!moving && G.moving) for (const s of ['L', 'R']) { const F = G.f[s]; if (!F.st) { F.st = true; F.step = 0; F.lift.copy(F.cur); F.p0 = F.pitch || 0; } } // a foot in the air finishes as a small step
+  G.moving = moving; G.fresh = 0;
+  if (moving) G.u = (G.u + f * dt) % 1;
+  const lead = G.lead.copy(G.v).multiplyScalar(duty / f * .5);
+  let stepping = false; for (const s of ['L', 'R']) if (G.f[s].step >= 0) stepping = true;
+  for (const s of ['L', 'R']) {
+    const F = G.f[s], p = s === 'L' ? G.u : (G.u + .5) % 1, ank = Lg[s].y * ws;
+    let T, pitch = 0;
+    if (moving) {
+      home(s, F.land).add(lead);
+      const st = p < duty;
+      if (st && !F.st) F.P.copy(F.land).setY(ground); // touch down
+      if (!st && F.st) F.lift.copy(F.P);               // lift off
+      F.st = st;
+      if (st) T = _g2.copy(F.P);
+      else { const t = (p - duty) / (1 - duty), e = smooth(t); T = _g2.copy(F.lift).lerp(F.land, e); T.y = ground + Math.sin(Math.PI * t) * (.07 + .11 * run) * ws; pitch = Math.sin(Math.PI * t) * (.45 * run + .2); }
+    } else {
+      // standing: a foot that drifted from its place steps back under the body (one foot at a time)
+      if (F.step < 0 && !stepping && (home(s, _g3).distanceTo(F.P) > .2 * ws || Math.abs(F.P.y - ground) > .25 * ws)) { F.step = 0; F.lift.copy(F.P); stepping = true; }
+      if (F.step >= 0) {
+        F.step += dt / .24; home(s, F.land); const t = Math.min(1, F.step);
+        T = _g2.copy(F.lift).lerp(F.land, smooth(t)); T.y += Math.sin(Math.PI * t) * .06 * ws; pitch = Math.sin(Math.PI * t) * .25 + (F.p0 || 0) * (1 - smooth(t)); // from where it was (also in the air) down to its place
+        if (t >= 1) { F.P.copy(F.land); F.step = -1; F.p0 = 0; }
+      } else T = _g2.copy(F.P);
+    }
+    // never stretch past the leg (a teleport, a leap, a hard knock-back): plant it under the body again
+    const hip = R.b[`J_Bip_${s}_UpperLeg`].getWorldPosition(_g4);
+    if (F.st && F.step < 0 && hip.distanceTo(_g3.copy(F.P).setY(F.P.y + ank)) > reach * 1.4) { home(s, F.P); T = _g2.copy(F.P); }
+    F.cur.copy(T); F.pitch = pitch; T.y += ank;
+    legIK(R, s, T, pitch);
+  }
+  return G.u * Math.PI * 2;
+}
+
+// --- an attack in beats, so a blow reads: a fast wind-up that slows into the top, a short held beat (anticipation),
+// the strike that speeds up and lands on the game's hit moment c, a follow-through past the target, then recovery.
+// returns [up, down] weights for the poses in STYLE
+export function beats(k, c = .45) {
+  if (!(k > 0)) return [0, 0];
+  const w = c * .35, hold = c * .55;
+  if (k < w) return [1 - (1 - k / w) ** 3, 0];
+  if (k < hold) return [1 + .08 * smooth((k - w) / (hold - w)), 0];
+  if (k < c) { const t = (k - hold) / (c - hold), e = .45 * t + .55 * t * t; return [1.08 * (1 - e), 1.1 * e]; }
+  if (k < c + .15) return [0, 1.1 - .1 * smooth((k - c) / .15)];
+  return [0, 1 - smooth((k - c - .15) / (.85 - c))];
+}
+
+// --- soft changes of the upper body (start or end of a blow, fists, gathering): crossfade from the last frame's pose
+const UPPER = /^J_Bip_C_(Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_(Shoulder|UpperArm|LowerArm|Hand)$/, _qf = new THREE.Quaternion();
+function fadeUpper(R, key, dur, dt) {
+  if (!R.upBones) { R.upBones = Object.keys(R.b).filter(n => UPPER.test(n)); R.last = R.upBones.map(() => new THREE.Quaternion()); R.snap = R.upBones.map(() => new THREE.Quaternion()); R.fT = 9; }
+  if (R.fkey !== undefined && key !== R.fkey) { R.upBones.forEach((n, i) => R.snap[i].copy(R.last[i])); R.fT = 0; R.fD = dur; }
+  R.fkey = key;
+  if (R.fT < R.fD) { R.fT += dt; const w = smooth(R.fT / R.fD); R.upBones.forEach((n, i) => { const q = R.b[n].quaternion; _qf.copy(q); q.slerpQuaternions(R.snap[i], _qf, w); }); }
+  R.upBones.forEach((n, i) => R.last[i].copy(R.b[n].quaternion));
+}
+
 // speed in m/s, attackK 0..1 while an attack plays; roll and death are done by the game on h.g
 // free what one rig owns (its materials, bone textures, the lantern and the click capsule); the glTF geometry is shared
 export function disposeRig(h) {
@@ -221,34 +326,51 @@ export function disposeRig(h) {
   R.hit.geometry.dispose(); if (R.g.userData.lantern) R.g.userData.lantern.geometry.dispose();
 }
 export function animateRig(h, speed, dt, attackK) {
-  const R = h.rig; R.phase += speed * dt * 2.2; if (R.poseK != null) attackK = R.poseK; // poseK: hold one attack frame (testing)
+  const R = h.rig; if (R.poseK != null) attackK = R.poseK; // poseK: hold one attack frame (testing)
   const W = h.work ? 1 : 0; if (W && R.hold === 'aim') attackK = 0; // gathering: bend over the work; the crossbow stays down
-  const run = Math.min(1, speed / 3), s = Math.sin(R.phase) * run, c = Math.cos(R.phase);
-  R.aim = R.hold === "hand" || R.bare ? 0 : attackK > 0 ? 1 : Math.max(0, R.aim - dt * 1.6);
-  const aimK = Math.min(1, R.aim * 1.5), rec = attackK > 0 ? Math.sin(Math.min(1, attackK * 2.5) * Math.PI) : 0, br = Math.sin(performance.now() / 700) * (1 - run);
+  // speed eases in and out, so starting and stopping blend instead of popping
+  R.runS = (R.runS || 0) + (Math.min(1, speed / 3) - (R.runS || 0)) * (1 - Math.exp(-dt * 9)); const run = R.runS;
+  R.aim = R.hold === "hand" || R.bare ? 0 : attackK > 0 ? Math.min(1, R.aim + dt * 12) : Math.max(0, R.aim - dt * 1.6);
+  const aimK = Math.min(1, R.aim * 1.5), rec = attackK > 0 ? Math.sin(Math.min(1, attackK * 2.5) * Math.PI) : 0, tm = performance.now(), br = Math.sin(tm / 700) * (1 - run);
+  const S = R.hold === 'hand' && !R.bare ? STYLE[h.style] || STYLE[R.c] || STYLE.turf : null, k = attackK > 0 ? attackK : 0;
+  const [up, down] = !S ? [0, 0] : S.hold ? [k < .25 ? smooth(k / .25) : 1 - smooth((k - .8) / .2), 0] : beats(k, S.hit);
+  const tw = S ? S.twist : 0;
   restPose(R);
-  // legs: swing, knees bend on the way forward
-  rot(R, 'J_Bip_L_UpperLeg', -s * .55); rot(R, 'J_Bip_R_UpperLeg', s * .55);
-  rot(R, 'J_Bip_L_LowerLeg', Math.max(0, -Math.cos(R.phase)) * .9 * run + .05); rot(R, 'J_Bip_R_LowerLeg', Math.max(0, Math.cos(R.phase)) * .9 * run + .05);
-  rot(R, 'J_Bip_L_Foot', s * .2); rot(R, 'J_Bip_R_Foot', -s * .2);
-  // body: lean into the run, sway, breathe; turn the shoulders to the crossbow when aiming
-  rot(R, 'J_Bip_C_Spine', .08 * run + .02 * br + W * (.45 + .08 * Math.sin(performance.now() / 160)), s * .12 * (1 - aimK)); rot(R, 'J_Bip_C_Chest', .03 * br, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run, .2 * aimK);
-  R.b.J_Bip_C_Hips.position.y = R.hips0 - .05 * W - .02 * run + Math.abs(c) * .035 * run + .004 * br;
-  if (R.bare) return armsFist(R, h, s, attackK);
-  if (R.hold === 'hand') return armsMelee(R, h, s, run, attackK, br);
-  // arms down first, then reach for the weapon's grips
-  rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
-  rot(R, 'J_Bip_L_UpperArm', .2, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2, 0, 1.25);
-  rot(R, 'J_Bip_L_LowerArm', 0, -.5); rot(R, 'J_Bip_R_LowerArm', 0, .5);
-  // where the weapon is: carried low across the hips, raised to the shoulder when shooting
-  const A = R.aimer, bob = Math.abs(c) * .03 * run;
-  A.position.set(-.1 + .02 * aimK, .98 + .38 * aimK + bob, .26 + .08 * aimK - rec * .06);
-  A.rotation.set(.5 * (1 - aimK) - rec * .12, .5 * (1 - aimK), .2 * (1 - aimK));
-  if (R.weapon && !h.far) { // hands on the grips (skipped for far-away players: nobody sees it)
-    R.root.updateMatrixWorld(true);
-    reach(R, 'R', R.weapon.getWorldPosition(_t1));
-    const gl = R.weapon.userData.gripL; if (gl) reach(R, 'L', gl.getWorldPosition(_t2));
+  // body: weight shifts from foot to foot standing still; running, the hips turn with the legs and the chest turns back
+  const u = R.gait && R.gait.moving ? R.gait.u * Math.PI * 2 : null, s = u == null ? 0 : Math.cos(u) * run, sway = Math.sin(tm / 1700) * (1 - run) * (1 - W);
+  rot(R, 'J_Bip_C_Hips', -.03 * down * tw, -.2 * s + (.12 * up - .18 * down) * tw, .05 * sway - (u == null ? 0 : .04 * Math.sin(2 * u) * run));
+  rot(R, 'J_Bip_C_Spine', .08 * run + .02 * br + W * (.45 + .08 * Math.sin(tm / 160)) + (.14 * down - .05 * up) * tw, s * .12 * (1 - aimK) + .2 * s, -.04 * sway);
+  rot(R, 'J_Bip_C_Chest', .03 * br, -.25 * aimK); rot(R, 'J_Bip_C_Neck', -.05 * run, .2 * aimK);
+  R.b.J_Bip_C_Hips.position.x = R.hipsX0 + .025 * sway;
+  R.b.J_Bip_C_Hips.position.y = R.hips0 - .05 * W - .045 * run - .035 * down * tw + (u == null ? 0 : -.03 * run * Math.cos(4 * u - .42 * Math.PI)) - .015 + .004 * br;
+  // legs: planted feet with IK, or the simple swing far away / while dashing
+  const ph = plantFeet(R, h, speed, dt);
+  if (ph === false) {
+    R.phase += speed * dt * 2.2; const ss = Math.sin(R.phase) * Math.min(1, speed / 3);
+    rot(R, 'J_Bip_L_UpperLeg', -ss * .55); rot(R, 'J_Bip_R_UpperLeg', ss * .55);
+    rot(R, 'J_Bip_L_LowerLeg', Math.max(0, -Math.cos(R.phase)) * .9 * run + .05); rot(R, 'J_Bip_R_LowerLeg', Math.max(0, Math.cos(R.phase)) * .9 * run + .05);
+    rot(R, 'J_Bip_L_Foot', ss * .2); rot(R, 'J_Bip_R_Foot', -ss * .2);
+  } else R.phase = ph;
+  const sa = ph === false ? Math.sin(R.phase) * run : s; // arm swing: opposite to the legs
+  if (R.bare) armsFist(R, h, sa, attackK);
+  else if (R.hold === 'hand') armsMelee(R, h, sa, run, S, up, down, br);
+  else {
+    // arms down first, then reach for the weapon's grips
+    rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
+    rot(R, 'J_Bip_L_UpperArm', .2, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2, 0, 1.25);
+    rot(R, 'J_Bip_L_LowerArm', 0, -.5); rot(R, 'J_Bip_R_LowerArm', 0, .5);
+    // where the weapon is: carried low across the hips, raised to the shoulder when shooting
+    const A = R.aimer, bob = Math.abs(Math.cos(R.phase)) * .03 * run;
+    A.position.set(-.1 + .02 * aimK, .98 + .38 * aimK + bob, .26 + .08 * aimK - rec * .06);
+    A.rotation.set(.5 * (1 - aimK) - rec * .12, .5 * (1 - aimK), .2 * (1 - aimK));
+    if (R.weapon && !h.far) { // hands on the grips (skipped for far-away players: nobody sees it)
+      R.root.updateMatrixWorld(true);
+      reach(R, 'R', R.weapon.getWorldPosition(_t1));
+      const gl = R.weapon.userData.gripL; if (gl) reach(R, 'L', gl.getWorldPosition(_t2));
+    }
   }
+  if (h.far) { R.fkey = undefined; R.fT = 9; } // no fade from a pose remembered while far away
+  else if (R.hold === 'hand' || R.bare) fadeUpper(R, (k > 0 ? 'a' + (h.style || '') : '') + (R.bare ? 'b' : '') + W, k > 0 ? .07 : .15, dt);
 }
 
 // held weapon in the right hand, shield or lantern in the left. An attack has two beats: 'up' (wind up / raise) and 'down' (chop / thrust).
@@ -256,6 +378,7 @@ export function animateRig(h, speed, dt, attackK) {
 const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
 const UP = new THREE.Vector3(0, 1, 0), dirQ = (x, y, z) => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(x, y, z).normalize());
 const eQ = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+// hit: the moment (0-1) the game deals the blow (default .45, game3d BLOWS); the strike lands there
 // W: weapon direction idle / up / down; O: offhand turn idle / up; arm: right upper arm x and z, forearm bend, each as [rest, +up, +down]; twist: chest turn
 export const STYLE = { // exported for pose tests
   // Turfsteker: spade upright at the side, up behind the head, chopped down in front; shield on the forearm
@@ -264,7 +387,7 @@ export const STYLE = { // exported for pose tests
   herb: { W: [dirQ(-.12, 1, .2), dirQ(-.05, .95, .5), dirQ(0, .45, 1)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -1.6, -1.3], az: [1.2, -.4, -.3], al: [.55, -.1, -.45], twist: .4, left: 'lantern' },
   // the Man-at-Arms' combo: 2nd blow a flat sweep from the right across the front, 3rd a heavy chop from far behind
   turfSweep: { W: [dirQ(-.2, .9, .35), dirQ(-.9, .35, -.25), dirQ(.75, .15, .65)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -1.3, -1.2], az: [1.2, -.1, -.6], al: [.7, .3, .1], twist: 1.4, left: 'shield' },
-  turfHeavy: { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield' },
+  turfHeavy: { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield', hit: .52 },
   // the Alchemist's casts: a slam (staff overhead, then its foot to the ground) and a raise (staff held high while the spell works)
   herbSlam: { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
   herbRaise: { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
@@ -278,7 +401,7 @@ function point(R, m, q) { // turn a held piece so it points along q (character s
 export const FIST = { guard: [.13, 1.42, .17], punch: [.08, 1.4, .44] }; // right hand x, y, z in the hero's own space (x mirrors for the left)
 const _f1 = new THREE.Vector3();
 function armsFist(R, h, s, attackK) {
-  const k = attackK > 0 ? attackK : 0, p = k < .3 ? ease(k / .3) : 1 - ease((k - .3) / .5), pl = h.punchL ? p : 0, pr = h.punchL ? 0 : p;
+  const k = attackK > 0 ? attackK : 0, p = k < .12 ? -.25 * ease(k / .12) : k < .3 ? -.25 + 1.25 * ((k - .12) / .18) ** 2 : 1 - ease((k - .3) / .5), pl = h.punchL ? p : 0, pr = h.punchL ? 0 : p;
   rot(R, 'J_Bip_C_Chest', .04, (pl - pr) * .3);
   rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
   rot(R, 'J_Bip_L_UpperArm', .2, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2, 0, 1.25);
@@ -288,9 +411,7 @@ function armsFist(R, h, s, attackK) {
   const G = FIST.guard, P = FIST.punch, at = (side, q, bob) => R.root.localToWorld(_f1.set(side * (G[0] + (P[0] - G[0]) * q), G[1] + (P[1] - G[1]) * q + bob, G[2] + (P[2] - G[2]) * q));
   reach(R, 'R', at(-1, pr, s * .03)); reach(R, 'L', at(1, pl, -s * .03));
 }
-function armsMelee(R, h, s, run, attackK, br) {
-  const S = STYLE[h.style] || STYLE[R.c] || STYLE.turf, k = attackK > 0 ? attackK : 0; // h.style: the game picks a combo blow or a cast pose
-  const up = S.hold ? (k < .25 ? ease(k / .25) : 1 - ease((k - .8) / .2)) : k < .35 ? ease(k / .35) : 1 - ease((k - .35) / .2), down = S.hold ? 0 : k < .35 ? 0 : k < .55 ? ease((k - .35) / .2) : 1 - ease((k - .55) / .45);
+function armsMelee(R, h, s, run, S, up, down, br) { // S, up, down: the blow's pose and its beats (animateRig)
   const v = A => A[0] + A[1] * up + A[2] * down;
   // body turns into the blow
   rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * S.twist, (.35 * up - .3 * down) * S.twist);
