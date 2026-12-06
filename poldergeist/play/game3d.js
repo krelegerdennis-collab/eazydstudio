@@ -6,6 +6,13 @@
 import * as THREE from 'three';
 import * as RU from './rules.js';
 import * as MD from './models.js';
+// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen (Graphics low forces 'lo'; high cannot raise a touch screen).
+// hi: sharper picture (up to 2 pixels per screen point, smoothing below 1.5); lo: model files from
+// models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
+const COARSE = matchMedia('(pointer:coarse)').matches;
+let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
+const TIER = Q0 === 'low' || COARSE ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
+MD.setTier(TIER); // before the first model is asked for
 // your hero's 3D model starts downloading now, while the world below is being built
 try { const c0 = (JSON.parse(localStorage.getItem('pg.save2') || '{}') || {}).cls || 'turf'; if (localStorage.getItem('pg.m3d') !== 'simple') MD.prefetch(c0); } catch (e) {}
 
@@ -141,16 +148,9 @@ function freeSpot(x, z) { if (freeAt(x, z, .5)) return { x, z };
 const freeAt = (x, z, m) => { const l = bgrid.get(Math.floor(x / BG) * 4096 + Math.floor(z / BG)); return !l || l.every(b => b.r ? Math.hypot(b.x - x, b.z - z) > b.r + m : Math.abs(b.x - x) > b.hw + m || Math.abs(b.z - z) > b.hd + m); };
 
 // ---------- renderer ----------
-// detail tier, chosen once per page load: 'hi' on a pc, 'lo' on a touch screen (Graphics low forces 'lo'; high cannot raise a touch screen).
-// hi: sharper picture (up to 2 pixels per screen point, smoothing below 1.5); lo: model files from
-// models/lo.json when they exist, coarser shadows. The fps-based auto quality only thins effects within the tier, never swaps models.
-const COARSE = matchMedia('(pointer:coarse)').matches;
-let Q0 = 'auto'; try { Q0 = localStorage.getItem('pg.q') || 'auto'; } catch (e) {}
 const DPR0 = window.devicePixelRatio || 1;
 // smoothing as before this tier existed (a pc screen below 1.5 pixels per point); low detail chosen by hand turns it off
 const renderer = new THREE.WebGLRenderer({ antialias: !COARSE && Q0 !== 'low' && DPR0 < 1.5, powerPreference: 'high-performance' });
-const TIER = Q0 === 'low' || COARSE ? 'lo' : 'hi'; // a touch screen always stays low: an old 'high' choice there only meant no automatic step-down
-MD.setTier(TIER);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();

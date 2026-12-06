@@ -26,16 +26,16 @@ const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
 // detail tier, set once by the game before any model loads: 'hi' (pc) or 'lo' (phone). On 'lo' a model listed in models/lo.json
 // loads as <name>.lo.glb (fewer triangles, smaller textures), falling back to <name>.glb; 'hi' asks nothing extra.
-// A model asked for before setTier (the hero prefetch at the top of game3d.js) waits until the tier is known.
-// A page that never calls setTier (the wikis show heroes with this file) gets the normal models after 2 s.
-let tierSet; const TIER = { t: 'hi', lo: new Promise(r => { tierSet = r; setTimeout(() => r(new Set()), 2000); }) };
+// The game calls setTier before its first model; a page that never calls it (the wikis) stays on 'hi'.
+// 'hi' starts every download at once, as before the tier existed: waiting would bunch them up behind the world build.
+const TIER = { t: 'hi', lo: null };
 export function setTier(t) {
   TIER.t = t === 'lo' ? 'lo' : 'hi';
-  tierSet(TIER.t !== 'lo' ? new Set() : Promise.race([fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []), new Promise(r => setTimeout(() => r([]), 3000))]).catch(() => []) // a stalled request: after 3 s the normal models
-    .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : [])));
+  if (TIER.t === 'lo') TIER.lo = Promise.race([fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []), new Promise(r => setTimeout(() => r([]), 3000))]).catch(() => []) // a stalled request: after 3 s the normal models
+    .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : []));
 }
 const glb = (name, why) => loader.loadAsync(base + name + '.glb').catch(e => { console.warn(why, name, e.message); return null; });
-const get = name => { if (!files.has(name)) files.set(name, TIER.lo.then(L => L.has(name) ? glb(name + '.lo', 'model lo').then(G => G || glb(name, 'model')) : glb(name, 'model'))); return files.get(name); };
+const get = name => { if (!files.has(name)) files.set(name, !TIER.lo ? glb(name, 'model') : TIER.lo.then(L => L.has(name) ? glb(name + '.lo', 'model lo').then(G => G || glb(name, 'model')) : glb(name, 'model'))); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
 export const cloneRig = g => skClone(g); // a copy with its own skeletons (dispose them when done)
 export const isReady = c => !!ready[c];
