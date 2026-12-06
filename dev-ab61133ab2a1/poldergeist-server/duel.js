@@ -4,7 +4,8 @@
 //   from a player: dq {to} challenge · da {to} accept a challenge from to · dn {to} "No thanks" to to · pd {to, k, d, c} a hit · dx give up
 //   from us:       dI {a, b} a challenges b · ds {a, b, ha, hb, go, cx, cz, r} it starts (go: s of countdown; the ring) ·
 //                  ph {a, b, d, hp} a hit b for d, b has hp left · de {w, l, why} it ended (w null: a draw) · ph.c: the hitter
-//                  said it was a crit. Whoever leaves, changes area or leaves the ring (r around cx, cz) loses
+//                  said it was a crit. Whoever leaves, changes area or leaves the ring (r around cx, cz) loses. The ring is the
+//                  middle between both heroes, or the Tourney Field ring both stand in (DUEL_RINGS)
 //   and on the player's own topic, why a challenge did not go out: herr {m}
 'use strict';
 module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {} }) {
@@ -43,7 +44,7 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
     } else if (o.t === 'da' && typeof o.to === 'string') { // accepting a challenge from o.to (made in the last 30 s)
       const q = asks.get(o.to); if (!q || q.to !== id || t - q.t > 30) return tell(id, 'That challenge is no longer open.');
       asks.delete(o.to); const no = whyNot(o.to, id); if (no) return tell(id, no);
-      const a = o.to, b = id, A = players.get(a), B = players.get(b), U = { cx: (A.x + B.x) / 2, cz: (A.z + B.z) / 2, a, b, ar, go: t + D.GO, t0: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
+      const a = o.to, b = id, A = players.get(a), B = players.get(b), AR = RU.duelRingAt(ar, A, B), U = { cx: AR ? AR[0] : (A.x + B.x) / 2, cz: AR ? AR[1] : (A.z + B.z) / 2, a, b, ar, go: t + D.GO, t0: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
       U.mx = { ...U.hp }; duels.set(a, U); duels.set(b, U);
       pub({ t: 'ds', a, b, ha: U.hp[a], hb: U.hp[b], go: D.GO, cx: U.cx, cz: U.cz, r: D.FAR / 2 }, ar);
     } else if (o.t === 'pd' && typeof o.to === 'string') { // a hit in a duel

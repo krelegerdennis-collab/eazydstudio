@@ -28,8 +28,8 @@ One small Node process for the game:
   every hit (`pd`: kind, class, range, rate, at most `duelMax` = half the hero's `hitMax` with the duel crit, and all hits
   together at most `duelBudget` per second; a hit over it is cut down, and `ph` says what landed). Real HP is not touched:
   whoever drops to 1 duel HP loses (`de`). Whoever leaves or changes area loses too, and so does whoever leaves the duel ring
-  (`DUEL.FAR` across, around where the duel started, sent in `ds`; 1.5 m slack). The game draws the ring and keeps
-  you inside; a Scroll of Return waits until the duel is over. After `DUEL.T` seconds it is a draw. The hitter's crit flag comes back in `ph.c`, only for the colour. A hero challenges
+  (`DUEL.FAR` across, around where the duel started, or the Tourney Field ring both heroes stand in (`DUEL_RINGS`), sent in `ds`; 1.5 m slack). The game draws the ring and keeps
+  you inside: a Scroll of Return, dungeon stairs, gates and the portal do not work during a duel (and the scroll stops when a challenge goes out or is accepted). After `DUEL.T` seconds it is a draw. The hitter's crit flag comes back in `ph.c`, only for the colour. A hero challenges
   the same hero at most once per `DUEL.ASK` s, not at all for `DUEL.NO` s after a "No thanks" (`dn`), and hears why a
   challenge did not go out (`herr`). `dI`, `ds`, `ph` and `de` only come from the server.
 - **`rules.mjs`**: the game's `poldergeist/play/rules.js`, byte for byte. The game and the server both use it for

@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 11;
+export const RULES_V = 12;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -349,6 +349,11 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
 // NO: after a "No thanks" that hero can't challenge you again for NO s
 export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60 };
+// the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
+// inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
+export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
+// the arena ring both heroes stand in (1 m inside its edge), or null
+export const duelRingAt = (ar, A, B) => (DUEL_RINGS[ar] || []).find(([x, z]) => [A, B].every(P => Math.hypot(P.x - x, P.z - z) <= DUEL.FAR / 2 - 1)) || null;
 export const CLASS_HP = { turf: [110, 16], herb: [85, 11], poach: [95, 13] }; // HP at level 1, HP per level (the game's classes use these too)
 // a hero's duel HP: its full HP from class, level, gear, set bonuses and the Hide talent (like the game's own max HP)
 export function duelHp(h) {
