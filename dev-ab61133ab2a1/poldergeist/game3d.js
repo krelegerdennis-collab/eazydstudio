@@ -2333,7 +2333,7 @@ function leap() {
   const t = aimEnemy || nearestEnemy(10); let tx, tz;
   if (t) { const d = Math.hypot(t.x - player.x, t.z - player.z) || 1; tx = t.x - (t.x - player.x) / d * (t.r + .9); tz = t.z - (t.z - player.z) / d * (t.r + .9); }
   else { tx = player.x + Math.sin(player.face) * 6; tz = player.z + Math.cos(player.face) * 6; }
-  { const dx = tx - player.x, dz = tz - player.z, d = Math.hypot(dx, dz), mx = LEAP_MAX * (1 + rank('wide') * .1); if (d > mx) { tx = player.x + dx / d * mx; tz = player.z + dz / d * mx; } } // a far target: jump 15 m (Far Reach: further) towards it, then walk
+  { const dx = tx - player.x, dz = tz - player.z, d = Math.hypot(dx, dz), mx = LEAP_MAX * (1 + rank('wide') * .1); if (d > mx) { let k = mx; while (k > 0 && (wallAt(player.x + dx / d * k, player.z + dz / d * k) || !freeAt(player.x + dx / d * k, player.z + dz / d * k, .4))) k -= .5; k = Math.max(0, k); tx = player.x + dx / d * k; tz = player.z + dz / d * k; } } // a far target: jump 15 m (Far Reach: further) towards it, back off a wall, then walk
   player.cd.leap = now + 4; player.mp -= 12; channel = null; moveTarget = null; walkTo = null; chase = t || null;
   player.leap = { t: 0, x0: player.x, z0: player.z, x1: tx, z1: tz }; player.iframe = now + .55; player.face = Math.atan2(tx - player.x, tz - player.z); SFX.dodge();
 }
