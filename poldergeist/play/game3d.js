@@ -1709,6 +1709,7 @@ function readScroll() { work = null;
   channel = { t: 0, x: player.x, z: player.z }; moveTarget = null; chase = null; SFX.channel(); log('You read the Scroll of Return…', 'sys');
 }
 function finishScroll() {
+  if (DU.foe) { toast('The scroll fades: you are in a duel'); return; } // read just before the duel started: it must not carry you out of the ring
   pots.ret--; srvAct({ a: 'ret' }); renderPots();
   dropPortal(); portal = makePortal(channel.x, channel.z, AREA); portal.cool = now + 1.5;
   if (ATILE) { travel('0_0', 4, 4.5, 'Millbrook'); return; }
@@ -2731,10 +2732,11 @@ function duelRingKeep() {
   const R = DU.ring; if (!R) return; R.m.material.opacity = .6 + .3 * Math.sin(now * 4); if (player.dead) return;
   const dx = player.x - R.x, dz = player.z - R.z, d = Math.hypot(dx, dz), lim = R.r - .4;
   if (d <= lim || d > R.r + 8) return; // inside, or far off after a teleport (that already left the ring)
-  player.x = R.x + dx / d * lim; player.z = R.z + dz / d * lim; moveTarget = null; walkTo = null;
+  player.x = R.x + dx / d * lim; player.z = R.z + dz / d * lim; moveTarget = null; walkTo = null; chase = null;
   if (player.leap) { player.leap.x1 = player.x; player.leap.z1 = player.z; }
   if (now > R.warn) { R.warn = now + 2; toast('The edge of the duel ring'); }
 }
+function duelNo() { if (now > (duelNo.t || 0)) { duelNo.t = now + 2; toast('Not during a duel: give up first (/yield)'); } } // stairs, gates and the portal wait until the duel is over
 function duelQuit() { if (DU.foe) { netPub({ t: 'dx' }); log('You give up the duel.', 'party'); } else log('You are not in a duel.', 'sys'); }
 function duelTick() {
   const bar = $('#duel'); if (!bar) return;
@@ -3134,6 +3136,7 @@ function update(dt) {
   lightTick(); netTick(dt); wispTick(dt); trapTick(); if (now > (tutTick.t || 0)) { tutTick.t = now + .5; tutTick(); }
   if (!player.dead && now > tpCool && !channel && !player.leap) {
     for (const [E, N, D, nm] of [[ENT, ENTN, DUN, TDUN ? TDUN.n : 'The Undercroft'], [ENT2, ENTN2, DUN2, 'The Sunken Chapel']]) {
+      if (DU.foe && Math.hypot(player.x - (inDun(player.x) ? D.exit.x : E.tx), player.z - (inDun(player.x) ? D.exit.z : E.tz)) < 1.2) { duelNo(); break; } // the stairs would carry you out of the duel ring
       if (!inDun(player.x) && Math.hypot(player.x - E.tx, player.z - E.tz) < 1.2) { tpCool = now + 1.5; teleport(D.exit.x, D.exit.z + 3.5); log(`You go down the stairs into ${nm}…`, 'sys'); break; }
       if (inDun(player.x) && dunOf(player.x) === D && Math.hypot(player.x - D.exit.x, player.z - D.exit.z) < 1.1) { tpCool = now + 1.5; teleport(E.x - N.x * 3.6, E.z - N.z * 3.6); log('You climb back up into the night air.', 'sys'); break; }
     }
@@ -3141,7 +3144,7 @@ function update(dt) {
   if (!player.dead && !channel && !player.leap && !inDun(player.x)) for (const G of GATES) {
     const d = Math.hypot(player.x - G.x, player.z - G.z), p = d < 30 && project(G.x, heightAt(G.x, G.z) + 4.4, G.z);
     G.label.style.display = p && p.vis ? '' : 'none'; if (p) { G.label.style.left = p.x + 'px'; G.label.style.top = p.y + 'px'; }
-    if (d < 1.7 && G.open) travel(G.to, G.tx, G.tz, G.n);
+    if (d < 1.7 && G.open) { if (DU.foe) duelNo(); else travel(G.to, G.tx, G.tz, G.n); }
     else if (d < 3.4 && !G.open && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} is not open yet`); }
   }
   if (town && R() < dt * .35) SFX.note();
@@ -3226,7 +3229,8 @@ function update(dt) {
   // portal home
   if (portal) {
     for (const g of [portal.a, portal.b]) if (g) { g.rotation.y += dt * .8; const p = g.position; wantLight(p.x, p.y + 1.4, p.z, 0x6aa8ff, 8, 7); if (R() < dt * 20) emit(p.x + (R() - .5), p.y + .2, p.z + (R() - .5), { n: 1, color: [.5, .75, 1], size: 9, life: 1, speed: .2, vy: 1.6, drag: 0 }); }
-    if (portal.b && now > portal.cool && Math.hypot(player.x - 4, player.z - 6.5) < 1.1) { const { x, z, ar } = portal; dropPortal(); if (ar !== AREA) travel(ar, x + 1.4, z + 1.4, 'the portal'); else { teleport(x + 1.4, z + 1.4); toast('Back through the portal'); save(); } }
+    if (portal.b && now > portal.cool && Math.hypot(player.x - 4, player.z - 6.5) < 1.1 && DU.foe) duelNo();
+    else if (portal.b && now > portal.cool && Math.hypot(player.x - 4, player.z - 6.5) < 1.1) { const { x, z, ar } = portal; dropPortal(); if (ar !== AREA) travel(ar, x + 1.4, z + 1.4, 'the portal'); else { teleport(x + 1.4, z + 1.4); toast('Back through the portal'); save(); } }
   }
   // wisps
   for (const w of wisps) {
