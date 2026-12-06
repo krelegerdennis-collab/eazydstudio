@@ -129,11 +129,11 @@ fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json()
   const i16 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
   const C = {}, nb = d.bones.length; for (const k in d.clips) { const c = d.clips[k]; if (c.missing || !c.q) continue; let q, hy;
     try { q = i16(c.q); hy = i16(c.hy); } catch (e) { console.warn('clips', k, e.message); continue; } // a broken file: leave this clip out
-    if (!(c.n > 1) || q.length !== c.n * nb * 4 || hy.length !== c.n) { console.warn('clips', k, 'wrong size'); continue; }
+    if (!(c.n > 1) || !(c.dur > 0) || q.length !== c.n * nb * 4 || hy.length !== c.n) { console.warn('clips', k, 'wrong size'); continue; }
     const m = hy.reduce((a, v) => a + v, 0) / hy.length, bob = k === 'Jog_Fwd_Loop' ? .45 : 1; // the jog bounces a lot: less up and down around its mean
     C[k] = { n: c.n, dur: c.dur, lphase: c.lphase || 0, q: Float32Array.from(q, v => v / 32767), hy: Float32Array.from(hy, v => m + (v - m) * bob) }; }
-  if (C.Idle_Loop && C.Walk_Loop && C.Jog_Fwd_Loop) CLIPS.d = { bones: d.bones, hip0: d.hip0, use: d.bones.map(n => CLIP_BONES.test(n)), C };
-}, e => console.warn('clips', e.message));
+  if (C.Idle_Loop && C.Walk_Loop && C.Jog_Fwd_Loop && d.hip0 > 0) CLIPS.d = { bones: d.bones, hip0: d.hip0, use: d.bones.map(n => CLIP_BONES.test(n)), C };
+}).catch(e => console.warn('clips', e.message));
 const _c0 = new THREE.Quaternion(), _c1 = new THREE.Quaternion(), _c3 = new THREE.Quaternion();
 function clipQ(c, t, i, nb, out) { // bone i of clip c at loop time t (0-1), interpolated between frames
   const x = (t % 1 + 1) % 1 * c.n, f0 = Math.floor(x) % c.n, f1 = (f0 + 1) % c.n, a = x - Math.floor(x), q = c.q, o = (f0 * nb + i) * 4, p = (f1 * nb + i) * 4;
@@ -149,7 +149,7 @@ function clipPose(R, h, speed, run, dt) {
   R.ct += dt; const mv = !!(R.gait && R.gait.moving);
   if (mv) { if (!R.cmv) R.coff = ((R.cu - R.gait.u) % 1 + 1.5) % 1 - .5; R.coff *= Math.exp(-dt * 5); R.cu = ((R.gait.u + R.coff) % 1 + 1) % 1; }
   R.cmv = mv; // standing / walking / jogging blend in with a soft spring: no sudden start of a blend (a pop) when starting or stopping
-  const jw = spring(R.jw, smooth((speed - 1.2) / 1.5), 9, dt), lw = spring(R.lw, h.air || speed > 8 ? 0 : run, 11, dt); // dash and leap: no step to follow, the torso goes back to standing
+  const jw = spring(R.jw, smooth((speed - 1.2) / 1.5), 9, dt), lw = spring(R.lw, mv ? run : 0, 11, dt); // only while the feet step (not in a dash, a leap or running into a wall): otherwise the torso goes back to standing
   const ti = R.ct / C.Idle_Loop.dur, W = C.Walk_Loop, J = C.Jog_Fwd_Loop;
   for (let i = 0; i < nb; i++) {
     if (!D.use[i]) continue; // only the bones the clip drives (their parents are driven too)
