@@ -1084,8 +1084,8 @@ for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   else { const u = S(); kinds = u < .3 ? ['giant', 'ghost', 'ghost'] : u < .5 ? ['giant', 'giant'] : u < .68 ? ['veenlijk', 'veenlijk', 'veenlijk'] : u < .84 ? ['giant', 'witte', 'witte'] : ['giant', 'drowned', 'drowned', 'ghost']; }
   CAMPS.push({ x, z, lv: clamp(lv, Z.lv[0], Z.lv[1]), kinds, active: false, respawn: 0, members: [] });
 }
-// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart), then the rest at least 48 m from every camp kept
-{ const keep = [], far = (c, d) => keep.every(k => Math.hypot(k.x - c.x, k.z - c.z) >= d); for (const c of CAMPS) if (c.lv <= 4 && keep.length < 6 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (keep.length < 17 && !keep.includes(c) && far(c, 48)) keep.push(c); for (const c of keep) if (c.kinds.length > 2) c.kinds.pop(); CAMPS.length = 0; CAMPS.push(...keep); }
+// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart) and 3 Mirewight camps in Fenwood (bounties ask for them), then the rest at least 48 m from every camp kept
+{ const keep = [], far = (c, d) => keep.every(k => Math.hypot(k.x - c.x, k.z - c.z) >= d); for (const c of CAMPS) if (c.lv <= 4 && keep.length < 6 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (c.kinds.every(k => k === 'ghost') && keep.filter(k => k.kinds.includes('ghost')).length < 3 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (keep.length < 17 && !keep.includes(c) && far(c, 48)) keep.push(c); for (const c of keep) if (c.kinds.length > 2) c.kinds.pop(); CAMPS.length = 0; CAMPS.push(...keep); }
 CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 10, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
 DUN2.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j, DUN2);
