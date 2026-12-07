@@ -152,6 +152,8 @@ const DPR0 = window.devicePixelRatio || 1;
 // smoothing as before this tier existed (a pc screen below 1.5 pixels per point); low detail chosen by hand turns it off
 const renderer = new THREE.WebGLRenderer({ antialias: !COARSE && Q0 !== 'low' && DPR0 < 1.5, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+{ const gl = renderer.getContext(), X = gl.getExtension('WEBGL_debug_renderer_info'); /* software rendering: no shadows from 3D monsters (see models.js) */
+  if (/swiftshader|llvmpipe|softpipe|software/i.test(String(X ? gl.getParameter(X.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)))) MD.setMonShadow(false); }
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020306);
@@ -3013,7 +3015,7 @@ $('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.t
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); console.log('DBG begin'); upgradeMonsters(); console.log('DBG upgraded'); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); upgradeMonsters(); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
   St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');
@@ -3505,12 +3507,8 @@ function frame() {
   frames++; if (t - fpsT > 500) { fps = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; autoQuality(); }
   update(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
-  const dbg = enemies.some(e => e.h.mon && e.h.g.visible) && (window.__dbgN = (window.__dbgN || 0) + 1) <= 4, T1 = performance.now();
-  if (dbg) console.log('DBG frame', window.__dbgN, 'progs', renderer.info.programs.length, 'hero rig', !!player.h.rig, 'mons', enemies.filter(e => e.h.mon && e.h.g.visible).length, 'refl', reflOn && !envDun);
   if (reflOn && !envDun) renderReflection();
-  if (dbg) console.log('DBG refl done', Math.round(performance.now() - T1), 'progs', renderer.info.programs.length);
   renderer.setRenderTarget(null); renderer.render(scene, camera);
-  if (dbg) console.log('DBG render done', Math.round(performance.now() - T1), 'progs', renderer.info.programs.length);
   hud();
   requestAnimationFrame(frame);
 }
