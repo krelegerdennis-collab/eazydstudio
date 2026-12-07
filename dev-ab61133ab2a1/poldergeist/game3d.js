@@ -806,10 +806,10 @@ function humanoid(o) {
     const tip = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9aff7a })); tip.position.y = .68; sp.add(tip);
     sp.position.set(0, -.55, .06); armR.add(sp); parts.blade = tip; parts.weapon = sp;
   }
-  if (o.bow) {
-    const cb = new THREE.Group(), stock = new THREE.Mesh(new THREE.BoxGeometry(.06, .06, .62), M(0x3a2a1c)); cb.add(stock);
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(.28, .02, 4, 12, Math.PI), M(0x5a4a38)); arc.rotation.x = Math.PI / 2; arc.position.z = .22; cb.add(arc);
-    cb.position.set(0, -.62, .16); armR.add(cb); parts.blade = arc; parts.weapon = cb;
+  if (o.knives) { // a throwing knife in each hand, point down
+    const knife = () => { const k = new THREE.Group(), grip = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .14, 5), M(0x3a2a1c)); k.add(grip);
+      const bl = new THREE.Mesh(new THREE.BoxGeometry(.05, .24, .012), M(0xb8bcc0)); bl.position.y = -.19; k.add(bl); k.position.set(0, -.66, .06); return [k, bl]; };
+    const [kr, br] = knife(), [kl] = knife(); armR.add(kr); armL.add(kl); parts.blade = br; parts.weapon = kr;
   }
   if (o.lantern) {
     const lb = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, .17, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
@@ -926,7 +926,7 @@ function dress(h, c, code, wk, bare) {
   else if (t && c === 'herb') { add(P.neck, new THREE.Mesh(new THREE.CylinderGeometry(.3 + t * .04, .3 + t * .04, .02, 14), Mx(p[0])), 0, .25, 0); add(P.neck, new THREE.Mesh(new THREE.ConeGeometry(.15, .3 + t * .12, 10), Mx(p[0])), 0, .4 + t * .06, 0).rotation.z = .15 * t; if (t === 3) add(P.neck, new THREE.Mesh(new THREE.SphereGeometry(.05, 6, 5), new THREE.MeshBasicMaterial({ color: p[1] })), .1, .78, 0); }
   else if (t) { if (t >= 2) add(P.neck, new THREE.Mesh(new THREE.BoxGeometry(.02, .32, .05), Mx(p[1])), .14, .32, -.08).rotation.z = -.5; if (t === 3) add(P.neck, new THREE.Mesh(new THREE.BoxGeometry(.24, .06, .05), Mx(p[0])), 0, .1, .13); }
   tint(P.hood, c === 'poach' && p ? p[0] : null); tint(P.drape, c === 'poach' && p ? p[0] : null);
-  // weapon: blade, staff tip or crossbow arc, bigger with the tier
+  // weapon: blade, staff tip or knife blade, bigger with the tier
   p = pal('weapon'); t = tierOf('weapon');
   if (P.blade) { const m = P.blade.material; if (m.isMeshBasicMaterial) { if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex(); m.color.setHex(p ? p[1] : m.userData.c0); } else tint(P.blade, p && p[1]); }
   if (P.weapon) { P.weapon.scale.setScalar([1, 1.05, 1.15, 1.3][t]); P.weapon.visible = !bare; }
@@ -959,10 +959,10 @@ const CLASSES = {
     look: { skin: 0xd0a890, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, shoulder: 0x5a6a3a, sleeve: 0x3a4a2a, legs: 0x2a2a20, cape: 0x4a3a5a, staff: true, lantern: true, glow: .35, scale: 1.4 },
     skills: [{ id: 'bolt', n: 'Colourburst', ic: '*', col: '#ffb040', mp: 6, cd: .5 }, { id: 'nova', n: 'Blaze', ic: 'O', col: '#ff7a3a', mp: 20, cd: 3 }, { id: 'heal', n: 'Golden Balm', ic: '+', col: '#8fe08f', mp: 25, cd: 8, lv: 6 }, { id: 'wisp', n: 'Glimmer', ic: '°', col: '#cfffe8', mp: 30, cd: 14, lv: 12 }],
     start: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } } },
-  poach: { n: 'Poacher', d: 'Poacher. A swift crossbow and a stealthy approach: deadly critical hits from the shadows.', hp: RU.CLASS_HP.poach, mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
-    look: { skin: 0xc8a080, coat: 0x2e3a26, coat2: 0x26301e, hood: 0x22301e, shoulder: 0x4a4030, sleeve: 0x3a3020, legs: 0x2a2418, cape: 0x3a4a2a, skirt: false, bow: true, lantern: true, glow: .35, scale: 1.4 },
-    skills: [{ id: 'shot', n: 'Crossbow Bolt', ic: '-', col: '#d8d8c0', mp: 4, cd: .35 }, { id: 'volley', n: 'Hail of Bolts', ic: '%', col: '#d8c890', mp: 14, cd: 2.5 }, { id: 'trap', n: 'Hunter\'s Trap', ic: 'x', col: '#c8c8b0', mp: 12, cd: 6, lv: 6 }, { id: 'rain', n: 'Rain of Arrows', ic: '\'', col: '#e8e0b0', mp: 28, cd: 10, lv: 12 }],
-    start: { name: 'Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } },
+  poach: { n: 'Poacher', d: 'Poacher. A pair of throwing knives and a stealthy approach: deadly critical hits from the shadows.', hp: RU.CLASS_HP.poach, mp: [55, 5], melee: .85, cape: 0x3a4a2a, tree: 2, speed: 8, crit: 5,
+    look: { skin: 0xc8a080, coat: 0x2e3a26, coat2: 0x26301e, hood: 0x22301e, shoulder: 0x4a4030, sleeve: 0x3a3020, legs: 0x2a2418, cape: 0x3a4a2a, skirt: false, knives: true, lantern: true, glow: .35, scale: 1.4 },
+    skills: [{ id: 'shot', n: 'Throwing Knife', ic: '-', col: '#d8d8c0', mp: 4, cd: .35 }, { id: 'volley', n: 'Fan of Knives', ic: '%', col: '#d8c890', mp: 14, cd: 2.5 }, { id: 'trap', n: 'Hunter\'s Trap', ic: 'x', col: '#c8c8b0', mp: 12, cd: 6, lv: 6 }, { id: 'rain', n: 'Rain of Blades', ic: '\'', col: '#e8e0b0', mp: 28, cd: 10, lv: 12 }],
+    start: { name: 'Hunting Knives', g: '}', stats: { dmg: 2, crit: 2 } } },
 };
 let cls = 'turf';
 // 3D heroes (models.js) where a class has a model, blocky ones otherwise; 'simple' turns models off
@@ -1582,11 +1582,11 @@ function updateDrops(dt) {
 const TREES = ['Man-at-Arms', 'Alchemist', 'Poacher'];
 const TALENTS = [
   { id: 'spade', t: 0, n: 'Battle Spirit', d: r => `+${r * 6}% combat damage` },
-  { id: 'wide', t: 0, n: 'Far Reach', d: r => `Battle Swing, Warrior's Leap, Blaze and Hail of Bolts reach ${r * 10}% further` },
+  { id: 'wide', t: 0, n: 'Far Reach', d: r => `Battle Swing, Warrior's Leap, Blaze and Fan of Knives reach ${r * 10}% further` },
   { id: 'hide', t: 0, n: 'Thick Skin', d: r => `+${r * 5} protection and +${r * 10} vitality` },
   { id: 'after', t: 0, n: 'Aftershock', d: r => `Warrior's Leap and Battle Swing shake the ground again for ${r * 20}% damage` },
   { id: 'kaars', t: 1, n: 'Ember\'s Edge', d: r => `+${r * 10}% fire damage` },
-  { id: 'twin', t: 1, n: 'Dual Strike', d: r => `${r * 12}% chance to fire a second Colourburst or crossbow bolt` },
+  { id: 'twin', t: 1, n: 'Dual Strike', d: r => `${r * 12}% chance to fire a second Colourburst or throwing knife` },
   { id: 'well', t: 1, n: 'Mana Spring', d: r => `+${r * 10} mana and +${(r * .8).toFixed(1)} mana per second` },
   { id: 'wild', t: 1, n: 'Wildfire', d: r => `Blaze and Colourburst set monsters burning for ${r} extra second${r > 1 ? 's' : ''}` },
   { id: 'fleet', t: 2, n: 'Quickstep', d: r => `+${r * 4}% movement speed, dodge recovers ${r * 8}% faster` },
@@ -1655,7 +1655,7 @@ function renderInv() {
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
-    cls === 'poach' ? ['Crossbow', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
+    cls === 'poach' ? ['Throwing Knife', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
@@ -1986,6 +1986,10 @@ function ring(x, z, r, color, dur, grow) {
   rings.push({ m, t: 0, dur, grow: grow || 0, r });
 }
 const bolts = [];
+// a thrown knife: one shared blade + grip, spun end over end while it flies (Poacher's shots)
+const KNIFE = (() => { const g = new THREE.Group(), bl = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .014), new THREE.MeshLambertMaterial({ color: 0xc8ccd0 })), gr = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .14, 5), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }));
+  bl.position.y = .15; gr.position.y = -.07; g.add(bl, gr); return g; })();
+function knifeMesh(b) { const m = KNIFE.clone(); m.position.set(b.x, b.y, b.z); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(b.vx, b.vz); scene.add(m); b.m = m; return b; }
 const eshots = [];
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name), lv: e.lv }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src, lv: b.lv }); }
@@ -2209,7 +2213,7 @@ function aggro(e) {
   if (e.camp) for (const o of e.camp.members) if (!o.dead && !o.passive && o.state === 'idle' && Math.hypot(o.x - e.x, o.z - e.z) < 12) o.state = 'chase';
 }
 // which kind of hit (rules.js HIT) each source is: the server checks the damage against that kind
-const HIT_KEY = { Fist: 'fist', 'Peat Leap': 'leap', Aftershock: 'after', 'Spade Sweep': 'sweep', Earthquake: 'quake', 'Marsh Fire': 'nova', Colourburst: 'bolt', "Will-o'-Wisp": 'wisp', 'Ghost Nova': 'gnova', Crossbow: 'arrow', 'Bear Trap': 'trap', 'Rain of Bolts': 'rain', Thorns: 'thorns', Bleeding: 'bleed', Burning: 'burn' };
+const HIT_KEY = { Fist: 'fist', 'Peat Leap': 'leap', Aftershock: 'after', 'Spade Sweep': 'sweep', Earthquake: 'quake', 'Marsh Fire': 'nova', Colourburst: 'bolt', "Will-o'-Wisp": 'wisp', 'Ghost Nova': 'gnova', 'Throwing Knife': 'arrow', 'Bear Trap': 'trap', 'Rain of Blades': 'rain', Thorns: 'thorns', Bleeding: 'bleed', Burning: 'burn' };
 function hurtEnemy(e, d, kb, src, brk) {
   if (e.dead) return;
   if (e.duel) return duelHit(e, d, src);
@@ -2404,9 +2408,9 @@ function fireArrow(t, ang) {
   let dx, dz; if (t) { dx = t.x - player.x; dz = t.z - player.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; } else { dx = Math.sin(player.face); dz = Math.cos(player.face); }
   if (ang) { const c = Math.cos(ang), sn = Math.sin(ang); [dx, dz] = [dx * c - dz * sn, dx * sn + dz * c]; }
   if (!ang) player.face = Math.atan2(dx, dz);
-  bolts.push({ arrow: true, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null });
+  bolts.push(knifeMesh({ arrow: true, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }));
 }
-// Poacher's free basic shot, aimed with the mouse (right button held, or click a monster); weaker than Crossbow Shot.
+// Poacher's free basic shot, aimed with the mouse (right button held, or click a monster); weaker than the Throwing Knife skill.
 let aimPt = null, aimXY = null, rightHeld = false;
 function cursorDir() {
   if (aimEnemy && !aimEnemy.dead) { const dx = aimEnemy.x - player.x, dz = aimEnemy.z - player.z, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; }
@@ -2414,9 +2418,9 @@ function cursorDir() {
   if (!aimPt) return null;
   const dx = aimPt.x - player.x, dz = aimPt.z - player.z, l = Math.hypot(dx, dz); return l > .3 ? [dx / l, dz / l] : null;
 }
-function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null }); }
+function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push(knifeMesh({ arrow: true, weak, x: player.x + dx * .6, y: 1.4, z: player.z + dz * .6, vx: dx * 24, vz: dz * 24, t: 0, target: null })); }
 function basicShot(dir) { work = null;
-  if (bare()) { if (!dir || player.dead || player.leap || channel || player.roll > 0) return false; player.face = Math.atan2(dir[0], dir[1]); swing(); return true; } // no crossbow: a punch
+  if (bare()) { if (!dir || player.dead || player.leap || channel || player.roll > 0) return false; player.face = Math.atan2(dir[0], dir[1]); swing(); return true; } // no knives: a punch
   if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
   player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
 }
@@ -2487,7 +2491,7 @@ function rain() {
   for (let k = 0; k < 8; k++) setTimeout(() => {
     for (let j = 0; j < 3; j++) { const a = R() * 6.28, r = Math.sqrt(R()) * rr, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r, y = heightAt(x, z);
       emit(x, y + 4, z, { n: 6, color: [.95, .92, .8], size: 9, life: .25, speed: .2, vy: -16, drag: 0 }); emit(x, y + .2, z, { n: 8, color: [.8, .75, .6], size: 9, life: .3, speed: 2 });
-      for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - x, e.z - z) < e.r + 1.1) hurtEnemy(e, hitRoll('rain'), null, 'Rain of Bolts'); } }
+      for (const e of enemies) { if (e.dead || e.rise < 1) continue; if (Math.hypot(e.x - x, e.z - z) < e.r + 1.1) hurtEnemy(e, hitRoll('rain'), null, 'Rain of Blades'); } }
     SFX.shot();
   }, 200 + k * 230);
 }
@@ -3304,10 +3308,11 @@ function update(dt) {
     b.x += b.vx * dt; b.z += b.vz * dt;
     const wall = wallAt(b.x, b.z);
     if (b.arrow) {
-      emit(b.x, b.y, b.z, { n: 2, color: [.9, .88, .75], size: 9, life: .12, speed: .1 });
+      if (b.m) { b.m.position.set(b.x, b.y, b.z); b.m.rotation.x = b.t * 28; } // end over end
+      emit(b.x, b.y, b.z, { n: 1, color: [.9, .88, .75], size: 7, life: .1, speed: .1 });
       let hit = b.t > .85 || wall;
-      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Crossbow'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
-      if (hit) { emit(b.x, b.y, b.z, { n: 14, color: [.9, .85, .7], size: 10, life: .3, speed: 2.5 }); bolts.splice(i, 1); }
+      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Throwing Knife'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
+      if (hit) { emit(b.x, b.y, b.z, { n: 14, color: [.9, .85, .7], size: 10, life: .3, speed: 2.5 }); if (b.m) scene.remove(b.m); bolts.splice(i, 1); }
       continue;
     }
     emit(b.x, b.y, b.z, { n: 5, color: [1, .55, .15], size: 15, life: .4, speed: .7 });
