@@ -257,7 +257,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (!H.dev) return no();
         const n = Number.isFinite(o.n) ? Math.round(o.n) : 0;
         console.log('dev', h.name, o.v, n);
-        if (o.v === 'lvl') { h.lvl = Math.max(1, Math.min(RU.MAXLV, n)); h.xp = 0; if (Object.values(h.tal).reduce((a, b) => a + b, 0) > h.lvl - 1) h.tal = {}; }
+        if (o.v === 'lvl') { h.lvl = Math.max(1, Math.min(RU.MAXLV, n)); h.xp = 0; if (Object.values(h.tal).reduce((a, b) => a + b, 0) > h.lvl - 1) h.tal = {}; for (const s of RU.SLOT_KEYS) { const it = h.gear[s], f = free(); if (it && RU.wearBlock(it, h.cls, h.lvl) && f >= 0) { h.bag[f] = it; delete h.gear[s]; } } } // gear above the new level goes into the bag (while there is room)
         else if (o.v === 'gold') h.gold = Math.max(0, Math.min(1e7, h.gold + n));
         else if (o.v === 'item' || o.v === 'cset') { const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = o.v === 'cset' ? RU.classSetDrop(R, h.cls, h.lvl, h.itemId++) : newItem(H, Math.max(0, Math.min(4, n)), h.lvl); }
         else if (o.v === 'sk') { const L = Math.max(1, Math.min(RU.SKILL_MAX, n)); h.sk = {}; if (L > 1) for (const k of RU.SKILL_IDS) h.sk[k] = RU.skillXpAt(L); }
