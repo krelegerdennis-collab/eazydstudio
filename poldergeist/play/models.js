@@ -203,9 +203,10 @@ function clipPose(R, h, speed, run, dt) {
 const ACT = { fistL: { c: 'Punch_Jab', i: .23, e: .55, arms: 'LR', w: 1 }, fistR: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 },
   turf: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfSweep: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfHeavy: { c: 'Sword_Attack', i: .25, e: .55, arms: 'R', w: 1 },
   herb: { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, herbSlam: { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
-  poach: { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 } }; // hand-keyed: i = the knife's release
+  poach: { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 },
+  poachStab: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } }; // the Poacher's stab at close range: a cross with the knife hand // hand-keyed: i = the knife's release
 function act(R, h, k, hit) { // which clip plays at blow time k (0-1) and how much; null: none
-  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? 'fistR' : R.c)], c = a && CLIPS.d.C[a.c];
+  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? '' : R.c)], c = a && CLIPS.d.C[a.c];
   if (!c || h.work) return R.act = null;
   if (a.hit) hit = a.hit;
   const t = k < hit ? a.i * k / hit : a.i + (a.e - a.i) * (k - hit) / (1 - hit), w = a.w * smooth(k / .08) * (1 - smooth((k - .7) / .3));
@@ -287,13 +288,26 @@ export function makeRig(c, glow = .35) {
   return { g, mats: R.mats, rig: R, phase: 0 };
 }
 
-// a throwing knife in a hand socket: grip in the fist, the blade out past the thumb; a bit longer per tier
+// a throwing knife in a hand socket: grip in the fist, the blade out past the thumb; a bit longer per tier.
+// The 3D knife per tier is models/werpmes_<t>.glb (point +Y, an empty 'grip' node in the handle); until it is here (or if it fails) a plain knife is made here.
+const KG = { g: new Map(), n: 0 };
+function knifeGlb(t) {
+  if (!KG.g.has(t)) { KG.g.set(t, null); get('werpmes_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; if (onTier) onTier(); }); }
+  return KG.g.get(t);
+}
 const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
 function knifePiece(R, s, t) {
-  const key = 'knife' + s + t; if (R.pieces[key]) return R.pieces[key];
+  const G = knifeGlb(t), key = 'knife' + s + t + (G ? 'g' : ''); if (R.pieces[key]) return R.pieces[key];
   const sock = R.b[HELD[s === 'R' ? 'weapon' : 'offhand']]; if (!sock) return null;
-  const m = new THREE.Group(), mat = c => { const L = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(R.glow * .6) }); L.userData.base = L.emissive.clone(); return L; }, steel = mat(t > 2 ? 0xe8e0b8 : 0xc8ccd0), wood = mat(0x3a2a1c);
-  m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
+  const m = new THREE.Group();
+  if (G) { // the 3D knife: its grip node on the socket, the point along +Y like the plain one
+    const src = G.scene.clone(true); src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
+    src.updateMatrixWorld(true); const gn = src.getObjectByName('grip'), gp = gn ? gn.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, .0476, 0);
+    src.position.sub(gp); m.add(src);
+  } else {
+    const mat = c => { const L = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(R.glow * .6) }); L.userData.base = L.emissive.clone(); return L; }, steel = mat(t > 2 ? 0xe8e0b8 : 0xc8ccd0), wood = mat(0x3a2a1c);
+    m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
+  }
   R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
   const hold = new THREE.Group(); hold.add(m); sock.add(hold); m.userData.hold = hold; m.userData.tier = t;
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
@@ -323,7 +337,7 @@ function piece(R, slot, t) {
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
 // wkey: the item model key of the weapon (itemKey); with a loaded model it replaces the class weapon in the hand
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
-  const R = h.rig, key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0);
+  const R = h.rig, key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
   if (!R || R.code === key) return; R.code = key; // dressed again once the item list or the model is here
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
