@@ -7,10 +7,11 @@ import { clone as skClone } from './lib/SkeletonUtils.js';
 import { MeshoptDecoder } from './lib/meshopt_decoder.module.js';
 
 // hold: 'aim' = a two-handed weapon in front, both hands reach for its grips; 'hand' = weapon and shield sit in the hand sockets
+// knives: a throwing knife in each hand (made here), instead of a weapon model
 // which classes have a model; tiers = the set tiers that exist as clothing (others borrow the nearest, tinted)
 // grip: a fixed turn (x, y, z) of a held piece (per slot, or slot+tier); its direction is then set each frame in character space
 export const MODELS = {
-  poach: { file: 'stroper', tiers: [1, 2, 3], scale: 1.55, hold: 'aim', hide: { chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' }, hideT: { head3: 'haar' } },
+  poach: { file: 'stroper', tiers: [1, 2, 3], scale: 1.55, hold: 'hand', knives: true, hide: { chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' }, hideT: { head3: 'haar' } },
   turf: { file: 'turfsteker', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'haar', chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' }, hideT: { head3: ['lijf_hoofd', 'baard'] },
     grip: { weapon: [0, 0, 0], weapon3: [0, -Math.PI / 2, 0], offhand: [0, 0, 0] } }, // the pick's point (+X) turned to the front
   herb: { file: 'kruidenvrouw', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'haar', chest: 'lijf_romp', legs: 'lijf_benen', hands: 'lijf_handen', feet: 'lijf_voeten' },
@@ -177,11 +178,11 @@ function clipPose(R, h, speed, run, dt) {
     R.coff *= Math.exp(-dt * 5); R.cu = ((R.gait.u + R.coff) % 1 + 1) % 1; }
   R.cmv = mv; // standing / walking / jogging blend in with a soft spring: no sudden start of a blend (a pop) when starting or stopping
   const jw = spring(R.jw, smooth((speed - 1.2) / 1.5), 9, dt), lw = spring(R.lw, mv ? run : 0, 11, dt); // only while the feet step (not in a dash, a leap or running into a wall): otherwise the torso goes back to standing
-  const ti = R.ct / C.Idle_Loop.dur, W = C.Walk_Loop, J = C.Jog_Fwd_Loop;
+  const I = R.knives && !R.bare && C.Knife_Idle || C.Idle_Loop, ti = R.ct / I.dur, W = C.Walk_Loop, J = C.Jog_Fwd_Loop; // standing: the idle clip, or the Poacher's knife stance
   const A = R.act, aw = A ? A.w : 0;
   for (let i = 0; i < nb; i++) {
     if (!D.use[i] && !D.arm[i]) continue; // only the bones the clip drives (their parents are driven too)
-    const q = clipQ(C.Idle_Loop, ti, i, nb, R.cd[i]);
+    const q = clipQ(I, ti, i, nb, R.cd[i]);
     if (lw > .001) { clipQ(W, R.cu + W.lphase, i, nb, _c0); if (jw > .001) _c0.slerp(clipQ(J, R.cu + J.lphase, i, nb, _c1), jw); q.slerp(_c0, lw); }
     if (aw > 0) q.slerp(clipQ1(A.c, A.t, i, nb, _c0), i ? aw : .6 * aw * (1 - .7 * lw)); // a blow: torso and arms play its clip (the hips less, and less while running: the legs keep stepping); the arms too, or they would turn back against the torso
     if (hw > 0) { clipQ1(HC, 0, i, nb, _c1).invert(); clipQ1(HC, ht, i, nb, _c0).multiply(_c1); _c0.premultiply(R.hy).multiply(_c1.copy(R.hy).invert()); q.premultiply(_c1.identity().slerp(_c0, hw)); } // the knock, from the clip's first frame
@@ -191,19 +192,21 @@ function clipPose(R, h, speed, run, dt) {
     if (p < 0) e.copy(R.cd[i]); else e.copy(R.cd[p]).invert().multiply(R.cd[i]);
     if (D.arm[i] && aw > 0 && A.arms.includes(n[6])) { const x = R.cx[n] || (R.cx[n] = new THREE.Quaternion()); clipQ1(A.c, A.t, p, nb, _c0).invert(); x.copy(_c0.multiply(clipQ1(A.c, A.t, i, nb, _c1))); } // the striking arm of a blow (armClip)
   }
-  let hy = clipY(C.Idle_Loop, ti) * (1 - lw) + (clipY(W, R.cu + W.lphase) * (1 - jw) + clipY(J, R.cu + J.lphase) * jw) * lw;
+  let hy = clipY(I, ti) * (1 - lw) + (clipY(W, R.cu + W.lphase) * (1 - jw) + clipY(J, R.cu + J.lphase) * jw) * lw;
   if (aw > 0) hy += (clipY1(A.c, A.t) - hy) * .5 * aw * (1 - lw); // half its dip: the feet stay planted
   return hy / 1000 * R.hips0 / D.hip0;
 }
 
 // blows from clips: c the clip, i its moment of impact (0-1), e where it stops (the rest would be a slow recovery), arms the arms it drives,
-// w how much of it (the sword clip lunges deep: a staff thrust takes less), hit the game's own hit moment when it differs (the crossbow shoots at once).
+// w how much of it (the sword clip lunges deep: a staff thrust takes less), hit the game's own hit moment when it differs.
 // The clip is timed so its impact lands on the game's hit moment; the weapon keeps pointing as in STYLE, the arm brings it there.
 const ACT = { fistL: { c: 'Punch_Jab', i: .23, e: .55, arms: 'LR', w: 1 }, fistR: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 },
   turf: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfSweep: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfHeavy: { c: 'Sword_Attack', i: .25, e: .55, arms: 'R', w: 1 },
-  herb: { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, herbSlam: { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 }, poach: { c: 'Pistol_Shoot', i: 0, e: .7, arms: '', w: 1, hit: .1 } };
+  herb: { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, herbSlam: { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
+  poach: { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 }, // hand-keyed: i = the knife's release
+  poachStab: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } }; // the Poacher's stab at close range: a cross with the knife hand
 function act(R, h, k, hit) { // which clip plays at blow time k (0-1) and how much; null: none
-  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || R.c], c = a && CLIPS.d.C[a.c];
+  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? '' : R.c)], c = a && CLIPS.d.C[a.c];
   if (!c || h.work) return R.act = null;
   if (a.hit) hit = a.hit;
   const t = k < hit ? a.i * k / hit : a.i + (a.e - a.i) * (k - hit) / (1 - hit), w = a.w * smooth(k / .08) * (1 - smooth((k - .7) / .3));
@@ -222,17 +225,21 @@ function armClip(R, s, free, k) {
 }
 
 // whole-body clips (death, the Poacher's roll): every mapped bone, legs and arms too, blended over the pose made above with weight w
+const KNEEL = [.15, .85]; // Gather_Kneel: down until 15%, the work until 85%, then up
 const UPY = new THREE.Vector3(0, 1, 0), _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fq3 = new THREE.Quaternion(), _fp = new THREE.Vector3(), _fp1 = new THREE.Vector3();
 function fullBody(R, h, dt) {
   const D = CLIPS.d, C = D.C, nb = D.bones.length, F = R.full || (R.full = { dE: -1, rN: h.rollN || 0, rE: 9, rD: .24, w: [0, 0], d: D.bones.map(() => new THREE.Quaternion()), last: D.bones.map(() => new THREE.Quaternion()), snap: D.bones.map(() => new THREE.Quaternion()), sT: 9 });
   if (h.dead) { if (F.rE >= F.rD + .35) { if (F.dE < 0) F.dE = 0; F.dE += dt; } } else if (F.dE >= 0) { F.dE = -1; F.w[0] = F.w[1] = 0; F.c = null; } // respawned (a teleport): standing at once
   if ((h.rollN || 0) !== F.rN) { F.rN = h.rollN || 0; F.w0 = F.rE < F.rD + .35 ? F.w[0] : 0; if (F.w0 > .05) { F.last.forEach((q, i) => F.snap[i].copy(q)); F.sT = 0; } F.rE = 0; F.rD = Math.max(.1, h.rollDur || .24); } // a roll right after a roll starts from the weight it had (no jump)
   F.rE += dt; // (slain while getting up from a roll: the roll ends first, then the fall)
+  // gathering: kneel down (the clip's first 15%), work with the hands (its middle, back and forth), and rise as it fades when the work ends
+  const K = C.Gather_Kneel; if (K && h.work && !h.dead) F.kE = (F.kE >= 0 ? F.kE : 0) + dt; else F.kE = -1;
   // the roll: the dive and the roll on the ground during the dash (55% of the clip), getting up in .35 s after it while the clip fades
   let c = null, t = 0, w = 0;
   if (F.dE >= 0 && C.Death01) { c = C.Death01; t = F.dE / c.dur; w = spring(F.w, 1, 14, dt); }
   else if (C.Roll && F.rE < F.rD + .35) { c = C.Roll; t = F.rE < F.rD ? .55 * F.rE / F.rD : .55 + .45 * (F.rE - F.rD) / .35; w = Math.max(smooth(F.rE / .04), F.w0 || 0) * (1 - smooth((t - .7) / .3)); F.w[0] = w; F.w[1] = 0; }
-  else { w = spring(F.w, 0, 14, dt); c = F.c; t = F.t; }
+  else if (F.kE >= 0) { c = K; const x = F.kE / K.dur; t = x < KNEEL[0] ? x : KNEEL[0] + (KNEEL[1] - KNEEL[0]) * (1 - Math.abs(((x - KNEEL[0]) / (KNEEL[1] - KNEEL[0]) % 2) - 1)); w = spring(F.w, 1, 9, dt); }
+  else { w = spring(F.w, 0, 14, dt); c = F.c; t = c === K && F.t >= KNEEL[1] - .01 ? F.t + dt / K.dur * 1.5 : F.t; } // after the work: getting up while it fades (from where it was)
   F.c = c; F.t = t; if (!c || w < .002) return false;
   for (let i = 0; i < nb; i++) clipQ1(c, t, i, nb, F.d[i]);
   // the crossbow is not in a hand: it goes along with the chest
@@ -274,13 +281,38 @@ export function makeRig(c, glow = .35) {
   const hit = new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1.1, 2, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .95; g.add(hit); R.hit = hit;
   R.skinParent = (R.parts.lijf_romp || root).parent;
   // 'aim': the crossbow is held in front, both hands go to its grips; 'hand': weapon and shield ride the hand sockets
-  R.aimer = new THREE.Group(); root.add(R.aimer); R.hold = D.M.hold; R.swing = 0;
+  R.aimer = new THREE.Group(); root.add(R.aimer); R.hold = D.M.hold; R.knives = !!D.M.knives; R.swing = 0;
   // a small lantern at the belt: the hero's own light follows it
   const lan = new THREE.Mesh(new THREE.CylinderGeometry(.045, .05, .12, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
   (R.b.belt_socket || root).add(lan); lan.position.set(.06, -.1, -.08); g.userData.lantern = R.lan = lan;
   return { g, mats: R.mats, rig: R, phase: 0 };
 }
 
+// a throwing knife in a hand socket: grip in the fist, the blade out past the thumb; a bit longer per tier.
+// The 3D knife per tier is models/werpmes_<t>.glb (point +Y, an empty 'grip' node in the handle); until it is here (or if it fails) a plain knife is made here.
+const KG = { g: new Map(), n: 0 };
+function knifeGlb(t) {
+  if (!KG.g.has(t)) { KG.g.set(t, null); get('werpmes_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; for (const R of rigs) if (R.knives && R.dressed) dressRig(...R.dressed); if (onTier) onTier(); }); } // every Poacher rig is dressed again at once (also where no onTier is set, as in the wiki viewer)
+  return KG.g.get(t);
+}
+const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
+function knifePiece(R, s, t) {
+  const G = knifeGlb(t), key = 'knife' + s + t + (G ? 'g' : ''); if (R.pieces[key]) return R.pieces[key];
+  const sock = R.b[HELD[s === 'R' ? 'weapon' : 'offhand']]; if (!sock) return null;
+  const m = new THREE.Group();
+  if (G) { // the 3D knife: its grip node on the socket, the point along +Y like the plain one
+    const src = G.scene.clone(true); src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
+    src.updateMatrixWorld(true); const gn = src.getObjectByName('grip'), gp = gn ? gn.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, .0476, 0);
+    src.position.sub(gp); m.add(src);
+  } else {
+    const mat = c => { const L = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(R.glow * .6) }); L.userData.base = L.emissive.clone(); return L; }, steel = mat(t > 2 ? 0xe8e0b8 : 0xc8ccd0), wood = mat(0x3a2a1c);
+    m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
+  }
+  R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
+  const hold = new THREE.Group(); hold.add(m); sock.add(hold); m.userData.hold = hold; m.userData.tier = t;
+  m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
+  return R.pieces[key] = m;
+}
 function piece(R, slot, t) {
   const D = ready[R.c], have = D.M.tiers.filter(x => D.tiers[x] && D.tiers[x][slot]), use = have.includes(t) ? t : have.filter(x => x <= t).pop() ?? have[0];
   if (use === undefined) return null;
@@ -305,14 +337,17 @@ function piece(R, slot, t) {
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
 // wkey: the item model key of the weapon (itemKey); with a loaded model it replaces the class weapon in the hand
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
-  const R = h.rig, key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0);
-  if (!R || R.code === key) return; R.code = key; // dressed again once the item list or the model is here
+  const R = h.rig; if (!R) return;
+  const key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
+  R.dressed = [h, code, wkey, bare]; if (R.code === key) return; R.code = key; // dressed again once the item list or the model is here
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
     const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon') || ((slot === 'weapon' || slot === 'offhand') && bare)) return; // fists: no off-hand either (a shield or lantern would sit in front of the face)
+    if (D.M.knives && (slot === 'weapon' || slot === 'offhand')) { if (slot === 'offhand') return; const kt = Math.max(1, Math.min(3, t)); // a knife in each hand (the off-hand slot holds no model)
+      R.weapon = knifePiece(R, 'R', kt); R.offhand = knifePiece(R, 'L', kt); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
     const m = (slot === 'weapon' && wkey && itemPiece(R, wkey)) || piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
     const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff; // a lower tier standing in (still loading) is tinted
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
@@ -517,7 +552,13 @@ export const STYLE = { // exported for pose tests
   // the Alchemist's casts: a slam (staff overhead, then its foot to the ground) and a raise (staff held high while the spell works)
   herbSlam: { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
   herbRaise: { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
+  // the Poacher's throwing knives (armsKnife): an overhand throw with the right hand, and the fan (both hands swept out); hit = the release
+  poach: { left: 'knife', twist: 0, hit: .48, R: [[.13, 1.3, .25], [.16, 1.72, -.12], [.1, 1.5, .55]], L: [[.13, 1.3, .25], [.13, 1.35, .45], [.2, 1.2, .15]] },
+  poachStab: { left: 'knife', twist: 0, hit: .45, R: [[.13, 1.3, .25], [.16, 1.4, .1], [.1, 1.35, .6]], L: [[.13, 1.3, .25], [.13, 1.3, .3], [.15, 1.25, .2]] }, // the stab (a style, so other players see it too): the knife hand pulls back and thrusts
+  poachFan: { left: 'knife', twist: 0, hit: .525, R: [[.13, 1.3, .25], [-.12, 1.3, .3], [.6, 1.4, .3]], L: [[.13, 1.3, .25], [-.12, 1.35, .32], [.6, 1.4, .3]] },
 };
+// when the game lets a knife go: the attack (style, its length in s) and the moment of release (0-1 of the attack, = STYLE hit)
+export const KNIFE = { throw: { style: 'poach', dur: .5, release: .48 }, fan: { style: 'poachFan', dur: .8, release: .525 } };
 const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion();
 function point(R, m, q) { // turn a held piece so it points along q (character space)
   const H = m.userData.hold; R.root.getWorldQuaternion(_qr); H.parent.getWorldQuaternion(_qa);
@@ -538,7 +579,19 @@ function armsFist(R, h, s, attackK, ca) {
   reach(R, 'R', at(-1, pr, s * .03)); reach(R, 'L', at(1, pl, -s * .03));
   if (ca && R.act) { armClip(R, 'R', false, 0); armClip(R, 'L', false, 0); } // the punch from its clip (Punch_Jab / Punch_Cross start and end in a guard)
 }
+// the Poacher's knives: with the clips both arms are free and come from them (the knife stance, the throw, the fan), the knives ride the hands.
+// Without them (switched off, or far away) a plain guard: each hand goes to [rest, up, down] of S.R / S.L (x mirrored for the left) with reach().
+function armsKnife(R, h, s, S, up, down, ca) {
+  rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
+  if (ca) { armClip(R, 'R', true, 1); armClip(R, 'L', true, 1); return; }
+  rot(R, 'J_Bip_L_UpperArm', .2 - s * .3, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2 + s * .3, 0, 1.25); rot(R, 'J_Bip_L_LowerArm', 0, -.5); rot(R, 'J_Bip_R_LowerArm', 0, .5);
+  if (h.far || h.work) return;
+  R.root.updateMatrixWorld(true);
+  for (const [sd, x] of [['R', -1], ['L', 1]]) { const P = S[sd], a = P[0], b = P[1], c = P[2], v = i => a[i] + (b[i] - a[i]) * up + (c[i] - a[i]) * down;
+    reach(R, sd, R.root.localToWorld(_f1.set(x * v(0), v(1) + (sd === 'R' ? s : -s) * .03, v(2)))); }
+}
 function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the blow's pose and its beats (animateRig); ca: the arms swing with the clips; aw: a blow's clip weight
+  if (S.left === 'knife') return armsKnife(R, h, s, S, up, down, ca);
   const v = A => A[0] + A[1] * up + A[2] * down, sl = s; if (ca) s = 0; // (the lantern still swings with the step)
   // body turns into the blow (a blow from a clip turns it itself)
   const tw = S.twist * (1 - aw); rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * tw, (.35 * up - .3 * down) * tw);
@@ -554,3 +607,68 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
   if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(S.W[0], S.W[1], up).slerp(S.W[2], down));
   if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-sl * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); } // a lantern swings with the step
 }
+
+// --- monsters from the world builder (models/mon_<file>.glb, on a phone mon_<file>.lo.glb): one skinned mesh, Y up, front +Z, feet on y=0,
+// in metres at game size, with clips Idle, Walk, Attack, Death and maybe Hit (and a boss's own, as Breath and Stomp).
+// models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands }, v: { hi, lo } file hashes } (one request for all).
+// The game keeps its own monster logic; a model only replaces the blocky body. Until it is here (or if it fails) the blocky one stays.
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
+const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
+let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+export const monKey = kind => MONS[kind] || null;
+export const monReady = f => !!MG.get(f);
+export function loadMon(f) {
+  if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
+  // v: a short hash of the file (mon.json), so no browser keeps an old model after it changes
+  const get1 = (n, v, why) => loader.loadAsync(base + n + '.glb' + (v ? '?v=' + encodeURIComponent(v) : '')).catch(e => { console.warn(why, n, e.message); return null; });
+  return monMeta().then(J => { const m = J && typeof J[f] === 'object' ? J[f] : {}, V = m.v || {};
+    return (TIER.t === 'lo' ? get1('mon_' + f + '.lo', V.lo, 'monster lo') : Promise.resolve(null)).then(g => g || get1('mon_' + f, V.hi, 'monster'))
+      .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
+}
+// a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
+export function makeMon(f, unit = 1, glow = .15) {
+  const D = MG.get(f); if (!D) return null;
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
+  const mats = [];
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
+  // clicking: an invisible capsule around the body (raycasting a skinned mesh is slow and misses moving limbs)
+  const rad = Math.max(.3, Math.min(sz.x, sz.z) * .4), hit = new THREE.Mesh(new THREE.CapsuleGeometry(rad, Math.max(.1, top - 2 * rad), 2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = top / 2; body.add(hit);
+  const mixer = new THREE.AnimationMixer(root), A = {};
+  for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
+  for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
+  for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
+  const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
+  return { g, mats, mon, top: top / unit, phase: 0 };
+}
+// play a one-shot clip (Attack, Breath, Stomp, Hit) so its hit moment lands in `lead` seconds (or at its own speed)
+export function monPlay(h, name, lead) {
+  const M = h.mon, a = M && M.A[name]; if (!a || M.dead) return false;
+  const d = a.getClip().duration, hit = (M.meta[name] && +M.meta[name].hit) || .5;
+  if (M.one && M.one !== a) { M.one.setEffectiveWeight(0); M.one.stop(); }
+  a.reset(); a.timeScale = lead > 0 ? Math.min(3, Math.max(.4, hit * d / lead)) : 1; a.play();
+  M.one = a; M.oneHit = hit * d; M.oneT = 0; return true;
+}
+const MSMOOTH = (a, b, k) => a + (b - a) * k;
+// each frame: walk or stand by speed; a blow when attackK starts (ramp: how long attackK takes from 0 to 1, the blow lands at 1); dead: the fall
+export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
+  const M = h.mon, A = M.A;
+  if (dead && !M.dead) { M.dead = true; if (M.one) { M.one.setEffectiveWeight(0); M.one.stop(); } if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
+  if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && (!M.one || M.one === A.Hit)) monPlay(h, 'Attack', (1 - attackK) * ramp);
+  M.ak = attackK;
+  if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
+  const k = 1 - Math.exp(-dt * 8), walk = M.w.walk = MSMOOTH(M.w.walk, M.dead ? 0 : Math.min(1, speed / .6), k);
+  let oneW = 0;
+  if (M.one) { const a = M.one, d = a.getClip().duration; if (a.time >= M.oneHit) a.timeScale = 1; // after the hit moment: its own speed
+    oneW = a.time >= d - 1e-3 || !a.isRunning() ? 0 : Math.min(1, a.time / .08 + .2) * Math.min(1, (d - a.time) / .2);
+    if (oneW <= 0) { a.setEffectiveWeight(0); M.one = null; } else a.setEffectiveWeight(oneW); }
+  const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - deadW);
+  if (A.Walk) { A.Walk.setEffectiveWeight(rest * walk); const st = +M.meta.stride; A.Walk.timeScale = st > 0 ? Math.max(.3, speed / (st * h.g.scale.x / M.unit) * A.Walk.getClip().duration) : Math.max(.5, speed / 1.5); } // in step with the ground: stride in model metres, times the size it is shown at
+  if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
+  M.mixer.update(dt);
+  if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; } // no clips yet: a little step
+}
+export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
+export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isMesh) o.material.dispose(); }); } // (the skinned geometry is shared by all of that kind)

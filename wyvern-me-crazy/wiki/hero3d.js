@@ -9,8 +9,9 @@ import { MeshoptDecoder } from '../../poldergeist/play/lib/meshopt_decoder.modul
 
 
 
+
 export const MODELS = {
-  'poacher': { file: 'poacher', tiers: [1, 2, 3], scale: 1.55, hold: 'aim', hide: { chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' }, hideT: { head3: 'hair' } },
+  'poacher': { file: 'poacher', tiers: [1, 2, 3], scale: 1.55, hold: 'hand', knives: true, hide: { chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' }, hideT: { head3: 'hair' } },
   'man-at-arms': { file: 'man-at-arms', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'hair', chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' }, hideT: { head3: ['body_head', 'beard'] },
     grip: { weapon: [0, 0, 0], weapon3: [0, -Math.PI / 2, 0], offhand: [0, 0, 0] } },
   'alchemist': { file: 'alchemist', tiers: [1, 2, 3], scale: 1.5, hold: 'hand', hide: { head: 'hair', chest: 'body_torso', legs: 'body_legs', hands: 'body_hands', feet: 'body_feet' },
@@ -24,7 +25,18 @@ const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68];
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const base = new URL('./models/', import.meta.url).href;
 const files = new Map(), ready = {}, pending = {};
-const get = name => { if (!files.has(name)) files.set(name, loader.loadAsync(base + name + '.glb').catch(e => { console.warn('model', name, e.message); return null; })); return files.get(name); };
+
+
+
+
+const TIER = { t: 'hi', lo: null };
+export function setTier(t) {
+  TIER.t = t === 'lo' ? 'lo' : 'hi';
+  if (TIER.t === 'lo') TIER.lo = Promise.race([fetch(base + 'lo.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []), new Promise(r => setTimeout(() => r([]), 3000))]).catch(() => [])
+    .then(a => new Set(Array.isArray(a) ? a.filter(s => typeof s === 'string' && /^[\w-]+$/.test(s)) : []));
+}
+const glb = (name, why) => loader.loadAsync(base + name + '.glb').catch(e => { console.warn(why, name, e.message); return null; });
+const get = name => { if (!files.has(name)) files.set(name, !TIER.lo ? glb(name, 'model') : TIER.lo.then(L => L.has(name) ? glb(name + '.lo', 'model lo').then(G => G || glb(name, 'model')) : glb(name, 'model'))); return files.get(name); };
 export const hasModel = c => !!MODELS[c];
 export const cloneRig = g => skClone(g);
 export const isReady = c => !!ready[c];
@@ -86,7 +98,10 @@ function itemPiece(R, key) {
   if (!meta || !sock) return null;
   const G = IT.glb.get(key);
   if (!G) {
-    if (!IT.want.has(key)) { IT.want.add(key); loader.loadAsync(base + 'items/' + key + '.glb?v=' + meta.ver).then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+    if (!IT.want.has(key)) { IT.want.add(key);
+      const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
+      loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
+        .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
     return null;
   }
   const src = G.scene.clone(true);
@@ -122,9 +137,10 @@ function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].
 
 
 
+
 export const CLIPS = { on: true, d: null };
 export const canFall = h => !!(CLIPS.on && CLIPS.d && CLIPS.d.C.Death01 && h && h.rig && !h.far);
-const CLIP_BONES = /^J_Bip_C_(Hips|Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_Shoulder$/;
+const CLIP_BONES = /^J_Bip_C_(Hips|Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_Shoulder$/, ARM_BONES = /^J_Bip_[LR]_(UpperArm|LowerArm|Hand)$/;
 fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (!d || !d.clips || !d.bones) return;
   const i16 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
@@ -133,7 +149,7 @@ fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json()
     if (!(c.n > 1) || !(c.dur > 0) || q.length !== c.n * nb * 4 || hy.length !== c.n) { console.warn('clips', k, 'wrong size'); continue; }
     const m = hy.reduce((a, v) => a + v, 0) / hy.length, bob = k === 'Jog_Fwd_Loop' ? .45 : 1;
     C[k] = { n: c.n, dur: c.dur, lphase: c.lphase || 0, q: Float32Array.from(q, v => v / 32767), hy: Float32Array.from(hy, v => m + (v - m) * bob) }; }
-  if (C.Idle_Loop && C.Walk_Loop && C.Jog_Fwd_Loop && d.hip0 > 0) CLIPS.d = { bones: d.bones, hip0: d.hip0, use: d.bones.map(n => CLIP_BONES.test(n)), C };
+  if (C.Idle_Loop && C.Walk_Loop && C.Jog_Fwd_Loop && d.hip0 > 0) CLIPS.d = { bones: d.bones, hip0: d.hip0, use: d.bones.map(n => CLIP_BONES.test(n)), arm: d.bones.map(n => ARM_BONES.test(n)), C };
 }).catch(e => console.warn('clips', e.message));
 const _c0 = new THREE.Quaternion(), _c1 = new THREE.Quaternion(), _c3 = new THREE.Quaternion();
 function clipQ(c, t, i, nb, out) {
@@ -150,7 +166,8 @@ const spring = (S, to, k, dt) => { dt = Math.min(dt, .05); S[1] += ((to - S[0]) 
 
 function clipPose(R, h, speed, run, dt) {
   const D = CLIPS.d, nb = D.bones.length, C = D.C;
-  if (!R.cb) { R.cb = {}; R.cd = D.bones.map(() => new THREE.Quaternion()); R.cpar = D.bones.map(n => { let p = R.b[n] && R.b[n].parent; while (p && !D.bones.includes(p.name)) p = p.parent; return p ? D.bones.indexOf(p.name) : -1; }); R.ct = 0; R.cu = 0; R.coff = 0; R.cmv = false; R.jw = [0, 0]; R.lw = [0, 0]; R.hitN = h.hitN || 0; R.hitE = 9; R.hy = new THREE.Quaternion(); }
+  if (!R.cb) { R.cb = {}; R.cd = D.bones.map(() => new THREE.Quaternion()); R.cpar = D.bones.map(n => { let p = R.b[n] && R.b[n].parent; while (p && !D.bones.includes(p.name)) p = p.parent; return p ? D.bones.indexOf(p.name) : -1; }); R.ct = 0; R.cu = 0; R.coff = 0; R.cmv = false; R.jw = [0, 0]; R.lw = [0, 0]; R.hitN = h.hitN || 0; R.hitE = 9; R.hy = new THREE.Quaternion(); R.ca = {}; R.cx = {}; R.cr = {};
+    D.bones.forEach((n, i) => { const p = R.cpar[i]; if (!D.arm[i] || p < 0) return; R.cr[n] = clipQ(C.Idle_Loop, 0, p, nb, new THREE.Quaternion()).invert().multiply(clipQ(C.Idle_Loop, 0, i, nb, _c0)).invert(); }); }
 
   if ((h.hitN || 0) !== R.hitN) { R.hitN = h.hitN || 0; R.hitE = 0; R.hitC = R.hitN % 2 ? C.Hit_Chest : C.Hit_Head;
     const dx = h.hitX || 0, dz = h.hitZ || 0; let a = 0; if (dx || dz) { _v.set(dx, 0, dz).applyQuaternion(R.root.getWorldQuaternion(_c1).invert()); a = Math.atan2(_v.x, _v.z); } R.hy.setFromAxisAngle(UPY, a + Math.PI); }
@@ -161,22 +178,54 @@ function clipPose(R, h, speed, run, dt) {
     R.coff *= Math.exp(-dt * 5); R.cu = ((R.gait.u + R.coff) % 1 + 1) % 1; }
   R.cmv = mv;
   const jw = spring(R.jw, smooth((speed - 1.2) / 1.5), 9, dt), lw = spring(R.lw, mv ? run : 0, 11, dt);
-  const ti = R.ct / C.Idle_Loop.dur, W = C.Walk_Loop, J = C.Jog_Fwd_Loop;
+  const I = R.knives && !R.bare && C.Knife_Idle || C.Idle_Loop, ti = R.ct / I.dur, W = C.Walk_Loop, J = C.Jog_Fwd_Loop;
+  const A = R.act, aw = A ? A.w : 0;
   for (let i = 0; i < nb; i++) {
-    if (!D.use[i]) continue;
-    const q = clipQ(C.Idle_Loop, ti, i, nb, R.cd[i]);
+    if (!D.use[i] && !D.arm[i]) continue;
+    const q = clipQ(I, ti, i, nb, R.cd[i]);
     if (lw > .001) { clipQ(W, R.cu + W.lphase, i, nb, _c0); if (jw > .001) _c0.slerp(clipQ(J, R.cu + J.lphase, i, nb, _c1), jw); q.slerp(_c0, lw); }
+    if (aw > 0) q.slerp(clipQ1(A.c, A.t, i, nb, _c0), i ? aw : .6 * aw * (1 - .7 * lw));
     if (hw > 0) { clipQ1(HC, 0, i, nb, _c1).invert(); clipQ1(HC, ht, i, nb, _c0).multiply(_c1); _c0.premultiply(R.hy).multiply(_c1.copy(R.hy).invert()); q.premultiply(_c1.identity().slerp(_c0, hw)); }
   }
   for (let i = 0; i < nb; i++) {
-    if (!D.use[i] || !R.b[D.bones[i]]) continue; const p = R.cpar[i], e = R.cb[D.bones[i]] || (R.cb[D.bones[i]] = new THREE.Quaternion());
+    if (!(D.use[i] || D.arm[i]) || !R.b[D.bones[i]]) continue; const n = D.bones[i], p = R.cpar[i], M = D.use[i] ? R.cb : R.ca, e = M[n] || (M[n] = new THREE.Quaternion());
     if (p < 0) e.copy(R.cd[i]); else e.copy(R.cd[p]).invert().multiply(R.cd[i]);
+    if (D.arm[i] && aw > 0 && A.arms.includes(n[6])) { const x = R.cx[n] || (R.cx[n] = new THREE.Quaternion()); clipQ1(A.c, A.t, p, nb, _c0).invert(); x.copy(_c0.multiply(clipQ1(A.c, A.t, i, nb, _c1))); }
   }
-  const hy = clipY(C.Idle_Loop, ti) * (1 - lw) + (clipY(W, R.cu + W.lphase) * (1 - jw) + clipY(J, R.cu + J.lphase) * jw) * lw;
+  let hy = clipY(I, ti) * (1 - lw) + (clipY(W, R.cu + W.lphase) * (1 - jw) + clipY(J, R.cu + J.lphase) * jw) * lw;
+  if (aw > 0) hy += (clipY1(A.c, A.t) - hy) * .5 * aw * (1 - lw);
   return hy / 1000 * R.hips0 / D.hip0;
 }
 
 
+
+
+const ACT = { fistL: { c: 'Punch_Jab', i: .23, e: .55, arms: 'LR', w: 1 }, fistR: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 },
+  'man-at-arms': { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, 'man-at-armsSweep': { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, 'man-at-armsHeavy': { c: 'Sword_Attack', i: .25, e: .55, arms: 'R', w: 1 },
+  'alchemist': { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, 'alchemistSlam': { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
+  'poacher': { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, 'poacherFan': { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 },
+  'poacherStab': { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } };
+function act(R, h, k, hit) {
+  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? '' : R.c)], c = a && CLIPS.d.C[a.c];
+  if (!c || h.work) return R.act = null;
+  if (a.hit) hit = a.hit;
+  const t = k < hit ? a.i * k / hit : a.i + (a.e - a.i) * (k - hit) / (1 - hit), w = a.w * smooth(k / .08) * (1 - smooth((k - .7) / .3));
+  const A = R.act || (R.act = {}); A.c = c; A.t = t; A.w = w; A.arms = a.arms; return A;
+}
+
+
+const ARM = ['UpperArm', 'LowerArm', 'Hand'], _aq = new THREE.Quaternion(), _aq2 = new THREE.Quaternion();
+function armClip(R, s, free, k) {
+  const A = R.act;
+  for (const n of ARM) { const name = `J_Bip_${s}_${n}`, b = R.b[name], r = R.rest[name], E = R.ca && R.ca[name]; if (!b || !E) continue;
+    if (free) b.quaternion.slerp(_aq.copy(r.Rwi).multiply(E).multiply(r.Rw).premultiply(r.q0), k);
+    else if (k > 0) { _aq2.copy(E).multiply(R.cr[name]); _aq.identity().slerp(_aq2, k); _aq.premultiply(r.Rwi).multiply(r.Rw).premultiply(r.q0).multiply(_aq2.copy(r.q0).invert()); b.quaternion.premultiply(_aq); }
+    if (A && A.w > 0 && A.arms.includes(s) && R.cx[name]) b.quaternion.slerp(_aq.copy(r.Rwi).multiply(R.cx[name]).multiply(r.Rw).premultiply(r.q0), A.w);
+  }
+}
+
+
+const KNEEL = [.15, .85];
 const UPY = new THREE.Vector3(0, 1, 0), _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fq3 = new THREE.Quaternion(), _fp = new THREE.Vector3(), _fp1 = new THREE.Vector3();
 function fullBody(R, h, dt) {
   const D = CLIPS.d, C = D.C, nb = D.bones.length, F = R.full || (R.full = { dE: -1, rN: h.rollN || 0, rE: 9, rD: .24, w: [0, 0], d: D.bones.map(() => new THREE.Quaternion()), last: D.bones.map(() => new THREE.Quaternion()), snap: D.bones.map(() => new THREE.Quaternion()), sT: 9 });
@@ -184,10 +233,13 @@ function fullBody(R, h, dt) {
   if ((h.rollN || 0) !== F.rN) { F.rN = h.rollN || 0; F.w0 = F.rE < F.rD + .35 ? F.w[0] : 0; if (F.w0 > .05) { F.last.forEach((q, i) => F.snap[i].copy(q)); F.sT = 0; } F.rE = 0; F.rD = Math.max(.1, h.rollDur || .24); }
   F.rE += dt;
 
+  const K = C.Gather_Kneel; if (K && h.work && !h.dead) F.kE = (F.kE >= 0 ? F.kE : 0) + dt; else F.kE = -1;
+
   let c = null, t = 0, w = 0;
   if (F.dE >= 0 && C.Death01) { c = C.Death01; t = F.dE / c.dur; w = spring(F.w, 1, 14, dt); }
   else if (C.Roll && F.rE < F.rD + .35) { c = C.Roll; t = F.rE < F.rD ? .55 * F.rE / F.rD : .55 + .45 * (F.rE - F.rD) / .35; w = Math.max(smooth(F.rE / .04), F.w0 || 0) * (1 - smooth((t - .7) / .3)); F.w[0] = w; F.w[1] = 0; }
-  else { w = spring(F.w, 0, 14, dt); c = F.c; t = F.t; }
+  else if (F.kE >= 0) { c = K; const x = F.kE / K.dur; t = x < KNEEL[0] ? x : KNEEL[0] + (KNEEL[1] - KNEEL[0]) * (1 - Math.abs(((x - KNEEL[0]) / (KNEEL[1] - KNEEL[0]) % 2) - 1)); w = spring(F.w, 1, 9, dt); }
+  else { w = spring(F.w, 0, 14, dt); c = F.c; t = c === K && F.t >= KNEEL[1] - .01 ? F.t + dt / K.dur * 1.5 : F.t; }
   F.c = c; F.t = t; if (!c || w < .002) return false;
   for (let i = 0; i < nb; i++) clipQ1(c, t, i, nb, F.d[i]);
 
@@ -229,13 +281,38 @@ export function makeRig(c, glow = .35) {
   const hit = new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1.1, 2, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .95; g.add(hit); R.hit = hit;
   R.skinParent = (R.parts.body_torso || root).parent;
 
-  R.aimer = new THREE.Group(); root.add(R.aimer); R.hold = D.M.hold; R.swing = 0;
+  R.aimer = new THREE.Group(); root.add(R.aimer); R.hold = D.M.hold; R.knives = !!D.M.knives; R.swing = 0;
 
   const lan = new THREE.Mesh(new THREE.CylinderGeometry(.045, .05, .12, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
   (R.b.belt_socket || root).add(lan); lan.position.set(.06, -.1, -.08); g.userData.lantern = R.lan = lan;
   return { g, mats: R.mats, rig: R, phase: 0 };
 }
 
+
+
+const KG = { g: new Map(), n: 0 };
+function knifeGlb(t) {
+  if (!KG.g.has(t)) { KG.g.set(t, null); get('throwing-knife_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; for (const R of rigs) if (R.knives && R.dressed) dressRig(...R.dressed); if (onTier) onTier(); }); }
+  return KG.g.get(t);
+}
+const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
+function knifePiece(R, s, t) {
+  const G = knifeGlb(t), key = 'knife' + s + t + (G ? 'g' : ''); if (R.pieces[key]) return R.pieces[key];
+  const sock = R.b[HELD[s === 'R' ? 'weapon' : 'offhand']]; if (!sock) return null;
+  const m = new THREE.Group();
+  if (G) {
+    const src = G.scene.clone(true); src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
+    src.updateMatrixWorld(true); const gn = src.getObjectByName('grip'), gp = gn ? gn.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, .0476, 0);
+    src.position.sub(gp); m.add(src);
+  } else {
+    const mat = c => { const L = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(R.glow * .6) }); L.userData.base = L.emissive.clone(); return L; }, steel = mat(t > 2 ? 0xe8e0b8 : 0xc8ccd0), wood = mat(0x3a2a1c);
+    m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
+  }
+  R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
+  const hold = new THREE.Group(); hold.add(m); sock.add(hold); m.userData.hold = hold; m.userData.tier = t;
+  m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
+  return R.pieces[key] = m;
+}
 function piece(R, slot, t) {
   const D = ready[R.c], have = D.M.tiers.filter(x => D.tiers[x] && D.tiers[x][slot]), use = have.includes(t) ? t : have.filter(x => x <= t).pop() ?? have[0];
   if (use === undefined) return null;
@@ -260,14 +337,17 @@ function piece(R, slot, t) {
 
 
 export function dressRig(h, code, wkey, bare) {
-  const R = h.rig, key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0);
-  if (!R || R.code === key) return; R.code = key;
+  const R = h.rig; if (!R) return;
+  const key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
+  R.dressed = [h, code, wkey, bare]; if (R.code === key) return; R.code = key;
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
     const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon') || ((slot === 'weapon' || slot === 'offhand') && bare)) return;
+    if (D.M.knives && (slot === 'weapon' || slot === 'offhand')) { if (slot === 'offhand') return; const kt = Math.max(1, Math.min(3, t));
+      R.weapon = knifePiece(R, 'R', kt); R.offhand = knifePiece(R, 'L', kt); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
     const m = (slot === 'weapon' && wkey && itemPiece(R, wkey)) || piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
     const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff;
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
@@ -408,8 +488,9 @@ export function animateRig(h, speed, dt, attackK) {
   const aimK = Math.min(1, R.aim * 1.5), rec = attackK > 0 ? Math.sin(Math.min(1, attackK * 2.5) * Math.PI) : 0, tm = performance.now(), br = Math.sin(tm / 700) * (1 - run);
   const S = R.hold === 'hand' && !R.bare ? STYLE[h.style] || STYLE[R.c] || STYLE['man-at-arms'] : null, k = attackK > 0 ? attackK : 0;
   const [up, down] = !S ? [0, 0] : S.hold ? [k < .25 ? smooth(k / .25) : 1 - smooth((k - .8) / .2), 0] : beats(k, S.hit);
-  const tw = S ? S.twist : 0;
-  const useClip = CLIPS.on && CLIPS.d && !h.far, cy = useClip ? clipPose(R, h, speed, run, dt) : 0, pb = useClip ? 0 : 1;
+  const useClip = CLIPS.on && CLIPS.d && !h.far, A = useClip ? act(R, h, k, S && S.hit || (R.bare ? .3 : .45)) : (R.act = null), aw = A ? A.w : 0;
+  const tw = S ? S.twist * (1 - aw) : 0;
+  const cy = useClip ? clipPose(R, h, speed, run, dt) : 0, pb = useClip ? 0 : 1;
   if (!useClip) R.cb = null;
   restPose(R);
 
@@ -429,9 +510,9 @@ export function animateRig(h, speed, dt, attackK) {
     rot(R, 'J_Bip_L_LowerLeg', Math.max(0, -Math.cos(R.phase)) * .9 * run + .05); rot(R, 'J_Bip_R_LowerLeg', Math.max(0, Math.cos(R.phase)) * .9 * run + .05);
     rot(R, 'J_Bip_L_Foot', ss * .2); rot(R, 'J_Bip_R_Foot', -ss * .2);
   } else R.phase = ph;
-  const sa = ph === false ? Math.sin(R.phase) * run : s;
-  if (R.bare) armsFist(R, h, sa, attackK);
-  else if (R.hold === 'hand') armsMelee(R, h, sa, run, S, up, down, br);
+  const sa = ph === false ? Math.sin(R.phase) * run : s, ca = useClip && R.ca && !h.work;
+  if (R.bare) armsFist(R, h, sa, attackK, ca);
+  else if (R.hold === 'hand') armsMelee(R, h, sa, run, S, up, down, br, ca, aw);
   else {
 
     rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
@@ -466,12 +547,18 @@ export const STYLE = {
 
   'alchemist': { W: [dirQ(-.12, 1, .2), dirQ(-.05, .95, .5), dirQ(0, .45, 1)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -1.6, -1.3], az: [1.2, -.4, -.3], al: [.55, -.1, -.45], twist: .4, left: 'lantern' },
 
-  turfSweep: { W: [dirQ(-.2, .9, .35), dirQ(-.9, .35, -.25), dirQ(.75, .15, .65)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -1.3, -1.2], az: [1.2, -.1, -.6], al: [.7, .3, .1], twist: 1.4, left: 'shield' },
-  turfHeavy: { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield', hit: .52 },
+  'man-at-armsSweep': { W: [dirQ(-.2, .9, .35), dirQ(-.9, .35, -.25), dirQ(.75, .15, .65)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -1.3, -1.2], az: [1.2, -.1, -.6], al: [.7, .3, .1], twist: 1.4, left: 'shield' },
+  'man-at-armsHeavy': { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield', hit: .52 },
 
-  herbSlam: { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
-  herbRaise: { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
+  'alchemistSlam': { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
+  'alchemistRaise': { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
+
+  'poacher': { left: 'knife', twist: 0, hit: .48, R: [[.13, 1.3, .25], [.16, 1.72, -.12], [.1, 1.5, .55]], L: [[.13, 1.3, .25], [.13, 1.35, .45], [.2, 1.2, .15]] },
+  'poacherStab': { left: 'knife', twist: 0, hit: .45, R: [[.13, 1.3, .25], [.16, 1.4, .1], [.1, 1.35, .6]], L: [[.13, 1.3, .25], [.13, 1.3, .3], [.15, 1.25, .2]] },
+  'poacherFan': { left: 'knife', twist: 0, hit: .525, R: [[.13, 1.3, .25], [-.12, 1.3, .3], [.6, 1.4, .3]], L: [[.13, 1.3, .25], [-.12, 1.35, .32], [.6, 1.4, .3]] },
 };
+
+export const KNIFE = { throw: { style: 'poacher', dur: .5, release: .48 }, fan: { style: 'poacherFan', dur: .8, release: .525 } };
 const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion();
 function point(R, m, q) {
   const H = m.userData.hold; R.root.getWorldQuaternion(_qr); H.parent.getWorldQuaternion(_qa);
@@ -480,7 +567,7 @@ function point(R, m, q) {
 
 export const FIST = { guard: [.13, 1.42, .17], punch: [.08, 1.4, .44] };
 const _f1 = new THREE.Vector3();
-function armsFist(R, h, s, attackK) {
+function armsFist(R, h, s, attackK, ca) {
   const k = attackK > 0 ? attackK : 0, p = k < .12 ? -.25 * ease(k / .12) : k < .3 ? -.25 + 1.25 * ((k - .12) / .18) ** 2 : 1 - ease((k - .3) / .5), pl = h.punchL ? p : 0, pr = h.punchL ? 0 : p;
   rot(R, 'J_Bip_C_Chest', .04, (pl - pr) * .3);
   rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
@@ -490,11 +577,24 @@ function armsFist(R, h, s, attackK) {
   R.root.updateMatrixWorld(true);
   const G = FIST.guard, P = FIST.punch, at = (side, q, bob) => R.root.localToWorld(_f1.set(side * (G[0] + (P[0] - G[0]) * q), G[1] + (P[1] - G[1]) * q + bob, G[2] + (P[2] - G[2]) * q));
   reach(R, 'R', at(-1, pr, s * .03)); reach(R, 'L', at(1, pl, -s * .03));
+  if (ca && R.act) { armClip(R, 'R', false, 0); armClip(R, 'L', false, 0); }
 }
-function armsMelee(R, h, s, run, S, up, down, br) {
-  const v = A => A[0] + A[1] * up + A[2] * down;
 
-  rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * S.twist, (.35 * up - .3 * down) * S.twist);
+
+function armsKnife(R, h, s, S, up, down, ca) {
+  rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1);
+  if (ca) { armClip(R, 'R', true, 1); armClip(R, 'L', true, 1); return; }
+  rot(R, 'J_Bip_L_UpperArm', .2 - s * .3, 0, -1.25); rot(R, 'J_Bip_R_UpperArm', .2 + s * .3, 0, 1.25); rot(R, 'J_Bip_L_LowerArm', 0, -.5); rot(R, 'J_Bip_R_LowerArm', 0, .5);
+  if (h.far || h.work) return;
+  R.root.updateMatrixWorld(true);
+  for (const [sd, x] of [['R', -1], ['L', 1]]) { const P = S[sd], a = P[0], b = P[1], c = P[2], v = i => a[i] + (b[i] - a[i]) * up + (c[i] - a[i]) * down;
+    reach(R, sd, R.root.localToWorld(_f1.set(x * v(0), v(1) + (sd === 'R' ? s : -s) * .03, v(2)))); }
+}
+function armsMelee(R, h, s, run, S, up, down, br, ca, aw) {
+  if (S.left === 'knife') return armsKnife(R, h, s, S, up, down, ca);
+  const v = A => A[0] + A[1] * up + A[2] * down, sl = s; if (ca) s = 0;
+
+  const tw = S.twist * (1 - aw); rot(R, 'J_Bip_C_Chest', .03 * br + (.25 * down - .08 * up) * tw, (.35 * up - .3 * down) * tw);
   rot(R, 'J_Bip_L_Shoulder', 0, 0, -.1); rot(R, 'J_Bip_R_Shoulder', 0, 0, .1 - .15 * up);
   rot(R, 'J_Bip_R_UpperArm', v(S.ax) + s * .35, 0, v(S.az));
   rot(R, 'J_Bip_R_LowerArm', 0, v(S.al));
@@ -502,7 +602,75 @@ function armsMelee(R, h, s, run, S, up, down, br) {
   if (R.offhand && S.left === 'shield') { rot(R, 'J_Bip_L_UpperArm', -.1 - s * .2 + .1 * run - .25 * up - .5 * (R.push || 0), 0, -1.2); rot(R, 'J_Bip_L_LowerArm', 0, -1.05 + .2 * run - .3 * up); }
   else if (R.offhand) { rot(R, 'J_Bip_L_UpperArm', -.3 - s * .25 - .3 * up, 0, -1.25); rot(R, 'J_Bip_L_LowerArm', 0, -.75); }
   else { rot(R, 'J_Bip_L_UpperArm', .1 - s * .4 - .3 * up, 0, -1.3); rot(R, 'J_Bip_L_LowerArm', 0, -.3 - .5 * up); }
+  if (ca) { armClip(R, 'R', false, .8 * Math.max(0, 1 - up - down * .5)); armClip(R, 'L', !R.offhand, R.offhand ? .6 : Math.max(0, 1 - up)); }
   R.root.updateMatrixWorld(true);
   if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(S.W[0], S.W[1], up).slerp(S.W[2], down));
-  if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-s * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); }
+  if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-sl * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); }
 }
+
+
+
+
+
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
+const MG = new Map();
+let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+export const monKey = kind => MONS[kind] || null;
+export const monReady = f => !!MG.get(f);
+export function loadMon(f) {
+  if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
+
+  const get1 = (n, v, why) => loader.loadAsync(base + n + '.glb' + (v ? '?v=' + encodeURIComponent(v) : '')).catch(e => { console.warn(why, n, e.message); return null; });
+  return monMeta().then(J => { const m = J && typeof J[f] === 'object' ? J[f] : {}, V = m.v || {};
+    return (TIER.t === 'lo' ? get1('mon_' + f + '.lo', V.lo, 'monster lo') : Promise.resolve(null)).then(g => g || get1('mon_' + f, V.hi, 'monster'))
+      .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
+}
+
+/* a software GPU (no graphics card) stalls for minutes building the shadow shader of skinned meshes: there 3D monsters cast no shadow */
+let monShadow = true; export const setMonShadow = on => { monShadow = !!on; };
+export function makeMon(f, unit = 1, glow = .15) {
+  const D = MG.get(f); if (!D) return null;
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit);
+  const mats = [];
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = monShadow; o.frustumCulled = false; o.raycast = () => {}; } });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
+
+  const rad = Math.max(.3, Math.min(sz.x, sz.z) * .4), hit = new THREE.Mesh(new THREE.CapsuleGeometry(rad, Math.max(.1, top - 2 * rad), 2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = top / 2; body.add(hit);
+  const mixer = new THREE.AnimationMixer(root), A = {};
+  for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
+  for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
+  for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
+  const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
+  return { g, mats, mon, top: top / unit, phase: 0 };
+}
+
+export function monPlay(h, name, lead) {
+  const M = h.mon, a = M && M.A[name]; if (!a || M.dead) return false;
+  const d = a.getClip().duration, hit = (M.meta[name] && +M.meta[name].hit) || .5;
+  if (M.one && M.one !== a) { M.one.setEffectiveWeight(0); M.one.stop(); }
+  a.reset(); a.timeScale = lead > 0 ? Math.min(3, Math.max(.4, hit * d / lead)) : 1; a.play();
+  M.one = a; M.oneHit = hit * d; M.oneT = 0; return true;
+}
+const MSMOOTH = (a, b, k) => a + (b - a) * k;
+
+export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
+  const M = h.mon, A = M.A;
+  if (dead && !M.dead) { M.dead = true; if (M.one) { M.one.setEffectiveWeight(0); M.one.stop(); } if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
+  if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && (!M.one || M.one === A.Hit)) monPlay(h, 'Attack', (1 - attackK) * ramp);
+  M.ak = attackK;
+  if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
+  const k = 1 - Math.exp(-dt * 8), walk = M.w.walk = MSMOOTH(M.w.walk, M.dead ? 0 : Math.min(1, speed / .6), k);
+  let oneW = 0;
+  if (M.one) { const a = M.one, d = a.getClip().duration; if (a.time >= M.oneHit) a.timeScale = 1;
+    oneW = a.time >= d - 1e-3 || !a.isRunning() ? 0 : Math.min(1, a.time / .08 + .2) * Math.min(1, (d - a.time) / .2);
+    if (oneW <= 0) { a.setEffectiveWeight(0); M.one = null; } else a.setEffectiveWeight(oneW); }
+  const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - deadW);
+  if (A.Walk) { A.Walk.setEffectiveWeight(rest * walk); const st = +M.meta.stride; A.Walk.timeScale = st > 0 ? Math.max(.3, speed / (st * h.g.scale.x / M.unit) * A.Walk.getClip().duration) : Math.max(.5, speed / 1.5); }
+  if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
+  M.mixer.update(dt);
+  if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; }
+}
+export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
+export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isMesh) o.material.dispose(); }); }

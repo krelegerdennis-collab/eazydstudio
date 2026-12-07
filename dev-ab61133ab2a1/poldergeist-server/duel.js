@@ -42,7 +42,7 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
       const q = asks.get(o.to); if (!q || q.to !== id) return;
       asks.delete(o.to); quiet.set(o.to + '>' + id, t + D.NO); tell(o.to, 'They said no thanks to a duel.');
     } else if (o.t === 'da' && typeof o.to === 'string') { // accepting a challenge from o.to (made in the last 30 s)
-      const q = asks.get(o.to); if (!q || q.to !== id || t - q.t > 30) return tell(id, 'That challenge is no longer open.');
+      const q = asks.get(o.to); if (!q || q.to !== id || t - q.t > D.OPEN) return tell(id, 'That challenge is no longer open.');
       asks.delete(o.to); const no = whyNot(o.to, id); if (no) return tell(id, no);
       const a = o.to, b = id, A = players.get(a), B = players.get(b), AR = RU.duelRingAt(ar, A, B), U = { cx: AR ? AR[0] : (A.x + B.x) / 2, cz: AR ? AR[1] : (A.z + B.z) / 2, a, b, ar, go: t + D.GO, t0: t, hp: { [a]: RU.duelHp(heroOf(a)), [b]: RU.duelHp(heroOf(b)) }, hk: new Map(), dps: { [a]: [], [b]: [] } };
       U.mx = { ...U.hp }; duels.set(a, U); duels.set(b, U);

@@ -180,10 +180,10 @@
    }
   },
   {
-   "key": "crossbow",
-   "name": "Crossbow",
+   "key": "hunting-knives",
+   "name": "Hunting Knives",
    "slot": "weapon",
-   "icon": "crossbow",
+   "icon": "hunting_knives",
    "status": "icon",
    "model": false
   },
@@ -668,8 +668,8 @@
    "model": false
   },
   {
-   "key": "hunters-crossbow",
-   "name": "Hunter's Crossbow",
+   "key": "hunters-knives",
+   "name": "Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach1_weapon",
    "status": "icon",
@@ -716,8 +716,8 @@
    "model": false
   },
   {
-   "key": "stalkers-crossbow",
-   "name": "Stalker's Crossbow",
+   "key": "stalkers-knives",
+   "name": "Stalker's Knives",
    "slot": "weapon",
    "icon": "cs_poach2_weapon",
    "status": "icon",
@@ -764,12 +764,130 @@
    "model": false
   },
   {
-   "key": "master-hunters-crossbow",
-   "name": "Master Hunter's Crossbow",
+   "key": "master-hunters-knives",
+   "name": "Master Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach3_weapon",
    "status": "icon",
    "model": false
+  },
+  {
+   "key": "ember-charm",
+   "name": "Ember Charm",
+   "slot": "ring",
+   "icon": "ember_charm",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "brimstone-lantern",
+   "name": "Brimstone Lantern",
+   "slot": "offhand",
+   "icon": "brimstone_lantern",
+   "status": "icon",
+   "model": false,
+   "lo": true
+  },
+  {
+   "key": "reeves-coat",
+   "name": "Reeve's Coat",
+   "slot": "chest",
+   "icon": "reeves_coat",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "cinder-axe",
+   "name": "Cinder Axe",
+   "slot": "weapon",
+   "icon": "cinder_axe",
+   "status": "model",
+   "model": true,
+   "len": 0.9,
+   "grip": 0.15,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      57.3,
+      -87.6,
+      -7.8
+     ],
+     "pos": [
+      -0.01,
+      -0.005,
+      0.021
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
+  },
+  {
+   "key": "cinder-staff",
+   "name": "Cinder Staff",
+   "slot": "weapon",
+   "icon": "cinder_staff",
+   "status": "model",
+   "model": true,
+   "len": 1.6,
+   "grip": 0.25,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      18.7,
+      85.1,
+      -0.1
+     ],
+     "pos": [
+      -0.019,
+      -0.074,
+      0.121
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
+  },
+  {
+   "key": "cinder-knife",
+   "name": "Cinder Knife",
+   "slot": "weapon",
+   "icon": "cinder_knife",
+   "status": "icon",
+   "model": false,
+   "lo": true
   }
  ]
 }

@@ -24,6 +24,7 @@
   #mm{position:fixed;right:8px;top:8px;padding:3px;pointer-events:none}
   #mm canvas{display:block;width:150px;height:110px;border:1px solid #333;pointer-events:auto;cursor:crosshair;touch-action:none}
   #mm .mmi{display:flex;justify-content:space-between;font-size:9px;color:#aaa;margin-top:2px}
+  #wildb{position:absolute;left:7px;top:7px;display:none;font:bold 10px var(--mono);letter-spacing:.06em;color:#ffcf7a;background:rgba(70,14,8,.88);border:1px solid #c0502a;padding:1px 5px;pointer-events:none}
   #stats{position:fixed;right:170px;top:10px;color:#7f9f7f;font-size:10px;pointer-events:none;display:none}body.fps #stats{display:block}
   /* labels */
   #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -283,7 +284,7 @@
 <div id="boot">WYVERN ME CRAZY<small>Pages to turn, monsters to slay…</small></div>
 <div id="party"></div>
 <div id="stats"></div>
-<div id="mm" class="box"><canvas width="300" height="220" title="Click to walk there"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
+<div id="mm" class="box"><b id="wildb"></b><canvas width="300" height="220" title="Click to walk there"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
 <div id="quest" class="box"></div>
 <div id="buffs"></div>
 <div id="zone"></div>

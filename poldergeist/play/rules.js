@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 12;
+export const RULES_V = 15;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -49,7 +49,7 @@ export const SETS = [
   { id: 'wief', n: 'Maiden\'s Garb', pieces: [{ n: 'Maiden\'s Cloak', slot: 'chest', g: '[', stats: { armor: 10, mp: 20 } }, { n: 'Maiden\'s Torch', slot: 'offhand', g: 'ò', stats: { fire: 25 } }, { n: 'Maiden\'s Brooch', slot: 'ring', g: 'o', stats: { crit: 4, mp: 15 } }], bonus: { 2: { fire: 20 }, 3: { burn: 1, crit: 6 } } },
   { id: 'klok', n: 'Bellkeeper\'s Vigil', pieces: [{ n: 'Bellkeeper\'s Chain', slot: 'amulet', g: '"', stats: { hp: 25, regen: 2 } }, { n: 'Bellkeeper\'s Coat', slot: 'chest', g: '#', stats: { armor: 14, hp: 20 } }, { n: 'Bellkeeper\'s Boots', slot: 'feet', g: 'u', stats: { speed: 10 } }], bonus: { 2: { armor: 20 }, 3: { thorns: 1, speed: 8 } } },
 ];
-// Class sets: 3 per class (tier 1, 2, 3), 7 pieces each (the Stroper 6: he holds his crossbow with both hands), worn only by that class from level 1, 10 or 20.
+// Class sets: 3 per class (tier 1, 2, 3), 7 pieces each (the Stroper 6: a throwing knife in each hand, so no offhand), worn only by that class from level 1, 10 or 20.
 // Set pieces carry cs: 1, t (tier), cls, req and set. Bonuses for 2, 4 and 6 pieces.
 export const SET_TIERS = [{ req: 1, m: 1 }, { req: 10, m: 2 }, { req: 20, m: 3 }];
 // hard limits on what gear and talents can add: total critical chance and extra movement speed, in %
@@ -68,7 +68,7 @@ const CS = {
     base: { head: { armor: 2, mp: 8 }, chest: { armor: 4, mp: 10, fire: 4 }, legs: { armor: 3, mp: 6 }, hands: { fire: 4 }, feet: { armor: 2, speed: 3 }, weapon: { dmg: 3, fire: 8 }, offhand: { fire: 6, mp: 5 } },
     bonus: { 2: { mp: 15 }, 4: { fire: 10 }, 6: { regen: 2 } } },
   poach: { names: ['Hunter\'s Garb', 'Stalker\'s Vestments', 'Master Hunter\'s Raiment'], pre: ['Hunter\'s', 'Stalker\'s', 'Master Hunter\'s'],
-    noun: { head: 'Cowl', chest: 'Tunic', legs: 'Breeks', hands: 'Gloves', feet: 'Boots', weapon: 'Crossbow' },
+    noun: { head: 'Cowl', chest: 'Tunic', legs: 'Breeks', hands: 'Gloves', feet: 'Boots', weapon: 'Knives' },
     g: { weapon: '}' },
     base: { head: { armor: 3, crit: 1 }, chest: { armor: 6, hp: 6 }, legs: { armor: 4, speed: 2 }, hands: { armor: 2, crit: 2 }, feet: { armor: 2, speed: 4 }, weapon: { dmg: 7, crit: 3 } },
     bonus: { 2: { speed: 4 }, 4: { crit: 3 }, 6: { dmgPct: 10 } } },
@@ -104,6 +104,7 @@ export const wearBlock = (it, cls, lvl) => it.cls && it.cls !== cls ? 'class' : 
 export const gearCode = gear => CSET_SLOTS.map(s => gear[s] && gear[s].cs ? gear[s].t : 0).join('');
 export const ilvlScale = ilvl => .55 + ilvl * .075;
 // one item of rarity rar (0 common, 1 magic, 2 rare, 3 legendary, 4 set) at item level ilvl, with this id
+// (rarity 5, ember, is never rolled: ember gear is only sold by the Reeve, see emberItem)
 export function makeItem(R, rar, ilvl, id) {
   const sc = ilvlScale(ilvl);
   if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * Math.max(.7, sc))); return { id, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
@@ -119,15 +120,15 @@ export function makeItem(R, rar, ilvl, id) {
 }
 // Old item names (before Wyvern Me Crazy), so items in old saves get their new names when they are loaded.
 // Class-set pieces are rebuilt from CLASS_SETS instead. A new name never contains an old one, so renaming twice changes nothing.
-export const LEGACY_NAMES = {"Old Harm's Spade":"Thorne's Axe","Old Harm's Hood":"Thorne's Cowl","Old Harm's Clogs":"Thorne's Greaves","White Woman's Shawl":"Maiden's Cloak","White Woman's Lantern":"Maiden's Torch","White Woman's Ring":"Maiden's Brooch","Bell-Ringer's Rope":"Bellkeeper's Chain","Bell-Ringer's Coat":"Bellkeeper's Coat","Bell-Ringer's Boots":"Bellkeeper's Boots","De Veenkoning's Crown":"King's Crown","Lantern of the Last Dyke":"Lantern of Light","Witte Wief's Veil":"White Lady's Mantle","Spade of the First Cut":"Hero's Sword","Peat Spade":"Hunting Spade","Turf Cutter":"Woodcutter's Axe","Dyke Shield":"Kite Shield","Wool Hood":"Woolen Hood","Oilskin Coat":"Leather Tunic","Peat-cutter's Smock":"Hunter's Doublet","Clogs":"Boots","Bone Charm":"Bone Amulet","Moonwort Ring":"Moonstone Ring","Rowan Staff":"Oak Staff","Old Crossbow":"Crossbow","of Breaking":"of Destruction","of the Wisp":"of the Inferno","of the Dyke":"of Vitality","of Whispers":"of Mysticism","of the Peat":"of Defense","of the Heron":"of Lethality","of the Wind":"of Quickness","of Moss":"of Rejuvenation","of the Drowned":"of Drainage","of Greed":"of Wealth","Brutal":"Fierce","Savage":"Vicious","Wisp-lit":"Inferno","Sturdy":"Brawny","Whispering":"Mystic","Peat-bound":"Plated","Keen":"Deadly","Mossy":"Restorative","Drowned":"Draining","Greedy":"Wealthy","Grimbane":"Majestic Strike","Grimwhisper":"Majestic Blade","Grimcall":"Majestic Fury","Grimgrip":"Majestic Wrath","Grimsong":"Majestic Doom","Grimward":"Majestic Bane","Grimmark":"Majestic Reckoning","Grimfall":"Majestic Vengeance","Bogbane":"Ancient Strike","Bogwhisper":"Ancient Blade","Bogcall":"Ancient Fury","Boggrip":"Ancient Wrath","Bogsong":"Ancient Doom","Bogward":"Ancient Bane","Bogmark":"Ancient Reckoning","Bogfall":"Ancient Vengeance","Mistbane":"Forgotten Strike","Mistwhisper":"Forgotten Blade","Mistcall":"Forgotten Fury","Mistgrip":"Forgotten Wrath","Mistsong":"Forgotten Doom","Mistward":"Forgotten Bane","Mistmark":"Forgotten Reckoning","Mistfall":"Forgotten Vengeance","Dreadbane":"Dark Strike","Dreadwhisper":"Dark Blade","Dreadcall":"Dark Fury","Dreadgrip":"Dark Wrath","Dreadsong":"Dark Doom","Dreadward":"Dark Bane","Dreadmark":"Dark Reckoning","Dreadfall":"Dark Vengeance","Hollowbane":"Legendary Strike","Hollowwhisper":"Legendary Blade","Hollowcall":"Legendary Fury","Hollowgrip":"Legendary Wrath","Hollowsong":"Legendary Doom","Hollowward":"Legendary Bane","Hollowmark":"Legendary Reckoning","Hollowfall":"Legendary Vengeance","Nightbane":"Noble Strike","Nightwhisper":"Noble Blade","Nightcall":"Noble Fury","Nightgrip":"Noble Wrath","Nightsong":"Noble Doom","Nightward":"Noble Bane","Nightmark":"Noble Reckoning","Nightfall":"Noble Vengeance","Dykebane":"Mighty Strike","Dykewhisper":"Mighty Blade","Dykecall":"Mighty Fury","Dykegrip":"Mighty Wrath","Dykesong":"Mighty Doom","Dykeward":"Mighty Bane","Dykemark":"Mighty Reckoning","Dykefall":"Mighty Vengeance","Ghostbane":"Heroic Strike","Ghostwhisper":"Heroic Blade","Ghostcall":"Heroic Fury","Ghostgrip":"Heroic Wrath","Ghostsong":"Heroic Doom","Ghostward":"Heroic Bane","Ghostmark":"Heroic Reckoning","Ghostfall":"Heroic Vengeance"};
-const LEGACY_RE = new RegExp("(^|[^\\w'-])(Lantern of the Last Dyke|Spade of the First Cut|White Woman's Lantern|De Veenkoning's Crown|White Woman's Shawl|Bell-Ringer's Boots|Peat-cutter's Smock|White Woman's Ring|Bell-Ringer's Rope|Bell-Ringer's Coat|Witte Wief's Veil|Old Harm's Spade|Old Harm's Clogs|Old Harm's Hood|of the Drowned|Moonwort Ring|Hollowwhisper|Oilskin Coat|Old Crossbow|of the Heron|Dreadwhisper|Nightwhisper|Ghostwhisper|Turf Cutter|Dyke Shield|Rowan Staff|of Breaking|of the Wisp|of the Dyke|of Whispers|of the Peat|of the Wind|Grimwhisper|Mistwhisper|Dykewhisper|Peat Spade|Bone Charm|Whispering|Peat-bound|Bogwhisper|Hollowbane|Hollowcall|Hollowgrip|Hollowsong|Hollowward|Hollowmark|Hollowfall|Wool Hood|Dreadbane|Dreadcall|Dreadgrip|Dreadsong|Dreadward|Dreadmark|Dreadfall|Nightbane|Nightcall|Nightgrip|Nightsong|Nightward|Nightmark|Nightfall|Ghostbane|Ghostcall|Ghostgrip|Ghostsong|Ghostward|Ghostmark|Ghostfall|of Greed|Wisp-lit|Grimbane|Grimcall|Grimgrip|Grimsong|Grimward|Grimmark|Grimfall|Mistbane|Mistcall|Mistgrip|Mistsong|Mistward|Mistmark|Mistfall|Dykebane|Dykecall|Dykegrip|Dykesong|Dykeward|Dykemark|Dykefall|of Moss|Drowned|Bogbane|Bogcall|Boggrip|Bogsong|Bogward|Bogmark|Bogfall|Brutal|Savage|Sturdy|Greedy|Clogs|Mossy|Keen)(?=$|[^\\w'-])", 'g');
+export const LEGACY_NAMES = {"Old Harm's Spade":"Thorne's Axe","Old Harm's Hood":"Thorne's Cowl","Old Harm's Clogs":"Thorne's Greaves","White Woman's Shawl":"Maiden's Cloak","White Woman's Lantern":"Maiden's Torch","White Woman's Ring":"Maiden's Brooch","Bell-Ringer's Rope":"Bellkeeper's Chain","Bell-Ringer's Coat":"Bellkeeper's Coat","Bell-Ringer's Boots":"Bellkeeper's Boots","De Veenkoning's Crown":"King's Crown","Lantern of the Last Dyke":"Lantern of Light","Witte Wief's Veil":"White Lady's Mantle","Spade of the First Cut":"Hero's Sword","Peat Spade":"Hunting Spade","Turf Cutter":"Woodcutter's Axe","Dyke Shield":"Kite Shield","Wool Hood":"Woolen Hood","Oilskin Coat":"Leather Tunic","Peat-cutter's Smock":"Hunter's Doublet","Clogs":"Boots","Bone Charm":"Bone Amulet","Moonwort Ring":"Moonstone Ring","Rowan Staff":"Oak Staff","Old Crossbow":"Hunting Knives","Crossbow":"Hunting Knives","of Breaking":"of Destruction","of the Wisp":"of the Inferno","of the Dyke":"of Vitality","of Whispers":"of Mysticism","of the Peat":"of Defense","of the Heron":"of Lethality","of the Wind":"of Quickness","of Moss":"of Rejuvenation","of the Drowned":"of Drainage","of Greed":"of Wealth","Brutal":"Fierce","Savage":"Vicious","Wisp-lit":"Inferno","Sturdy":"Brawny","Whispering":"Mystic","Peat-bound":"Plated","Keen":"Deadly","Mossy":"Restorative","Drowned":"Draining","Greedy":"Wealthy","Grimbane":"Majestic Strike","Grimwhisper":"Majestic Blade","Grimcall":"Majestic Fury","Grimgrip":"Majestic Wrath","Grimsong":"Majestic Doom","Grimward":"Majestic Bane","Grimmark":"Majestic Reckoning","Grimfall":"Majestic Vengeance","Bogbane":"Ancient Strike","Bogwhisper":"Ancient Blade","Bogcall":"Ancient Fury","Boggrip":"Ancient Wrath","Bogsong":"Ancient Doom","Bogward":"Ancient Bane","Bogmark":"Ancient Reckoning","Bogfall":"Ancient Vengeance","Mistbane":"Forgotten Strike","Mistwhisper":"Forgotten Blade","Mistcall":"Forgotten Fury","Mistgrip":"Forgotten Wrath","Mistsong":"Forgotten Doom","Mistward":"Forgotten Bane","Mistmark":"Forgotten Reckoning","Mistfall":"Forgotten Vengeance","Dreadbane":"Dark Strike","Dreadwhisper":"Dark Blade","Dreadcall":"Dark Fury","Dreadgrip":"Dark Wrath","Dreadsong":"Dark Doom","Dreadward":"Dark Bane","Dreadmark":"Dark Reckoning","Dreadfall":"Dark Vengeance","Hollowbane":"Legendary Strike","Hollowwhisper":"Legendary Blade","Hollowcall":"Legendary Fury","Hollowgrip":"Legendary Wrath","Hollowsong":"Legendary Doom","Hollowward":"Legendary Bane","Hollowmark":"Legendary Reckoning","Hollowfall":"Legendary Vengeance","Nightbane":"Noble Strike","Nightwhisper":"Noble Blade","Nightcall":"Noble Fury","Nightgrip":"Noble Wrath","Nightsong":"Noble Doom","Nightward":"Noble Bane","Nightmark":"Noble Reckoning","Nightfall":"Noble Vengeance","Dykebane":"Mighty Strike","Dykewhisper":"Mighty Blade","Dykecall":"Mighty Fury","Dykegrip":"Mighty Wrath","Dykesong":"Mighty Doom","Dykeward":"Mighty Bane","Dykemark":"Mighty Reckoning","Dykefall":"Mighty Vengeance","Ghostbane":"Heroic Strike","Ghostwhisper":"Heroic Blade","Ghostcall":"Heroic Fury","Ghostgrip":"Heroic Wrath","Ghostsong":"Heroic Doom","Ghostward":"Heroic Bane","Ghostmark":"Heroic Reckoning","Ghostfall":"Heroic Vengeance"};
+const LEGACY_RE = new RegExp("(^|[^\\w'-])(Lantern of the Last Dyke|Spade of the First Cut|White Woman's Lantern|De Veenkoning's Crown|White Woman's Shawl|Bell-Ringer's Boots|Peat-cutter's Smock|White Woman's Ring|Bell-Ringer's Rope|Bell-Ringer's Coat|Witte Wief's Veil|Old Harm's Spade|Old Harm's Clogs|Old Harm's Hood|of the Drowned|Moonwort Ring|Hollowwhisper|Oilskin Coat|Old Crossbow|Crossbow|of the Heron|Dreadwhisper|Nightwhisper|Ghostwhisper|Turf Cutter|Dyke Shield|Rowan Staff|of Breaking|of the Wisp|of the Dyke|of Whispers|of the Peat|of the Wind|Grimwhisper|Mistwhisper|Dykewhisper|Peat Spade|Bone Charm|Whispering|Peat-bound|Bogwhisper|Hollowbane|Hollowcall|Hollowgrip|Hollowsong|Hollowward|Hollowmark|Hollowfall|Wool Hood|Dreadbane|Dreadcall|Dreadgrip|Dreadsong|Dreadward|Dreadmark|Dreadfall|Nightbane|Nightcall|Nightgrip|Nightsong|Nightward|Nightmark|Nightfall|Ghostbane|Ghostcall|Ghostgrip|Ghostsong|Ghostward|Ghostmark|Ghostfall|of Greed|Wisp-lit|Grimbane|Grimcall|Grimgrip|Grimsong|Grimward|Grimmark|Grimfall|Mistbane|Mistcall|Mistgrip|Mistsong|Mistward|Mistmark|Mistfall|Dykebane|Dykecall|Dykegrip|Dykesong|Dykeward|Dykemark|Dykefall|of Moss|Drowned|Bogbane|Bogcall|Boggrip|Bogsong|Bogward|Bogmark|Bogfall|Brutal|Savage|Sturdy|Greedy|Clogs|Mossy|Keen)(?=$|[^\\w'-])", 'g');
 export function renameItem(it) {
   if (!it || typeof it !== 'object') return it;
   if (it.cs) { const S = CLASS_SETS.find(S => S.id === it.set), P = S && S.pieces.find(P => P.slot === it.slot); if (P) it.name = P.n + (it.up ? ' +' + it.up : ''); return it; }
   if (typeof it.name === 'string') it.name = it.name.replace(LEGACY_RE, (m, a, o) => a + LEGACY_NAMES[o]);
   return it;
 }
-export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
+export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : it.em ? emberValue(it.em) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
 export const priceOf = it => itemValue(it) * 3;
 // what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
@@ -164,7 +165,7 @@ export const POTS = [
   { id: 'mp', n: 'Mana Draught', g: '!', css: '#5a8aff', d: 'Restores 60% of your mana', price: lvl => 10 + lvl * 2 },
   { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Millbrook and back', price: () => 30 },
 ];
-export const CLASS_START = { turf: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } }, herb: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } }, poach: { name: 'Crossbow', g: '}', stats: { dmg: 2, crit: 2 } } };
+export const CLASS_START = { turf: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } }, herb: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } }, poach: { name: 'Hunting Knives', g: '}', stats: { dmg: 2, crit: 2 } } };
 export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'well', 'wild', 'fleet', 'eye', 'gut', 'pierce'];
 export const SHOP_N = 9, SHOP_TIME = 240;
 export const restockItems = (R, lvl, nextId) => Array.from({ length: SHOP_N }, (_, i) => makeItem(R, i < 3 ? 0 : i < 7 ? 1 : 2, Math.max(1, lvl), nextId()));
@@ -216,6 +217,8 @@ export const MATS = {
   marigold: { n: 'Marigold', g: '✿', css: '#ffb040' }, silverleaf: { n: 'Silverleaf', g: '✿', css: '#cfe6f2' }, nightshade: { n: 'Nightshade', g: '✿', css: '#b97aff' },
   hide: { n: 'Rabbit Hide', g: '◗', css: '#c8a070' }, pelt: { n: 'Fox Pelt', g: '◗', css: '#e8803a' }, scale: { n: 'Wyvern Scale', g: '◗', css: '#5ad0a0' },
   starmetal: { n: 'Starmetal', g: '◆', css: '#ffe27a' }, moonpetal: { n: 'Moonpetal', g: '✿', css: '#9ad8ff' }, drakehide: { n: 'Drake Hide', g: '◗', css: '#ff5a7a' },
+  // dropped by monsters in the Wild Marches (WILD below); the Reeve stores them
+  ember: { n: 'Brimstone Ember', g: '✦', css: '#ff7a3a' },
   roach: { n: 'Raw Roach', g: '≈', css: '#b0c0c8' }, pike: { n: 'Raw Pike', g: '≈', css: '#8ab07a' }, eel: { n: 'Raw Eel', g: '≈', css: '#7a8aa0' }, sturgeon: { n: 'Raw Sturgeon', g: '≈', css: '#c8b0e0' },
   // cooked fish: eat it (pouch or the food button) to heal a share of your life over a few seconds
   c_roach: { n: 'Cooked Roach', g: '♨', css: '#e0b070', food: { hp: .2, t: 8 } }, c_pike: { n: 'Cooked Pike', g: '♨', css: '#e8a050', food: { hp: .35, t: 10 } },
@@ -347,8 +350,8 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
 // GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: the duel ring across (whoever leaves it loses);
 // DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
-// NO: after a "No thanks" that hero can't challenge you again for NO s
-export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60 };
+// NO: after a "No thanks" that hero can't challenge you again for NO s; OPEN: a challenge can be accepted for OPEN s
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60, OPEN: 30 };
 // the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
 // inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
 export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
@@ -366,3 +369,41 @@ export function duelHp(h) {
 export const duelMax = (h, k, t) => { const H = HIT[k]; return H ? Math.ceil(hitMax(h, k, t) * DUEL.MUL * (H.crit ? DUEL.CRIT / critMul((h.tal || {}).gut || 0) : 1)) : 0; };
 // the most all of a hero's hits together can do in one second of a duel: DUEL.DPS times its biggest hit
 export const duelBudget = (h, t) => Math.floor(DUEL.DPS * Math.max(0, ...Object.keys(HIT).filter(k => hitAllowed(h, k)).map(k => duelMax(h, k, t))));
+
+// ---- the Wild Marches: the map tiles east of the King's Chase. How wild it is (1..MAX) follows the world X (TILE_M * i + local x):
+// Wild 1 at X0 (the west edge of the Marches), Wild MAX at X0 + SPAN (the far east). Monsters slain there drop Brimstone Embers
+// (emberDrop: a material in the pouch); the Reeve at the gate (a tile person with shop: 'embers', never inside the Marches,
+// check.mjs checks that) keeps them as stored embers and sells ember gear for stored embers only.
+export const WILD = { AREAS: ['3_-2', '3_-1', '4_-1', '4_-2'], X0: 900, SPAN: 720, MAX: 45 };
+export const TILE_M = 360;
+// the Wild level at local x in area ar (0 = not in the Wild Marches)
+export const wildAt = (ar, x) => !WILD.AREAS.includes(ar) || !Number.isFinite(x) ? 0
+  : Math.max(1, Math.min(WILD.MAX, Math.round(1 + (WILD.MAX - 1) * (TILE_M * parseInt(ar, 10) + x - WILD.X0) / WILD.SPAN)));
+// embers for one kill at that Wild level (each hero the kill counts for gets them); a boss (Morvrax) gives five times as many
+export const emberDrop = (wild, boss) => wild > 0 ? (1 + Math.floor(wild / 10)) * (boss ? 5 : 1) : 0;
+// EMBER_MAX: most stored embers; REEVE_R: how close to the Reeve you stand to deal with him (m; his panel closes at 7 m, 1 m slack for the position the server knows)
+export const EMBER_MAX = 99999, REEVE_R = 8;
+// Ember gear: rarity 5, sold by the Reeve for stored embers. stats scale with the buyer's level (ilvlScale, like a dropped item of that level);
+// pvp stats do not scale and work only in the Wild Marches, against other heroes (not yet: fights between heroes come later).
+// pvpDef: % less damage from heroes; pvpDmg: % more damage to heroes. cls: only that class wears it; cost: stored embers.
+// k is the item's art key: its name in lower case with dashes (the icon atlas uses the same with underscores, like every named item).
+export const EMBER_ITEMS = [
+  { k: 'ember-charm', n: 'Ember Charm', slot: 'ring', g: 'o', cost: 40, stats: { hp: 12, crit: 3, regen: 1 } },
+  { k: 'brimstone-lantern', n: 'Brimstone Lantern', slot: 'offhand', g: 'ò', cost: 80, stats: { fire: 22, mp: 10, armor: 4 } },
+  { k: 'reeves-coat', n: 'Reeve\'s Coat', slot: 'chest', g: '[', cost: 150, stats: { armor: 12, hp: 24 }, pvp: { pvpDef: 15 } },
+  { k: 'cinder-axe', n: 'Cinder Axe', slot: 'weapon', g: '/', cls: 'turf', cost: 250, stats: { dmg: 10, dmgPct: 20, hp: 10 }, pvp: { pvpDmg: 10 } },
+  { k: 'cinder-staff', n: 'Cinder Staff', slot: 'weapon', g: '|', cls: 'herb', cost: 250, stats: { dmg: 5, fire: 30, mp: 15 }, pvp: { pvpDmg: 10 } },
+  { k: 'cinder-knife', n: 'Cinder Knife', slot: 'weapon', g: '†', cls: 'poach', cost: 250, stats: { dmg: 9, dmgPct: 15, crit: 4 }, pvp: { pvpDmg: 10 } },
+];
+export const PVP_KEYS = ['pvpDef', 'pvpDmg'];
+// one piece of ember gear (key k) at item level ilvl (the buyer's level), with this id; null for an unknown key
+export function emberItem(k, ilvl, id) {
+  const E = EMBER_ITEMS.find(E => E.k === k); if (!E) return null;
+  ilvl = Math.max(1, Math.min(MAXLV, Math.round(ilvl) || 1));
+  const sc = ilvlScale(ilvl), stats = {}; for (const s in E.stats) stats[s] = Math.max(1, Math.round(E.stats[s] * sc));
+  const it = { id, name: E.n, slot: E.slot, g: E.g, rar: 5, ilvl, stats: { ...stats, ...E.pvp }, em: E.k };
+  if (E.cls) it.cls = E.cls;
+  return it;
+}
+// what a shop pays for a piece of ember gear: two gold per ember it cost
+export const emberValue = k => { const E = EMBER_ITEMS.find(E => E.k === k); return E ? E.cost * 2 : 1; };

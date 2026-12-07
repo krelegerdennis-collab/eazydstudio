@@ -20,6 +20,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   const int = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
   function cleanItem(it) {
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
+    if (it.em !== undefined || it.rar === 5) return null; // ember gear is only ever bought on the server (a hero it keeps is never cleaned here): never imported
     const CS = RU.CLASS_SETS.find(S => S.id === it.set); // a class-set piece is rebuilt from the rules
     if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, 3, 0));
     const stats = {};
@@ -40,7 +41,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const s = d.story || {};
     h.story = { i: int(s.i, 0, RU.STORY.length), state: ['none', 'active', 'done'].includes(s.state) ? s.state : 'none', have: int(s.have, 0, 50) };
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
-    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v) h.mats[k] = v; }
+    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0)
     h.buffs = cleanBuffs(d.buffs);
     // tasks from people in the wild: a moved hero keeps only the ones already paid (so they can't be paid twice)
     for (const [k, T] of Object.entries(d.tq && typeof d.tq === 'object' ? d.tq : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && T.s === 'paid' && Object.keys(h.tq).length < 200) h.tq[k] = { s: 'paid', have: 0, kind: KINDS.includes(T.kind) ? T.kind : 'nekker', need: 0 };
@@ -61,7 +62,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, x: 0, z: 5, portal: null };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null };
   }
 
   // ---- saving
@@ -105,7 +106,10 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       const h = H.h, xp = RU.killXp(h.lvl, m.lv, m.xp);
       h.kills++; gainXp(h, xp); questKill(h, m.kind, m.elite);
       const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite || m.kind === 'hart', boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
-      send(id, { t: 'kill', c: m.c, j: m.j, name: m.name, kind: m.kind, elite: m.elite ? 1 : 0, xp, ds });
+      // in the Wild Marches: Brimstone Embers into the pouch, by the Wild level where it fell (a boss: five times as many; never past MAT_MAX)
+      const em = Math.max(0, Math.min(RU.emberDrop(RU.wildAt(m.a, m.x), m.boss), RU.MAT_MAX - ((h.mats && h.mats.ember) || 0)));
+      if (em) addMats(h, { ember: em });
+      send(id, { t: 'kill', c: m.c, j: m.j, name: m.name, kind: m.kind, elite: m.elite ? 1 : 0, xp, ds, ...(em ? { em } : {}) });
       changed(H);
     }
   }
@@ -120,7 +124,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); }
+      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
@@ -233,6 +237,19 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (!inTown || !U || RU.skillLv(h.sk && h.sk.smith) < U.lv || !RU.hasMats(h.mats || {}, need)) return no();
         RU.takeMats(h.mats, need); const nu = RU.classSetPiece(null, it.cls, it.t, it.slot, it.id, U.up);
         if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; skillXp(h, 'smith', U.xp); break;
+      }
+      case 'reeve': case 'buyember': { // the Reeve (world.json: a person with shop 'embers'), never in the Wild Marches; you stand by him
+        const a = (P && P.a) || '0_0';
+        if (!P || RU.WILD.AREAS.includes(a) || !(people[a] || []).some(N => N.shop === 'embers' && hyp(P.x - N.x, P.z - N.z) <= RU.REEVE_R)) return no('Stand by the Reeve');
+        if (o.a === 'reeve') { // hand in every carried ember: they are stored (and safe) from now on
+          const n = Math.min((h.mats && h.mats.ember) || 0, RU.EMBER_MAX - (h.embers || 0)); if (n <= 0) return no((h.mats && h.mats.ember) ? 'The Reeve cannot keep more embers' : 'You carry no embers');
+          h.embers = (h.embers || 0) + n; if ((h.mats.ember -= n) <= 0) delete h.mats.ember; break;
+        }
+        const E = RU.EMBER_ITEMS.find(E => E.k === o.k), f = free(); if (!E) return no();
+        if (E.cls && E.cls !== h.cls) return no('Another class wears that');
+        if ((h.embers || 0) < E.cost) return no('Not enough stored embers');
+        if (f < 0) return no('Your bag is full');
+        h.embers -= E.cost; h.bag[f] = RU.emberItem(E.k, h.lvl, h.itemId++); break;
       }
       case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;
