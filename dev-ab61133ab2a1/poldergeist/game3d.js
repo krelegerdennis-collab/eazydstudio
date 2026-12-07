@@ -1084,6 +1084,8 @@ for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   else { const u = S(); kinds = u < .3 ? ['giant', 'ghost', 'ghost'] : u < .5 ? ['giant', 'giant'] : u < .68 ? ['veenlijk', 'veenlijk', 'veenlijk'] : u < .84 ? ['giant', 'witte', 'witte'] : ['giant', 'drowned', 'drowned', 'ghost']; }
   CAMPS.push({ x, z, lv: clamp(lv, Z.lv[0], Z.lv[1]), kinds, active: false, respawn: 0, members: [] });
 }
+// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart) and 3 Mirewight camps in Fenwood (bounties ask for them), then the rest at least 48 m from every camp kept
+{ const keep = [], far = (c, d) => keep.every(k => Math.hypot(k.x - c.x, k.z - c.z) >= d); for (const c of CAMPS) if (c.lv <= 4 && keep.length < 6 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (c.kinds.every(k => k === 'ghost') && keep.filter(k => k.kinds.every(x => x === 'ghost')).length < 3 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (keep.length < 17 && !keep.includes(c) && far(c, 48)) keep.push(c); for (const c of keep) if (c.kinds.length > 2) c.kinds.pop(); CAMPS.length = 0; CAMPS.push(...keep); }
 CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 10, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
 DUN2.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j, DUN2);
@@ -1104,11 +1106,15 @@ if (ATILE) { CAMPS.length = 0; let k = 0; if (TDUN) DUN.map.forEach((row, j) => 
 const NODES = [];
 {
   const S2 = mulberry(4242), TIERS = [['peat', 'herb1', 'snare1'], ['iron', 'herb2', 'snare2'], ['deep', 'herb3', 'snare3']];
-  if (ATILE) for (const [type, x, z] of ATILE.nodes || []) if (RU.NODE_TYPES[type]) NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
+  if (ATILE) { // a map tile keeps 60% of its gathering spots of each kind (at least one), and its cooking fire
+    const all = (ATILE.nodes || []).filter(([t]) => RU.NODE_TYPES[t]), left = {}; for (const [t] of all) left[t] = (left[t] || 0) + 1;
+    for (const t in left) if (!RU.isFire(t)) left[t] = Math.max(1, Math.round(left[t] * .6));
+    for (const [type, x, z] of all) if (left[type]-- > 0) NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
+  }
   for (let k = 0; k < 4000 && NODES.length < 66 && !ATILE; k++) {
     const a = S2() * 6.28, r = 34 + S2() * (EDGE - 40), x = Math.cos(a) * r, z = Math.sin(a) * r, tier = r < 74 ? 0 : r < 122 ? 1 : 2;
     if (!okSpot(x, z, 1.2) || NODES.some(N => Math.hypot(N.x - x, N.z - z) < 9)) continue;
-    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [9, 7, 6][tier]) continue;
+    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [4, 2, 0][tier]) continue; // Millbrook: level 1 spots and a few of level 10
     NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
   }
   // the nearest open water from a bank: direction a (0 = +z) and how far; null when there is none close by
@@ -1118,7 +1124,7 @@ const NODES = [];
   if (!ATILE) { // fishing spots on the banks of the meres (tier by distance from the village), and a cooking fire on the green
     const nf = [0, 0, 0];
     for (const p of PONDS) {
-      const d = Math.hypot(p.x, p.z), tier = d < 74 ? 0 : d < 122 ? 1 : 2; if (p.r < 2.5 || nf[tier] >= [7, 6, 5][tier]) continue;
+      const d = Math.hypot(p.x, p.z), tier = d < 74 ? 0 : d < 122 ? 1 : 2; if (p.r < 2.5 || nf[tier] >= [4, 2, 0][tier]) continue;
       for (let k = 0; k < 10; k++) {
         const a = S2() * 6.28; let r = p.r * .5; while (r < p.r * 2.5 && pondDepth(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r) >= .02) r += .25;
         const x = p.x + Math.cos(a) * (r + .7), z = p.z + Math.sin(a) * (r + .7);
@@ -2290,7 +2296,7 @@ function killEnemy(e) {
     if (!e.ghost) addCorpse(e); if (mine) dropLoot(e);
     const gx = RU.killXp(lvl, e.lv, e.xp);
     if (mine) { log(`${e.name} is destroyed. +${gx} XP`, 'kill'); gainXp(gx); questKill(e); }
-    const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); }
+    const c = e.camp; if (c && c.members.every(m => m.dead)) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 90); }
 }
 function summon(k) {
   const K = KINDS[k.kind], kl = k.kind === 'klok', sk = K.summon || 'ghost'; toast(K.call || `${K.name} calls for help!`); SFX.rise(); shake = .5; if (kl) SFX.slam();
