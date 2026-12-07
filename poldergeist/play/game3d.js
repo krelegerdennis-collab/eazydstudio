@@ -3013,7 +3013,7 @@ $('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.t
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); upgradeMonsters(); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); console.log('DBG begin'); upgradeMonsters(); console.log('DBG upgraded'); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
   St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');

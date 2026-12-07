@@ -630,7 +630,7 @@ export function makeMon(f, unit = 1, glow = .15) {
   const D = MG.get(f); if (!D) return null;
   const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
   const mats = [];
-  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = false; o.frustumCulled = false; o.raycast = () => {}; } });
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
   // clicking: an invisible capsule around the body (raycasting a skinned mesh is slow and misses moving limbs)
