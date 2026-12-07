@@ -91,6 +91,8 @@ export function itemKey(it) {
   let best = null; for (const x of IT.list) if (x.slot === it.slot && it.name.includes(x.name) && (!best || x.name.length > best.name.length)) best = x;
   return best ? best.key : '';
 }
+
+const setHold = (m, hold) => Object.defineProperty(m.userData, 'hold', { value: hold, configurable: true, writable: true });
 const D2R = Math.PI / 180;
 function itemPiece(R, key) {
   const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
@@ -112,7 +114,7 @@ function itemPiece(R, key) {
   const H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0], st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1);
   const wrap = new THREE.Group(); wrap.add(inner);
   wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
-  const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); wrap.userData.hold = hold;
+  const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); setHold(wrap, hold);
   wrap.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
   wrap.userData.tier = 0;
   return R.pieces[k] = wrap;
@@ -139,7 +141,7 @@ function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].
 
 
 export const CLIPS = { on: true, d: null };
-export const canFall = h => !!(CLIPS.on && CLIPS.d && CLIPS.d.C.Death01 && h && h.rig && !h.far);
+export const canFall = h => !!(h && h.rig && !h.far && (useHero(h.rig, h) ? !!HERO.d[h.rig.c].C.death : CLIPS.on && CLIPS.d && CLIPS.d.C.Death01));
 const CLIP_BONES = /^J_Bip_C_(Hips|Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_Shoulder$/, ARM_BONES = /^J_Bip_[LR]_(UpperArm|LowerArm|Hand)$/;
 fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (!d || !d.clips || !d.bones) return;
@@ -258,6 +260,114 @@ function fullBody(R, h, dt) {
   return true;
 }
 
+
+
+
+
+
+export const HERO = { on: true, d: {} };
+const i16 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
+const LEG = /^J_Bip_[LR]_(UpperLeg|LowerLeg|Foot|ToeBase)$/, ARMB = /^J_Bip_[LR]_(Shoulder|UpperArm|LowerArm|Hand)$/;
+function loadHero(c) {
+  if (c in HERO.d) return; HERO.d[c] = null;
+  fetch(base + 'anim/heroes/' + c + '.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
+    if (!d || !d.clips || !Array.isArray(d.bones) || !d.bones.includes('J_Bip_C_Hips')) return;
+    const nb = d.bones.length, C = {}, by = {};
+    for (const k in d.clips) { const c = d.clips[k]; let q, o;
+      try { q = i16(c.q); o = i16(c.off); } catch (e) { console.warn('hero clip', k, e.message); continue; }
+      if (!(c.n > 1) || !(c.dur > 0) || q.length !== c.n * nb * 4 || o.length !== c.n * 3) { console.warn('hero clip', k, 'wrong size'); continue; }
+      const x = c.extras || {}; C[k] = { n: c.n, dur: c.dur, q: Float32Array.from(q, v => v / 32767), o: Float32Array.from(o, v => v / 1000), atk: x.attack > 0 ? x.attack : .3 };
+      if (typeof x.scenario === 'string' && x.scenario.startsWith('attack:')) by[x.scenario.slice(7)] = C[k]; }
+    if (C.idle && C.run) HERO.d[c] = { bones: d.bones, C, by, leg: d.bones.map(n => LEG.test(n)), arm: d.bones.map(n => ARMB.test(n)), hips: d.bones.indexOf('J_Bip_C_Hips') };
+    else console.warn('hero clips', c, 'need idle and run');
+  }).catch(e => console.warn('hero clips', c, e.message));
+}
+const _h0 = new THREE.Quaternion(), _h1 = new THREE.Quaternion(), _h2 = new THREE.Quaternion(), _hv = new THREE.Vector3();
+function heroQ(c, t, i, nb, out) {
+  const x = Math.min(Math.max(t / c.dur, 0), 1) * (c.n - 1), f0 = Math.min(Math.floor(x), c.n - 2), a = x - f0, q = c.q, o = (f0 * nb + i) * 4, p = o + nb * 4;
+  return out.set(q[o], q[o + 1], q[o + 2], q[o + 3]).slerp(_h2.set(q[p], q[p + 1], q[p + 2], q[p + 3]), a).normalize();
+}
+function heroO(c, t, out) { const x = Math.min(Math.max(t / c.dur, 0), 1) * (c.n - 1), f0 = Math.min(Math.floor(x), c.n - 2), a = x - f0, o = c.o, i = f0 * 3, j = i + 3;
+  return out.set(o[i] + (o[j] - o[i]) * a, o[i + 1] + (o[j + 1] - o[i + 1]) * a, o[i + 2] + (o[j + 2] - o[i + 2]) * a); }
+const loopT = (c, t) => (t % c.dur + c.dur) % c.dur;
+
+export function heroAttack(R, h) {
+  const D = HERO.d[R.c]; if (!D) return null;
+  if (R.bare) return D.C[h.punchL ? 'punchL' : 'punch'] || D.C.punch || null;
+  return D.by[h.style || R.c] || (h.style === 'poacherStab' ? D.C.punch : null) || D.by[R.c] || null;
+}
+
+const useHero = (R, h) => !!(HERO.on && HERO.d[R.c] && R.hold === 'hand' && !h.far);
+const heroQs = n => Array.from({ length: n }, () => new THREE.Quaternion());
+function heroFade(S, d) { if (S.fresh) return; for (let i = 0; i < S.last.length; i++) S.snap[i].copy(S.last[i]); S.snapO.copy(S.lastO); S.fT = 0; S.fD = d; }
+function heroLoc(R, D, i, out) { const r = R.rest[D.bones[i]]; return out.copy(r.Rwi).multiply(R.hs.V[i]).multiply(r.Rw).premultiply(r.q0); }
+
+
+const ROLL_DASH = .24, PUSH_DASH = .34, FULL_UP = .35, FULL_OUT = .3;
+function heroAnim(R, h, speed, dt, k) {
+  const D = HERO.d[R.c], C = D.C, nb = D.bones.length;
+  const S = R.hs || (R.hs = { V: heroQs(nb), last: heroQs(nb), snap: heroQs(nb), fresh: true, O: new THREE.Vector3(), lastO: new THREE.Vector3(), snapO: new THREE.Vector3(), fT: 9, fD: .1,
+    ct: 0, ru: 0, lw: [0, 0], ww: [0, 0], ac: null, at: 0, tail: 9, lk: 0, bare: R.bare, hitN: h.hitN || 0, hE: 9, hy: new THREE.Quaternion(), rN: h.rollN || 0, rE: 9, rD: ROLL_DASH, pu: !!h.push, pE: 9, fk: 1, dE: h.dead ? 99 : -1, aRec: null });
+  if (S.aRec === null) { R.g.updateMatrixWorld(true); _h1.copy(R.g.getWorldQuaternion(_h0).invert().multiply(R.root.getWorldQuaternion(_h2))).invert(); _hv.set(0, 0, 3).applyQuaternion(_h1); S.aRec = Math.atan2(_hv.x, _hv.z); }
+  const V = S.V, O = S.O;
+  if (S.bare !== R.bare) { S.bare = R.bare; heroFade(S, .15); }
+
+  S.ct += dt; const mv = speed > .3 && !h.dead;
+  R.runS = (R.runS || 0) + (Math.min(1, speed / 3) - (R.runS || 0)) * (1 - Math.exp(-dt * 9));
+  if (mv) { S.ru = (S.ru + dt * speed / (4.4 * C.run.dur)) % 1;
+    if (R.gait && R.gait.moving) { const d = ((R.gait.u - S.ru) % 1 + 1.5) % 1 - .5; S.ru = ((S.ru + d * (1 - S.lw[0])) % 1 + 1) % 1; } }
+  const lw = spring(S.lw, mv ? 1 : 0, 11, dt), ww = C.work ? spring(S.ww, h.work && !h.dead ? 1 : 0, 9, dt) : 0, ti = loopT(C.idle, S.ct), tr = S.ru * C.run.dur;
+  for (let i = 0; i < nb; i++) { heroQ(C.idle, ti, i, nb, V[i]); if (lw > .001) V[i].slerp(heroQ(C.run, tr, i, nb, _h0), lw); }
+  heroO(C.idle, ti, O); if (lw > .001) O.lerp(heroO(C.run, tr, _hv), lw);
+  if (ww > .001) { const tw = loopT(C.work, S.ct); for (let i = 0; i < nb; i++) V[i].slerp(heroQ(C.work, tw, i, nb, _h0), ww); O.lerp(heroO(C.work, tw, _hv), ww); }
+
+  if (R.bare && C.punch && ww < 1) for (let i = 0; i < nb; i++) if (D.arm[i]) V[i].slerp(heroQ(C.punch, 0, i, nb, _h0), 1 - ww);
+
+  const A = k > 0 && !h.work && !h.dead ? heroAttack(R, h) : null;
+  if (A) { if (A !== S.ac || k < S.lk - .05 || S.tail < 9 && S.tail > 0) heroFade(S, .07); S.ac = A; S.at = Math.min(k * A.atk, A.dur); S.tail = 0; S.lk = k; }
+  else if (S.ac) { S.tail += dt; S.at += dt; S.lk = 0; if (S.tail > .35 || S.at >= S.ac.dur || h.work || h.dead) { S.ac = null; S.tail = 9; } }
+  if (S.ac) { const w = A ? 1 : 1 - smooth(S.tail / .35);
+    for (let i = 0; i < nb; i++) V[i].slerp(heroQ(S.ac, S.at, i, nb, _h0), w * (D.leg[i] ? 1 - lw : i === D.hips ? 1 - .7 * lw : 1));
+    O.lerp(heroO(S.ac, S.at, _hv), w * (1 - lw)); }
+
+  if ((h.hitN || 0) !== S.hitN) { S.hitN = h.hitN || 0; S.hE = 0; const dx = h.hitX || 0, dz = h.hitZ || 0; let a = 0;
+    if (dx || dz) { _hv.set(dx, 0, dz).applyQuaternion(R.root.getWorldQuaternion(_h1).invert()); a = Math.atan2(_hv.x, _hv.z) - S.aRec; } S.hy.setFromAxisAngle(UPY, a); }
+  S.hE += dt;
+  if (C.hit && S.hE < C.hit.dur && !h.dead) { const hw = 1 - smooth((S.hE / C.hit.dur - .7) / .3);
+    for (let i = 0; i < nb; i++) { if (D.leg[i]) continue; heroQ(C.hit, 0, i, nb, _h1).invert(); heroQ(C.hit, S.hE, i, nb, _h0).multiply(_h1);
+      _h0.premultiply(S.hy).multiply(_h1.copy(S.hy).invert()); V[i].premultiply(_h1.identity().slerp(_h0, hw)); } }
+
+  if ((h.rollN || 0) !== S.rN) { S.rN = h.rollN || 0; S.rE = 0; S.rD = Math.max(.1, h.rollDur || ROLL_DASH); S.fk = 1; heroFade(S, .06); }
+  if (!!h.push !== S.pu) { S.pu = !!h.push; if (S.pu) { S.pE = 0; S.fk = 1; heroFade(S, .06); } }
+  S.rE += dt; S.pE += dt; if (h.dead) { if (S.dE < 0) { S.dE = 0; heroFade(S, .1); } else S.dE += dt; }
+  else if (S.dE >= 0) { S.dE = -1; S.fT = S.fD; S.ac = null; S.tail = 9; S.hE = S.rE = S.pE = 9; }
+  let F = null, ft = 0, fw = 0;
+  if (S.dE >= 0 && C.death) { F = C.death; ft = S.dE; fw = smooth(S.dE / .08); }
+  else { let dash = 0;
+    if (C.roll && (ft = S.rE < S.rD ? ROLL_DASH * S.rE / S.rD : ROLL_DASH + S.rE - S.rD) < ROLL_DASH + FULL_UP + FULL_OUT) { F = C.roll; dash = ROLL_DASH; }
+    else if (C.push && (ft = S.pE) < PUSH_DASH + FULL_UP + FULL_OUT) { F = C.push; dash = PUSH_DASH; }
+    if (F) { if (ft > dash && (A || mv)) S.fk = Math.max(0, S.fk - dt / .15); fw = (1 - smooth((ft - dash - FULL_UP) / FULL_OUT)) * S.fk; } }
+  if (F && fw > 0) { for (let i = 0; i < nb; i++) V[i].slerp(heroQ(F, ft, i, nb, _h0), fw); O.lerp(heroO(F, ft, _hv), fw); } else fw = 0;
+
+  if (S.fT < S.fD) { S.fT += dt; const w = smooth(S.fT / S.fD); for (let i = 0; i < nb; i++) V[i].copy(_h0.copy(S.snap[i]).slerp(V[i], w)); O.lerpVectors(S.snapO, O, w); }
+  for (let i = 0; i < nb; i++) S.last[i].copy(V[i]); S.lastO.copy(O); S.fresh = false;
+
+  for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].q0);
+  for (let i = 0; i < nb; i++) if (!D.leg[i] && R.b[D.bones[i]]) heroLoc(R, D, i, R.b[D.bones[i]].quaternion);
+  R.b.J_Bip_C_Hips.position.set(R.hipsX0 + O.x, R.hips0 + O.y, R.hipsZ0 + O.z);
+
+  const ph = plantFeet(R, h, speed, dt), legW = ph === false ? 1 : Math.max(lw, ww, fw);
+  for (let i = 0; i < nb; i++) if (D.leg[i] && R.b[D.bones[i]]) { heroLoc(R, D, i, _h1); R.b[D.bones[i]].quaternion.slerp(_h1, legW); }
+  if (fw > .5 && R.gait) R.gait.reset = 1;
+  R.phase = S.ru * Math.PI * 2; R.act = null;
+
+  const St = R.bare ? null : STYLE[h.style] || STYLE[R.c];
+  if (St && St.W && fw < .5) { const kk = A ? k : 0, [up, down] = St.hold ? [kk < .25 ? smooth(kk / .25) : 1 - smooth((kk - .8) / .2), 0] : beats(kk, St.hit);
+    R.root.updateMatrixWorld(true);
+    if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(St.W[0], St.W[1], up).slerp(St.W[2], down));
+    if (R.offhand) { _q3.slerpQuaternions(St.O[0], St.O[1], up); if (St.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-Math.cos(R.phase) * lw * .25, 0, Math.sin(R.phase * .5) * .05 * lw))); point(R, R.offhand, _q3); } }
+}
+
 export function makeRig(c, glow = .35) {
   const D = ready[c]; if (!D) return null;
   const root = skClone(D.base.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(D.M.scale); body.add(root); g.add(body);
@@ -276,7 +386,7 @@ export function makeRig(c, glow = .35) {
     const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), P = n => R.b[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
     D.leg = {}; for (const s of ['L', 'R']) { const h = P(`J_Bip_${s}_UpperLeg`), k = P(`J_Bip_${s}_LowerLeg`), a = P(`J_Bip_${s}_Foot`); D.leg[s] = { x: a.x, z: a.z, y: a.y, a: h.distanceTo(k), b: k.distanceTo(a) }; }
   }
-  R.rest = D.rest; R.hips0 = D.hips; R.hipsX0 = R.b.J_Bip_C_Hips.position.x;
+  R.rest = D.rest; R.hips0 = D.hips; R.hipsX0 = R.b.J_Bip_C_Hips.position.x; R.hipsZ0 = R.b.J_Bip_C_Hips.position.z; loadHero(c);
   root.traverse(o => { if (o.isMesh) o.raycast = () => {}; });
   const hit = new THREE.Mesh(new THREE.CapsuleGeometry(.35, 1.1, 2, 6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = .95; g.add(hit); R.hit = hit;
   R.skinParent = (R.parts.body_torso || root).parent;
@@ -309,7 +419,7 @@ function knifePiece(R, s, t) {
     m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
   }
   R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
-  const hold = new THREE.Group(); hold.add(m); sock.add(hold); m.userData.hold = hold; m.userData.tier = t;
+  const hold = new THREE.Group(); hold.add(m); sock.add(hold); setHold(m, hold); m.userData.tier = t;
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
   return R.pieces[key] = m;
 }
@@ -325,7 +435,7 @@ function piece(R, slot, t) {
   } else {
     m = src.clone(true); m.traverse(o => { if (o.isMesh) o.material = toLambert(o.material, R.glow); });
     const sock = R.hold === 'hand' && R.b[HELD[slot]];
-    if (sock) { const G = D.M.grip[slot + use] || D.M.grip[slot], hold = new THREE.Group(), tw = new THREE.Group(); tw.rotation.set(G[0], G[1], G[2]); tw.add(m); hold.add(tw); sock.add(hold); m.userData.hold = hold; }
+    if (sock) { const G = D.M.grip[slot + use] || D.M.grip[slot], hold = new THREE.Group(), tw = new THREE.Group(); tw.rotation.set(G[0], G[1], G[2]); tw.add(m); hold.add(tw); sock.add(hold); setHold(m, hold); }
     else { R.aimer.add(m); m.userData.gripL = m.getObjectByName('grip_L'); }
   }
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } });
@@ -481,6 +591,8 @@ export function disposeRig(h) {
 }
 export function animateRig(h, speed, dt, attackK) {
   const R = h.rig; if (R.poseK != null) attackK = R.poseK;
+  if (useHero(R, h)) return heroAnim(R, h, speed, dt, attackK > 0 ? attackK : 0);
+  if (R.hs) { R.hs = null; R.b.J_Bip_C_Hips.position.z = R.hipsZ0; }
   const W = h.work ? 1 : 0; if (W && R.hold === 'aim') attackK = 0;
 
   R.runS = (R.runS || 0) + (Math.min(1, speed / 3) - (R.runS || 0)) * (1 - Math.exp(-dt * 9)); const run = R.runS;
