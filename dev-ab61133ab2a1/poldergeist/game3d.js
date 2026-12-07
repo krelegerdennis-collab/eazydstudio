@@ -2380,7 +2380,7 @@ function blink(ux, uz) {
 const shades = [];
 function shade() {
   const g = MD.cloneRig(player.h.g), mat = new THREE.MeshBasicMaterial({ color: 0x141824, transparent: true, opacity: .5, depthWrite: false });
-  g.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
+  g.traverse(o => { if (o.isMesh) { if (o.material.visible === false) { o.visible = false; return; } /* the hidden click capsule stays hidden */ o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
   scene.add(g); shades.push({ g, mat, t: 0 });
 }
 function shadeTick(dt) {
