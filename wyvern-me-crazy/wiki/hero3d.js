@@ -201,10 +201,10 @@ function clipPose(R, h, speed, run, dt) {
 
 
 const ACT = { fistL: { c: 'Punch_Jab', i: .23, e: .55, arms: 'LR', w: 1 }, fistR: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 },
-  'man-at-arms': { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfSweep: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfHeavy: { c: 'Sword_Attack', i: .25, e: .55, arms: 'R', w: 1 },
-  'alchemist': { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, herbSlam: { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
-  'poacher': { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 },
-  poachStab: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } };
+  'man-at-arms': { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, 'man-at-armsSweep': { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, 'man-at-armsHeavy': { c: 'Sword_Attack', i: .25, e: .55, arms: 'R', w: 1 },
+  'alchemist': { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, 'alchemistSlam': { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
+  'poacher': { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, 'poacherFan': { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 },
+  'poacherStab': { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } };
 function act(R, h, k, hit) {
   const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? '' : R.c)], c = a && CLIPS.d.C[a.c];
   if (!c || h.work) return R.act = null;
@@ -292,7 +292,7 @@ export function makeRig(c, glow = .35) {
 
 const KG = { g: new Map(), n: 0 };
 function knifeGlb(t) {
-  if (!KG.g.has(t)) { KG.g.set(t, null); get('werpmes_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; for (const R of rigs) if (R.knives && R.dressed) dressRig(...R.dressed); if (onTier) onTier(); }); }
+  if (!KG.g.has(t)) { KG.g.set(t, null); get('throwing-knife_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; for (const R of rigs) if (R.knives && R.dressed) dressRig(...R.dressed); if (onTier) onTier(); }); }
   return KG.g.get(t);
 }
 const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
@@ -547,18 +547,18 @@ export const STYLE = {
 
   'alchemist': { W: [dirQ(-.12, 1, .2), dirQ(-.05, .95, .5), dirQ(0, .45, 1)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -1.6, -1.3], az: [1.2, -.4, -.3], al: [.55, -.1, -.45], twist: .4, left: 'lantern' },
 
-  turfSweep: { W: [dirQ(-.2, .9, .35), dirQ(-.9, .35, -.25), dirQ(.75, .15, .65)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -1.3, -1.2], az: [1.2, -.1, -.6], al: [.7, .3, .1], twist: 1.4, left: 'shield' },
-  turfHeavy: { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield', hit: .52 },
+  'man-at-armsSweep': { W: [dirQ(-.2, .9, .35), dirQ(-.9, .35, -.25), dirQ(.75, .15, .65)], O: [eQ(0, .3, 0), eQ(-.2, -.1, 0)], ax: [-.15, -1.3, -1.2], az: [1.2, -.1, -.6], al: [.7, .3, .1], twist: 1.4, left: 'shield' },
+  'man-at-armsHeavy': { W: [dirQ(-.2, .9, .35), dirQ(-.1, .55, -.85), dirQ(.05, -.45, .9)], O: [eQ(0, .3, 0), eQ(-.3, -.1, 0)], ax: [-.15, -2.8, -.7], az: [1.2, -.6, -.2], al: [.7, 1.1, -.6], twist: 1.3, left: 'shield', hit: .52 },
 
-  herbSlam: { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
-  herbRaise: { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
+  'alchemistSlam': { W: [dirQ(-.12, 1, .2), dirQ(0, .8, -.6), dirQ(0, -.55, .85)], O: [eQ(0, 0, 0), eQ(0, 0, 0)], ax: [-.1, -2.6, -1.0], az: [1.2, -.3, -.2], al: [.55, .2, -.3], twist: .3, left: 'lantern' },
+  'alchemistRaise': { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
 
   'poacher': { left: 'knife', twist: 0, hit: .48, R: [[.13, 1.3, .25], [.16, 1.72, -.12], [.1, 1.5, .55]], L: [[.13, 1.3, .25], [.13, 1.35, .45], [.2, 1.2, .15]] },
-  poachStab: { left: 'knife', twist: 0, hit: .45, R: [[.13, 1.3, .25], [.16, 1.4, .1], [.1, 1.35, .6]], L: [[.13, 1.3, .25], [.13, 1.3, .3], [.15, 1.25, .2]] },
-  poachFan: { left: 'knife', twist: 0, hit: .525, R: [[.13, 1.3, .25], [-.12, 1.3, .3], [.6, 1.4, .3]], L: [[.13, 1.3, .25], [-.12, 1.35, .32], [.6, 1.4, .3]] },
+  'poacherStab': { left: 'knife', twist: 0, hit: .45, R: [[.13, 1.3, .25], [.16, 1.4, .1], [.1, 1.35, .6]], L: [[.13, 1.3, .25], [.13, 1.3, .3], [.15, 1.25, .2]] },
+  'poacherFan': { left: 'knife', twist: 0, hit: .525, R: [[.13, 1.3, .25], [-.12, 1.3, .3], [.6, 1.4, .3]], L: [[.13, 1.3, .25], [-.12, 1.35, .32], [.6, 1.4, .3]] },
 };
 
-export const KNIFE = { throw: { style: 'poach', dur: .5, release: .48 }, fan: { style: 'poachFan', dur: .8, release: .525 } };
+export const KNIFE = { throw: { style: 'poacher', dur: .5, release: .48 }, fan: { style: 'poacherFan', dur: .8, release: .525 } };
 const _qa = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion();
 function point(R, m, q) {
   const H = m.userData.hold; R.root.getWorldQuaternion(_qr); H.parent.getWorldQuaternion(_qa);
