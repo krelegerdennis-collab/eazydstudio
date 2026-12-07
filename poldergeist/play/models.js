@@ -339,7 +339,8 @@ function heroAnim(R, h, speed, dt, k) {
   // the whole body: the roll (its dash mapped onto the game's), the shoulder push, and the death (held at its last frame until the respawn)
   if ((h.rollN || 0) !== S.rN) { S.rN = h.rollN || 0; S.rE = 0; S.rD = Math.max(.1, h.rollDur || ROLL_DASH); S.fk = 1; heroFade(S, .06); }
   if (!!h.push !== S.pu) { S.pu = !!h.push; if (S.pu) { S.pE = 0; S.fk = 1; heroFade(S, .06); } }
-  S.rE += dt; S.pE += dt; if (h.dead) { if (S.dE < 0) { S.dE = 0; heroFade(S, .1); } else S.dE += dt; } // (slain mid-blow: from the pose it was in) else if (S.dE >= 0) { S.dE = -1; S.fT = S.fD; S.ac = null; S.tail = 9; S.hE = S.rE = S.pE = 9; } // respawned (a teleport): standing at once
+  S.rE += dt; S.pE += dt; if (h.dead) { if (S.dE < 0) { S.dE = 0; heroFade(S, .1); } else S.dE += dt; } // (slain mid-blow: the fall from the pose it was in)
+  else if (S.dE >= 0) { S.dE = -1; S.fT = S.fD; S.ac = null; S.tail = 9; S.hE = S.rE = S.pE = 9; } // respawned (a teleport): standing at once
   let F = null, ft = 0, fw = 0;
   if (S.dE >= 0 && C.death) { F = C.death; ft = S.dE; fw = smooth(S.dE / .08); }
   else { let dash = 0;
