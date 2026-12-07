@@ -161,7 +161,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     // camps wake up near players and sleep when everyone has gone
     for (const c of camps) {
       let d = 1e9; for (const P of players.values()) if (P.a === c.a && now - P.seen < 9) d = Math.min(d, hyp(c.x - P.x, c.z - P.z));
-      if (c.active && c.clearAt && now > c.clearAt) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 40); continue; }
+      if (c.active && c.clearAt && now > c.clearAt) { c.active = false; c.members = []; c.respawn = now + (c.boss ? 150 : 90); continue; }
       if (!c.active && d < 58 && now > c.respawn) activate(c, c.respawn > 0 && d < 34);
       else if (c.active && !c.clearAt && d > 78 && c.members.every(e => e.state !== 'chase')) { c.active = false; c.members = []; pub({ t: 'rel', c: c.i }, c.a); }
     }

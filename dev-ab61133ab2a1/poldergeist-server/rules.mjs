@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 16;
+export const RULES_V = 17;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -232,22 +232,22 @@ export const BUFF_IDS = Object.keys(BUFFS), BUFF_T = 300, EAT_CD = 2;
 export const MAT_IDS = Object.keys(MATS), MAT_MAX = 999;
 // gathering spots. get: [mat, min, max] always, [mat, chance] sometimes. uses: harvests before it must regrow (back, seconds); t: seconds of work
 export const NODE_TYPES = {
-  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 4, back: 25, get: [['peat', 1, 2], ['iron', .25]] },
-  iron: { n: 'Iron Bog', sk: 'dig', lv: 10, xp: 25, t: 3, uses: 3, back: 35, get: [['iron', 1, 2], ['peat', .5]] },
-  deep: { n: 'Deep Seam', sk: 'dig', lv: 20, xp: 50, t: 3.5, uses: 3, back: 45, get: [['blackiron', 1, 1], ['iron', .3]] },
-  herb1: { n: 'Marigold Patch', sk: 'forage', lv: 1, xp: 10, t: 2, uses: 4, back: 25, get: [['marigold', 1, 2]] },
-  herb2: { n: 'Silverleaf Patch', sk: 'forage', lv: 10, xp: 25, t: 2.5, uses: 3, back: 35, get: [['silverleaf', 1, 1], ['marigold', .4]] },
-  herb3: { n: 'Nightshade Patch', sk: 'forage', lv: 20, xp: 50, t: 3, uses: 3, back: 45, get: [['nightshade', 1, 1], ['silverleaf', .3]] },
-  snare1: { n: 'Rabbit Run', sk: 'trap', lv: 1, xp: 10, t: 2.5, uses: 4, back: 25, get: [['hide', 1, 1], ['hide', .3]] },
-  snare2: { n: 'Fox Trail', sk: 'trap', lv: 10, xp: 25, t: 3, uses: 3, back: 35, get: [['pelt', 1, 1], ['hide', .4]] },
-  snare3: { n: 'Wyvern Nest', sk: 'trap', lv: 20, xp: 50, t: 3.5, uses: 3, back: 45, get: [['scale', 1, 1], ['pelt', .3]] },
-  star: { n: 'Starfall Crater', sk: 'dig', lv: 25, xp: 80, t: 4, uses: 2, back: 60, get: [['starmetal', 1, 1], ['blackiron', .3]] },
-  herb4: { n: 'Moonpetal Glade', sk: 'forage', lv: 25, xp: 80, t: 3.5, uses: 2, back: 60, get: [['moonpetal', 1, 1], ['nightshade', .3]] },
-  snare4: { n: 'Drake Den', sk: 'trap', lv: 25, xp: 80, t: 4, uses: 2, back: 60, get: [['drakehide', 1, 1], ['scale', .3]] },
-  fish1: { n: 'Roach Swim', sk: 'fish', lv: 1, xp: 10, t: 3, uses: 5, back: 25, get: [['roach', 1, 1], ['roach', .3]] },
-  fish2: { n: 'Pike Reeds', sk: 'fish', lv: 10, xp: 25, t: 3.5, uses: 4, back: 35, get: [['pike', 1, 1], ['roach', .4]] },
-  fish3: { n: 'Eel Hole', sk: 'fish', lv: 20, xp: 50, t: 4, uses: 3, back: 45, get: [['eel', 1, 1], ['pike', .3]] },
-  fish4: { n: 'Sturgeon Pool', sk: 'fish', lv: 25, xp: 80, t: 4.5, uses: 2, back: 60, get: [['sturgeon', 1, 1], ['eel', .3]] },
+  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 3, back: 120, get: [['peat', 1, 2], ['iron', .25]] },
+  iron: { n: 'Iron Bog', sk: 'dig', lv: 10, xp: 25, t: 3, uses: 2, back: 150, get: [['iron', 1, 2], ['peat', .5]] },
+  deep: { n: 'Deep Seam', sk: 'dig', lv: 20, xp: 50, t: 3.5, uses: 2, back: 180, get: [['blackiron', 1, 1], ['iron', .3]] },
+  herb1: { n: 'Marigold Patch', sk: 'forage', lv: 1, xp: 10, t: 2, uses: 3, back: 120, get: [['marigold', 1, 2]] },
+  herb2: { n: 'Silverleaf Patch', sk: 'forage', lv: 10, xp: 25, t: 2.5, uses: 2, back: 150, get: [['silverleaf', 1, 1], ['marigold', .4]] },
+  herb3: { n: 'Nightshade Patch', sk: 'forage', lv: 20, xp: 50, t: 3, uses: 2, back: 180, get: [['nightshade', 1, 1], ['silverleaf', .3]] },
+  snare1: { n: 'Rabbit Run', sk: 'trap', lv: 1, xp: 10, t: 2.5, uses: 3, back: 120, get: [['hide', 1, 1], ['hide', .3]] },
+  snare2: { n: 'Fox Trail', sk: 'trap', lv: 10, xp: 25, t: 3, uses: 2, back: 150, get: [['pelt', 1, 1], ['hide', .4]] },
+  snare3: { n: 'Wyvern Nest', sk: 'trap', lv: 20, xp: 50, t: 3.5, uses: 2, back: 180, get: [['scale', 1, 1], ['pelt', .3]] },
+  star: { n: 'Starfall Crater', sk: 'dig', lv: 25, xp: 80, t: 4, uses: 2, back: 240, get: [['starmetal', 1, 1], ['blackiron', .3]] },
+  herb4: { n: 'Moonpetal Glade', sk: 'forage', lv: 25, xp: 80, t: 3.5, uses: 2, back: 240, get: [['moonpetal', 1, 1], ['nightshade', .3]] },
+  snare4: { n: 'Drake Den', sk: 'trap', lv: 25, xp: 80, t: 4, uses: 2, back: 240, get: [['drakehide', 1, 1], ['scale', .3]] },
+  fish1: { n: 'Roach Swim', sk: 'fish', lv: 1, xp: 10, t: 3, uses: 3, back: 120, get: [['roach', 1, 1], ['roach', .3]] },
+  fish2: { n: 'Pike Reeds', sk: 'fish', lv: 10, xp: 25, t: 3.5, uses: 3, back: 150, get: [['pike', 1, 1], ['roach', .4]] },
+  fish3: { n: 'Eel Hole', sk: 'fish', lv: 20, xp: 50, t: 4, uses: 2, back: 180, get: [['eel', 1, 1], ['pike', .3]] },
+  fish4: { n: 'Sturgeon Pool', sk: 'fish', lv: 25, xp: 80, t: 4.5, uses: 2, back: 240, get: [['sturgeon', 1, 1], ['eel', .3]] },
   // not a gathering spot: you cook at it (recipes with at: 'fire')
   fire: { n: 'Cooking Fire', sk: 'cook', lv: 1, fire: true },
 };
