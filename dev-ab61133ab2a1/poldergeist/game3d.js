@@ -1836,7 +1836,7 @@ function openNpc(n) {
   SFX.talk(); renderShop();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
-function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; }
+function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; if (keep !== 'dev' && $('#devp')) $('#devp').style.display = 'none'; }
 function craftHTML(skId) {
   const L = skLv(skId);
   return `<div class="sec">${RU.SKILLS[skId].n.toUpperCase()} · LEVEL ${L}</div>` + RU.RECIPES.filter(C => C.sk === skId).map(C => { const P = C.pot ? RU.POTS.find(p => p.id === C.pot) : C.mat ? RU.MATS[C.mat] : null, lock = L < C.lv;
@@ -1979,6 +1979,8 @@ function save(now_) {
 }
 // the game server (when there is one) keeps a copy of your character under a secret code
 const SRV = (new URLSearchParams(location.search).get('srv') || window.PG_SERVER || '').replace(/\/$/, '');
+// a developer's key: opened once with ?dev=<key> it stays in this browser (?dev=off forgets it); only the server knows whether it is one
+const DEVKEY = (() => { try { const q = new URLSearchParams(location.search), k = q.get('dev'); if (k !== null) { if (/^[A-Za-z0-9_-]{16,64}$/.test(k)) localStorage.setItem('pg.dev', k); else localStorage.removeItem('pg.dev'); q.delete('dev'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } return localStorage.getItem('pg.dev') || ''; } catch (e) { return ''; } })();
 let tut = 0;
 const hasCharOK = () => lvl > 1 || kills > 0 || tut > 0;
 async function cloudToken() {
@@ -2304,6 +2306,7 @@ function summon(k) {
 }
 function hurtPlayer(d, src, mlv) {
   if (player.dead) return;
+  if (DEV.god && NET.dev) { dmgText(player.x, 2.3, player.z, 'god', '#c8a0ff'); return; } // developers' test tools: nothing hurts
   if (num(mlv, 1000)) d = Math.round(d * RU.dmgInMul(mlv - lvl)); // a monster far above you hits harder (rules.js)
   if (now < player.iframe) { dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff'); return; }
   d = reduce(d);
@@ -2602,6 +2605,7 @@ addEventListener('keydown', e => {
   if (a && A[a]) A[a]();
 });
 addEventListener('keyup', e => keys.delete(keyNorm(e.code)));
+addEventListener('keydown', e => { if (e.code === 'F9' && !typing(e) && NET.dev) { e.preventDefault(); toggleDev(); } });
 function muteToggle() { const m = SFX.toggle(), b = $('#menu [data-a="mute"] span'); if (b) b.textContent = m ? '×' : '♪'; toast(m ? 'Sound off' : 'Sound on'); }
 // ---------- virtual joystick (touch screens) ----------
 const joy = { on: false, dx: 0, dy: 0, id: null, cx: 0, cy: 0 };
@@ -2655,7 +2659,7 @@ async function heroHello() {
   if (NET.hero || NET.rv !== RU.RULES_V || !SRV || noCloud() || (NET.helloT && Date.now() - NET.helloT < 10000)) return;
   NET.helloT = Date.now();
   try {
-    const tok = await cloudToken(), o = { id: NET.id, t: 'hello', tok, save: saveData() };
+    const tok = await cloudToken(), o = { id: NET.id, t: 'hello', tok, save: saveData(), ...(DEVKEY ? { dev: DEVKEY } : {}) };
     if (fresh && !NET.freshSent) { o.fresh = { name: player.name, cls }; NET.freshSent = true; }
     NET.c.publish(TOP + 'srv', JSON.stringify(o));
   } catch (e) {}
@@ -2674,7 +2678,7 @@ function applyHero(h, st, srvNow) {
 const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
 function heroMsg(o) {
   if (!o) return;
-  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; applyHero(o.h, o.stock, o.now); }
+  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; if (NET.dev !== !!o.dev) { NET.dev = !!o.dev; devUi(); } applyHero(o.h, o.stock, o.now); if ($('#devp') && $('#devp').style.display === 'block') renderDev(); }
   else if (o.t === 'kill') { if (num(o.em, 100) && o.em > 0) { log(`+${o.em} Brimstone Ember${o.em > 1 ? 's' : ''}`, 'loot'); dmgText(player.x, 2.8, player.z, `+${o.em} ✦`, RU.MATS.ember.css); } kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
@@ -2863,8 +2867,66 @@ function command(txt) {
   else if (c === 'leave') { if (NET.pid) { NET.pid = null; NET.sendT = 0; log('You leave the party.', 'party'); } }
   else if (c === 'p') { if (!NET.pid) return log('You are not in a party.', 'sys'); log(`[Party] ${player.name}: ${arg}`, 'party'); netPub({ t: 'pc', pid: NET.pid, n: player.name, m: arg.slice(0, 120) }); }
   else if (c === 'yield' || c === 'giveup') duelQuit();
+  else if (c === 'dev' && NET.dev) toggleDev();
   else if (c === 'who') log(`Online: ${[player.name, ...[...NET.peers.values()].map(P => P.nm)].join(', ')}`, 'sys');
   else log('Commands: /invite name · /leave · /p message (party chat) · /yield (give up a duel) · /who', 'sys');
+}
+// ---------- developers' test tools (F9, the DEV button or /dev): only for a hero the server knows is played with a developer's key ----------
+const DEV = { god: false, tiles: null };
+function devUi() {
+  let b = $('#devbtn');
+  if (NET.dev && !b) {
+    b = document.createElement('button'); b.className = 'box'; b.id = 'devbtn'; b.title = 'Dev tools (F9)'; b.innerHTML = '<span style="font-size:9px;color:#c8a0ff">DEV</span>';
+    b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); $('#menu').classList.remove('open'); toggleDev(); }); $('#menu').appendChild(b);
+    log('Dev tools are on for this hero: F9, the DEV button or /dev.', 'sys');
+  }
+  if (b) b.style.display = NET.dev ? '' : 'none';
+  if (!NET.dev) { DEV.god = false; if ($('#devp')) $('#devp').style.display = 'none'; }
+}
+function toggleDev(force) {
+  if (!NET.dev) return;
+  let el = $('#devp');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'devp'; el.className = 'box';
+    el.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);width:420px;max-width:calc(100% - 16px);max-height:calc(100% - 160px);overflow:auto;display:none;z-index:7;padding:8px 10px 10px;font:11px var(--mono);color:#ddd';
+    el.addEventListener('keydown', ev => ev.stopPropagation()); el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    el.addEventListener('click', ev => { const B = ev.target.closest('button'); if (B) devDo(B.dataset.d, B.dataset.n); });
+    document.body.appendChild(el);
+  }
+  const on = force ?? el.style.display !== 'block'; closePanels(on ? 'dev' : null); el.style.display = on ? 'block' : 'none'; if (on) renderDev();
+}
+function renderDev() {
+  const el = $('#devp'); if (!el) return;
+  const bt = (d, n, t) => `<button data-d="${d}" data-n="${n}" style="background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);cursor:pointer;padding:2px 6px;margin:2px">${t}</button>`;
+  const sec = t => `<div style="color:#8a8678;letter-spacing:.1em;margin:8px 0 3px">${t}</div>`;
+  const tiles = DEV.tiles ? DEV.tiles.map(([id, n]) => bt('go', id, (id === AREA ? '• ' : '') + n)).join('') : '<span style="color:#6a6658">looking for areas…</span>';
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#c8a0ff;letter-spacing:.04em"><b>DEV TOOLS</b>${bt('close', 0, '✕')}</div>` +
+    `<div style="color:#8a8678;margin-top:4px">Only for this hero. Every change is in the server log.</div>` +
+    sec('YOU') + bt('god', 0, `God mode: ${DEV.god ? 'ON' : 'off'}`) + bt('heal', 0, 'Full HP + mana') + bt('town', 0, 'To Millbrook') +
+    sec(`LEVEL (now ${lvl})`) + [1, 5, 10, 20, 30, 40, 50].map(n => bt('lvl', n, n)).join('') +
+    sec('GOLD') + [1000, 10000, 100000].map(n => bt('gold', n, '+' + n)).join('') +
+    sec('ITEMS (your level)') + RARITY.slice(0, 5).map((R0, i) => bt('item', i, `<span style="color:${R0.css}">${R0.n}</span>`)).join('') + bt('cset', 0, 'Class-set piece') +
+    sec('SKILLS (all)') + [1, 10, 20, 30].map(n => bt('sk', n, 'Lv ' + n)).join('') +
+    sec('SUPPLIES') + bt('mats', 0, '+25 every material') + bt('pots', 0, '20 of each potion') + bt('embers', 0, '+50 stored embers') +
+    sec('WORLD') + bt('respawn', 0, 'Respawn camps + gathering spots here') +
+    sec('TRAVEL') + tiles;
+  if (!DEV.tiles) devTiles();
+}
+async function devTiles() { // the areas that exist: Millbrook and every map tile that answers (a host that answers every path with a page does not count)
+  if (devTiles.busy) return; devTiles.busy = true;
+  const ids = []; for (let x = -3; x <= 5; x++) for (let z = -3; z <= 3; z++) if (x || z) ids.push(x + '_' + z);
+  const got = await Promise.all(ids.map(id => fetch(`./tiles/${id}/tile.json`).then(r => r.ok && /json/.test(r.headers.get('content-type') || '') ? r.json() : null).then(j => j ? [id, String(j.name || id).replace(/[<>&"]/g, '')] : null, () => null)));
+  DEV.tiles = [['0_0', 'Millbrook'], ...got.filter(Boolean)]; devTiles.busy = false; renderDev();
+}
+function devDo(d, v) {
+  if (!NET.dev) return; const n = +v || 0;
+  if (d === 'close') return toggleDev(false);
+  if (d === 'god') { DEV.god = !DEV.god; toast(DEV.god ? 'God mode on' : 'God mode off'); }
+  else if (d === 'heal') { recalc(); player.hp = player.maxHp; player.mp = player.maxMp; }
+  else if (d === 'town') { if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else teleport(0, 5); }
+  else if (d === 'go') { const T = DEV.tiles && DEV.tiles.find(t => t[0] === v); if (T) { if (T[0] === AREA) teleport(0, 5); else travel(T[0], 0, 5, T[1]); } }
+  else srvAct({ a: 'dev', v: d, n });
+  renderDev();
 }
 function netStart() {
   if (NET.c || NET.loading || Q.has('offline')) return; NET.loading = true;
@@ -2904,7 +2966,7 @@ function netMsg(t, raw) {
   P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a) P.h.punchL = d.a === 2; if (d.a && (d.q === undefined || d.q !== P.q)) { P.atk = now; P.q = d.q; P.akD = fin(d.k, 1) ? Math.min(.8, Math.max(.2, d.k)) : .4; P.h.style = typeof d.y === 'string' && Object.hasOwn(MD.STYLE, d.y) ? d.y : null; } P.atk = P.atk || -9; P.dead = !!d.d; // a: 1 = attack (right fist), 2 = left fist; older clients only check that a is set
   P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : ''; P.bare = d.b === 1; // b: no weapon (fists); older clients never send it
   if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk, P.bare); }
-  const nm = cleanName(d.n) || 'Wanderer', role = `Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`;
+  const nm = cleanName(d.n) || 'Wanderer', role = `${d.dv === 1 ? 'DEV · ' : ''}Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`; P.label.classList.toggle('dev', d.dv === 1); // the server lets only developers send dv
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
 function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; if (DU.foe && DU.foe.id === id) duelEnd(null, 'left'); scene.remove(P.h.g); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
@@ -2925,7 +2987,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - Math.max(player.swingT, player.shotT || -9) < .4, atkOn = now - Math.max(player.swingT, player.shotT || -9) < .5; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1,
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, dv: NET.dev ? 1 : undefined, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1,
       y: atkOn && player.h.style || undefined, k: atkOn ? +((player.swingT >= (player.shotT || -9) ? player.swingDur : player.shotDur) || .3).toFixed(2) : undefined, q: atkOn ? (player.atkN || 0) % 100 : undefined })); // y/k/q: blow or cast pose, its length, attack number
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
@@ -3459,7 +3521,7 @@ function hud() {
   $('.xpbar i').style.width = (lvl >= MAXLV ? 100 : xp / xpNeed() * 100) + '%';
   $('#coords').textContent = zoneInfo(zoneI).n;
   if (!hud.mt || now - hud.mt > .1) { hud.mt = now; minimap(); $('#menutog').classList.toggle('new', !!$('#menu .new')); if ($('#wmap').style.display === 'flex') worldMap(); }
-  const pp = project(player.x, -.2, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = player.name; pLabel.style.display = player.dead ? 'none' : '';
+  const pp = project(player.x, -.2, player.z); pLabel.style.left = pp.x + 'px'; pLabel.style.top = pp.y + 'px'; pLabel.textContent = NET.dev ? player.name + ' · DEV' : player.name; pLabel.style.display = player.dead ? 'none' : '';
   if (now < (meBub.t || 0)) { const bp = project(player.x, 3.6, player.z); meBub.style.left = bp.x + 'px'; meBub.style.top = bp.y + 'px'; meBub.style.display = ''; } else meBub.style.display = 'none';
   for (const e of enemies) {
     if (e.duel) continue;

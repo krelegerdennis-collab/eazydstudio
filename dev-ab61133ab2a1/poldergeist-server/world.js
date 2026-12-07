@@ -55,7 +55,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   // ---- players, from their presence messages
   const players = new Map(); // id -> { x, z, l, d, p (party), seen, dmgT, dmgN }
   const pins = new Map();    // id -> { c, lc, lcT, seen }: class and level a player without a server hero is checked as
-  const heroes = opts.RU ? require('./hero')({ ...opts, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
+  const heroes = opts.RU ? require('./hero')({ ...opts, respawn: a => { for (const c of camps) if (c.a === a && !c.active) c.respawn = 0; }, aedes, TOP, players, nodes: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.nodes || []])), people: Object.fromEntries(Object.values(AREAS).map(A => [A.id, A.npcs || []])) }) : null;
   const duels = opts.RU && heroes ? require('./duel')({ RU: opts.RU, pub, players, heroes, tell: (id, m) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify({ t: 'herr', m })), qos: 0, retain: false, dup: false }, () => {}) }) : null;
   function onPresence(id, raw) {
     let d; try { d = raw.length ? JSON.parse(raw) : { bye: 1 }; } catch (e) { return; }
