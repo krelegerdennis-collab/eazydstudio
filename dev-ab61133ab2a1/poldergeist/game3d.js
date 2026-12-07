@@ -3505,8 +3505,12 @@ function frame() {
   frames++; if (t - fpsT > 500) { fps = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; autoQuality(); }
   update(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
+  const dbg = enemies.some(e => e.h.mon && e.h.g.visible) && (window.__dbgN = (window.__dbgN || 0) + 1) <= 4, T1 = performance.now();
+  if (dbg) console.log('DBG frame', window.__dbgN, 'progs', renderer.info.programs.length, 'hero rig', !!player.h.rig, 'mons', enemies.filter(e => e.h.mon && e.h.g.visible).length, 'refl', reflOn && !envDun);
   if (reflOn && !envDun) renderReflection();
+  if (dbg) console.log('DBG refl done', Math.round(performance.now() - T1), 'progs', renderer.info.programs.length);
   renderer.setRenderTarget(null); renderer.render(scene, camera);
+  if (dbg) console.log('DBG render done', Math.round(performance.now() - T1), 'progs', renderer.info.programs.length);
   hud();
   requestAnimationFrame(frame);
 }

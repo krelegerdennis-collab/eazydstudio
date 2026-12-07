@@ -4,7 +4,7 @@ let puppeteer; try { puppeteer = require('puppeteer'); } catch (e) { puppeteer =
 const BASE = process.env.BASE || 'http://localhost:8080';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fails = [];
-const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails.push(msg); };
+const T0 = Date.now(); const ok = (cond, msg) => { console.log(`${((Date.now() - T0) / 1000).toFixed(0)}s ${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails.push(msg); };
 
 // average brightness (0-255) of the middle of the screen, from a real screenshot
 async function seen(p) {
@@ -16,7 +16,7 @@ async function seen(p) {
 }
 
 async function open(b, phone) {
-  const p = await b.newPage(); const errs = [];
+  const p = await b.newPage(); const errs = []; p.on('console', m => { if (/^DBG|^tick/.test(m.text())) console.log('  [page ' + ((Date.now() - T0) / 1000).toFixed(0) + 's] ' + m.text().slice(0, 220)); }); await p.evaluateOnNewDocument(() => { let n = 0; setInterval(() => console.log('tick ' + (n++)), 5000); });
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fly\.dev|WebSocket/.test(m.text())) errs.push(m.text()); });
   if (phone) await p.emulate(puppeteer.KnownDevices['Pixel 5']); else await p.setViewport({ width: 900, height: 560 }); // small: software rendering in CI is slow
@@ -25,7 +25,7 @@ async function open(b, phone) {
 
 (async () => {
   const b = await puppeteer.launch({
-    headless: 'new', executablePath: process.env.CHROME || undefined,
+    protocolTimeout: 2400000, headless: 'new', executablePath: process.env.CHROME || undefined,
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
   });
   try {
