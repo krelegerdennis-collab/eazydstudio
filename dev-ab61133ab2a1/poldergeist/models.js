@@ -610,7 +610,7 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
 
 // --- monsters from the world builder (models/mon_<file>.glb, on a phone mon_<file>.lo.glb): one skinned mesh, Y up, front +Z, feet on y=0,
 // in metres at game size, with clips Idle, Walk, Attack, Death and maybe Hit (and a boss's own, as Breath and Stomp).
-// models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands } } (one request for all).
+// models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands }, v: { hi, lo } file hashes } (one request for all).
 // The game keeps its own monster logic; a model only replaces the blocky body. Until it is here (or if it fails) the blocky one stays.
 export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
 const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
@@ -619,9 +619,11 @@ export const monKey = kind => MONS[kind] || null;
 export const monReady = f => !!MG.get(f);
 export function loadMon(f) {
   if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
-  const meta = monMeta().then(J => J && typeof J[f] === 'object' ? J[f] : {});
-  const G = (TIER.t === 'lo' ? glb('mon_' + f + '.lo', 'monster lo') : Promise.resolve(null)).then(g => g || glb('mon_' + f, 'monster'));
-  return Promise.all([G, meta]).then(([g, m]) => { if (!g) return null; const D = { G: g, meta: m && typeof m === 'object' ? m : {} }; MG.set(f, D); return D; });
+  // v: a short hash of the file (mon.json), so no browser keeps an old model after it changes
+  const get1 = (n, v, why) => loader.loadAsync(base + n + '.glb' + (v ? '?v=' + encodeURIComponent(v) : '')).catch(e => { console.warn(why, n, e.message); return null; });
+  return monMeta().then(J => { const m = J && typeof J[f] === 'object' ? J[f] : {}, V = m.v || {};
+    return (TIER.t === 'lo' ? get1('mon_' + f + '.lo', V.lo, 'monster lo') : Promise.resolve(null)).then(g => g || get1('mon_' + f, V.hi, 'monster'))
+      .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
 export function makeMon(f, unit = 1, glow = .15) {

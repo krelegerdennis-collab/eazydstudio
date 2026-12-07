@@ -3,24 +3,40 @@
     "stride": 1.253,
     "Attack": {
       "hit": 0.5
+    },
+    "v": {
+      "hi": "e6a28b9a",
+      "lo": "056e9416"
     }
   },
   "giant": {
     "stride": 1.624,
     "Attack": {
       "hit": 0.5625
+    },
+    "v": {
+      "hi": "5017f6ff",
+      "lo": "59d1af6c"
     }
   },
   "barghest": {
     "stride": 0.811,
     "Attack": {
       "hit": 0.5
+    },
+    "v": {
+      "hi": "8fe6762b",
+      "lo": "97058ed9"
     }
   },
   "wyvern": {
     "stride": 1.383,
     "Attack": {
       "hit": 0.5
+    },
+    "v": {
+      "hi": "b9047594",
+      "lo": "c2d83f7e"
     }
   },
   "morvrax": {
@@ -33,6 +49,10 @@
     },
     "Breath": {
       "hit": 0.4286
+    },
+    "v": {
+      "hi": "ce1a2f6b",
+      "lo": "9963563d"
     }
   }
 }

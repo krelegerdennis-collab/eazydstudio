@@ -1330,7 +1330,7 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
   enemies.push(e); return e;
 }
 // a monster that came in blocky (before its 3D model loaded, or with models switched off) gets the other body; a dying one keeps its own
-const MON_FAR = 90; // m: past this a 3D monster is hidden (deep in the fog and off the screen)
+const MON_FAR = 90; // m: past this a 3D monster is hidden; the camera never sees that far (about 40 m ahead on a phone, 72 m to a corner on the widest screen)
 function upgradeMonsters() {
   for (const e of enemies) {
     if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), want = !!(mk && m3dOn && MD.monReady(mk));
