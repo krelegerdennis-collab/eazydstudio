@@ -6,41 +6,8 @@
    "name": "Hunting Spade",
    "slot": "weapon",
    "icon": "hunting_spade",
-   "status": "model",
-   "model": true,
-   "len": 0.745,
-   "grip": 0.1,
-   "stretch": [
-    0.746,
-    1.641,
-    1.221
-   ],
-   "hold": {
-    "hand": {
-     "rot": [
-      7.1,
-      30.4,
-      -12.7
-     ],
-     "pos": [
-      -0.023,
-      0.003,
-      0.086
-     ]
-    },
-    "back": {
-     "rot": [
-      0.0,
-      0.0,
-      0.0
-     ],
-     "pos": [
-      0.0,
-      0.0,
-      0.0
-     ]
-    }
-   }
+   "status": "icon",
+   "model": false
   },
   {
    "key": "woodcutters-axe",
@@ -143,48 +110,15 @@
    "name": "Oak Staff",
    "slot": "weapon",
    "icon": "oak_staff",
-   "status": "model",
-   "model": true,
-   "len": 1.7,
-   "grip": 0.25,
-   "stretch": [
-    0.709,
-    0.748,
-    0.557
-   ],
-   "hold": {
-    "hand": {
-     "rot": [
-      18.7,
-      85.1,
-      -0.1
-     ],
-     "pos": [
-      -0.019,
-      -0.074,
-      0.121
-     ]
-    },
-    "back": {
-     "rot": [
-      0.0,
-      0.0,
-      0.0
-     ],
-     "pos": [
-      0.0,
-      0.0,
-      0.0
-     ]
-    }
-   }
+   "status": "icon",
+   "model": false
   },
   {
    "key": "crossbow",
    "name": "Crossbow",
    "slot": "weapon",
    "icon": "crossbow",
-   "status": "icon",
+   "status": "none",
    "model": false
   },
   {
@@ -672,7 +606,7 @@
    "name": "Hunter's Crossbow",
    "slot": "weapon",
    "icon": "cs_poach1_weapon",
-   "status": "icon",
+   "status": "none",
    "model": false
   },
   {
@@ -720,7 +654,7 @@
    "name": "Stalker's Crossbow",
    "slot": "weapon",
    "icon": "cs_poach2_weapon",
-   "status": "icon",
+   "status": "none",
    "model": false
   },
   {
@@ -768,8 +702,60 @@
    "name": "Master Hunter's Crossbow",
    "slot": "weapon",
    "icon": "cs_poach3_weapon",
+   "status": "none",
+   "model": false
+  },
+  {
+   "key": "ember-charm",
+   "name": "Ember Charm",
+   "slot": "ring",
+   "icon": "ember_charm",
    "status": "icon",
    "model": false
+  },
+  {
+   "key": "brimstone-lantern",
+   "name": "Brimstone Lantern",
+   "slot": "offhand",
+   "icon": "brimstone_lantern",
+   "status": "model",
+   "model": true,
+   "lo": true
+  },
+  {
+   "key": "reeves-coat",
+   "name": "Reeve's Coat",
+   "slot": "chest",
+   "icon": "reeves_coat",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "cinder-axe",
+   "name": "Cinder Axe",
+   "slot": "weapon",
+   "icon": "cinder_axe",
+   "status": "model",
+   "model": true,
+   "lo": true
+  },
+  {
+   "key": "cinder-staff",
+   "name": "Cinder Staff",
+   "slot": "weapon",
+   "icon": "cinder_staff",
+   "status": "model",
+   "model": true,
+   "lo": true
+  },
+  {
+   "key": "cinder-knife",
+   "name": "Cinder Knife",
+   "slot": "weapon",
+   "icon": "cinder_knife",
+   "status": "model",
+   "model": true,
+   "lo": true
   }
  ]
 }
