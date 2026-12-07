@@ -16,7 +16,7 @@ async function seen(p) {
 }
 
 async function open(b, phone) {
-  const p = await b.newPage(); const errs = [];
+  const p = await b.newPage(); const errs = []; await p.evaluateOnNewDocument(() => { let n = 0; setInterval(() => console.log('tick ' + (n++)), 2000); let f = 0; const raf = window.requestAnimationFrame; window.requestAnimationFrame = cb => raf(t => { f++; if (f < 40 || f % 20 === 0) console.log('frame ' + f + ' ' + Math.round(performance.now())); cb(t); }); });
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => console.log('  [page ' + ((Date.now() - T0) / 1000).toFixed(0) + 's] ' + m.type() + ' ' + m.text().slice(0, 160))); p.on('requestfailed', r => console.log('  [reqfail] ' + r.url().slice(-80))); p.on('response', r => { if (/mon_|mon\.json/.test(r.url())) console.log('  [resp ' + ((Date.now() - T0) / 1000).toFixed(0) + 's] ' + r.status() + ' ' + r.url().slice(-50)); });
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fly\.dev|WebSocket/.test(m.text())) errs.push(m.text()); });
   if (phone) await p.emulate(puppeteer.KnownDevices['Pixel 5']); else await p.setViewport({ width: 900, height: 560 }); // small: software rendering in CI is slow
