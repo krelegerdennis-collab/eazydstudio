@@ -121,6 +121,14 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     pub({ t: 'cn', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
     return 0;
   }
+  // a boss's fire on the ground (the same as the game's bossFire): marks under the heroes near it and around it; each player checks whether they stand in one
+  function fire(e) {
+    const F = W.kinds[e.kind].fire; e.fireT = now + F.every; e.atkT = now + F.wind + .3;
+    const pts = []; for (const P of players.values()) if (pts.length < F.n && P.a === e.camp.a && !P.d && hyp(P.x - e.x, P.z - e.z) < 22) pts.push([P.x, P.z]);
+    while (pts.length < F.n) { const a = R() * 6.283, r = 3 + R() * 7; pts.push([e.x + Math.cos(a) * r, e.z + Math.sin(a) * r]); }
+    pub({ t: 'fp', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), p: pts.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), r: F.r, w: F.wind, u: F.dur, d: Math.max(1, Math.round(ri(e.dmg[0], e.dmg[1]) * F.dmg)), c: F.col, s: e.name }, e.camp.a);
+    return 0;
+  }
   function attack(e, d, T) {
     const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : aName(e.name);
     if (e.big && d < reach && now > e.slamCd) {
@@ -182,7 +190,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
             if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', lv: e.lv, x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
-          } else if (W.kinds[e.kind].cone && e.boss && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
+          } else if (W.kinds[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + W.kinds[e.kind].fire.every * .4)) spd = fire(e);
+          else if (W.kinds[e.kind].cone && e.boss && now > e.atkT && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
           else spd = attack(e, d, T);
         }
       }

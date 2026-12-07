@@ -106,8 +106,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       const h = H.h, xp = RU.killXp(h.lvl, m.lv, m.xp);
       h.kills++; gainXp(h, xp); questKill(h, m.kind, m.elite);
       const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite || m.kind === 'hart', boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
-      // in the Wild Marches: Brimstone Embers into the pouch, by the Wild level where it fell (never past MAT_MAX)
-      const em = Math.max(0, Math.min(RU.emberDrop(RU.wildAt(m.a, m.x)), RU.MAT_MAX - ((h.mats && h.mats.ember) || 0)));
+      // in the Wild Marches: Brimstone Embers into the pouch, by the Wild level where it fell (a boss: five times as many; never past MAT_MAX)
+      const em = Math.max(0, Math.min(RU.emberDrop(RU.wildAt(m.a, m.x), m.boss), RU.MAT_MAX - ((h.mats && h.mats.ember) || 0)));
       if (em) addMats(h, { ember: em });
       send(id, { t: 'kill', c: m.c, j: m.j, name: m.name, kind: m.kind, elite: m.elite ? 1 : 0, xp, ds, ...(em ? { em } : {}) });
       changed(H);

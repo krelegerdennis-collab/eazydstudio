@@ -16,5 +16,23 @@
     "Attack": {
       "hit": 0.5
     }
+  },
+  "wyvern": {
+    "stride": 1.383,
+    "Attack": {
+      "hit": 0.5
+    }
+  },
+  "morvrax": {
+    "stride": 1.306,
+    "Attack": {
+      "hit": 0.55
+    },
+    "Stomp": {
+      "hit": 0.625
+    },
+    "Breath": {
+      "hit": 0.4286
+    }
   }
 }

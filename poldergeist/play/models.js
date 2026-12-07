@@ -612,7 +612,7 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
 // in metres at game size, with clips Idle, Walk, Attack, Death and maybe Hit (and a boss's own, as Breath and Stomp).
 // models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands } } (one request for all).
 // The game keeps its own monster logic; a model only replaces the blocky body. Until it is here (or if it fails) the blocky one stays.
-export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest' };
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
 const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 export const monKey = kind => MONS[kind] || null;
