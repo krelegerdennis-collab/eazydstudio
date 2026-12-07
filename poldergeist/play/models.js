@@ -91,6 +91,8 @@ export function itemKey(it) {
   let best = null; for (const x of IT.list) if (x.slot === it.slot && it.name.includes(x.name) && (!best || x.name.length > best.name.length)) best = x;
   return best ? best.key : '';
 }
+// a held piece knows the group that turns it (userData.hold); not enumerable, so a copy of the hero (clone: userData through JSON) does not loop
+const setHold = (m, hold) => Object.defineProperty(m.userData, 'hold', { value: hold, configurable: true, writable: true });
 const D2R = Math.PI / 180;
 function itemPiece(R, key) {
   const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
@@ -112,7 +114,7 @@ function itemPiece(R, key) {
   const H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0], st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1);
   const wrap = new THREE.Group(); wrap.add(inner);
   wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
-  const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); wrap.userData.hold = hold;
+  const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); setHold(wrap, hold);
   wrap.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
   wrap.userData.tier = 0;
   return R.pieces[k] = wrap;
@@ -416,7 +418,7 @@ function knifePiece(R, s, t) {
     m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
   }
   R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
-  const hold = new THREE.Group(); hold.add(m); sock.add(hold); m.userData.hold = hold; m.userData.tier = t;
+  const hold = new THREE.Group(); hold.add(m); sock.add(hold); setHold(m, hold); m.userData.tier = t;
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
   return R.pieces[key] = m;
 }
@@ -432,7 +434,7 @@ function piece(R, slot, t) {
   } else {
     m = src.clone(true); m.traverse(o => { if (o.isMesh) o.material = toLambert(o.material, R.glow); });
     const sock = R.hold === 'hand' && R.b[HELD[slot]];
-    if (sock) { const G = D.M.grip[slot + use] || D.M.grip[slot], hold = new THREE.Group(), tw = new THREE.Group(); tw.rotation.set(G[0], G[1], G[2]); tw.add(m); hold.add(tw); sock.add(hold); m.userData.hold = hold; } // the piece keeps its own (quantized) transform
+    if (sock) { const G = D.M.grip[slot + use] || D.M.grip[slot], hold = new THREE.Group(), tw = new THREE.Group(); tw.rotation.set(G[0], G[1], G[2]); tw.add(m); hold.add(tw); sock.add(hold); setHold(m, hold); } // the piece keeps its own (quantized) transform
     else { R.aimer.add(m); m.userData.gripL = m.getObjectByName('greep_L'); }
   }
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } });
