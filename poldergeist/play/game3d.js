@@ -2016,9 +2016,12 @@ resize(); addEventListener('resize', resize);
 
 // ---------- telegraphs / rings ----------
 const rings = [];
+// a flat ground mark follows the ground (a crater floor is a bowl): each vertex at the height under it, relative to the centre
+function drape(g, x, z) { const P = g.attributes.position, y0 = heightAt(x, z); for (let i = 0; i < P.count; i++) P.setY(i, heightAt(x + P.getX(i), z + P.getZ(i)) - y0); P.needsUpdate = true; return g; }
 function ring(x, z, r, color, dur, grow) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(r * .92, r, 64), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.set(x, heightAt(x, z) + .08, z); scene.add(m);
+  const geo = new THREE.RingGeometry(r * .92, r, 64).rotateX(-Math.PI / 2); if (!grow) drape(geo, x, z); /* a growing ring scales, so it stays flat */
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
+  m.position.set(x, heightAt(x, z) + .08, z); scene.add(m);
   rings.push({ m, t: 0, dur, grow: grow || 0, r });
 }
 const bolts = [];
@@ -3135,9 +3138,9 @@ function bossCone(e) {
 }
 function coneAt(o, e) {
   const B = e || enemies.find(q => q.boss && !q.dead && Math.hypot(q.x - o.x, q.z - o.z) < 4); if (B && B.h.mon) MD.monPlay(B.h, 'Breath', o.w); // a 3D boss breathes (also the copy a friend sees)
-  const g = new THREE.CircleGeometry(o.r, 24, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2);
+  const g = new THREE.CircleGeometry(o.r, 24, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2); g.rotateY(o.a + Math.PI); drape(g, o.x, o.z);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .32, depthWrite: false }));
-  m.position.set(o.x, heightAt(o.x, o.z) + .08, o.z); m.rotation.y = o.a + Math.PI; scene.add(m);
+  m.position.set(o.x, heightAt(o.x, o.z) + .08, o.z); scene.add(m);
   setTimeout(() => {
     scene.remove(m); g.dispose(); m.material.dispose(); if (e && e.dead) return;
     const dx = player.x - o.x, dz = player.z - o.z, dd = Math.hypot(dx, dz), da = Math.abs(((Math.atan2(dx, dz) - o.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -3163,7 +3166,7 @@ function fireAt(o, e) {
   for (const [x, z] of o.p) ring(x, z, o.r, o.c, o.w, 0);
   setTimeout(() => {
     if (e && e.dead) return;
-    const ms = o.p.map(([x, z]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(o.r, 28), new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set(x, gy(x, z), z); m.renderOrder = 5; scene.add(m); return m; });
+    const ms = o.p.map(([x, z]) => { const m = new THREE.Mesh(drape(new THREE.CircleGeometry(o.r, 28).rotateX(-Math.PI / 2), x, z), new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.position.set(x, gy(x, z), z); m.renderOrder = 5; scene.add(m); return m; });
     fires.push({ ms, p: o.p, r: o.r, end: now + o.u, d: o.d, s: o.s, lv: o.lv });
     if (Math.hypot(o.x - player.x, o.z - player.z) < 30) { shake = Math.max(shake, .35); SFX.slam(); }
   }, o.w * 1000);
@@ -3171,7 +3174,7 @@ function fireAt(o, e) {
 function updateFires(dt) {
   for (let i = fires.length - 1; i >= 0; i--) {
     const F = fires[i], left = F.end - now;
-    F.ms.forEach((m, j) => { m.material.opacity = Math.min(1, left / .6) * (.38 + Math.sin(now * 9 + j * 2.1) * .08); if (R() < dt * 14) { const [x, z] = F.p[j], a = R() * Math.PI * 2, r = R() * F.r; emit(x + Math.cos(a) * r, .2, z + Math.sin(a) * r, { n: 1, color: [1, .45 + R() * .3, .1], size: 11, life: .6, speed: .3, vy: 1.5 }); } });
+    F.ms.forEach((m, j) => { m.material.opacity = Math.min(1, left / .6) * (.38 + Math.sin(now * 9 + j * 2.1) * .08); if (R() < dt * 14) { const [x, z] = F.p[j], a = R() * Math.PI * 2, r = R() * F.r; emit(x + Math.cos(a) * r, heightAt(x + Math.cos(a) * r, z + Math.sin(a) * r) + .2, z + Math.sin(a) * r, { n: 1, color: [1, .45 + R() * .3, .1], size: 11, life: .6, speed: .3, vy: 1.5 }); } });
     if (!player.dead && now > (player.fireHit || 0) && F.p.some(([x, z]) => Math.hypot(player.x - x, player.z - z) < F.r)) { player.fireHit = now + .8; log(`${F.s}'s fire burns you!`, 'dmg-in'); hurtPlayer(F.d, F.s, F.lv); }
     if (left <= 0) { for (const m of F.ms) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } fires.splice(i, 1); }
   }
