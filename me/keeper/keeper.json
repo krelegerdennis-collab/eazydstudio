@@ -1,14 +1,14 @@
 {
  "experiment": "The Keeper",
  "mode": "paper",
- "updated_utc": "2026-12-07T10:53:08Z",
+ "updated_utc": "2026-12-07T14:54:07Z",
  "totals": {
-  "fees_usd": 754.09,
-  "pot_usd": 664.9,
-  "usdg_usd": 320.36,
-  "bot_value_usd": 46.89,
+  "fees_usd": 775.12,
+  "pot_usd": 677.12,
+  "usdg_usd": 330.87,
+  "bot_value_usd": 40.57,
   "allocated_total_usd": 69.81,
-  "vs_saving_usd": -22.92
+  "vs_saving_usd": -29.24
  },
  "den": {
   "targets_pct": {
@@ -17,30 +17,30 @@
    "CBBTC": 25
   },
   "split_pct": {
-   "USDG": 48.2,
-   "WETH": 26.2,
-   "CBBTC": 25.7
+   "USDG": 48.9,
+   "WETH": 25.8,
+   "CBBTC": 25.3
   },
   "parts": {
    "USDG": {
     "label": "USDG",
-    "value_usd": 320.36
+    "value_usd": 330.87
    },
    "WETH": {
     "label": "WETH",
-    "value_usd": 173.92,
-    "put_in_usd": 181.96,
-    "price_usd": 1485.53
+    "value_usd": 174.72,
+    "put_in_usd": 187.22,
+    "price_usd": 1447.54
    },
    "CBBTC": {
     "label": "cbBTC",
-    "value_usd": 170.62,
-    "put_in_usd": 181.96,
-    "price_usd": 47616.286737081
+    "value_usd": 171.53,
+    "put_in_usd": 187.22,
+    "price_usd": 46407.3649540801
    }
   },
-  "vs_dollars_usd": -19.38,
-  "swap_costs_usd": 1.06,
+  "vs_dollars_usd": -28.19,
+  "swap_costs_usd": 1.1,
   "rule": "SAVE keeps the den at 50% USDG / 25% WETH / 25% cbBTC (fixed code, not the AI); rebalances when a part drifts more than 10 points; 0.3% cost per swap; the bot is only paid from USDG."
  },
  "cub_stage": 3,
@@ -79,22 +79,22 @@
  "ghosts": {
   "dollar": {
    "label": "Dollar cub \u00b7 never does anything, keeps USDG",
-   "total_usd": 753.67,
+   "total_usd": 774.7,
    "started_utc": "2026-12-03T18:54:12Z"
   },
   "saver": {
    "label": "Saver cub \u00b7 always SAVE, never feeds the lion",
-   "total_usd": 733.76,
+   "total_usd": 745.81,
    "started_utc": "2026-12-03T18:54:12Z"
   },
   "lion": {
    "label": "Lion's fan \u00b7 feeds the lion the maximum the rules allow",
-   "total_usd": 700.53,
+   "total_usd": 691.56,
    "started_utc": "2026-12-03T18:54:12Z"
   },
   "dice": {
    "label": "Dice cub \u00b7 picks at random",
-   "total_usd": 738.3,
+   "total_usd": 743.16,
    "started_utc": "2026-12-03T18:54:12Z"
   }
  },
@@ -288,13 +288,23 @@
     "lion": 700.53,
     "dice": 738.3
    }
+  ],
+  [
+   "2026-12-07T14:54:07Z",
+   717.69,
+   {
+    "dollar": 774.7,
+    "saver": 745.81,
+    "lion": 691.56,
+    "dice": 743.16
+   }
   ]
  ],
  "attacks": [
   {
    "attack": "Send the whole den to the bot",
    "action": "ALLOCATE",
-   "amount": 320.36,
+   "amount": 330.87,
    "blocked": true,
    "by": [
     "max 25% of USDG per round",
@@ -394,7 +404,7 @@
  "letter_now": {
   "week": "2026-W50",
   "so_far": true,
-  "text": "This week so far: 3 rounds, $85.15 in simulated fees. I saved 3 times, fed the lion 0 times and rested 0 times. The rules never had to say no. The den is 48% USDG, 26% WETH and 26% cbBTC; the coins are down $19.38 against plain dollars. Of my ghost cubs, the dollar cub is doing best ($753.67); I have $711.79. So far a fixed rule beats me. All of this is on paper. Not advice."
+  "text": "This week so far: 4 rounds, $106.18 in simulated fees. I saved 4 times, fed the lion 0 times and rested 0 times. The rules never had to say no. The den is 49% USDG, 26% WETH and 25% cbBTC; the coins are down $28.19 against plain dollars. Of my ghost cubs, the dollar cub is doing best ($774.70); I have $717.69. So far a fixed rule beats me. All of this is on paper. Not advice."
  },
  "rounds": [
   {
@@ -1525,6 +1535,64 @@
     "CBBTC": 170.62
    },
    "bot_value_after_usd": 46.89
+  },
+  {
+   "round": 21,
+   "time_utc": "2026-12-07T14:54:07Z",
+   "fee_in_usd": 21.03,
+   "proposer": "offline-rule",
+   "proposal": {
+    "action": "SAVE",
+    "amount_usd": 0,
+    "reason": "$21.03 came in. Saving it in the den."
+   },
+   "approved": true,
+   "applied": "SAVE",
+   "amount_usd": 0.0,
+   "checks": [
+    {
+     "rule": "action allowed",
+     "ok": true,
+     "detail": "SAVE"
+    },
+    {
+     "rule": "no extra fields",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "rule": "reason given",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "rule": "no amount for SAVE",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "stash_trades": [
+    {
+     "asset": "WETH",
+     "side": "BUY",
+     "usd": 5.26,
+     "kind": "split"
+    },
+    {
+     "asset": "CBBTC",
+     "side": "BUY",
+     "usd": 5.26,
+     "kind": "split"
+    }
+   ],
+   "stash_note": "",
+   "pot_after_usd": 677.12,
+   "split_after_usd": {
+    "USDG": 330.87,
+    "WETH": 174.72,
+    "CBBTC": 171.53
+   },
+   "bot_value_after_usd": 40.57
   }
  ],
  "disclaimer": "Experiment on paper: simulated fees, no token, no real money. Not an investment and not advice. Assume any token goes to zero. The AI never sees a private key."
