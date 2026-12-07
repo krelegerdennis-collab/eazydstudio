@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 14;
+export const RULES_V = 15;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -379,8 +379,8 @@ export const TILE_M = 360;
 // the Wild level at local x in area ar (0 = not in the Wild Marches)
 export const wildAt = (ar, x) => !WILD.AREAS.includes(ar) || !Number.isFinite(x) ? 0
   : Math.max(1, Math.min(WILD.MAX, Math.round(1 + (WILD.MAX - 1) * (TILE_M * parseInt(ar, 10) + x - WILD.X0) / WILD.SPAN)));
-// embers for one kill at that Wild level (each hero the kill counts for gets them)
-export const emberDrop = wild => wild > 0 ? 1 + Math.floor(wild / 10) : 0;
+// embers for one kill at that Wild level (each hero the kill counts for gets them); a boss (Morvrax) gives five times as many
+export const emberDrop = (wild, boss) => wild > 0 ? (1 + Math.floor(wild / 10)) * (boss ? 5 : 1) : 0;
 // EMBER_MAX: most stored embers; REEVE_R: how close to the Reeve you stand to deal with him (m; his panel closes at 7 m, 1 m slack for the position the server knows)
 export const EMBER_MAX = 99999, REEVE_R = 8;
 // Ember gear: rarity 5, sold by the Reeve for stored embers. stats scale with the buyer's level (ilvlScale, like a dropped item of that level);
