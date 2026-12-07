@@ -1987,9 +1987,9 @@ function ring(x, z, r, color, dur, grow) {
 }
 const bolts = [];
 // a thrown knife: one shared blade + grip, spun end over end while it flies (Poacher's shots)
-const KNIFE = (() => { const g = new THREE.Group(), bl = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .014), new THREE.MeshLambertMaterial({ color: 0xc8ccd0 })), gr = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .14, 5), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }));
+const FLYKNIFE = (() => { const g = new THREE.Group(), bl = new THREE.Mesh(new THREE.BoxGeometry(.06, .3, .014), new THREE.MeshLambertMaterial({ color: 0xc8ccd0 })), gr = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .14, 5), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }));
   bl.position.y = .15; gr.position.y = -.07; g.add(bl, gr); return g; })();
-function knifeMesh(b) { const m = KNIFE.clone(); m.position.set(b.x, b.y, b.z); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(b.vx, b.vz); scene.add(m); b.m = m; return b; }
+function knifeMesh(b) { const m = FLYKNIFE.clone(); m.position.set(b.x, b.y, b.z); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(b.vx, b.vz); scene.add(m); b.m = m; return b; }
 const eshots = [];
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name), lv: e.lv }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src, lv: b.lv }); }
@@ -2422,19 +2422,23 @@ function arrowDir(dx, dz, weak) { player.face = Math.atan2(dx, dz); bolts.push(k
 function basicShot(dir) { work = null;
   if (bare()) { if (!dir || player.dead || player.leap || channel || player.roll > 0) return false; player.face = Math.atan2(dir[0], dir[1]); swing(); return true; } // no knives: a punch
   if (!dir || player.dead || player.leap || channel || player.roll > 0 || now < (player.cd.basic || 0)) return false;
-  player.cd.basic = now + .38; arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); return true;
+  player.cd.basic = now + .38; player.face = Math.atan2(dir[0], dir[1]); throwPose(MD.KNIFE.throw, () => { arrowDir(dir[0], dir[1], true); SFX.shot(); punchCam(-dir[0], -dir[1], .05); }); return true;
 }
 function shot() {
   if (player.dead || now < (player.cd.shot || 0) || player.mp < 4) return;
-  player.cd.shot = now + .35; player.mp -= 4; channel = null; player.shotT = now; player.atkN = (player.atkN || 0) + 1;
+  player.cd.shot = now + .35; player.mp -= 4; channel = null;
   const t = aimEnemy || (aimXY ? null : nearestEnemy(18)), cd = t ? null : cursorDir();
-  if (cd) arrowDir(cd[0], cd[1]); else fireArrow(t); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1);
-  if (R() < rank('twin') * .12) setTimeout(() => fireArrow(nearestEnemy(18, t) || t), 120);
+  if (cd) player.face = Math.atan2(cd[0], cd[1]); else if (t) player.face = Math.atan2(t.x - player.x, t.z - player.z);
+  const rel = throwPose(MD.KNIFE.throw, () => { if (cd) arrowDir(cd[0], cd[1]); else fireArrow(t && !t.dead ? t : null); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1); });
+  if (R() < rank('twin') * .12) later(rel + .12, () => fireArrow(nearestEnemy(18, t) || (t && !t.dead ? t : null)));
 }
+// the Poacher's throws: the pose plays (models.js KNIFE: its style and length), the knife leaves at its release; returns that delay in s
+function throwPose(K, fn) { castPose(K.style, K.dur); const rel = K.dur * K.release; later(rel, () => { if (!player.dead) fn(); }); return rel; }
 function volley() {
   if (player.dead || now < (player.cd.volley || 0) || player.mp < 14) return;
   player.cd.volley = now + 2.5; player.mp -= 14; channel = null; fovPunch = 1.5;
-  const t = aimEnemy || nearestEnemy(18), w = .16 * (1 + rank('wide') * .1); fireArrow(t); for (const k of [-2, -1, 1, 2]) fireArrow(t, k * w); SFX.shot(); setTimeout(() => SFX.shot(), 60);
+  const t = aimEnemy || nearestEnemy(18), w = .16 * (1 + rank('wide') * .1); if (t) player.face = Math.atan2(t.x - player.x, t.z - player.z);
+  throwPose(MD.KNIFE.fan, () => { const u = t && !t.dead ? t : null; fireArrow(u); for (const k of [-2, -1, 1, 2]) fireArrow(u, k * w); SFX.shot(); setTimeout(() => SFX.shot(), 60); });
 }
 const spend = (id, mp, cd) => { if (player.dead || now < (player.cd[id] || 0) || player.mp < mp) return false; player.cd[id] = now + cd; player.mp -= mp; channel = null; return true; };
 function guard() {
