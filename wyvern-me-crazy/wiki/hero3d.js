@@ -626,13 +626,11 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 
-/* a software GPU (no graphics card) stalls for minutes building the shadow shader of skinned meshes: there 3D monsters cast no shadow */
-let monShadow = true; export const setMonShadow = on => { monShadow = !!on; };
 export function makeMon(f, unit = 1, glow = .15) {
   const D = MG.get(f); if (!D) return null;
   const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit);
   const mats = [];
-  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = monShadow; o.frustumCulled = false; o.raycast = () => {}; } });
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
 
