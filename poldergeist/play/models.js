@@ -203,8 +203,8 @@ function clipPose(R, h, speed, run, dt) {
 const ACT = { fistL: { c: 'Punch_Jab', i: .23, e: .55, arms: 'LR', w: 1 }, fistR: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 },
   turf: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfSweep: { c: 'Sword_Attack', i: .25, e: .5, arms: 'R', w: .8 }, turfHeavy: { c: 'Sword_Attack', i: .25, e: .55, arms: 'R', w: 1 },
   herb: { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, herbSlam: { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
-  poach: { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 },
-  poachStab: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } }; // the Poacher's stab at close range: a cross with the knife hand // hand-keyed: i = the knife's release
+  poach: { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 }, // hand-keyed: i = the knife's release
+  poachStab: { c: 'Punch_Cross', i: .3, e: .6, arms: 'LR', w: 1 } }; // the Poacher's stab at close range: a cross with the knife hand
 function act(R, h, k, hit) { // which clip plays at blow time k (0-1) and how much; null: none
   const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? '' : R.c)], c = a && CLIPS.d.C[a.c];
   if (!c || h.work) return R.act = null;
@@ -337,8 +337,9 @@ function piece(R, slot, t) {
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
 // wkey: the item model key of the weapon (itemKey); with a loaded model it replaces the class weapon in the hand
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
-  const R = h.rig, key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
-  if (!R || R.code === key) return; R.code = key; // dressed again once the item list or the model is here
+  const R = h.rig; if (!R) return;
+  const key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
+  if (R.code === key) return; R.code = key; // dressed again once the item list or the model is here
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
@@ -553,6 +554,7 @@ export const STYLE = { // exported for pose tests
   herbRaise: { W: [dirQ(-.12, 1, .2), dirQ(0, 1, .08), dirQ(0, 1, .08)], O: [eQ(0, 0, 0), eQ(-.6, 0, 0)], ax: [-.1, -2.5, 0], az: [1.2, -.2, 0], al: [.55, -.2, 0], twist: 0, left: 'lantern', hold: 1 },
   // the Poacher's throwing knives (armsKnife): an overhand throw with the right hand, and the fan (both hands swept out); hit = the release
   poach: { left: 'knife', twist: 0, hit: .48, R: [[.13, 1.3, .25], [.16, 1.72, -.12], [.1, 1.5, .55]], L: [[.13, 1.3, .25], [.13, 1.35, .45], [.2, 1.2, .15]] },
+  poachStab: { left: 'knife', twist: 0, hit: .45, R: [[.13, 1.3, .25], [.16, 1.4, .1], [.1, 1.35, .6]], L: [[.13, 1.3, .25], [.13, 1.3, .3], [.15, 1.25, .2]] }, // the stab (a style, so other players see it too): the knife hand pulls back and thrusts
   poachFan: { left: 'knife', twist: 0, hit: .525, R: [[.13, 1.3, .25], [-.12, 1.3, .3], [.6, 1.4, .3]], L: [[.13, 1.3, .25], [-.12, 1.35, .32], [.6, 1.4, .3]] },
 };
 // when the game lets a knife go: the attack (style, its length in s) and the moment of release (0-1 of the attack, = STYLE hit)
