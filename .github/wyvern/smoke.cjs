@@ -4,7 +4,7 @@ let puppeteer; try { puppeteer = require('puppeteer'); } catch (e) { puppeteer =
 const BASE = process.env.BASE || 'http://localhost:8080';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fails = [];
-const T0 = Date.now(); const ok = (cond, msg) => { console.log(`${((Date.now() - T0) / 1000).toFixed(0)}s ${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails.push(msg); };
+const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails.push(msg); };
 
 // average brightness (0-255) of the middle of the screen, from a real screenshot
 async function seen(p) {
@@ -16,8 +16,8 @@ async function seen(p) {
 }
 
 async function open(b, phone) {
-  const p = await b.newPage(); const errs = []; await p.evaluateOnNewDocument(() => { let n = 0; setInterval(() => console.log('tick ' + (n++)), 2000); let f = 0; const raf = window.requestAnimationFrame; window.requestAnimationFrame = cb => raf(t => { f++; if (f < 40 || f % 20 === 0) console.log('frame ' + f + ' ' + Math.round(performance.now())); cb(t); }); });
-  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => console.log('  [page ' + ((Date.now() - T0) / 1000).toFixed(0) + 's] ' + m.type() + ' ' + m.text().slice(0, 160))); p.on('requestfailed', r => console.log('  [reqfail] ' + r.url().slice(-80))); p.on('response', r => { if (/mon_|mon\.json/.test(r.url())) console.log('  [resp ' + ((Date.now() - T0) / 1000).toFixed(0) + 's] ' + r.status() + ' ' + r.url().slice(-50)); });
+  const p = await b.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fly\.dev|WebSocket/.test(m.text())) errs.push(m.text()); });
   if (phone) await p.emulate(puppeteer.KnownDevices['Pixel 5']); else await p.setViewport({ width: 900, height: 560 }); // small: software rendering in CI is slow
   return { p, errs };
@@ -25,7 +25,7 @@ async function open(b, phone) {
 
 (async () => {
   const b = await puppeteer.launch({
-    protocolTimeout: 900000, headless: 'new', executablePath: process.env.CHROME || undefined,
+    headless: 'new', executablePath: process.env.CHROME || undefined,
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
   });
   try {

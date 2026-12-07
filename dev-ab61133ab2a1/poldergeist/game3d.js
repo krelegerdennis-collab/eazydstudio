@@ -1319,7 +1319,7 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const mk = m3dOn && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
+  const mk = m3dOn && !inMenu() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
   const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base) : ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
@@ -1330,18 +1330,18 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
   enemies.push(e); return e;
 }
 // a monster that came in blocky (before its 3D model loaded, or with models switched off) gets the other body; a dying one keeps its own
+// the start menu shows the world with blocky monsters: their 3D bodies (downloads, skinning, first shader builds) wait until you play
+const inMenu = () => document.body.classList.contains('menu');
 const MON_FAR = 90; // m: past this a 3D monster is hidden; the camera never sees that far (about 40 m ahead on a phone, 72 m to a corner on the widest screen)
 function upgradeMonsters() {
-  console.log('DBG upg start', enemies.length); setTimeout(() => console.log('DBG upg +0 task'), 0);
   for (const e of enemies) {
-    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), want = !!(mk && m3dOn && MD.monReady(mk));
-    if (mk && m3dOn && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
+    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = m3dOn && !inMenu(), want = !!(mk && on && MD.monReady(mk));
+    if (mk && on && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
     if (want === !!e.h.mon) continue;
     const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base) : humanoid(K.look); if (!h) continue;
     h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
     scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
   }
-  console.log('DBG upg end');
 }
 // De Veenkoning: a giant crowned in bog-iron with a tattered peat cloak
 function kingMesh(look, gold = 0xffc040) {
@@ -3013,7 +3013,7 @@ $('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.t
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); upgradeMonsters(); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
   St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');
@@ -3335,7 +3335,6 @@ function update(dt) {
     const big = e.big;
     const ak = pup ? e.pak || 0 : e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0; e.ak = ak;
     // a 3D monster far off is not drawn or animated: skinned meshes are never culled by the camera (their bounds do not follow the bones)
-    if (e.h.mon && !window.__dbgA) { window.__dbgA = 1; console.log('DBG first animateMon'); }
     if (e.h.mon) { const near = Math.hypot(e.x - player.x, e.z - player.z) < MON_FAR; e.h.g.visible = near; if (near) MD.animateMon(e.h, pup ? e.pspd : spd, dt, ak, big ? 1.1 : .3); } else animate(e.h, pup ? e.pspd : spd, dt, ak);
     if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18; e.h.g.scale.set(e.base * (1 + q * .22), e.base * (1 - q * .2), e.base * (1 + q * .22)); }
     if (ghost && e.rise < 1) e.h.mats[0].opacity *= e.rise;
@@ -3507,9 +3506,7 @@ function frame() {
   update(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn && !envDun) renderReflection();
-  const dbgR = window.__dbgA && !window.__dbgR; if (dbgR) console.log('DBG render before');
   renderer.setRenderTarget(null); renderer.render(scene, camera);
-  if (dbgR) { window.__dbgR = 1; console.log('DBG render after'); }
   hud();
   requestAnimationFrame(frame);
 }
