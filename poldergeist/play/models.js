@@ -299,14 +299,16 @@ const useHero = (R, h) => !!(HERO.on && HERO.d[R.c] && R.hold === 'hand' && !h.f
 const heroQs = n => Array.from({ length: n }, () => new THREE.Quaternion());
 function heroFade(S, d) { if (S.fresh) return; for (let i = 0; i < S.last.length; i++) S.snap[i].copy(S.last[i]); S.snapO.copy(S.lastO); S.fT = 0; S.fD = d; } // (nothing shown yet: nothing to fade from)
 function heroLoc(R, D, i, out) { const r = R.rest[D.bones[i]]; return out.copy(r.Rwi).multiply(R.hs.V[i]).multiply(r.Rw).premultiply(r.q0); } // real local: q0 * Rest^-1 * V * Rest
-const ROLL_DASH = .24, FULL_OUT = .4; // the roll in its clip: the dash lasts .24 s (the game's own length is mapped onto it); one-shots fade out over their last .4 s
+// the roll and the push in their clips: the dash (.24 s, .34 s; the game's own roll length is mapped onto it), then .35 s of getting up, then .3 s of fading out
+// (the rest of the recording only stands); walking or a blow after the dash fades them out at once (.15 s)
+const ROLL_DASH = .24, PUSH_DASH = .34, FULL_UP = .35, FULL_OUT = .3;
 function heroAnim(R, h, speed, dt, k) {
   const D = HERO.d[R.c], C = D.C, nb = D.bones.length;
   const S = R.hs || (R.hs = { V: heroQs(nb), last: heroQs(nb), snap: heroQs(nb), fresh: true, O: new THREE.Vector3(), lastO: new THREE.Vector3(), snapO: new THREE.Vector3(), fT: 9, fD: .1,
-    ct: 0, ru: 0, lw: [0, 0], ww: [0, 0], ac: null, at: 0, tail: 9, lk: 0, bare: R.bare, hitN: h.hitN || 0, hE: 9, hy: new THREE.Quaternion(), rN: h.rollN || 0, rE: 9, rD: ROLL_DASH, pu: !!h.push, pE: 9, dE: h.dead ? 99 : -1, aRec: null });
+    ct: 0, ru: 0, lw: [0, 0], ww: [0, 0], ac: null, at: 0, tail: 9, lk: 0, bare: R.bare, hitN: h.hitN || 0, hE: 9, hy: new THREE.Quaternion(), rN: h.rollN || 0, rE: 9, rD: ROLL_DASH, pu: !!h.push, pE: 9, fk: 1, dE: h.dead ? 99 : -1, aRec: null });
   if (S.aRec === null) { R.g.updateMatrixWorld(true); _h1.copy(R.g.getWorldQuaternion(_h0).invert().multiply(R.root.getWorldQuaternion(_h2))).invert(); _hv.set(0, 0, 3).applyQuaternion(_h1); S.aRec = Math.atan2(_hv.x, _hv.z); } // the recorded knock came from (0, 0, 3) in the hero's own space
-  const V = S.V, O = S.O, fade = d => heroFade(S, d);
-  if (S.bare !== R.bare) { S.bare = R.bare; fade(.15); } // weapon in or out of the hands
+  const V = S.V, O = S.O;
+  if (S.bare !== R.bare) { S.bare = R.bare; heroFade(S, .15); } // weapon in or out of the hands
   // base: standing (the idle clip by time) or running (the run clip in step with the speed: one loop is one stride of 4.4 m/s x its length, so the feet do not slide)
   S.ct += dt; const mv = speed > .3 && !h.dead;
   R.runS = (R.runS || 0) + (Math.min(1, speed / 3) - (R.runS || 0)) * (1 - Math.exp(-dt * 9)); // (plantFeet's step height)
@@ -320,7 +322,7 @@ function heroAnim(R, h, speed, dt, k) {
   if (R.bare && C.punch && ww < 1) for (let i = 0; i < nb; i++) if (D.arm[i]) V[i].slerp(heroQ(C.punch, 0, i, nb, _h0), 1 - ww);
   // a blow: its clip at k x the blow's length; after it the clip plays on to its end while it fades. Running, the legs keep running (the hips mostly too)
   const A = k > 0 && !h.work && !h.dead ? heroAttack(R, h) : null;
-  if (A) { if (A !== S.ac || k < S.lk - .05 || S.tail < 9 && S.tail > 0) fade(.07); S.ac = A; S.at = Math.min(k * A.atk, A.dur); S.tail = 0; S.lk = k; } // a new blow (or the next one of a combo) starts from the pose it was in
+  if (A) { if (A !== S.ac || k < S.lk - .05 || S.tail < 9 && S.tail > 0) heroFade(S, .07); S.ac = A; S.at = Math.min(k * A.atk, A.dur); S.tail = 0; S.lk = k; } // a new blow (or the next one of a combo) starts from the pose it was in
   else if (S.ac) { S.tail += dt; S.at += dt; S.lk = 0; if (S.tail > .35 || S.at >= S.ac.dur || h.work || h.dead) { S.ac = null; S.tail = 9; } }
   if (S.ac) { const w = A ? 1 : 1 - smooth(S.tail / .35);
     for (let i = 0; i < nb; i++) V[i].slerp(heroQ(S.ac, S.at, i, nb, _h0), w * (D.leg[i] ? 1 - lw : i === D.hips ? 1 - .7 * lw : 1));
@@ -333,13 +335,15 @@ function heroAnim(R, h, speed, dt, k) {
     for (let i = 0; i < nb; i++) { if (D.leg[i]) continue; heroQ(C.hit, 0, i, nb, _h1).invert(); heroQ(C.hit, S.hE, i, nb, _h0).multiply(_h1);
       _h0.premultiply(S.hy).multiply(_h1.copy(S.hy).invert()); V[i].premultiply(_h1.identity().slerp(_h0, hw)); } }
   // the whole body: the roll (its dash mapped onto the game's), the shoulder push, and the death (held at its last frame until the respawn)
-  if ((h.rollN || 0) !== S.rN) { S.rN = h.rollN || 0; S.rE = 0; S.rD = Math.max(.1, h.rollDur || ROLL_DASH); fade(.06); }
-  if (!!h.push !== S.pu) { S.pu = !!h.push; if (S.pu) { S.pE = 0; fade(.06); } }
-  S.rE += dt; S.pE += dt; if (h.dead) S.dE = S.dE < 0 ? 0 : S.dE + dt; else if (S.dE >= 0) { S.dE = -1; S.fT = S.fD; S.ac = null; S.tail = 9; S.hE = S.rE = S.pE = 9; } // respawned (a teleport): standing at once
+  if ((h.rollN || 0) !== S.rN) { S.rN = h.rollN || 0; S.rE = 0; S.rD = Math.max(.1, h.rollDur || ROLL_DASH); S.fk = 1; heroFade(S, .06); }
+  if (!!h.push !== S.pu) { S.pu = !!h.push; if (S.pu) { S.pE = 0; S.fk = 1; heroFade(S, .06); } }
+  S.rE += dt; S.pE += dt; if (h.dead) { if (S.dE < 0) { S.dE = 0; heroFade(S, .1); } else S.dE += dt; } // (slain mid-blow: from the pose it was in) else if (S.dE >= 0) { S.dE = -1; S.fT = S.fD; S.ac = null; S.tail = 9; S.hE = S.rE = S.pE = 9; } // respawned (a teleport): standing at once
   let F = null, ft = 0, fw = 0;
   if (S.dE >= 0 && C.death) { F = C.death; ft = S.dE; fw = smooth(S.dE / .08); }
-  else if (C.roll && (ft = S.rE < S.rD ? ROLL_DASH * S.rE / S.rD : ROLL_DASH + S.rE - S.rD) < C.roll.dur) { F = C.roll; fw = 1 - smooth((ft - (F.dur - FULL_OUT)) / FULL_OUT); }
-  else if (C.push && S.pE < C.push.dur) { F = C.push; ft = S.pE; fw = 1 - smooth((ft - (F.dur - FULL_OUT)) / FULL_OUT); }
+  else { let dash = 0;
+    if (C.roll && (ft = S.rE < S.rD ? ROLL_DASH * S.rE / S.rD : ROLL_DASH + S.rE - S.rD) < ROLL_DASH + FULL_UP + FULL_OUT) { F = C.roll; dash = ROLL_DASH; }
+    else if (C.push && (ft = S.pE) < PUSH_DASH + FULL_UP + FULL_OUT) { F = C.push; dash = PUSH_DASH; }
+    if (F) { if (ft > dash && (A || mv)) S.fk = Math.max(0, S.fk - dt / .15); fw = (1 - smooth((ft - dash - FULL_UP) / FULL_OUT)) * S.fk; } }
   if (F && fw > 0) { for (let i = 0; i < nb; i++) V[i].slerp(heroQ(F, ft, i, nb, _h0), fw); O.lerp(heroO(F, ft, _hv), fw); } else fw = 0;
   // a change that would jump (a new blow, the weapon away, a roll): from the last frame's pose
   if (S.fT < S.fD) { S.fT += dt; const w = smooth(S.fT / S.fD); for (let i = 0; i < nb; i++) V[i].copy(_h0.copy(S.snap[i]).slerp(V[i], w)); O.lerpVectors(S.snapO, O, w); }
@@ -585,7 +589,7 @@ export function disposeRig(h) {
 export function animateRig(h, speed, dt, attackK) {
   const R = h.rig; if (R.poseK != null) attackK = R.poseK; // poseK: hold one attack frame (testing)
   if (useHero(R, h)) return heroAnim(R, h, speed, dt, attackK > 0 ? attackK : 0); // the baked clips (above); far away the cheaper code below
-  R.hs = null; // (back near: the clips start afresh from the counters as they are then)
+  if (R.hs) { R.hs = null; R.b.J_Bip_C_Hips.position.z = R.hipsZ0; } // (back near: the clips start afresh from the counters as they are then)
   const W = h.work ? 1 : 0; if (W && R.hold === 'aim') attackK = 0; // gathering: bend over the work; the crossbow stays down
   // speed eases in and out, so starting and stopping blend instead of popping
   R.runS = (R.runS || 0) + (Math.min(1, speed / 3) - (R.runS || 0)) * (1 - Math.exp(-dt * 9)); const run = R.runS;
