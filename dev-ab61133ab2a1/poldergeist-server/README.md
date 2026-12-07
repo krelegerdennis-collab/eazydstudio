@@ -89,5 +89,6 @@ Live at https://poldergeist.fly.dev.
 repo) are keys for playtesting. Open the game once with `?dev=<key>` (it stays in that browser; `?dev=off` forgets it).
 A hero played with a valid key gets the DEV mark over its name and the dev panel (F9, the DEV button or `/dev`): level,
 gold, items, skills, supplies, respawn here, travel, and god mode. Every use is in the server log (`dev <name> <what>`).
-Set them with `flyctl secrets set -a poldergeist DEV_KEYS=<key1>,<key2>`.
+Set them with `flyctl secrets set -a poldergeist DEV_KEYS=<key1>,<key2>`. The first `?dev=` visit puts the key in the web
+host's log and the browser history: share a key only with its owner, and set a new one when it may have leaked.
 The app keeps one small machine running (`min_machines_running = 1`) so the world stays online.

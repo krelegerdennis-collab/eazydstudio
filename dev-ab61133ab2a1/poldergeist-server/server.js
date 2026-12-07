@@ -53,7 +53,8 @@ aedes.authorizePublish = (client, packet, cb) => {
     const me = meOf(client);
     if (kind === 'p' && t.slice(TOP.length + 2) !== me) return cb(new Error('not you'));
     // the DEV mark over a name: only a hero played with a developer's key may show it
-    if (kind === 'p' && packet.payload.includes('"dv"') && !(WORLD.heroes && WORLD.heroes.isDev(me))) { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || typeof o !== 'object') packet.topic = TOP + 'void'; else { delete o.dv; packet.payload = Buffer.from(JSON.stringify(o)); } }
+    // (read as JSON, not searched as text: an escaped name like "dv" is the same key)
+    if (kind === 'p' && packet.payload.length && !(WORLD.heroes && WORLD.heroes.isDev(me))) { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || typeof o !== 'object' || Array.isArray(o)) packet.topic = TOP + 'void'; else if (Object.hasOwn(o, 'dv')) { delete o.dv; packet.payload = Buffer.from(JSON.stringify(o)); } }
     // a refused message is quietly dropped (sent to a topic nobody can read): refusing it would cut the player's connection
     if (kind === 'm' || kind === 'srv') { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || o.id !== me || (kind === 'm' && SERVER_ONLY.has(o.t))) packet.topic = TOP + 'void'; }
   } else if (kind === 'srv') return cb(new Error('no'));

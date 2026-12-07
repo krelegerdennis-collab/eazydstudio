@@ -2678,7 +2678,7 @@ function applyHero(h, st, srvNow) {
 const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
 function heroMsg(o) {
   if (!o) return;
-  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; if (NET.dev !== !!o.dev) { NET.dev = !!o.dev; devUi(); } applyHero(o.h, o.stock, o.now); if ($('#devp') && $('#devp').style.display === 'block') renderDev(); }
+  if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; if (NET.dev !== !!o.dev) { NET.dev = !!o.dev; devUi(); } applyHero(o.h, o.stock, o.now); if (DEV.ask && $('#devp') && $('#devp').style.display === 'block') { DEV.ask = false; renderDev(); } } // only after a dev action: a panel rebuilt on every kill would eat clicks
   else if (o.t === 'kill') { if (num(o.em, 100) && o.em > 0) { log(`+${o.em} Brimstone Ember${o.em > 1 ? 's' : ''}`, 'loot'); dmgText(player.x, 2.8, player.z, `+${o.em} ✦`, RU.MATS.ember.css); } kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
@@ -2872,7 +2872,7 @@ function command(txt) {
   else log('Commands: /invite name · /leave · /p message (party chat) · /yield (give up a duel) · /who', 'sys');
 }
 // ---------- developers' test tools (F9, the DEV button or /dev): only for a hero the server knows is played with a developer's key ----------
-const DEV = { god: false, tiles: null };
+const DEV = { god: false, tiles: null, ask: false };
 function devUi() {
   let b = $('#devbtn');
   if (NET.dev && !b) {
@@ -2925,7 +2925,7 @@ function devDo(d, v) {
   else if (d === 'heal') { recalc(); player.hp = player.maxHp; player.mp = player.maxMp; }
   else if (d === 'town') { if (ATILE) travel('0_0', 0, 5, 'Millbrook'); else teleport(0, 5); }
   else if (d === 'go') { const T = DEV.tiles && DEV.tiles.find(t => t[0] === v); if (T) { if (T[0] === AREA) teleport(0, 5); else travel(T[0], 0, 5, T[1]); } }
-  else srvAct({ a: 'dev', v: d, n });
+  else { DEV.ask = true; srvAct({ a: 'dev', v: d, n }); }
   renderDev();
 }
 function netStart() {
