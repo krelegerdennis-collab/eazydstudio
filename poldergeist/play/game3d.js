@@ -1063,7 +1063,7 @@ const KINDS = {
   // the Wild Marches' own beasts (3D models from the world builder): Wyverns, and Morvrax in his crater on The Brimstone Tarn.
   // fire: every s, n burning patches (one under each hero near, the rest around it), r, wind s (a mark first), dur s, dmg: share of its hit each .8 s you stand in one
   wyvern: { name: 'Wyvern', hp: 110, dmg: [15, 19], speed: 2, r: .8, xp: 80, aggro: 12, plural: 'Wyverns', base: 1.6, look: { skin: 0x4a7a5a, coat: 0x2e4a36, coat2: 0x243a2c, hood: 0x2e4a36, legs: 0x243a2c, boots: 0x1a2a20, hunch: true, glow: .2, scale: 1.6 } },
-  // (a test, Dennis 2026-12-07: four times as big, as tough and as strong, his breath and fire four times as wide)
+  // (a test: four times as big, as tough and as strong, his breath and fire four times as wide)
   morvrax: { name: 'Morvrax', hp: 1600, dmg: [160, 192], speed: 1.5, r: 6, xp: 330, aggro: 28, plural: 'Morvraxes', base: 12, big: true, boss: true,
     cone: { every: 9, wind: 1.2, deg: 50, r: 40, dmg: .7, col: 0xff6020, n: 'brimstone breath' }, fire: { every: 12, n: 5, r: 9.6, wind: 1, dur: 6, dmg: .2, col: 0xff5010 },
     look: { skin: 0x6a3a2a, coat: 0x3a1e16, coat2: 0x2a1610, hood: 0x2a1610, shoulder: 0x7a4a30, legs: 0x2a1610, boots: 0x1e100c, cape: 0x5a1a0a, hunch: true, glow: .5, scale: 12 } },
@@ -2729,10 +2729,10 @@ function monMsg(o) {
     if (e.hp <= 0) killEnemy(e);
   } else if (o.t === 'rel') { const c = CAMPS[o.c]; if (c && c.pup && c.own === from) { if (srv) { for (const e of c.members) removeEnemy(e); c.members = []; c.active = false; } c.pup = false; } }
   else if ((o.t === 'wu' || o.t === 'ix') && Number.isInteger(o.c) && Number.isInteger(o.j)) { const c = CAMPS[o.c], e = c && c.active && c.members[o.j]; if (e && !e.dead) { if (o.t === 'wu') windupFx(e); else wuEnd(e); } }
-  else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40), o.lv);
-  else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 50) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
-  else if (o.t === 'fp' && num(o.x, 3000) && num(o.z, 3000) && Array.isArray(o.p) && o.p.length && o.p.length <= 8 && o.p.every(q => Array.isArray(q) && num(q[0], 3000) && num(q[1], 3000) && Math.hypot(q[0] - o.x, q[1] - o.z) < 25) && num(o.r, 12) && num(o.w, 3) && num(o.u, 12) && num(o.d, 500) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) fireAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
-  else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 30) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k, null, o.lv);
+  else if (o.t === 'h' && o.to === NET.id && num(o.d, 5000)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40), o.lv);
+  else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 50) && num(o.w, 3) && num(o.d, 5000) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
+  else if (o.t === 'fp' && num(o.x, 3000) && num(o.z, 3000) && Array.isArray(o.p) && o.p.length && o.p.length <= 8 && o.p.every(q => Array.isArray(q) && num(q[0], 3000) && num(q[1], 3000) && Math.hypot(q[0] - o.x, q[1] - o.z) < 25) && num(o.r, 12) && num(o.w, 3) && num(o.u, 12) && num(o.d, 5000) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) fireAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
+  else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 30) && num(o.d, 5000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k, null, o.lv);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40), lv: o.lv }); SFX.wail(); }
   else if (srv && (o.t === 'dI' || o.t === 'ds' || o.t === 'ph' || o.t === 'de') && typeof o.a === 'string' && typeof o.b === 'string') duelMsg(o);
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
