@@ -1,5 +1,20 @@
 {
-  "wildman": {},
-  "giant": {},
-  "barghest": {}
+  "wildman": {
+    "stride": 1.253,
+    "Attack": {
+      "hit": 0.5
+    }
+  },
+  "giant": {
+    "stride": 1.624,
+    "Attack": {
+      "hit": 0.5625
+    }
+  },
+  "barghest": {
+    "stride": 0.811,
+    "Attack": {
+      "hit": 0.5
+    }
+  }
 }

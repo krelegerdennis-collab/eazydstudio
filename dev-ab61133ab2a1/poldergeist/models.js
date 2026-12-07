@@ -653,7 +653,7 @@ const MSMOOTH = (a, b, k) => a + (b - a) * k;
 export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   const M = h.mon, A = M.A;
   if (dead && !M.dead) { M.dead = true; if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
-  if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && M.one !== A.Attack) monPlay(h, 'Attack', (1 - attackK) * ramp);
+  if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && (!M.one || M.one === A.Hit)) monPlay(h, 'Attack', (1 - attackK) * ramp);
   M.ak = attackK;
   if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
   const k = 1 - Math.exp(-dt * 8), walk = M.w.walk = MSMOOTH(M.w.walk, M.dead ? 0 : Math.min(1, speed / .6), k);
