@@ -139,7 +139,7 @@ function restPose(R) { for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].
 // blows and punches play their own clip on the torso and the striking arm (ACT). Legs (foot planting) and held pieces stay as below.
 // Without the file (or CLIPS.on = false) the heroes move as before.
 export const CLIPS = { on: true, d: null };
-export const canFall = h => !!(h && h.rig && !h.far && (HERO.on && HERO.d[h.rig.c] && HERO.d[h.rig.c].C.death || CLIPS.on && CLIPS.d && CLIPS.d.C.Death01)); // the game keeps a slain hero visible while the fall plays
+export const canFall = h => !!(h && h.rig && !h.far && (useHero(h.rig, h) ? !!HERO.d[h.rig.c].C.death : CLIPS.on && CLIPS.d && CLIPS.d.C.Death01)); // the game keeps a slain hero visible while the fall plays
 const CLIP_BONES = /^J_Bip_C_(Hips|Spine|Chest|UpperChest|Neck|Head)$|^J_Bip_[LR]_Shoulder$/, ARM_BONES = /^J_Bip_[LR]_(UpperArm|LowerArm|Hand)$/;
 fetch(base + 'anim/clips.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
   if (!d || !d.clips || !d.bones) return;
@@ -294,13 +294,18 @@ export function heroAttack(R, h) {
   if (R.bare) return D.C[h.punchL ? 'punchL' : 'punch'] || D.C.punch || null;
   return D.by[h.style || R.c] || (h.style === 'poachStab' ? D.C.punch : null) || D.by[R.c] || null;
 }
+// the clips near the camera: the file is here and the hero holds its pieces in the hands (canFall asks the same)
+const useHero = (R, h) => !!(HERO.on && HERO.d[R.c] && R.hold === 'hand' && !h.far);
+const heroQs = n => Array.from({ length: n }, () => new THREE.Quaternion());
+function heroFade(S, d) { if (S.fresh) return; for (let i = 0; i < S.last.length; i++) S.snap[i].copy(S.last[i]); S.snapO.copy(S.lastO); S.fT = 0; S.fD = d; } // (nothing shown yet: nothing to fade from)
+function heroLoc(R, D, i, out) { const r = R.rest[D.bones[i]]; return out.copy(r.Rwi).multiply(R.hs.V[i]).multiply(r.Rw).premultiply(r.q0); } // real local: q0 * Rest^-1 * V * Rest
 const ROLL_DASH = .24, FULL_OUT = .4; // the roll in its clip: the dash lasts .24 s (the game's own length is mapped onto it); one-shots fade out over their last .4 s
 function heroAnim(R, h, speed, dt, k) {
   const D = HERO.d[R.c], C = D.C, nb = D.bones.length;
-  const Q = () => D.bones.map(() => new THREE.Quaternion());
-  const S = R.hs || (R.hs = { V: Q(), F: Q(), last: Q(), snap: Q(), O: new THREE.Vector3(), FO: new THREE.Vector3(), lastO: new THREE.Vector3(), snapO: new THREE.Vector3(), fT: 9, fD: .1,
-    ct: 0, ru: 0, lw: [0, 0], ww: [0, 0], ac: null, at: 0, tail: 9, lk: 0, bare: R.bare, hitN: h.hitN || 0, hE: 9, hy: new THREE.Quaternion(), rN: h.rollN || 0, rE: 9, rD: ROLL_DASH, pu: !!h.push, pE: 9, dE: -1 });
-  const V = S.V, O = S.O, fade = d => { for (let i = 0; i < nb; i++) S.snap[i].copy(S.last[i]); S.snapO.copy(S.lastO); S.fT = 0; S.fD = d; };
+  const S = R.hs || (R.hs = { V: heroQs(nb), last: heroQs(nb), snap: heroQs(nb), fresh: true, O: new THREE.Vector3(), lastO: new THREE.Vector3(), snapO: new THREE.Vector3(), fT: 9, fD: .1,
+    ct: 0, ru: 0, lw: [0, 0], ww: [0, 0], ac: null, at: 0, tail: 9, lk: 0, bare: R.bare, hitN: h.hitN || 0, hE: 9, hy: new THREE.Quaternion(), rN: h.rollN || 0, rE: 9, rD: ROLL_DASH, pu: !!h.push, pE: 9, dE: h.dead ? 99 : -1, aRec: null });
+  if (S.aRec === null) { R.g.updateMatrixWorld(true); _h1.copy(R.g.getWorldQuaternion(_h0).invert().multiply(R.root.getWorldQuaternion(_h2))).invert(); _hv.set(0, 0, 3).applyQuaternion(_h1); S.aRec = Math.atan2(_hv.x, _hv.z); } // the recorded knock came from (0, 0, 3) in the hero's own space
+  const V = S.V, O = S.O, fade = d => heroFade(S, d);
   if (S.bare !== R.bare) { S.bare = R.bare; fade(.15); } // weapon in or out of the hands
   // base: standing (the idle clip by time) or running (the run clip in step with the speed: one loop is one stride of 4.4 m/s x its length, so the feet do not slide)
   S.ct += dt; const mv = speed > .3 && !h.dead;
@@ -320,9 +325,9 @@ function heroAnim(R, h, speed, dt, k) {
   if (S.ac) { const w = A ? 1 : 1 - smooth(S.tail / .35);
     for (let i = 0; i < nb; i++) V[i].slerp(heroQ(S.ac, S.at, i, nb, _h0), w * (D.leg[i] ? 1 - lw : i === D.hips ? 1 - .7 * lw : 1));
     O.lerp(heroO(S.ac, S.at, _hv), w * (1 - lw)); }
-  // a knock: the hit clip's turn from its first frame, turned toward where the blow came from (the clip was made with a blow from the front)
+  // a knock: the hit clip's turn from its first frame, turned toward where the blow came from (the clip was recorded with a blow from the front: aRec)
   if ((h.hitN || 0) !== S.hitN) { S.hitN = h.hitN || 0; S.hE = 0; const dx = h.hitX || 0, dz = h.hitZ || 0; let a = 0;
-    if (dx || dz) { _hv.set(dx, 0, dz).applyQuaternion(R.root.getWorldQuaternion(_h1).invert()); a = Math.atan2(_hv.x, _hv.z); } S.hy.setFromAxisAngle(UPY, a); }
+    if (dx || dz) { _hv.set(dx, 0, dz).applyQuaternion(R.root.getWorldQuaternion(_h1).invert()); a = Math.atan2(_hv.x, _hv.z) - S.aRec; } S.hy.setFromAxisAngle(UPY, a); }
   S.hE += dt;
   if (C.hit && S.hE < C.hit.dur && !h.dead) { const hw = 1 - smooth((S.hE / C.hit.dur - .7) / .3);
     for (let i = 0; i < nb; i++) { if (D.leg[i]) continue; heroQ(C.hit, 0, i, nb, _h1).invert(); heroQ(C.hit, S.hE, i, nb, _h0).multiply(_h1);
@@ -330,23 +335,22 @@ function heroAnim(R, h, speed, dt, k) {
   // the whole body: the roll (its dash mapped onto the game's), the shoulder push, and the death (held at its last frame until the respawn)
   if ((h.rollN || 0) !== S.rN) { S.rN = h.rollN || 0; S.rE = 0; S.rD = Math.max(.1, h.rollDur || ROLL_DASH); fade(.06); }
   if (!!h.push !== S.pu) { S.pu = !!h.push; if (S.pu) { S.pE = 0; fade(.06); } }
-  S.rE += dt; S.pE += dt; if (h.dead) S.dE = S.dE < 0 ? 0 : S.dE + dt; else if (S.dE >= 0) { S.dE = -1; fade(.1); }
+  S.rE += dt; S.pE += dt; if (h.dead) S.dE = S.dE < 0 ? 0 : S.dE + dt; else if (S.dE >= 0) { S.dE = -1; S.fT = S.fD; S.ac = null; S.tail = 9; S.hE = S.rE = S.pE = 9; } // respawned (a teleport): standing at once
   let F = null, ft = 0, fw = 0;
   if (S.dE >= 0 && C.death) { F = C.death; ft = S.dE; fw = smooth(S.dE / .08); }
-  else if (C.roll && S.rE < C.roll.dur) { F = C.roll; ft = S.rE < S.rD ? ROLL_DASH * S.rE / S.rD : ROLL_DASH + S.rE - S.rD; fw = 1 - smooth((ft - (F.dur - FULL_OUT)) / FULL_OUT); if (ft >= F.dur) F = null; }
+  else if (C.roll && (ft = S.rE < S.rD ? ROLL_DASH * S.rE / S.rD : ROLL_DASH + S.rE - S.rD) < C.roll.dur) { F = C.roll; fw = 1 - smooth((ft - (F.dur - FULL_OUT)) / FULL_OUT); }
   else if (C.push && S.pE < C.push.dur) { F = C.push; ft = S.pE; fw = 1 - smooth((ft - (F.dur - FULL_OUT)) / FULL_OUT); }
   if (F && fw > 0) { for (let i = 0; i < nb; i++) V[i].slerp(heroQ(F, ft, i, nb, _h0), fw); O.lerp(heroO(F, ft, _hv), fw); } else fw = 0;
   // a change that would jump (a new blow, the weapon away, a roll): from the last frame's pose
   if (S.fT < S.fD) { S.fT += dt; const w = smooth(S.fT / S.fD); for (let i = 0; i < nb; i++) V[i].copy(_h0.copy(S.snap[i]).slerp(V[i], w)); O.lerpVectors(S.snapO, O, w); }
-  for (let i = 0; i < nb; i++) S.last[i].copy(V[i]); S.lastO.copy(O);
+  for (let i = 0; i < nb; i++) S.last[i].copy(V[i]); S.lastO.copy(O); S.fresh = false;
   // onto the rig: real locals q0 * Rest^-1 * V * Rest (Rest: the bone's rest turn in the character's frame)
   for (const n in R.rest) R.b[n].quaternion.copy(R.rest[n].q0);
-  const loc = (i, out) => { const r = R.rest[D.bones[i]]; return out.copy(r.Rwi).multiply(V[i]).multiply(r.Rw).premultiply(r.q0); };
-  for (let i = 0; i < nb; i++) if (!D.leg[i] && R.b[D.bones[i]]) loc(i, R.b[D.bones[i]].quaternion);
+  for (let i = 0; i < nb; i++) if (!D.leg[i] && R.b[D.bones[i]]) heroLoc(R, D, i, R.b[D.bones[i]].quaternion);
   R.b.J_Bip_C_Hips.position.set(R.hipsX0 + O.x, R.hips0 + O.y, R.hipsZ0 + O.z);
   // legs: standing they keep the feet planted (small steps when the body turns); running, kneeling, rolling and falling they come from the clips
   const ph = plantFeet(R, h, speed, dt), legW = ph === false ? 1 : Math.max(lw, ww, fw);
-  for (let i = 0; i < nb; i++) if (D.leg[i] && R.b[D.bones[i]]) { loc(i, _h1); R.b[D.bones[i]].quaternion.slerp(_h1, legW); }
+  for (let i = 0; i < nb; i++) if (D.leg[i] && R.b[D.bones[i]]) { heroLoc(R, D, i, _h1); R.b[D.bones[i]].quaternion.slerp(_h1, legW); }
   if (fw > .5 && R.gait) R.gait.reset = 1; // after a roll or a death the feet are planted again
   R.phase = S.ru * Math.PI * 2; R.act = null;
   // the held pieces point as in STYLE (the arms bring them there); in a roll or a fall they stay as they are in the hand
@@ -580,7 +584,8 @@ export function disposeRig(h) {
 }
 export function animateRig(h, speed, dt, attackK) {
   const R = h.rig; if (R.poseK != null) attackK = R.poseK; // poseK: hold one attack frame (testing)
-  if (HERO.on && HERO.d[R.c] && R.hold === 'hand' && !h.far) return heroAnim(R, h, speed, dt, attackK > 0 ? attackK : 0); // the baked clips (above); far away the cheaper code below
+  if (useHero(R, h)) return heroAnim(R, h, speed, dt, attackK > 0 ? attackK : 0); // the baked clips (above); far away the cheaper code below
+  R.hs = null; // (back near: the clips start afresh from the counters as they are then)
   const W = h.work ? 1 : 0; if (W && R.hold === 'aim') attackK = 0; // gathering: bend over the work; the crossbow stays down
   // speed eases in and out, so starting and stopping blend instead of popping
   R.runS = (R.runS || 0) + (Math.min(1, speed / 3) - (R.runS || 0)) * (1 - Math.exp(-dt * 9)); const run = R.runS;
