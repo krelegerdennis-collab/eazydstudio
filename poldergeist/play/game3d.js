@@ -152,8 +152,8 @@ const DPR0 = window.devicePixelRatio || 1;
 // smoothing as before this tier existed (a pc screen below 1.5 pixels per point); low detail chosen by hand turns it off
 const renderer = new THREE.WebGLRenderer({ antialias: !COARSE && Q0 !== 'low' && DPR0 < 1.5, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-{ const gl = renderer.getContext(), X = gl.getExtension('WEBGL_debug_renderer_info'); /* software rendering: no shadows from 3D monsters (see models.js) */
-  if (/swiftshader|llvmpipe|softpipe|software/i.test(String(X ? gl.getParameter(X.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)))) MD.setMonShadow(false); }
+// a software GPU (no graphics card): building the shaders of skinned 3D monsters can stall the page for minutes there, so it keeps the blocky monsters
+const SOFT_GL = (() => { const gl = renderer.getContext(), X = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|software/i.test(String(X ? gl.getParameter(X.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))); })();
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020306);
@@ -1321,7 +1321,7 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const mk = m3dOn && !inMenu() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
+  const mk = monOn() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
   const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base) : ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
@@ -1333,11 +1333,11 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
 }
 // a monster that came in blocky (before its 3D model loaded, or with models switched off) gets the other body; a dying one keeps its own
 // the start menu shows the world with blocky monsters: their 3D bodies (downloads, skinning, first shader builds) wait until you play
-const inMenu = () => document.body.classList.contains('menu');
+const inMenu = () => document.body.classList.contains('menu'), monOn = () => m3dOn && !inMenu() && !SOFT_GL;
 const MON_FAR = 90; // m: past this a 3D monster is hidden; the camera never sees that far (about 40 m ahead on a phone, 72 m to a corner on the widest screen)
 function upgradeMonsters() {
   for (const e of enemies) {
-    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = m3dOn && !inMenu(), want = !!(mk && on && MD.monReady(mk));
+    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = monOn(), want = !!(mk && on && MD.monReady(mk));
     if (mk && on && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
     if (want === !!e.h.mon) continue;
     const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base) : humanoid(K.look); if (!h) continue;
@@ -2017,7 +2017,7 @@ resize(); addEventListener('resize', resize);
 // ---------- telegraphs / rings ----------
 const rings = [];
 // a flat ground mark follows the ground (a crater floor is a bowl): each vertex at the height under it, relative to the centre
-function drape(g, x, z) { const P = g.attributes.position, y0 = heightAt(x, z); for (let i = 0; i < P.count; i++) P.setY(i, heightAt(x + P.getX(i), z + P.getZ(i)) - y0); P.needsUpdate = true; return g; }
+function drape(g, x, z) { const gy = (x, z) => inDun(x) ? 0 : Math.max(heightAt(x, z), WL), P = g.attributes.position, y0 = gy(x, z); for (let i = 0; i < P.count; i++) P.setY(i, gy(x + P.getX(i), z + P.getZ(i)) - y0); P.needsUpdate = true; return g; }
 function ring(x, z, r, color, dur, grow) {
   const geo = new THREE.RingGeometry(r * .92, r, 64).rotateX(-Math.PI / 2); if (!grow) drape(geo, x, z); /* a growing ring scales, so it stays flat */
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, side: THREE.DoubleSide, depthWrite: false }));
@@ -3138,7 +3138,7 @@ function bossCone(e) {
 }
 function coneAt(o, e) {
   const B = e || enemies.find(q => q.boss && !q.dead && Math.hypot(q.x - o.x, q.z - o.z) < 4); if (B && B.h.mon) MD.monPlay(B.h, 'Breath', o.w); // a 3D boss breathes (also the copy a friend sees)
-  const g = new THREE.CircleGeometry(o.r, 24, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2); g.rotateY(o.a + Math.PI); drape(g, o.x, o.z);
+  const g = new THREE.RingGeometry(.01, o.r, 24, 5, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2); g.rotateY(o.a + Math.PI); drape(g, o.x, o.z);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .32, depthWrite: false }));
   m.position.set(o.x, heightAt(o.x, o.z) + .08, o.z); scene.add(m);
   setTimeout(() => {
