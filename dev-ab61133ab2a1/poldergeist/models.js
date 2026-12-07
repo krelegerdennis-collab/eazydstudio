@@ -738,9 +738,10 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
-export function makeMon(f, unit = 1, glow = .15) {
+export function makeMon(f, unit = 1, glow = .15, size = 1) { // size: a kind shown bigger than its model (Morvrax, the 4x test)
+  unit /= size;
   const D = MG.get(f); if (!D) return null;
-  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit * size); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
   const mats = [];
   root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
   root.updateMatrixWorld(true);
