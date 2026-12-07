@@ -3507,7 +3507,9 @@ function frame() {
   update(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn && !envDun) renderReflection();
+  const dbgR = window.__dbgA && !window.__dbgR; if (dbgR) console.log('DBG render before');
   renderer.setRenderTarget(null); renderer.render(scene, camera);
+  if (dbgR) { window.__dbgR = 1; console.log('DBG render after'); }
   hud();
   requestAnimationFrame(frame);
 }

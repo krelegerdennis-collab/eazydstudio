@@ -667,7 +667,9 @@ export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - deadW);
   if (A.Walk) { A.Walk.setEffectiveWeight(rest * walk); const st = +M.meta.stride; A.Walk.timeScale = st > 0 ? Math.max(.3, speed / (st * h.g.scale.x / M.unit) * A.Walk.getClip().duration) : Math.max(.5, speed / 1.5); } // in step with the ground: stride in model metres, times the size it is shown at
   if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
+  if (!window.__dbgM) console.log('DBG mixer before', dt, JSON.stringify(Object.keys(A).map(k => [k, A[k].getClip().duration, A[k].timeScale, A[k].getEffectiveWeight()])));
   M.mixer.update(dt);
+  if (!window.__dbgM) { window.__dbgM = 1; console.log('DBG mixer after'); }
   if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; } // no clips yet: a little step
 }
 export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
