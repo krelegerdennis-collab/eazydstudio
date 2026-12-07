@@ -1326,7 +1326,9 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
 // a monster that came in blocky (before its 3D model loaded, or with models switched off) gets the other body; a dying one keeps its own
 function upgradeMonsters() {
   for (const e of enemies) {
-    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), want = !!(mk && m3dOn && MD.monReady(mk)); if (want === !!e.h.mon) continue;
+    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), want = !!(mk && m3dOn && MD.monReady(mk));
+    if (mk && m3dOn && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
+    if (want === !!e.h.mon) continue;
     const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base) : humanoid(K.look); if (!h) continue;
     h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
     scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
@@ -3440,7 +3442,7 @@ function setQuality(m) {
   if (m === 'low') { qLevel = 3; grass.count = Math.floor(grassFull * .3); reeds.count = Math.floor(reedFull * .6); reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); renderer.setRenderTarget(null); moon.castShadow = false; rScale = .6; }
   else { qLevel = 0; slow = 0; rScale = 1; grass.count = grassFull; reeds.count = reedFull; reflOn = true; moon.castShadow = true; }
   resize();
-  const want = m3dMode !== 'simple'; if (want !== m3dOn) { m3dOn = want; buildHero(cls); applyLook(); upgradePeers(); }
+  const want = m3dMode !== 'simple'; if (want !== m3dOn) { m3dOn = want; buildHero(cls); applyLook(); upgradePeers(); upgradeMonsters(); }
 }
 const grassFull = grass.count, reedFull = reeds.count;
 if (qMode !== 'auto') setQuality(qMode); // a saved Graphics choice applies from the start
@@ -3451,7 +3453,7 @@ function autoQuality() {
   slow = 0; qLevel++; rScale = [1, .85, .7, .55][qLevel]; resize();
   if (qLevel === 1) { grass.count = Math.floor(grassFull * .55); reeds.count = Math.floor(reedFull * .6); }
   if (qLevel === 2) { reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); }
-  if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; if (m3dMode === 'auto' && m3dOn) { m3dOn = false; buildHero(cls); applyLook(); upgradePeers(); } }
+  if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; if (m3dMode === 'auto' && m3dOn) { m3dOn = false; buildHero(cls); applyLook(); upgradePeers(); upgradeMonsters(); } }
 }
 function frame() {
   const t = performance.now(), raw = Math.min(.05, (t - last) / 1000); last = t;

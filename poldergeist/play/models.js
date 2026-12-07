@@ -626,7 +626,7 @@ export function loadMon(f) {
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
 export function makeMon(f, unit = 1, glow = .15) {
   const D = MG.get(f); if (!D) return null;
-  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body);
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
   const mats = [];
   root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
   root.updateMatrixWorld(true);
@@ -645,6 +645,7 @@ export function makeMon(f, unit = 1, glow = .15) {
 export function monPlay(h, name, lead) {
   const M = h.mon, a = M && M.A[name]; if (!a || M.dead) return false;
   const d = a.getClip().duration, hit = (M.meta[name] && +M.meta[name].hit) || .5;
+  if (M.one && M.one !== a) { M.one.setEffectiveWeight(0); M.one.stop(); }
   a.reset(); a.timeScale = lead > 0 ? Math.min(3, Math.max(.4, hit * d / lead)) : 1; a.play();
   M.one = a; M.oneHit = hit * d; M.oneT = 0; return true;
 }
@@ -652,7 +653,7 @@ const MSMOOTH = (a, b, k) => a + (b - a) * k;
 // each frame: walk or stand by speed; a blow when attackK starts (ramp: how long attackK takes from 0 to 1, the blow lands at 1); dead: the fall
 export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   const M = h.mon, A = M.A;
-  if (dead && !M.dead) { M.dead = true; if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
+  if (dead && !M.dead) { M.dead = true; if (M.one) { M.one.setEffectiveWeight(0); M.one.stop(); } if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
   if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && (!M.one || M.one === A.Hit)) monPlay(h, 'Attack', (1 - attackK) * ramp);
   M.ak = attackK;
   if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
@@ -668,4 +669,4 @@ export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; } // no clips yet: a little step
 }
 export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
-export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh) o.material.dispose(); }); }
+export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isMesh) o.material.dispose(); }); } // (the skinned geometry is shared by all of that kind)
