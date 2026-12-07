@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../lib/GLTFLoader.js';
 import { toon, hash01 } from './planet.js';
 import { beaconInfo } from '../sim.js';
+import { groundAt } from '../terrain.js';
 
 export const WORLD = {
   cullDist: 70,          // u; instances further away are not drawn
@@ -45,6 +46,7 @@ export const WORLD = {
   beamRadius: 0.45,      // u beacon light beam
   beamHeight: 38,        // u
   bannerOffset: 1.2,     // x base r: where the banner pole stands
+  alias: { pu_ufo: 'gift' },   // kind -> model file (6 Dec: the UFO crate uses models/gift.glb)
 };
 
 // debris colours per kind (two tones)
@@ -244,6 +246,28 @@ function addSway(mat, amount, h) {
   };
   mat.customProgramCacheKey = () => 'twbo-sway-' + amount + '-' + h.toFixed(3);
 }
+/** 6 Dec (Dennis: "de andere modellen ook de cartoony omlijning"): inverted-hull outline for an instanced kind.
+ * Same look as the actors (js/render/actors.js OUTLINE): dark back faces pushed out along the normal; sways with the model. */
+export const WORLD_OUTLINE = { on: true, width: 0.022, color: 0x1a0f2e };
+function outlineMatFor(width, sway, h) {
+  const m = new THREE.MeshBasicMaterial({ color: WORLD_OUTLINE.color, side: THREE.BackSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uOutline = { value: width }; sh.uniforms.uTime = timeU; sh.uniforms.uSway = { value: sway || 0 }; sh.uniforms.uSwayH = { value: h || 1 };
+    sh.vertexShader = 'uniform float uOutline; uniform float uTime; uniform float uSway; uniform float uSwayH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed += normalize(normal) * uOutline;
+#ifdef USE_INSTANCING
+  float swPh = dot(instanceMatrix[3].xyz, vec3(0.37, 0.71, 0.53));
+#else
+  float swPh = 0.0;
+#endif
+  float swK = clamp(position.y / uSwayH, 0.0, 1.0); swK *= swK;
+  transformed.x += sin(uTime * 1.4 + swPh) * uSway * uSwayH * swK;
+  transformed.z += cos(uTime * 1.1 + swPh * 1.3) * uSway * 0.7 * uSwayH * swK;`);
+  };
+  m.customProgramCacheKey = () => 'twbo-wol-' + (sway || 0) + '-' + (h || 1).toFixed(3);
+  return m;
+}
+
 /** Base banner: pole + waving flag (aWave = 0 on the pole, 0..1 along the flag). Local units = u. */
 function bannerGeo() {
   const pole = new THREE.CylinderGeometry(0.06, 0.07, 3.8, 6); pole.translate(0, 1.9, 0);
@@ -319,6 +343,7 @@ export function createWorld(scene, config) {
 
   let n = 0, cap = 0;
   let ux, uy, uz, rr, hh, hp, maxHp, kindOf, alive, shakeT, flashT, mats, discMats, slotOf, sxOf, yaw, tcol;
+  let gg, gc;   // 6 Dec terrain: foot height (lowest ground under the footprint) and ground at the centre (sim foot)
   const SPEC = KINDS.map((k) => config.objects[k] || {});   // v7: inv / flat / beacon flags per kind
   const kindLists = KINDS.map(() => []);     // kind -> object indices
   const meshes = [];                         // kind -> InstancedMesh
@@ -356,10 +381,25 @@ export function createWorld(scene, config) {
     kindOf = new Int16Array(cap); alive = new Uint8Array(cap); shakeT = new Float32Array(cap); flashT = new Float32Array(cap);
     mats = new Float32Array(cap * 16); discMats = new Float32Array(cap * 16); slotOf = new Int32Array(cap);
     sxOf = new Float32Array(cap); yaw = new Float32Array(cap); tcol = new Float32Array(cap * 3).fill(1);
+    gg = new Float32Array(cap); gc = new Float32Array(cap);
+  }
+
+  /** Outline twin of a kind's instanced mesh: shares its instance matrices, follows its count every draw. */
+  function attachOutline(mesh, k) {
+    if (mesh.userData.ol) { group.remove(mesh.userData.ol); mesh.userData.ol.dispose(); mesh.userData.ol = null; }
+    const l = loaded[k];
+    if (!WORLD_OUTLINE.on || !l || !l.geo.attributes.normal) return;     // placeholders stay without (flat code shapes)
+    if (!l.geo.boundingSphere) l.geo.computeBoundingSphere();
+    if (!l.olMat) l.olMat = outlineMatFor(l.geo.boundingSphere.radius * WORLD_OUTLINE.width, WORLD.sway[KINDS[k]], l.aspect);
+    const ol = new THREE.InstancedMesh(l.geo, l.olMat, 1);
+    ol.instanceMatrix = mesh.instanceMatrix;               // same buffer: no extra upload
+    ol.count = 0; ol.frustumCulled = false; ol.name = 'outline:' + KINDS[k]; ol.userData.outline = true;
+    ol.onBeforeRender = () => { ol.count = mesh.count; };
+    mesh.userData.ol = ol; group.add(ol);
   }
 
   function buildMeshes() {
-    for (const m of meshes) if (m) { group.remove(m); m.dispose(); }
+    for (const m of meshes) if (m) { if (m.userData.ol) { group.remove(m.userData.ol); m.userData.ol.dispose(); } group.remove(m); m.dispose(); }
     meshes.length = 0;
     for (let k = 0; k < KINDS.length; k++) {
       const count = Math.max(1, kindLists[k].length);
@@ -371,7 +411,9 @@ export function createWorld(scene, config) {
       mesh.frustumCulled = false;            // instances are compacted to the visible ones each re-cull
       mesh.count = 0;
       mesh.name = 'obj:' + KINDS[k];
+      mesh.castShadow = true; mesh.receiveShadow = true;   // 6 Dec look upgrade: sun shadows
       meshes.push(mesh); group.add(mesh);
+      attachOutline(mesh, k);
     }
     if (discs) { group.remove(discs); discs.dispose(); }
     discs = new THREE.InstancedMesh(discGeo, discMat, Math.max(1, n));
@@ -401,6 +443,7 @@ export function createWorld(scene, config) {
       if (life == null) life = max;
       const l = Math.hypot(x, y, z) || 1;
       ux[i] = x / l; uy[i] = y / l; uz[i] = z / l; rr[i] = r; hh[i] = h; kindOf[i] = k;
+      footGround(i);
       hp[i] = life; maxHp[i] = max; alive[i] = life > 0 ? 1 : 0; shakeT[i] = 0; flashT[i] = 0;
       tcol[i * 3] = tcol[i * 3 + 1] = tcol[i * 3 + 2] = 1;
       if (SPEC[k].beacon) beaconTint(i, life);
@@ -415,6 +458,24 @@ export function createWorld(scene, config) {
     buildBanners();
   }
 
+  /** 6 Dec terrain: an object stands at the lowest ground under its footprint (sunk in on the uphill side, never floating). */
+  function footGround(i) {
+    const x = ux[i], y = uy[i], z = uz[i];
+    const c = groundAt(x, y, z);
+    gc[i] = c;
+    let lo = c;
+    tx.set(y, -x, 0); if (tx.lengthSq() < 1e-6) tx.set(0, z, -y); tx.normalize();
+    ty.set(x, y, z).cross(tx);
+    const k = (rr[i] * 0.85) / R;
+    for (let a = 0; a < 6; a++) {
+      const ca = Math.cos(a * 1.047) * k, sa = Math.sin(a * 1.047) * k;
+      lo = Math.min(lo, groundAt(x + tx.x * ca + ty.x * sa, y + tx.y * ca + ty.y * sa, z + tx.z * ca + ty.z * sa));
+    }
+    gg[i] = lo;
+  }
+  /** Re-read the ground under every object (after the terrain changed). */
+  function refreshGround() { for (let i = 0; i < n; i++) { footGround(i); baseMatrix(i); } buildBanners(); dirty = true; }
+
   /** levendiger: one waving team banner beside every faction base (instanced, one draw call). */
   function buildBanners() {
     if (banners) { group.remove(banners); banners.dispose(); banners = null; }
@@ -427,7 +488,7 @@ export function createWorld(scene, config) {
       av.set(ux[i], uy[i], uz[i]);
       aq.setFromUnitVectors(Y, av); aq2.setFromAxisAngle(Y, yaw[i] + 0.8); aq.multiply(aq2);
       aoff.set(rr[i] * WORLD.bannerOffset, 0, 0).applyQuaternion(aq);
-      av.multiplyScalar(R - WORLD.sink).add(aoff);
+      av.multiplyScalar(R + gg[i] - WORLD.sink).add(aoff);
       am4.compose(av, aq, as.set(1, 1, 1));
       banners.setMatrixAt(j, am4);
       banners.setColorAt(j, col.set(BASE_FLAG[KINDS[kindOf[i]]] || '#ffffff'));
@@ -451,7 +512,7 @@ export function createWorld(scene, config) {
           av.set(ux[i], uy[i], uz[i]);
           aq.setFromUnitVectors(Y, av); aq2.setFromAxisAngle(Y, yaw[i] + nowS * WORLD.pickupSpin); aq.multiply(aq2);
           scaleOf(i, as);
-          av.multiplyScalar(R - WORLD.sink + WORLD.pickupBob * (1.2 + Math.sin(nowS * 2.4 + i)));
+          av.multiplyScalar(R + gg[i] - WORLD.sink + WORLD.pickupBob * (1.2 + Math.sin(nowS * 2.4 + i)));
           am4.compose(av, aq, as); am4.toArray(arr, c * 16);
           tint = 1.15 + 0.3 * Math.sin(nowS * 4 + i);
         } else if (sp.pad) {
@@ -459,7 +520,7 @@ export function createWorld(scene, config) {
           av.set(ux[i], uy[i], uz[i]);
           aq.setFromUnitVectors(Y, av); aq2.setFromAxisAngle(Y, yaw[i]); aq.multiply(aq2);
           scaleOf(i, as); as.x *= 1 + WORLD.padPulse * pq; as.z *= 1 + WORLD.padPulse * pq;
-          am4.compose(av.multiplyScalar(R - WORLD.sink), aq, as); am4.toArray(arr, c * 16);
+          am4.compose(av.multiplyScalar(R + gg[i] - WORLD.sink), aq, as); am4.toArray(arr, c * 16);
           tint = 1.1 + 0.55 * pq;
         } else if (sp.beacon) tint = beaconInfo(hp[i]).owner >= 0 ? 1 + 0.25 * Math.sin(nowS * 3) : 1;
         carr[c * 3] = tint * tcol[i * 3]; carr[c * 3 + 1] = tint * tcol[i * 3 + 1]; carr[c * 3 + 2] = tint * tcol[i * 3 + 2];
@@ -479,7 +540,7 @@ export function createWorld(scene, config) {
         av.set(ux[beaconIdx], uy[beaconIdx], uz[beaconIdx]);
         aq.setFromUnitVectors(Y, av);
         const r0 = WORLD.beamRadius * (1 + 0.08 * Math.sin(nowS * 5));
-        beam.position.copy(av).multiplyScalar(R + hh[beaconIdx] * 0.85);
+        beam.position.copy(av).multiplyScalar(R + gg[beaconIdx] + hh[beaconIdx] * 0.85);
         beam.quaternion.copy(aq);
         beam.scale.set(r0, WORLD.beamHeight, r0);
       } else beam.visible = false;
@@ -501,9 +562,9 @@ export function createWorld(scene, config) {
     qy.setFromAxisAngle(Y, yaw[i]);
     q.multiply(qy);
     scaleOf(i, s); sxOf[i] = s.x;
-    m4.compose(v.multiplyScalar(R - WORLD.sink), q, s); m4.toArray(mats, i * 16);
+    m4.compose(v.multiplyScalar(R + gg[i] - WORLD.sink), q, s); m4.toArray(mats, i * 16);
     v.set(ux[i], uy[i], uz[i]);
-    m4.compose(v.multiplyScalar(R + 0.045), q, s.set(rr[i] * 1.05, 1, rr[i] * 1.05)); m4.toArray(discMats, i * 16);
+    m4.compose(v.multiplyScalar(R + gc[i] + 0.045), q, s.set(rr[i] * 1.05, 1, rr[i] * 1.05)); m4.toArray(discMats, i * 16);
   }
 
   const stageTint = (i) => { if (SPEC[kindOf[i]].inv) return 1; const f = hp[i] / maxHp[i]; return f > 0.66 ? 1 : f > 0.33 ? 0.78 : 0.58; };
@@ -594,7 +655,8 @@ export function createWorld(scene, config) {
       const hgt = hash01(i * 131 + k, 13) * hh[i] * 0.85;
       const ca = Math.cos(a), sa = Math.sin(a);
       const ex = tx.x * ca + ty.x * sa, ey = tx.y * ca + ty.y * sa, ez = tx.z * ca + ty.z * sa;
-      dPos[p * 3] = nx * (R + hgt) + ex * rad; dPos[p * 3 + 1] = ny * (R + hgt) + ey * rad; dPos[p * 3 + 2] = nz * (R + hgt) + ez * rad;
+      const rb = R + gg[i] + hgt;
+      dPos[p * 3] = nx * rb + ex * rad; dPos[p * 3 + 1] = ny * rb + ey * rad; dPos[p * 3 + 2] = nz * rb + ez * rad;
       const out = 2.5 + hash01(i * 131 + k, 14) * 4, upv = 3 + hash01(i * 131 + k, 15) * 5;
       dVel[p * 3] = ex * out + nx * upv; dVel[p * 3 + 1] = ey * out + ny * upv; dVel[p * 3 + 2] = ez * out + nz * upv;
       dMax[p] = dLife[p] = 0.9 + hash01(i * 131 + k, 16) * 0.8;
@@ -610,7 +672,7 @@ export function createWorld(scene, config) {
     const ring = rings[ringHead]; ringHead = (ringHead + 1) % rings.length;
     v.set(nx, ny, nz);
     ring.quaternion.setFromUnitVectors(Y, v);
-    ring.position.copy(v).multiplyScalar(R + 0.08);
+    ring.position.copy(v).multiplyScalar(R + gc[i] + 0.08);
     ring.userData.t = 0; ring.userData.r = rr[i] * (big ? 1.2 : 1);
     ring.visible = true;
   }
@@ -629,9 +691,9 @@ export function createWorld(scene, config) {
       const l = Math.hypot(x, y, z), gx = x / l, gy = y / l, gz = z / l;
       dVel[o] -= gx * 14 * dt; dVel[o + 1] -= gy * 14 * dt; dVel[o + 2] -= gz * 14 * dt;
       x += dVel[o] * dt; y += dVel[o + 1] * dt; z += dVel[o + 2] * dt;
-      const l2 = Math.hypot(x, y, z);
-      if (l2 < R + dSize[p] * 0.5) {        // bounce on the ground, lose speed
-        const k = (R + dSize[p] * 0.5) / l2; x *= k; y *= k; z *= k;
+      const l2 = Math.hypot(x, y, z), fl = R + groundAt(x, y, z) + dSize[p] * 0.5;
+      if (l2 < fl) {        // bounce on the ground, lose speed
+        const k = fl / l2; x *= k; y *= k; z *= k;
         const vn = dVel[o] * gx + dVel[o + 1] * gy + dVel[o + 2] * gz;
         if (vn < 0) { dVel[o] -= 1.35 * vn * gx; dVel[o + 1] -= 1.35 * vn * gy; dVel[o + 2] -= 1.35 * vn * gz; }
         dVel[o] *= 0.7; dVel[o + 1] *= 0.7; dVel[o + 2] *= 0.7;
@@ -666,7 +728,8 @@ export function createWorld(scene, config) {
     if (newHp <= 0) { destroy(o); return; }
     if (SPEC[kindOf[o]].inv) {          // v7: indestructible (beacon state / pickup back): no shake, no damage look
       if (SPEC[kindOf[o]].beacon) beaconTint(o, newHp);
-      hp[o] = newHp; if (!alive[o]) alive[o] = 1;
+      hp[o] = newHp;
+      if (!alive[o]) { alive[o] = 1; if (api.onAppear) api.onAppear(o, KINDS[kindOf[o]], [ux[o], uy[o], uz[o]]); }   // 6 Dec: UFO drop
       dirty = true; return;
     }
     const lower = newHp < hp[o];
@@ -711,7 +774,7 @@ export function createWorld(scene, config) {
     let best = -1, bt = tmax;
     for (let i = 0; i < n; i++) {
       if (!alive[i] || SPEC[kindOf[i]].flat) continue;   // v7: pads/pickups do not stop the aim ray
-      const bx = ux[i] * R, by = uy[i] * R, bz = uz[i] * R;
+      const rb = R + gc[i], bx = ux[i] * rb, by = uy[i] * rb, bz = uz[i] * rb;   // 6 Dec: the sim's foot (ground at the centre)
       const wx = bx - ox, wy = by - oy, wz = bz - oz;
       const tc = wx * dx + wy * dy + wz * dz, ext = rr[i] + hh[i];
       if (tc < tmin - ext || tc > bt + ext) continue;
@@ -728,19 +791,22 @@ export function createWorld(scene, config) {
   async function loadModels() {
     const have = await fetch('models/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
     let got = 0;
-    await Promise.allSettled(KINDS.map((kind, k) => (have.includes(kind) || WORLD.artFallback.includes(kind)
-    ? loadKind(kind, have.includes(kind)) : Promise.reject(new Error('no model'))).then((res) => {
+    await Promise.allSettled(KINDS.map((kind, k) => { const f = WORLD.alias[kind] || kind; return (have.includes(f) || WORLD.artFallback.includes(f)
+    ? loadKind(f, have.includes(f)) : Promise.reject(new Error('no model'))); }).map((pr, k) => pr.then((res) => {
+      const kind = KINDS[k];
       loaded[k] = res; got++;
       if (WORLD.sway[kind]) addSway(res.mat, WORLD.sway[kind], res.aspect);
-      if (meshes[k]) { meshes[k].geometry = res.geo; meshes[k].material = res.mat; }
+      if (meshes[k]) { meshes[k].geometry = res.geo; meshes[k].material = res.mat; attachOutline(meshes[k], k); }
       for (const i of kindLists[k]) baseMatrix(i);       // switch from stretched placeholder to uniform model scale
       dirty = true;
     })));
     return got;
   }
 
-  return {
-    group, setObjects, hit, destroy, update, raycast, loadModels, kinds: KINDS,
+  const api = {
+    onAppear: null,          // (index, kind, unitPos) when an indestructible object comes back (pickup respawn, UFO drop)
+    group, setObjects, hit, destroy, update, raycast, loadModels, refreshGround, kinds: KINDS,
+    groundOf: (o) => gc[o],
     get count() { return n; },
     hpOf: (o) => hp[o], maxHpOf: (o) => maxHp[o], isAlive: (o) => !!alive[o], kindOf: (o) => KINDS[kindOf[o]],
     /** world-space base point (unit * R) */
@@ -755,4 +821,5 @@ export function createWorld(scene, config) {
     /** All materials/textures used (for shader pre-warm). */
     get debris() { return debris; }, get rings() { return rings; },
   };
+  return api;
 }

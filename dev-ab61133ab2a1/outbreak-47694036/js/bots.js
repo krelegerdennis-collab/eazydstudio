@@ -27,7 +27,11 @@
 //   check (~12 cell lookups) and one steering pass (2 cell lookups).
 import { CONFIG } from './config.js';
 import { dot, tangent, anyTangent, moveAlongTo } from './sphere.js';
-import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat } from './sim.js';
+import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround } from './sim.js';
+import { SURF } from './terrain.js';
+
+/** 6 Dec terrain: what firstBlock returns when a hill (or the water surface) is in the line of fire. */
+const HILL = { hp: Infinity, h: Infinity, terrain: true };
 
 // Behaviour constants per level (not balance numbers; proposal: move to CONFIG.bots[level]).
 const BEHAVE = {
@@ -92,7 +96,7 @@ function nextStamp(n) {
   return stampN;
 }
 
-const _n = [0, 0, 0], _q = [0, 0, 0], _qd = [0, 0, 0];
+const _n = [0, 0, 0], _q = [0, 0, 0], _qd = [0, 0, 0], _lv = [0, 0, 0];
 /**
  * First standing object that stops a bullet fired from p along unit tangent u, starting at height h0
  * with slope (dh per u of horizontal distance), within `dist` u. Returns the object or null.
@@ -129,7 +133,16 @@ export function firstBlock(state, p, u, dist, h0, slope, R, pad) {
       const s0 = Math.max(0, along - w), s1 = Math.min(dist, along + w);
       if (s1 < s0) continue;
       const hMin = Math.min(h0 + slope * s0, h0 + slope * s1);
-      if (hMin < o.h && along < bestAlong) { bestAlong = along; best = o; }
+      if (hMin < objGround(state, i) + o.h && along < bestAlong) { bestAlong = along; best = o; }
+    }
+  }
+  // 6 Dec terrain: a hill between shooter and target (at most 10 samples, >= 1.2 u apart, the end point excluded)
+  const ter = terrainOf(state);
+  if (ter) {
+    const ds = Math.max(1.2, dist / 10);
+    for (let s = ds; s < Math.min(dist - 0.6, bestAlong); s += ds) {
+      moveAlongTo(p, u, s, R, _q, _qd);
+      if (ter.solid(_q[0], _q[1], _q[2]) > h0 + slope * s - 0.05) return HILL;
     }
   }
   return best;
@@ -275,8 +288,8 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
       }
       if (d > 3 && score < bestScore) {
         const u = tangent(me.p, q.p, tmp);
-        const slope = (bodyMid - muzzle) / Math.max(d, 1);
-        const o = u && firstBlock(state, me.p, u, d, muzzle, slope, R, cfg.weapon.projectileRadius);
+        const g0 = groundOf(state, me.p), slope = (groundOf(state, q.p) + bodyMid - g0 - muzzle) / Math.max(d, 1);   // 6 Dec: absolute heights
+        const o = u && firstBlock(state, me.p, u, d, g0 + muzzle, slope, R, cfg.weapon.projectileRadius);
         if (o) score += o.hp <= SHOOT_COVER_MAX_HP ? 5 : 10; // behind cover ("no x-ray")
       }
       if (score < bestScore) { bestScore = score; best = q; }
@@ -467,7 +480,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
     mv[0] = 0; mv[1] = 0; mv[2] = 0;
     let fire = false, haveAim = false, dash = false, jump = false, pitch = 0, aimDist = null;
     // My muzzle height when the shot leaves (next step: jumpT advances one tick before firing).
-    const myJ = jumpHeightAt(me, cfg, dt);
+    const myJ = jumpHeightAt(me, cfg, dt) + groundOf(state, me.p);   // 6 Dec: absolute (ground + jump)
     const myH = P.muzzleHeight + myJ;
     const eyeH = (P.eyeHeight != null ? P.eyeHeight : P.muzzleHeight) + myJ;
     /** v4: aim at horizontal distance hd, height th: pitch from the eye, aimDist, slope from the muzzle. */
@@ -490,7 +503,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
         haveAim = true;
         const cocH = cfg.infection.cocoonHeight > 0 ? cfg.infection.cocoonHeight : 1.0;
         const hd = Math.max(d, 0.5);
-        const slope = aimAtH(hd, cocH * 0.5);
+        const slope = aimAtH(hd, groundOf(state, tg.p) + cocH * 0.5);
         const blk = firstBlock(state, p, u, d, myH, slope, R, WG.projectileRadius);
         if (blk) for (let k = 0; k < 3; k++) mv[k] += side[k] * m.strafeSign;
         fire = t >= m.reactUntil && d < range * 0.9 && (!blk || (m.shootCover && blk.hp <= SHOOT_COVER_MAX_HP));
@@ -539,7 +552,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
         const a = tangent(p, aimPt, aimD) || u;
         if (a !== aimD) { aimD[0] = a[0]; aimD[1] = a[1]; aimD[2] = a[2]; }
         haveAim = true;
-        const feet = L.leadTarget ? jumpHeightAt(tg, cfg, dt + tof) : jumpHeight(tg, cfg);
+        const feet = groundOf(state, aimPt) + (L.leadTarget ? jumpHeightAt(tg, cfg, dt + tof) : jumpHeight(tg, cfg));
         const hd = Math.max(d, 0.5);
         const slope = aimAtH(hd, feet + P.height * 0.5);
         let blk = firstBlock(state, p, aimD, d, myH, slope, R, WG.projectileRadius);
@@ -550,12 +563,12 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
           const blk2 = firstBlock(state, p, aimD, d, myH, slope2, R, WG.projectileRadius);
           if (!blk2) blk = null;
           else { pitch = keepP; aimDist = keepD; }
-          if (blk2 && canJump && blk.h < P.muzzleHeight + J.peakHeight && rnd() < B.overCoverJump * dt * 4) {
+          if (blk2 && canJump && !blk.terrain && groundOf(state, blk.p) + blk.h < myH + J.peakHeight && rnd() < B.overCoverJump * dt * 4) {
             jump = true; // jump to shoot over it
           }
         }
         if (blk && !inCover) for (let k = 0; k < 3; k++) mv[k] += side[k] * m.strafeSign * 0.8 + u[k] * 0.3;
-        const coverShot = !!blk && m.shootCover && blk.hp <= SHOOT_COVER_MAX_HP && blk.h >= 1;
+        const coverShot = !!blk && !blk.terrain && m.shootCover && blk.hp <= SHOOT_COVER_MAX_HP && blk.h >= 1;
         fire = t >= m.reactUntil && m.fireOn && d < range * 0.95 && (!blk || coverShot) &&
           !(tg.invulnT > 0.25 && level !== 'easy');
       }
@@ -678,7 +691,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
       const hitR = P.radius + WG.projectileRadius + 0.25;
       const look = W.projectileSpeed * 0.4;
       const cosNear = Math.cos(look / R);
-      const myFeet = jumpHeight(me, cfg);
+      const myFeet = feetOf(state, me, cfg);
       for (let i = 0; i < projs.length; i++) {
         const pr = projs[i];
         if (pr.team === me.team || pr.id === m.dodgedProj || dot(pr.p, p) < cosNear) continue;
@@ -721,6 +734,23 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
       }
     }
 
+    // 6 Dec terrain: never walk into lava (turn along the bank), and step out of it when you stand in it
+    const ter = terrainOf(state);
+    if (ter && (mv[0] || mv[1] || mv[2])) {
+      const ml = Math.hypot(mv[0], mv[1], mv[2]);
+      _lv[0] = mv[0] / ml; _lv[1] = mv[1] / ml; _lv[2] = mv[2] / ml;
+      const inLava = ter.surface(p[0], p[1], p[2]) === SURF.LAVA;
+      if (tangent(p, _lv, _lv)) {
+        moveAlongTo(p, _lv, 1.6, R, _q, _qd);
+        if (!inLava && ter.surface(_q[0], _q[1], _q[2]) === SURF.LAVA) {
+          sideOf(p, _lv, tmp);
+          const sg = m.strafeSign < 0 ? -1 : 1;
+          for (let k = 0; k < 3; k++) { tmp[k] *= sg; mv[k] = tmp[k] * ml; }
+          moveAlongTo(p, tmp, 1.6, R, _q, _qd);
+          if (ter.surface(_q[0], _q[1], _q[2]) === SURF.LAVA) for (let k = 0; k < 3; k++) mv[k] = -_lv[k] * ml;
+        }
+      }
+    }
     const aim = haveAim ? [aimD[0], aimD[1], aimD[2]] : [mv[0], mv[1], mv[2]];
     if (!(Math.abs(aim[0]) + Math.abs(aim[1]) + Math.abs(aim[2]) > 1e-9)) {
       aim[0] = me.face[0]; aim[1] = me.face[1]; aim[2] = me.face[2];

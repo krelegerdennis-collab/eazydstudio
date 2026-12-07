@@ -66,6 +66,7 @@ import {
 } from './sphere.js';
 import { createRng, rngNext, rngRange } from './rng.js';
 import { regionCenters, regionOf } from './regions.js';
+import { terrainFor, SURF } from './terrain.js';
 
 export const FLAG_INFECTED = 1, FLAG_INVULN = 2, FLAG_DASH = 4, FLAG_NOINFECT = 8, FLAG_AIR = 16;
 export const FLAG_PAD = 32, FLAG_SHIELD = 64, FLAG_RAPID = 128; // v7 (0.8): pad jump, shield / rapid power-up
@@ -118,6 +119,22 @@ export function jumpDur(pl, cfg = CONFIG) {
 }
 /** v7: object spec (config.objects[kind]) of object o, or {} */
 export function objSpec(o, cfg = CONFIG) { return (cfg.objects && cfg.objects[o.kind]) || {}; }
+
+/** 6 Dec terrain: the match terrain (js/terrain.js) of a state or client view ({seed, config}); null = flat world. */
+export function terrainOf(state) {
+  let t = state._ter;
+  if (t === undefined) {
+    t = state.seed != null ? terrainFor(state.seed, cfgOf(state)) : null;
+    Object.defineProperty(state, '_ter', { value: t, writable: true, enumerable: false });
+  }
+  return t;
+}
+/** Ground height (u above R) under unit point p; 0 without terrain. */
+export function groundOf(state, p) { const t = terrainOf(state); return t ? t.ground(p[0], p[1], p[2]) : 0; }
+/** Ground under object index i (cached in the spatial index). */
+export function objGround(state, i) { return getIndex(state).objG[i]; }
+/** Absolute feet height of a player: ground + jump height. */
+export function feetOf(state, pl, cfg = cfgOf(state)) { return groundOf(state, pl.p) + jumpHeight(pl, cfg); }
 
 /**
  * v7: the beacon's state travels as the object's hp (u16, no protocol change):
@@ -241,6 +258,8 @@ export function validateCmd(c) {
   if (c.dash !== undefined && typeof c.dash !== 'boolean') return null;
   if (c.jump !== undefined && typeof c.jump !== 'boolean') return null;
   if (c.seq !== undefined && !(Number.isSafeInteger(c.seq) && c.seq >= 0)) return null;
+  if (c.lag !== undefined && !(typeof c.lag === 'number' && Number.isFinite(c.lag) && c.lag >= 0)) return null;
+  if (c.assist !== undefined && typeof c.assist !== 'boolean') return null;
   return c;
 }
 
@@ -311,7 +330,7 @@ function pickWeighted(rng, map) {
  * Placement helper shared by both generators: rejection test against the gap to every placed object
  * (coarse cube-grid buckets) and against `clear` = [[centre, radius]] free zones.
  */
-function makePlacer(cfg, clear) {
+function makePlacer(cfg, clear, ter = null) {
   const P = cfg.planet, R = P.radius;
   const objects = cfg.objects || {};
   const gap = P.obstacleMinGap || 0;
@@ -325,6 +344,7 @@ function makePlacer(cfg, clear) {
   const buckets = new Array(grid.count);
   const fits = (p, r) => {
     for (const [c, cr] of clear) if (geoDist(p, c, R) < cr + r) return false;
+    if (ter && ter.ground(p[0], p[1], p[2]) < ter.level + 0.25) return false;   // 6 Dec: nothing in rivers / on banks
     const list = nb[cubeCell(p, N)];
     for (let n = 0; n < list.length; n++) {
       const b = buckets[list[n]];
@@ -399,7 +419,7 @@ function polarPoint(c, e1, e2, ang, dist, R) {
  *    own mix (regions[t].nature, r/h x regions[t].scale), fading over biomeFade to the wilderness mix.
  * Every object keeps obstacleMinGap to the others and stays off every plaza.
  */
-function makeWorld(rng, cfg, centers) {
+function makeWorld(rng, cfg, centers, ter = null) {
   const P = cfg.planet, R = P.radius;
   const T = cfg.town || {};
   const regions = cfg.regions || [];
@@ -408,7 +428,7 @@ function makeWorld(rng, cfg, centers) {
   const towns = T.enabled !== false;
   const plaza = Math.max(towns ? T.plazaRadius || 0 : 0, P.spawnClearRadius || 0);
   const clearList = centers.map((c) => [c, plaza]);
-  const pl = makePlacer(cfg, clearList);
+  const pl = makePlacer(cfg, clearList, ter);
   const roll = (def, scale = 1) => [rngRange(rng, def.r[0], def.r[1]) * scale, rngRange(rng, def.h[0], def.h[1]) * scale];
   const range = (a, fb) => (Array.isArray(a) ? a : [fb, fb]);
 
@@ -495,6 +515,7 @@ function makeWorld(rng, cfg, centers) {
     const t = regionOf(p, centers);
     const reg = regions[t];
     const d = geoDist(p, centers[t], R);
+    if (towns && ter && d < range(T.outerRing, 15.5)[1] + 1) continue;   // 6 Dec: keep the streets between the huts open
     const f = Math.min(1, Math.max(0, 1 - (d - core) / fade));
     const own = reg && reg.nature && rngNext(rng) < f;
     const kind = pickWeighted(rng, own ? reg.nature : wildMix);
@@ -574,8 +595,8 @@ function makeFeatures(rng, cfg, centers, pl, clearList, roll, towns, townOuter) 
   if (P && pdef) {
     if (towns) for (let t = 0; t < centers.length; t++) {
       const c = centers[t], e1 = anyTangent(c), e2 = cross(c, e1), a0 = rngRange(rng, 0, Math.PI * 2);
-      for (let k = 0, done = 0; k < 24 && done < (P.perTown || 0); k++) {
-        const p = polarPoint(c, e1, e2, a0 + k * 0.9, P.townDist + (k % 3) * 0.4, R);
+      for (let k = 0, done = 0; k < 48 && done < (P.perTown || 0); k++) {   // 6 Dec: 48 tries, a bit further out (was 24: towns often had none)
+        const p = polarPoint(c, e1, e2, a0 + k * 0.9, P.townDist + (k % 4) * 0.45, R);
         if (!pl.fits(p, pdef.r[0])) continue;
         pl.add('jump_pad', p, pdef.r[0], pdef.h[0], pdef.hp); done++;
       }
@@ -588,6 +609,12 @@ function makeFeatures(rng, cfg, centers, pl, clearList, roll, towns, townOuter) 
     const kind = puKinds[k % puKinds.length], d = objects[kind];
     wild(d.r[0] + 1, 400, (p) => pl.add(kind, p, d.r[0], d.h[0], d.hp));
   }
+  // 6 Dec: the UFO crate: placed now but taken (hp 0) until ufoAt x match length, then it 'respawns' once
+  const ud = objects.pu_ufo;
+  if (PU && ud && PU.ufoAt > 0) wild(ud.r[0] + 2, 400, (p) => {
+    pl.add('pu_ufo', p, ud.r[0], ud.h[0], ud.hp);
+    const o = pl.out[pl.out.length - 1]; o.hp = 0; o.respawnT = cfg.match.length * PU.ufoAt;
+  });
   // indestructible cover in the wilderness
   const C = cfg.cover, wdef = objects.bulwark;
   if (C && wdef) for (let k = 0; k < (C.count || 0); k++) {
@@ -616,7 +643,8 @@ function updatePickupsAndBeacon(state, dt) {
       if (what === 'shield') pl.shieldT = PU.shieldT;
       else if (what === 'rapid') pl.rapidT = PU.rapidT;
       else if (what === 'heal') pl.hp = Math.min(maxHpFor(state.teamCounts[pl.team] || 0, cfg), pl.hp + PU.heal);
-      o.hp = 0; o.respawnT = PU.respawn; state.objDirty.push(o.id);
+      else if (what === 'ufo') { pl.shieldT = PU.ufoT; pl.rapidT = PU.ufoT; pl.hp = maxHpFor(state.teamCounts[pl.team] || 0, cfg); }
+      o.hp = 0; o.respawnT = what === 'ufo' ? 1e9 : PU.respawn; state.objDirty.push(o.id);
       emit(state, { type: 'pickup', id: pl.id, o: o.id, what });
       break;
     }
@@ -709,7 +737,7 @@ export function createMatch({ seed = 1, players = [], config } = {}) {
   // v3: 5 teams + CONFIG.regions -> region centres (js/regions.js) are the spawn points (town plazas).
   const useRegions = nTeams === 5 && Array.isArray(cfg.regions) && cfg.regions.length >= 5;
   const spawns = useRegions ? regionCenters(seed) : makeSpawns(rng, nTeams);
-  const obstacles = useRegions ? makeWorld(rng, cfg, spawns) : makeObjects(rng, cfg, spawns);
+  const obstacles = useRegions ? makeWorld(rng, cfg, spawns, terrainFor(seed, cfg)) : makeObjects(rng, cfg, spawns);
 
   const sorted = (Array.isArray(players) ? players : []).slice().sort(cmpId);
   const teamOf = assignTeams(sorted, nTeams, cfg.teamSize);
@@ -872,7 +900,10 @@ function getIndex(state) {
     const sp = (cfg.objects && cfg.objects[obs[i].kind]) || {};
     flat[i] = sp.flat ? 1 : 0; inv[i] = sp.inv ? 1 : 0; pad[i] = sp.pad ? 1 : 0;
   }
-  ix = { cfg, N, grid, objBuckets, playerCos, projCos, plBuckets, plCellCos, nb, touched: [], minObjR, flat, inv, pad };
+  // 6 Dec terrain: ground under every object (its foot; o.h is the height above that)
+  const ter = terrainOf(state), objG = new Float64Array(n);
+  if (ter) for (let i = 0; i < n; i++) objG[i] = ter.ground(obs[i].p[0], obs[i].p[1], obs[i].p[2]);
+  ix = { cfg, N, grid, objBuckets, playerCos, projCos, plBuckets, plCellCos, nb, touched: [], minObjR, flat, inv, pad, objG, ter };
   idxCache.set(state.obstacles, ix);
   return ix;
 }
@@ -1021,6 +1052,11 @@ function applyHit(state, target, pr, dmg) {
   const PU = cfg.pickups, BC = cfg.beacon;
   if (target.shieldT > 0 && PU) dmg *= PU.shieldMult;                                   // v7 shield power-up
   if (BC && state.beacon && state.beacon.owner >= 0 && state.beacon.owner === pr.team) dmg *= 1 + BC.damageBonus; // v7 beacon
+  const UD = cfg.balance && cfg.balance.underdog;   // c2: small races hit harder (snowball brake; off when missing)
+  if (UD && UD.perPlayer > 0) {
+    const n = state.teamCounts[pr.team] || 0, below = (UD.size || cfg.balance.idealTeamSize || 4) - n;
+    if (below > 0) dmg *= 1 + Math.min(UD.max || 0.25, below * UD.perPlayer);
+  }
   let hp = target.hp - dmg * earlyDamageMult(state.time, cfg);
   if (target.noInfectT > 0 && hp < 1) hp = Math.min(target.hp, 1);
   target.hp = Math.max(0, hp);
@@ -1066,19 +1102,19 @@ function splash(state, pr, wp, skipId, skipObj) {
     if (pl.state !== 'alive' || pl.id === pr.owner || pl.id === skipId || pl.team === pr.team) continue;
     const g = geoDist(pr.p, pl.p, R);
     if (g > sr + cfg.player.radius) continue;
-    const feet = jumpHeight(pl, cfg);
+    const feet = feetOf(state, pl, cfg);
     const dz = pr.h < feet ? feet - pr.h : pr.h > feet + cfg.player.height ? pr.h - feet - cfg.player.height : 0;
     const gx = Math.max(0, g - cfg.player.radius);
     const d = Math.sqrt(gx * gx + dz * dz);
     if (d < sr) applyHit(state, pl, pr, wp.splashDamage * (1 - d / sr));
   }
-  const obs = state.obstacles;
+  const obs = state.obstacles, objG = getIndex(state).objG;
   for (let i = 0; i < obs.length; i++) {
     const o = obs[i];
     if (!(o.hp > 0) || o === skipObj || objSpec(o, cfg).inv) continue;
     const g = geoDist(pr.p, o.p, R) - o.r;
     if (g > sr) continue;
-    const gx = Math.max(0, g), dz = Math.max(0, pr.h - o.h);
+    const gx = Math.max(0, g), dz = Math.max(0, pr.h - objG[i] - o.h);
     const d = Math.sqrt(gx * gx + dz * dz);
     if (d < sr) hitObject(state, o, pr, wp.splashDamage * (1 - d / sr));
   }
@@ -1089,6 +1125,78 @@ function splash(state, pr, wp, skipId, skipObj) {
  * circle, vertical pr.vh; gravity is applied per tick in step()). Returns false when it died (ground,
  * object, player or cocoon). secs = 0 only checks the start point (used in the firing tick).
  */
+// ---------------------------------------------------------------- c1 lag compensation (7 Dec)
+// Every tick (after movement) the sim keeps where each player stood (unit p + feet height) in a small ring.
+// A human's shot carries lag = ticks the shooter's screen was behind (the server sets it from the client's view
+// tick, capped at weapon.lagComp.maxSecs). Its player hit test then uses positions lag ticks ago (lerped), so a
+// shot that hit on the shooter's screen also hits here. Bots and lag 0 use the normal path (hash unchanged).
+// State stays deterministic: the ring is derived from the state and kept non-enumerable (not hashed).
+function histOf(state, cfg) {
+  let h = state._hist;
+  const np = state.players.length;
+  const LC = cfg.weapon.lagComp;
+  const n = Math.max(2, Math.ceil(((LC && LC.maxSecs) || 0) * cfg.tickRate) + 2);
+  if (!h || h.np !== np || h.n !== n) {
+    h = { n, np, tick: new Int32Array(n).fill(-1), p: new Float64Array(n * np * 3), feet: new Float64Array(n * np), cache: new Map(), cacheTick: -1 };
+    Object.defineProperty(state, '_hist', { value: h, enumerable: false, writable: true, configurable: true });
+  }
+  return h;
+}
+function recordHistory(state, cfg) {
+  const LC = cfg.weapon.lagComp;
+  if (!LC || !(LC.maxSecs > 0)) return;
+  const h = histOf(state, cfg), np = h.np, slot = state.tick % h.n, players = state.players;
+  h.tick[slot] = state.tick;
+  for (let i = 0; i < np; i++) {
+    const pl = players[i], o = (slot * np + i) * 3;
+    h.p[o] = pl.p[0]; h.p[o + 1] = pl.p[1]; h.p[o + 2] = pl.p[2];
+    h.feet[slot * np + i] = feetOf(state, pl, cfg);
+  }
+}
+/** Positions (unit p, feet) of all players `lag` ticks ago (fractional, lerped), cached per tick and lag. */
+function rewound(state, lag, cfg) {
+  const h = histOf(state, cfg), np = h.np;
+  if (h.cacheTick !== state.tick) { h.cache.clear(); h.cacheTick = state.tick; }
+  let rv = h.cache.get(lag);
+  if (rv) return rv;
+  rv = { p: new Float64Array(np * 3), feet: new Float64Array(np) };
+  const tt = state.tick - lag, t0 = Math.floor(tt), f = tt - t0;
+  const slotOf = (t) => { const s = ((t % h.n) + h.n) % h.n; return h.tick[s] === t ? s : -1; };
+  let s0 = slotOf(t0), s1 = slotOf(t0 + 1);
+  if (s1 < 0) s1 = slotOf(state.tick);
+  if (s0 < 0) s0 = s1;
+  for (let i = 0; i < np; i++) {
+    if (s0 < 0) {   // no history yet: current positions
+      const pl = state.players[i];
+      rv.p[3 * i] = pl.p[0]; rv.p[3 * i + 1] = pl.p[1]; rv.p[3 * i + 2] = pl.p[2]; rv.feet[i] = feetOf(state, pl, cfg);
+      continue;
+    }
+    const a = (s0 * np + i) * 3, b = (s1 * np + i) * 3;
+    let x = h.p[a] + (h.p[b] - h.p[a]) * f, y = h.p[a + 1] + (h.p[b + 1] - h.p[a + 1]) * f, z = h.p[a + 2] + (h.p[b + 2] - h.p[a + 2]) * f;
+    const l = Math.hypot(x, y, z) || 1;
+    rv.p[3 * i] = x / l; rv.p[3 * i + 1] = y / l; rv.p[3 * i + 2] = z / l;
+    rv.feet[i] = h.feet[s0 * np + i] + (h.feet[s1 * np + i] - h.feet[s0 * np + i]) * f;
+  }
+  h.cache.set(lag, rv);
+  return rv;
+}
+/** Lag (ticks) a shot of pl carries: from this tick's cmd (or the last one, for burst follow-ups), capped. */
+function lagOf(state, i, c, cfg) {
+  const LC = cfg.weapon.lagComp;
+  if (!LC || !(LC.maxSecs > 0)) return 0;
+  const h = histOf(state, cfg);
+  if (!h.lag) h.lag = new Float64Array(h.np);
+  if (c && c.lag !== undefined) h.lag[i] = c.lag;
+  return Math.min(h.lag[i], LC.maxSecs * cfg.tickRate);
+}
+/** c1: a human turned aim assist off (cmd.assist === false): his shots fly straight (remembered for bursts). */
+function noAssistOf(state, i, c) {
+  if (!c && !state._na) return false;
+  if (!state._na) Object.defineProperty(state, '_na', { value: new Uint8Array(state.players.length), enumerable: false, writable: true });
+  if (c && c.assist !== undefined) state._na[i] = c.assist === false ? 1 : 0;
+  return state._na[i] === 1;
+}
+
 function advanceProjectile(state, pr, secs, k) {
   const cfg = cfgOf(state);
   const R = cfg.planet.radius;
@@ -1105,17 +1213,39 @@ function advanceProjectile(state, pr, secs, k) {
   for (let s = 0; s < n; s++) {
     if (dh !== 0) moveAlongTo(pr.p, pr.dir, dh, R, pr.p, pr.dir);
     pr.h += dv;
-    if (pr.h < 0) { pr.h = 0; splash(state, pr, wp, null, null); return false; } // into the ground
+    const floor = ix.ter ? ix.ter.solid(pr.p[0], pr.p[1], pr.p[2]) : 0;   // 6 Dec: hills, water and lava stop shots
+    if (pr.h < floor) { pr.h = floor; splash(state, pr, wp, null, null); return false; } // into the ground
     const cell = cubeCell(pr.p, ix.N);
     const ol = ix.objBuckets[cell];
     for (let m = 0; m < ol.length; m++) {
       const i = ol[m];
       const o = obs[i];
-      if (o.hp > 0 && !ix.flat[i] && pr.h < o.h && dot(pr.p, o.p) > ix.projCos[i]) {
+      if (o.hp > 0 && !ix.flat[i] && pr.h < ix.objG[i] + o.h && dot(pr.p, o.p) > ix.projCos[i]) {
         hitObject(state, o, pr, wp.damage);
         splash(state, pr, wp, null, o);
         return false;
       }
+    }
+    if (pr.lag > 0) {   // c1 lag compensation: enemies where the shooter saw them, cocoons where they are now
+      const rv = rewound(state, pr.lag, cfg);
+      for (let m = 0; m < players.length; m++) {
+        const pl = players[m];
+        if (pl.id === pr.owner) continue;
+        if (pl.state === 'alive') {
+          if (pl.team !== pr.team && pr.p[0] * rv.p[3 * m] + pr.p[1] * rv.p[3 * m + 1] + pr.p[2] * rv.p[3 * m + 2] > cosPl) {
+            const feet = rv.feet[m];
+            if (pr.h >= feet - hb && pr.h <= feet + cfg.player.height + hb) {
+              applyHit(state, pl, pr, wp.damage);
+              splash(state, pr, wp, pl.id, null);
+              return false;
+            }
+          }
+        } else if (pl.team === pr.team && dot(pr.p, pl.p) > k.cosCocoon && pr.h < groundOf(state, pl.p) + k.cocoonH) {
+          cocoonHit(state, pl, pr);
+          return false;
+        }
+      }
+      continue;
     }
     const pl2 = ix.plBuckets[cell];
     for (let m = 0; m < pl2.length; m++) {
@@ -1123,14 +1253,14 @@ function advanceProjectile(state, pr, secs, k) {
       if (pl.id === pr.owner) continue;
       if (pl.state === 'alive') {
         if (pl.team !== pr.team && dot(pr.p, pl.p) > cosPl) {
-          const feet = jumpHeight(pl, cfg);
+          const feet = feetOf(state, pl, cfg);
           if (pr.h >= feet - hb && pr.h <= feet + cfg.player.height + hb) {
             applyHit(state, pl, pr, wp.damage);
             splash(state, pr, wp, pl.id, null);
             return false;
           }
         }
-      } else if (pl.team === pr.team && pr.h < k.cocoonH && dot(pr.p, pl.p) > k.cosCocoon) {
+      } else if (pl.team === pr.team && dot(pr.p, pl.p) > k.cosCocoon && pr.h < groundOf(state, pl.p) + k.cocoonH) {
         cocoonHit(state, pl, pr);
         return false;
       }
@@ -1181,7 +1311,7 @@ function magnetize(state, pr, wp, dt, cfg) {
   // vertical nudge only for flat weapons, grounded targets and small height errors (jumping over a shot and
   // aiming over a target on purpose keep working)
   if (wp.gravity <= M.maxGravity && jumpHeight(best, cfg) < 0.15) {
-    const feet = jumpHeight(best, cfg), th = feet + cfg.player.height * 0.5;
+    const feet = feetOf(state, best, cfg), th = feet + cfg.player.height * 0.5;
     const sp = Math.hypot(pr.hs, pr.vh);
     let e = Math.atan2(pr.vh, pr.hs);
     const et = Math.atan2(th - pr.h, bestD);
@@ -1203,7 +1333,7 @@ const _mv = [0, 0, 0], _mp = [0, 0, 0], _md = [0, 0, 0], _tp = [0, 0, 0], _td = 
  * eye + aimDist*sin(pitch). The projectile flies the great circle muzzle -> aim point with elevation
  * atan2(th - h, arc(muzzle, aim point)).
  */
-export function muzzleAim(pl, cfg = CONFIG, out = {}) {
+export function muzzleAim(pl, cfg = CONFIG, out = {}, ground = 0) {
   const R = cfg.planet.radius;
   const P = cfg.player;
   const up = pl.p, f = pl.face;
@@ -1217,7 +1347,7 @@ export function muzzleAim(pl, cfg = CONFIG, out = {}) {
     _md[0] = _mv[0] / ml; _md[1] = _mv[1] / ml; _md[2] = _mv[2] / ml;
     moveAlongTo(up, _md, ml, R, mp, _sd);
   } else { mp[0] = up[0]; mp[1] = up[1]; mp[2] = up[2]; }
-  const jh = jumpHeight(pl, cfg);
+  const jh = jumpHeight(pl, cfg) + ground;   // 6 Dec: heights are absolute (ground under the player + jump)
   const hm = P.muzzleHeight + jh;
   const he = (P.eyeHeight != null ? P.eyeHeight : P.muzzleHeight) + jh;
   const pitch = clampPitch(pl.pitch || 0, cfg);
@@ -1239,9 +1369,9 @@ export function muzzleAim(pl, cfg = CONFIG, out = {}) {
 
 const _aim = {};
 /** Fire one shot (weapon wp.pellets projectiles) for pl; spread from the sim RNG. */
-function fireShot(state, pl, wp, k) {
+function fireShot(state, pl, wp, k, lag = 0, noMag = false) {
   const cfg = cfgOf(state);
-  const a = muzzleAim(pl, cfg, _aim);
+  const a = muzzleAim(pl, cfg, _aim, groundOf(state, pl.p));
   const speed = wp.projectileSpeed;
   const spread = Math.min(pl.spread, wp.spreadMax > 0 ? wp.spreadMax : Infinity);
   const projs = state.projectiles;
@@ -1264,15 +1394,36 @@ function fireShot(state, pl, wp, k) {
       id: state.nextProjId++, owner: pl.id, team: pl.team,
       p: [up[0], up[1], up[2]], dir, h: a.h, vh: speed * Math.sin(e), hs: speed * Math.cos(e), t: 0,
     };
+    if (lag > 0) pr.lag = lag;   // c1: hit-test players where the shooter saw them
+    if (noMag) pr.noMag = true;  // c1: aim assist off for this shooter
     emit(state, { type: 'shot', id: pr.id, owner: pl.id });
     if (speed > 0 && advanceProjectile(state, pr, 0, k)) projs.push(pr);
   }
   if (wp.spreadPerShot > 0) pl.spread = Math.min(wp.spreadMax > 0 ? wp.spreadMax : Infinity, pl.spread + wp.spreadPerShot);
 }
 
+/** 7 Dec ranks ("plek van je startras"): time each race first dropped to 0 players (non-enumerable: not hashed). */
+function outTimes(state) {
+  if (!state._raceOut) Object.defineProperty(state, '_raceOut', { value: new Array(state.teamCounts.length).fill(null), enumerable: false, writable: true });
+  return state._raceOut;
+}
+/**
+ * Place (1 = best) of every race at the end of a match: the winners share place 1; races still alive come next
+ * (more players first); races that died out are ranked by how long they lasted. Ties share the better place.
+ */
+export function racePlaces(state) {
+  const tc = state.teamCounts, out = outTimes(state), ws = state.winners || (state.winner != null ? [state.winner] : []);
+  const key = (t) => (ws.includes(t) ? [2, 0] : out[t] == null ? [1, tc[t]] : [0, out[t]]);
+  const cmp = (a, b) => { const x = key(a), y = key(b); return x[0] !== y[0] ? y[0] - x[0] : y[1] - x[1]; };
+  const order = tc.map((_, t) => t).sort(cmp), place = new Array(tc.length).fill(tc.length);
+  for (let i = 0; i < order.length; i++) place[order[i]] = i > 0 && cmp(order[i - 1], order[i]) === 0 ? place[order[i - 1]] : i + 1;
+  return place;
+}
+
 function checkWin(state) {
   const cfg = cfgOf(state);
   const tc = state.teamCounts;
+  if (state.phase === 'play') { const out = outTimes(state); for (let t = 0; t < tc.length; t++) if (tc[t] === 0 && out[t] == null) out[t] = state.time; }
   if (state.time >= cfg.balance.minMatchTime - 1e-9) {
     let alive = 0, last = -1;
     for (let t = 0; t < tc.length; t++) if (tc[t] > 0) { alive++; last = t; }
@@ -1380,18 +1531,25 @@ export function step(state, cmds) {
       pl.dashT = cfg.dash.duration;
       pl.dashCd = cfg.dash.cooldown;
     }
+    const ter = terrainOf(state), tsp = ter && !(pl.jumpT > 0) ? ter.speed(pl.p[0], pl.p[1], pl.p[2]) : 1;   // 6 Dec: water / lava / ice
     if (pl.dashT > 0) {
       const t = Math.min(dt, pl.dashT);
       if (!tangent(pl.p, pl.dashDir, pl.dashDir)) anyTangent(pl.p, pl.dashDir);
-      movePlayer(state, pl, pl.dashDir, cfg.dash.speed * t);
+      movePlayer(state, pl, pl.dashDir, cfg.dash.speed * t * tsp);
       pl.dashT = Math.max(0, pl.dashT - dt);
     } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
       // v7: a pad launch carries you along your move direction (or facing) at pads.speedMult
       const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
       const speed = cfg.player.moveSpeed * speedMult(state.teamCounts[pl.team], cfg) * (padJ ? cfg.pads.speedMult : 1);
       const dir = moveLen > 0 ? _dir : pl.face;
-      movePlayer(state, pl, dir, speed * (moveLen > 0 ? moveLen : 1) * dt);
+      movePlayer(state, pl, dir, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
     }
+    // 6 Dec: lava burns (never below 1 HP)
+    if (ter && !(pl.jumpT > 0) && pl.invulnT <= 0 && pl.hp > 1 && ter.surface(pl.p[0], pl.p[1], pl.p[2]) === SURF.LAVA) {
+      pl.hp = Math.max(1, pl.hp - (cfg.terrain.lavaDps || 0) * dt);
+      if (!(pl.burnT > 0)) { emit(state, { type: 'burn', id: pl.id, hp: pl.hp }); pl.burnT = 0.5; }
+    }
+    if (pl.burnT > 0) pl.burnT -= dt;
     // v7: standing on a jump pad -> launch (next tick flies)
     if (cfg.pads && pl.jumpT <= 0 && padUnder(state, pl.p)) {
       pl.jumpT = dt; pl.jumpK = 1; pl.jumpCd = cfg.jump ? cfg.jump.cooldown : 0;
@@ -1405,6 +1563,7 @@ export function step(state, cmds) {
   }
 
   updatePickupsAndBeacon(state, dt);
+  recordHistory(state, cfg);
 
   // 2) existing projectiles fly
   const ix = getIndex(state);
@@ -1424,7 +1583,7 @@ export function step(state, cmds) {
     const wp = weaponFor(pr.team, cfg);
     const life = wp.lifetime;
     pr.vh -= wp.gravity * dt; // v4 gravity, applied before moving
-    if (cfg.weapon.magnet) magnetize(state, pr, wp, dt, cfg);
+    if (cfg.weapon.magnet && !pr.noMag) magnetize(state, pr, wp, dt, cfg);
     const remaining = Math.min(dt, life - pr.t);
     let alive = remaining > 1e-9 && advanceProjectile(state, pr, remaining, k);
     pr.t += dt;
@@ -1444,7 +1603,7 @@ export function step(state, cmds) {
     if (pl.burstLeft > 0) {
       pl.burstT -= dt;
       while (pl.burstLeft > 0 && pl.burstT <= 1e-9 && pl.state === 'alive') {
-        if (canShoot) fireShot(state, pl, wp, k);
+        if (canShoot) fireShot(state, pl, wp, k, lagOf(state, i, c, cfg), noAssistOf(state, i, c));
         pl.burstLeft--; pl.burstT += wp.burstGap;
       }
       continue;
@@ -1452,10 +1611,11 @@ export function step(state, cmds) {
     if (!c || c.fire !== true || pl.fireCd > 0 || !canShoot) continue;
     const cdMul = pl.rapidT > 0 && cfg.pickups ? cfg.pickups.rapidMult : 1;   // v7 rapid power-up
     pl.fireCd = Math.max(wp.fireCooldown * cdMul, (wp.burst - 1) * wp.burstGap + dt);
-    fireShot(state, pl, wp, k);
+    const lag = lagOf(state, i, c, cfg), na = noAssistOf(state, i, c);
+    fireShot(state, pl, wp, k, lag, na);
     pl.burstLeft = wp.burst - 1; pl.burstT = wp.burstGap;
     while (pl.burstLeft > 0 && pl.burstT <= 1e-9 && pl.state === 'alive') {
-      fireShot(state, pl, wp, k);
+      fireShot(state, pl, wp, k, lag, na);
       pl.burstLeft--; pl.burstT += wp.burstGap;
     }
   }

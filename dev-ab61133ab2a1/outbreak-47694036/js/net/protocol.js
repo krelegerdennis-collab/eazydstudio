@@ -58,7 +58,8 @@ const EV_RESCUED_AUTO = 12; // rescued {by:null, auto:true}
 const EV_JSON = 255;        // any other / future event: u16 length + UTF-8 JSON (never lost)
 const _te = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 const _td = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
-const IN_BYTES = 22;
+const IN_BYTES = 26;      // c1 (7 Dec): +u32 view tick x4 at 22 (lag compensation); 22-byte frames still decode
+const IN_BYTES_OLD = 22;
 const WIN_REASON = ['oneColour', 'time'];
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
@@ -100,7 +101,7 @@ export function decodeText(str, maxBytes = CONFIG.net.maxMessageBytes) {
 const _inBuf = new ArrayBuffer(IN_BYTES);
 const _inView = new DataView(_inBuf);
 
-/** Encode a cmd {seq, move?, aim?, pitch?, aimDist?, fire?, dash?, jump?} into a fresh 22-byte Uint8Array. */
+/** Encode a cmd {seq, move?, aim?, pitch?, aimDist?, fire?, dash?, jump?, vt?} into a fresh 26-byte Uint8Array. */
 export function encodeInput(cmd) {
   const v = _inView;
   v.setUint8(0, T_INPUT);
@@ -125,12 +126,17 @@ export function encodeInput(cmd) {
   if (cmd.fire) flags |= 4;
   if (cmd.dash) flags |= 8;
   if (cmd.jump) flags |= 16;
+  if (cmd.assist === false) flags |= 128;   // c1: aim assist off
   const pit = Number.isFinite(cmd.pitch) ? cmd.pitch : 0;
   v.setInt16(17, Math.max(-32767, Math.min(32767, Math.round(pit * 10000))), true);
   if (Number.isFinite(cmd.aimDist)) {
     flags |= 32;
     v.setUint16(20, Math.round(Math.max(1, Math.min(90, cmd.aimDist)) * 100), true);
   } else v.setUint16(20, 0, true);
+  if (Number.isFinite(cmd.vt) && cmd.vt > 0) {
+    flags |= 64;
+    v.setUint32(22, Math.min(0xffffffff, Math.round(cmd.vt * 4)), true);
+  } else v.setUint32(22, 0, true);
   v.setUint8(19, flags);
   return new Uint8Array(_inBuf.slice(0));
 }
@@ -138,13 +144,15 @@ export function encodeInput(cmd) {
 /** Decode an input frame into a cmd (or null when malformed). Run sim.validateCmd on it as well. */
 export function decodeInput(bytes) {
   const b = toU8(bytes);
-  if (!b || b.length !== IN_BYTES || b[0] !== T_INPUT) return null;
+  if (!b || (b.length !== IN_BYTES && b.length !== IN_BYTES_OLD) || b[0] !== T_INPUT) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const flags = v.getUint8(19);
   const cmd = { seq: v.getUint32(1, true), pitch: v.getInt16(17, true) / 10000, fire: !!(flags & 4), dash: !!(flags & 8), jump: !!(flags & 16) };
   if (flags & 1) cmd.move = [v.getInt16(5, true) / 32767, v.getInt16(7, true) / 32767, v.getInt16(9, true) / 32767];
   if (flags & 2) cmd.aim = [v.getInt16(11, true) / 32767, v.getInt16(13, true) / 32767, v.getInt16(15, true) / 32767];
   if (flags & 32) cmd.aimDist = v.getUint16(20, true) / 100;
+  if (flags & 128) cmd.assist = false;
+  if ((flags & 64) && b.length >= IN_BYTES) cmd.vt = v.getUint32(22, true) / 4;   // tick the client showed the others at
   return cmd;
 }
 
@@ -420,11 +428,13 @@ export class SnapDecoder {
         const hNow = pr.h0 + dt * dtS * pr.vh - g * dtS * dtS * dt * (dt + 1) / 2;
         const vhNow = pr.vh - g * dtS * dt;
         // The server's 'gone' list is authoritative; these are only safety nets (h is quantised, so a
-        // projectile skimming the ground may compute slightly below 0 while the sim still has it).
-        if (pr.age0 + dt >= lifeTicks + 2 || hNow < -0.05) { this.proj.delete(pr.id); continue; }
+        // projectile skimming the ground may compute slightly below the floor while the sim still has it).
+        // 6 Dec terrain: the lowest floor is the liquid level (river beds are under water / lava / ice).
+        const floor = cfg.terrain && cfg.terrain.enabled !== false ? Math.min(0, cfg.terrain.level) : 0;
+        if (pr.age0 + dt >= lifeTicks + 2 || hNow < floor - 0.05) { this.proj.delete(pr.id); continue; }
         if (dt > 0 && this.moveAlongTo) this.moveAlongTo(pr.p0, pr.d0, pr.hs * dtS * dt, R, tp, td);
         else { tp[0] = pr.p0[0]; tp[1] = pr.p0[1]; tp[2] = pr.p0[2]; td[0] = pr.d0[0]; td[1] = pr.d0[1]; td[2] = pr.d0[2]; }
-        projectiles.push([pr.id, pr.team, r4(tp[0]), r4(tp[1]), r4(tp[2]), r4(td[0]), r4(td[1]), r4(td[2]), r4(Math.max(0, hNow)), r4(vhNow), r4(pr.hs)]);
+        projectiles.push([pr.id, pr.team, r4(tp[0]), r4(tp[1]), r4(tp[2]), r4(td[0]), r4(td[1]), r4(td[2]), r4(Math.max(floor, hNow)), r4(vhNow), r4(pr.hs)]);
       }
       return { tick, playTick, time: r4(playTick / cfg.tickRate), phase, winner, teamCounts, countdownT, lastSeq, own, full, players, projectiles, obj, events };
     } catch {

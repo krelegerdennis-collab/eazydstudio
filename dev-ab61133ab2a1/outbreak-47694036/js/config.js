@@ -35,12 +35,12 @@ const BLASTER = {
 export const CONFIG = deepFreeze({
   // ---- Timing ----
   tickRate: 30,            // sim ticks per second (server + client sim)
-  snapshotRate: 15,        // server snapshots per second to each client (0.3: 15 Hz = 5.6 KB/s per player, was 20)
+  snapshotRate: 20,        // server snapshots per second to each client. 8 Dec (Dennis: 'doe jouw advies'): 20 Hz for all (~7 KB/s per player), was 15
 
   // ---- Planet ----
   planet: {
     radius: 64,            // sphere radius (u). BESLISSING Dennis 5 dec (0.3): much bigger world (was 14)
-    obstacleCount: 395,    // nature cover objects (kinds per region below); v3: 395 (was 420) so the total stays ~450
+    obstacleCount: 365,    // nature cover objects (kinds per region below); v3: 395 (was 420); 6 Dec: 365, rivers take ~9% of the land
     buildingCount: 8,      // v3: neutral buildings in the wilderness (was 28 random); towns bring ~45 more (see town)
     obstacleRadiusMin: 0.8, // smallest obstacle footprint radius (u)
     obstacleRadiusMax: 1.6, // largest obstacle footprint radius (u)
@@ -50,6 +50,28 @@ export const CONFIG = deepFreeze({
     // wilderness mix over biomeFade, and is pure wilderness beyond (the borders between the regions).
     biomeRadius: 34,       // u from the region centre (pole-equator border is ~50 u away)
     biomeFade: 10,         // u
+  },
+
+  // ---- 6 Dec terrain (js/terrain.js; Dennis: "heuveltjes, rivieren"): hills, rivers, lakes per biome. Heights in u.
+  terrain: {
+    enabled: true,
+    res: 112,              // grid cells per cube face (bake ~0.1 s per seed)
+    blend: 0.3,            // rad: soft change of hill style between regions
+    hillScale: 17,         // u: size of the hills
+    riverScale: 46,        // u: size of the river network
+    riverWidth: 0.042,     // noise units: half width of a river core
+    bank: 2.8,             // banks (flattened ground) = riverWidth x bank
+    level: -0.3,           // liquid surface
+    bed: -0.85,            // river bottom (water is ~0.55 deep: knee high)
+    speed: { water: 0.65, lava: 0.75, ice: 1.2 },  // movement multiplier in water, in lava, on ice
+    lavaDps: 10,           // HP/s while standing in lava (never below 1 HP: it burns, it does not KO)
+    biomes: {
+      moss:   { amp: 3.0, river: 1 },
+      ice:    { amp: 1.8, river: 1, wide: 1.9 },     // wide frozen lakes
+      lava:   { amp: 2.6, river: 0.9, rough: 1 },
+      desert: { amp: 2.2, river: 0, dune: 0.75 },
+      meadow: { amp: 0.7, river: 0.7 },
+    },
   },
 
   // ---- v3 towns (BESLISSING Dennis 5 dec: one town per race, each team starts on its own plaza) ----
@@ -96,6 +118,7 @@ export const CONFIG = deepFreeze({
     pu_shield:      { weight: 0, r: [0.7, 0.7], h: [0.9, 0.9], hp: 1, inv: true, flat: true, pickup: 'shield' },
     pu_rapid:       { weight: 0, r: [0.7, 0.7], h: [0.9, 0.9], hp: 1, inv: true, flat: true, pickup: 'rapid' },
     pu_heal:        { weight: 0, r: [0.7, 0.7], h: [0.9, 0.9], hp: 1, inv: true, flat: true, pickup: 'heal' },
+    pu_ufo:         { weight: 0, r: [0.9, 0.9], h: [1.1, 1.1], hp: 1, inv: true, flat: true, pickup: 'ufo' },   // 6 Dec: mid-match UFO supply crate (once)
     beacon:         { weight: 0, r: [1.3, 1.3], h: [6.5, 6.5], hp: 65000, inv: true, beacon: true }, // capturable tower; hp = state code
   },
   baseKinds: ['base_mossling', 'base_frostkin', 'base_emberfolk', 'base_drifters', 'base_tinies'], // base kind per team index
@@ -104,7 +127,8 @@ export const CONFIG = deepFreeze({
   base: { enabled: true, walls: 4, wallDist: 5.2, spawnRing: 3.3 }, // base on the plaza centre + low walls; spawn ring u
   cover: { count: 14 },                                   // indestructible bulwarks in the wilderness
   pads: { perTown: 1, townDist: 7.6, wild: 6, duration: 1.3, peakHeight: 5.0, speedMult: 2.3 },
-  pickups: { spots: 6, respawn: 25, shieldT: 8, shieldMult: 0.5, rapidT: 8, rapidMult: 0.7, heal: 50 },
+  pickups: { spots: 6, respawn: 25, shieldT: 8, shieldMult: 0.5, rapidT: 8, rapidMult: 0.7, heal: 50,
+    ufoAt: 0.5, ufoT: 12 },   // 6 Dec: a UFO drops one crate at ufoAt x match length: full heal + shield + rapid for ufoT s
   beacon: { enabled: true, radius: 6, captureTime: 10, decay: 0.5, damageBonus: 0.1, clear: 9 },
   buildingKinds: ['house', 'tower', 'farm', 'rival_building'],
   natureKinds: ['tree', 'rock', 'ice_crystal', 'mushroom', 'desert_plant', 'lava_rock'],
@@ -159,7 +183,7 @@ export const CONFIG = deepFreeze({
     lastStandSize: 2,      // a conversion that leaves a team with 1..N members triggers 'last stand' (0 = off)
     lastStandInvuln: 6,    // s invulnerable + full hp for that team's alive members
     lastStandUntil: 0,     // last stand only before this play time (s); 0 = whole match
-    graceTime: 0,          // s of play in which a KO never converts (auto-rescue in own team); 0 = off (tested, not chosen)
+    graceTime: 30,         // s of play in which a KO never converts (auto-rescue in own team); 0 = off. 8 Dec Dennis akkoord: 30 (team wiped <= 60 s 65% -> 29%)
     // v5: a cocoon is rescued by this much teammate weapon damage (0 = old rule: infection.cocoonHitsToRescue
     // hits). 25 = about one trigger pull of every race weapon (Frost 1 hit, Spore 2, Ember 1 burst, Dune ~1
     // volley, Petal 6 hits). Without it the Frost team could hardly rescue (3 hits x 1.2 s) and won 3.5%.
@@ -183,6 +207,9 @@ export const CONFIG = deepFreeze({
     magnet: { cone: 0.12, range: 32, turn: 0.9, maxGravity: 2 }, // rad half-angle, u, rad/s; vertical only if gravity <= maxGravity
     muzzleOffset: 0.7,     // v2 only (unused since v4: projectiles start at the muzzle, see player.muzzle*)
     defaultAimDist: 30,    // v4: convergence distance (u) when a cmd has no aimDist
+    // c1 (7 Dec, "raak op je scherm = raak op de server"): a human's shot is hit-tested against where the other
+    // players were on HIS screen (server rewinds them by cmd.lag ticks: interp delay + ping), capped here.
+    lagComp: { maxSecs: 0.35 },   // = 0.12 s interp + up to ~230 ms ping; more lag only gets partial help
   },
 
   // ---- v4 weapons per race (index = team; the sim uses weapons[pl.team]) ----
@@ -191,21 +218,26 @@ export const CONFIG = deepFreeze({
   // Spore 2.67 s, Frost 2.73, Ember 3.05, Dune 2.69, Petal 3.08 (all within +-8.4% of the mean).
   // Bot sim 1000 mixed: wins per race 17.2 / 18.5 / 23.2 / 18.4 / 22.7 %.
   // Effective fire interval = ceil(fireCooldown * tickRate) ticks.
+  // c2 (7 Dec, tools/bot.js 2000 mixed matches): Spore 24/16 -> 22/11, Frost 45 -> 44, Ember 9.7 -> 11.3 and range
+  // 16.5 -> 20 u, Dune 3.8 -> 4.2 and 15 -> 17 u, Petal 5.0 -> 5.2. Wins per race 27.5/21.9/15.0/17.3/18.3% ->
+  // ~22/17/19/24/19%; average place of the start race 2.46..3.41 -> 2.63..3.27.
   weapons: [
     // Thallans: spore lobber. Slow, clear arc (gravity 9: lobs over low cover), splash. Range ~24 u (lob).
-    { ...BLASTER, name: 'Spore Lobber', damage: 24, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
-      spreadBase: 0.01, spreadMove: 0.015, spreadPerShot: 0.004, spreadMax: 0.04, splashRadius: 2.5, splashDamage: 16, recoilPitch: 0.03 },
+    // 8 Dec tune (Dennis: go): Spore 22->21, Frost 44->46, Dune 4.2->4.1; 1000 bots: win per race 21.5/15.5/19.8/22.4/20.8 (was 19.7/14.6/17.0/29.7/19.0)
+    { ...BLASTER, name: 'Spore Lobber', damage: 21, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
+      spreadBase: 0.01, spreadMove: 0.015, spreadPerShot: 0.004, spreadMax: 0.04, splashRadius: 2.5, splashDamage: 11, recoilPitch: 0.03 },
     // Glacians: frost rifle. Precise (no base spread), slow fire, 3 hits KO, fast bolt. Range ~31.5 u.
-    { ...BLASTER, name: 'Frost Rifle', damage: 45, hitBonus: 0.4, fireCooldown: 1.2, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
+    { ...BLASTER, name: 'Frost Rifle', damage: 46, hitBonus: 0.4, fireCooldown: 1.2, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
       spreadBase: 0, spreadMove: 0.02, spreadAir: 0.03, spreadPerShot: 0.02, spreadMax: 0.05, spreadRecover: 0.12, recoilPitch: 0.06 },
     // Pyrrhi: ember burst. 3 shots per trigger (0.07 s apart), short life. Range ~16.5 u.
-    { ...BLASTER, name: 'Ember Burst', damage: 9.7, fireCooldown: 0.9, hitBonus: 0, magnetScale: 0.3, burst: 3, burstGap: 0.07, projectileSpeed: 50, lifetime: 0.33,
+    { ...BLASTER, name: 'Ember Burst', damage: 11.3, fireCooldown: 0.9, hitBonus: 0, magnetScale: 0.3, burst: 3, burstGap: 0.07, projectileSpeed: 50, lifetime: 0.4,
       spreadBase: 0.01, spreadPerShot: 0.008, recoilPitch: 0.025 },
-    // Driftani: dune scatter. 6 pellets with spread, short range (~15 u), strong up close (4 volleys KO).
-    { ...BLASTER, name: 'Dune Scatter', damage: 3.8, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.31, hitBonus: 0, magnetScale: 0.2,
+    // Driftani: dune scatter. 6 pellets with spread, short range (~17 u), strong up close (5 volleys KO since 8 Dec: 4.1 x 6 x 4 = 98.4;
+    // at 4.17+ (4 volleys KO) bots gave Driftani 26-27% wins).
+    { ...BLASTER, name: 'Dune Scatter', damage: 4.1, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
       spreadBase: 0.065, spreadMove: 0.02, spreadPerShot: 0, spreadMax: 0.12, recoilPitch: 0.07 },
     // Tinies: petal buzzer. Very fast fire (every 4 ticks), low damage (21 hits), light spread. Range 24 u.
-    { ...BLASTER, name: 'Petal Buzzer', damage: 5.0, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
+    { ...BLASTER, name: 'Petal Buzzer', damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
       spreadBase: 0.012, spreadMove: 0.015, spreadPerShot: 0.003, spreadMax: 0.04, spreadRecover: 0.1, recoilPitch: 0.01 },
   ],
 
@@ -250,6 +282,7 @@ export const CONFIG = deepFreeze({
   teamNames: ['Thallans', 'Glacians', 'Pyrrhi', 'Driftani', 'Tinies'], // race names (BESLISSING Dennis 5 dec)
   teamModels: ['folk_mossling', 'folk_frostkin', 'folk_emberfolk', 'folk_drifters', 'folk_tinies'], // models/<id>.glb from the art dashboard (placeholder shape if missing)
   weaponModels: ['weapon_spore', 'weapon_frost', 'weapon_ember', 'weapon_dune', 'weapon_petal'], // held gun per race (TRELLIS); code gun if missing
+  fxModels: ['ship', 'rival_ship', 'moon', 'gift'], // 6 Dec look upgrade: UFOs, moon, UFO crate (js/render/atmos.js, world.js alias)
   weaponFlip: [false, false, false, false, false], // per race: true if the auto-detected muzzle end is wrong
   // held gun per race (client look only, the sim muzzle does not move). scale: x the base size; x/y/z: u offset from the
   // hand (rigged: end of the right arm bone; else the sim muzzle point), +x = left, +y = up, +z = forward;
@@ -302,6 +335,6 @@ export const CONFIG = deepFreeze({
     maxMoveSpeedTolerance: 1.15, // server accepts up to this x max speed before clamping
     maxInputsPerSecond: 60,     // message rate limit per client
     maxMessageBytes: 512,       // max incoming message size
-    interpDelay: 0.12,          // s render delay for interpolating other players (0.12 at 15 Hz)
+    interpDelay: 0.10,          // s render delay for interpolating other players: 2 snapshots at 20 Hz (was 0.12 at 15 Hz)
   },
 });

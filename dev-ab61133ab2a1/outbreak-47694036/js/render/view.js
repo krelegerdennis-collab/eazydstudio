@@ -18,12 +18,16 @@
 //   'splash' events add a small shock ring.
 import * as THREE from 'three';
 import { loadModels } from '../models.js';
-import { buildPlanet, buildStars, buildSky, SKY, GROUND } from './planet.js';
+import { buildPlanet, buildStars, SKY, GROUND, BIOMES } from './planet.js';
+import { createAtmos } from './atmos.js';
+import { createPost } from './post.js';
 import { createWorld, rayCylinder } from './world.js';
-import { regionCenters, regionOf, REGION_BLEND } from '../regions.js';
+import { regionCenters, regionOf, regionWeights, REGION_BLEND } from '../regions.js';
+import { terrainFor, ACTIVE, groundAt, SURF } from '../terrain.js';
 import { muzzleAim, weaponFor } from '../sim.js';
-import { createActorKit, PlayerVis, createProjectiles, PLAYER_HEIGHT, ACTOR, TRACER, projStyle } from './actors.js';
+import { createActorKit, PlayerVis, createProjectiles, PLAYER_HEIGHT, ACTOR, TRACER, projStyle, ENEMY_OUTLINE, RIM, setRim } from './actors.js';
 import { createFx } from './fx.js';
+import { createViewModel } from './viewmodel.js';
 import { createOverlay } from './overlay.js';
 import { get as getSetting } from './settings.js';
 
@@ -35,6 +39,20 @@ const J_ID = 0, J_TEAM = 1, J_PX = 2, J_DX = 5, J_H = 8, J_VH = 9, J_HS = 10;   
 export const FLAGS = { INFECTED: 1, INVULN: 2 };
 
 /** Shoulder camera tuning (all in u / rad / 1/s). */
+/** 8 Dec (Dennis: "3"): light + mood per region. Blended by the soft region weights where the camera is.
+ *  fog colour/near/far (u; the sky's horizon takes the fog colour), sky glow, hemisphere sky/ground light, sun colour/intensity,
+ *  figure rim light, heat shimmer (post). */
+export const AMBIENCE = {
+  on: true, speed: 1.5, shadow: 0.7,       // speed: 1/s blend when you walk into another region; shadow: 1 = fully dark
+  biomes: {
+    moss:   { fog: '#3a6a6e', glow: '#8affc4', near: 11, far: 54, sky: '#c4ecd8', ground: '#24402a', sun: '#f4ffe0', sunI: 2.1, rim: '#7dffb0', rimK: 0.45 },
+    ice:    { fog: '#aebfe8', glow: '#d4ecff', near: 5,  far: 40, sky: '#dcebff', ground: '#56689a', sun: '#eef6ff', sunI: 2.0, rim: '#bfe6ff', rimK: 0.6 },
+    lava:   { fog: '#7e2e2e', glow: '#ff5a2a', near: 9,  far: 50, sky: '#ffb890', ground: '#8a3010', sun: '#ffcf9e', sunI: 2.2, rim: '#ff9a5a', rimK: 0.55, heat: 1 },
+    desert: { fog: '#b08670', glow: '#ffb070', near: 10, far: 56, sky: '#ffe6c4', ground: '#5a4030', sun: '#ffe6b8', sunI: 2.3, rim: '#ffd08a', rimK: 0.45, heat: 0.25 },
+    meadow: { fog: '#5a5aa2', glow: '#ff9bd0', near: 14, far: 62, sky: '#d4ccff', ground: '#3a2a50', sun: '#fff0e8', sunI: 2.1, rim: '#c4a8ff', rimK: 0.5 },
+  },
+};
+
 export const CAM = {
   back: 4.5,          // distance behind the shoulder pivot
   up: 1.6,            // pivot height above the feet
@@ -91,19 +109,104 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   camera.add(fill, fill.target); scene.add(camera);
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.1);
   scene.add(sun, sun.target);
-  scene.add(buildSky(800));
+  // look upgrade (6 Dec, Dennis "Alles"): real sun shadows around the camera, sky + space + clouds + UFOs, bloom + grade
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  sun.shadow.mapSize.set(2048, 2048);
+  const SH = 26;   // u half-size of the shadow box around the pivot
+  Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 110 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  sun.castShadow = true;
+  sun.shadow.intensity = AMBIENCE.on ? AMBIENCE.shadow : 1;   // 8 Dec: softer (less black) shadows
   scene.add(buildStars(7));
+  const atmos = createAtmos(scene, { R, config });
+  const post = createPost(renderer);
+  const GRADE = { moss: [1.0, 1.04, 0.95], ice: [0.93, 1.0, 1.1], lava: [1.12, 0.96, 0.88], desert: [1.08, 1.02, 0.9], meadow: [1.04, 0.99, 1.04] };
+  // 8 Dec (Dennis: "3" = licht en sfeer per gebied): fog, sky/ground light, sun, rim light and heat follow the region
+  const hemi = scene.children.find((o) => o.isHemisphereLight);
+  const skyU = atmos.sky && atmos.sky.userData.U;
+  const AMB0 = { glow: skyU ? skyU.uGlow.value.clone() : new THREE.Color(), fog: SKY.horizon.clone(), near: SKY.fogNear, far: SKY.fogFar, sky: hemi.color.clone(), ground: hemi.groundColor.clone(),
+    sun: sun.color.clone(), sunI: sun.intensity, rim: new THREE.Color(...RIM.color), rimK: RIM.strength };
+  const AMBC = {};
+  for (const b of BIOMES) {
+    const A = AMBIENCE.biomes[b] || {};
+    AMBC[b] = { glow: new THREE.Color(A.glow || AMB0.glow), fog: new THREE.Color(A.fog || AMB0.fog), near: A.near ?? AMB0.near, far: A.far ?? AMB0.far, sky: new THREE.Color(A.sky || AMB0.sky),
+      ground: new THREE.Color(A.ground || AMB0.ground), sun: new THREE.Color(A.sun || AMB0.sun), sunI: A.sunI ?? AMB0.sunI,
+      rim: new THREE.Color(A.rim || AMB0.rim), rimK: A.rimK ?? AMB0.rimK, heat: A.heat || 0 };
+  }
+  const ambT = { glow: new THREE.Color(), fog: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), sun: new THREE.Color(), rim: new THREE.Color() };
+  const ambCur = { glow: AMB0.glow.clone(), fog: AMB0.fog.clone(), near: AMB0.near, far: AMB0.far, sky: AMB0.sky.clone(), ground: AMB0.ground.clone(), sun: AMB0.sun.clone(),
+    sunI: AMB0.sunI, rim: AMB0.rim.clone(), rimK: AMB0.rimK, heat: 0 };
+  let ambOn = AMBIENCE.on, ambSnap = true;
+  function ambience(dt, nowS) {
+    let near = 0, far = 0, sunI = 0, rimK = 0, heat = 0, wsum = 0;
+    for (const k of ['glow', 'fog', 'sky', 'ground', 'sun', 'rim']) ambT[k].setRGB(0, 0, 0);
+    if (ambOn) for (let i = 0; i < 5; i++) {
+      const w = biomeW[i]; if (!(w > 0)) continue;
+      const A = AMBC[BIOMES[i]]; wsum += w;
+      ambT.glow.r += A.glow.r * w; ambT.glow.g += A.glow.g * w; ambT.glow.b += A.glow.b * w;
+      ambT.fog.r += A.fog.r * w; ambT.fog.g += A.fog.g * w; ambT.fog.b += A.fog.b * w;
+      ambT.sky.r += A.sky.r * w; ambT.sky.g += A.sky.g * w; ambT.sky.b += A.sky.b * w;
+      ambT.ground.r += A.ground.r * w; ambT.ground.g += A.ground.g * w; ambT.ground.b += A.ground.b * w;
+      ambT.sun.r += A.sun.r * w; ambT.sun.g += A.sun.g * w; ambT.sun.b += A.sun.b * w;
+      ambT.rim.r += A.rim.r * w; ambT.rim.g += A.rim.g * w; ambT.rim.b += A.rim.b * w;
+      near += A.near * w; far += A.far * w; sunI += A.sunI * w; rimK += A.rimK * w; heat += A.heat * w;
+    }
+    if (wsum < 1e-3) {   // off, or no regions yet: the old look
+      for (const k of ['glow', 'fog', 'sky', 'ground', 'sun', 'rim']) ambT[k].copy(AMB0[k]);
+      near = AMB0.near; far = AMB0.far; sunI = AMB0.sunI; rimK = AMB0.rimK; heat = 0;
+    } else {
+      const iw = 1 / wsum;
+      for (const k of ['glow', 'fog', 'sky', 'ground', 'sun', 'rim']) ambT[k].multiplyScalar(iw);
+      near *= iw; far *= iw; sunI *= iw; rimK *= iw; heat *= iw;
+    }
+    const a = ambSnap ? 1 : 1 - Math.exp(-AMBIENCE.speed * dt); ambSnap = false;
+    for (const k of ['glow', 'fog', 'sky', 'ground', 'sun', 'rim']) ambCur[k].lerp(ambT[k], a);
+    ambCur.near += (near - ambCur.near) * a; ambCur.far += (far - ambCur.far) * a; ambCur.sunI += (sunI - ambCur.sunI) * a;
+    ambCur.rimK += (rimK - ambCur.rimK) * a; ambCur.heat += (heat - ambCur.heat) * a;
+    if (!fogOverride) { scene.fog.color.copy(ambCur.fog); scene.fog.near = ambCur.near; scene.fog.far = ambCur.far; }
+    if (skyU) { skyU.uHor.value.copy(ambCur.fog); skyU.uGlow.value.copy(ambCur.glow); }
+    hemi.color.copy(ambCur.sky); hemi.groundColor.copy(ambCur.ground);
+    sun.color.copy(ambCur.sun); sun.intensity = ambCur.sunI;
+    setRim(ambCur.rim, ambCur.rimK);
+    post.heat(ambCur.heat, nowS);
+  }
+  let fogOverride = false;
+  const regW = [0, 0, 0, 0, 0], biomeW = [0, 0, 0, 0, 0], sunDir = new THREE.Vector3(), gradeT = new THREE.Color(1, 1, 1);
+  /** Atmosphere + grade for this frame (pivotUp = where the camera is). */
+  function lookFrame(dt, nowS) {
+    sunDir.copy(sun.position).sub(sun.target.position).normalize();
+    biomeW.fill(0);
+    const rg = planet.regions;
+    if (rg && rg.centers) {
+      regionWeights([pivotUp.x, pivotUp.y, pivotUp.z], rg.centers, REGION_BLEND, regW);
+      for (let i = 0; i < 5; i++) { const b = BIOMES.indexOf(rg.biomes[i]); if (b >= 0) biomeW[b] += regW[i] || 0; }
+    }
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < 5; i++) { const G = GRADE[BIOMES[i]]; r += G[0] * biomeW[i]; g += G[1] * biomeW[i]; b += G[2] * biomeW[i]; }
+    if (r + g + b > 0) gradeT.setRGB(r, g, b); else gradeT.setRGB(1, 1, 1);
+    post.grade.lerp(gradeT, 1 - Math.exp(-2 * dt));
+    ambience(dt, nowS);
+    atmos.update(dt, nowS, camera, pivotUp, sunDir, biomeW);
+  }
   const planet = buildPlanet(R, config);
   scene.add(planet);
+  planet.children[0].receiveShadow = true;
+  if (planet.children[1]) planet.children[1].receiveShadow = true;
   /** v3: region ground follows the match seed (same centres as the sim: js/regions.js). */
   function applyRegions(s, centers = null) {
     planet.setRegions(centers || regionCenters(s), {
       biomes: config.regions ? config.regions.map((r) => r.biome) : undefined,
       teamColors: config.teamColors, blend: REGION_BLEND, plazaRadius: config.town ? config.town.plazaRadius : 6,
     });
+    // 6 Dec terrain: the same hills / rivers as the sim (js/terrain.js), only for the real region centres of this seed
+    const T = centers ? null : terrainFor(s, config);
+    if (T !== ACTIVE.t || !planet.terrainSet) { ACTIVE.t = T; planet.setTerrain(T); planet.terrainSet = true; }
   }
   applyRegions(seed);
   const world = createWorld(scene, config);
+  let onUfoDrop = null, onStep = null, localSurf = 0, onImpact = null;   // onImpact(team, x, y, z, kind) 6 Dec elements   // onStep(surface, x, y, z, isLocal, kind 0 step / 1 landing / 2 impact)
+  world.onAppear = (o, kind, u) => { if (kind === 'pu_ufo') { atmos.drop(u); if (onUfoDrop) onUfoDrop(u); } };   // 6 Dec: mid-match UFO drop
   if (obstacles && obstacles.length) world.setObjects(obstacles, seed);
 
   const kit = createActorKit(config);
@@ -111,6 +214,10 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   scene.add(proj.mesh);
   const fx = createFx(config);
   scene.add(fx.group);
+  // 7 Dec first person (Dennis: "first person mode proberen maar dan wil ik ook het wapen zien")
+  const vm = createViewModel(camera, kit, config);
+  let fpOn = false, fpActive = false, fpYaw = 0, fpPitch0 = 0;
+  const fpPrevFwd = new THREE.Vector3(0, 0, 1), vTip = new THREE.Vector3();
   let shadows = !!stored.shadows;   // no real-time shadows in this renderer (setShadows is a no-op; main stores the choice)
   const overlay = createOverlay(canvas);
 
@@ -122,6 +229,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     cssW = w; cssH = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
+    post.setSize(w, h, renderer.getPixelRatio());
+    atmos.resize(h * renderer.getPixelRatio(), camera.fov);
     overlay.place();
   }
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { cssW = -1; }) : null;
@@ -131,8 +240,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   // ---- models (async; placeholders until loaded) ----
   let modelsReady = false;
   const ready = Promise.allSettled([
-    loadModels([...config.teamModels, ...(config.weaponModels || [])]).then(() => { for (const v of pool) v.resetModels(); }),
+    loadModels([...config.teamModels, ...(config.weaponModels || [])]).then(() => { for (const v of pool) v.resetModels(); if (menu.walkers) for (const w of menu.walkers) w.v.resetModels(); }),   // menu figures too (6 Dec: they stayed placeholders)
     world.loadModels(),
+    atmos.loadModels(),
   ]).then(() => { modelsReady = true; prewarm(); });
 
   /**
@@ -286,7 +396,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         if (!muzzleWorld(v.p, v.f, v.pitch, 30, v.lift)) return;
         if (farFromCamera(mzPos[0], mzPos[1], mzPos[2])) return;
         const st = projStyle(v.team);
-        fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[v.team] || fxCol[0], st.flash, st.sparks);
+        fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[v.team] || fxCol[0], st.flash * 0.8, st.sparks);
+        fx.elementMuzzle(v.team, mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2]);
         return;
       }
       case 'hit': { const v = visById.get(e.target); if (v) v.hit(); return; }
@@ -346,11 +457,12 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         h += vh * dtT;
         const r1 = R + h, ex = px * r1, ey = py * r1, ez = pz * r1;
         k = s;
-        if (h < 0) {                                             // ground: where the segment crosses h = 0
-          const f = h0 / Math.max(1e-6, h0 - h);
+        const fl = ACTIVE.t ? ACTIVE.t.solid(px, py, pz) : 0;   // 6 Dec terrain: hills, water and lava stop shots
+        if (h < fl) {                                            // ground: where the segment crosses the floor
+          const f = Math.max(0, Math.min(1, (h0 - fl) / Math.max(1e-6, h0 - h)));
           hx = ox + (ex - ox) * f; hy = oy + (ey - oy) * f; hz = oz + (ez - oz) * f;
-          const l = Math.hypot(hx, hy, hz); hx *= R / l; hy *= R / l; hz *= R / l;
-          nx = hx / R; ny = hy / R; nz = hz / R; kind = 0; found = true; break;
+          const l = Math.hypot(hx, hy, hz), rf = R + fl; hx *= rf / l; hy *= rf / l; hz *= rf / l;
+          nx = hx / rf; ny = hy / rf; nz = hz / rf; kind = 0; found = true; break;
         }
         const sx = ex - ox, sy = ey - oy, sz = ez - oz, sl = Math.hypot(sx, sy, sz) || 1;
         if (world.raycast(ox, oy, oz, sx / sl, sy / sl, sz / sl, 0, sl + 0.2, rayHit) >= 0) {
@@ -364,7 +476,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
           const r = players[q], inf = (r[P_FLAGS] & flags.INFECTED) !== 0;
           if (inf ? r[P_TEAM] !== team : r[P_TEAM] === team) continue;
           const c = px * r[P_PX] + py * r[P_PX + 1] + pz * r[P_PX + 2];
-          const foot = r[P_H] || 0;
+          const foot = (r[P_H] || 0) + groundAt(r[P_PX], r[P_PX + 1], r[P_PX + 2]);
           if (c > (inf ? cosCoc : cosBody) && h >= foot - 0.1 && h <= foot + (inf ? COCOON_H : BODY_H) + 0.1) {
             hx = ex; hy = ey; hz = ez; nx = -sx / sl; ny = -sy / sl; nz = -sz / sl; kind = 2; found = true; break;
           }
@@ -410,8 +522,14 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       lastImpact[0] = d.x; lastImpact[1] = d.y; lastImpact[2] = d.z; lastImpact[3] = d.kind; impacts++;
       const far = farFromCamera(d.x, d.y, d.z);                  // v5: no particles for impacts nobody can see
       if (d.kind >= 0 && !far && (own ? rtOwn : rt) - d.t < 1500) {
-        const col = d.kind === 0 ? dustColor(d.x, d.y, d.z) : fxCol[d.team] || fxCol[0];
-        fx.impact(d.x, d.y, d.z, d.nx, d.ny, d.nz, d.kind, col);
+        const srf = d.kind === 0 && ACTIVE.t ? ACTIVE.t.surface(d.x, d.y, d.z) : 0;   // 6 Dec: fountain / shards / lava spray
+        if (srf) { const l = Math.hypot(d.x, d.y, d.z) || 1; fx.surfaceHit(d.x, d.y, d.z, d.x / l, d.y / l, d.z / l, srf); if (onStep) onStep(srf, d.x, d.y, d.z, false, 2); }
+        else if (d.team >= 0 && d.team < 5) fx.elementHit(d.team, d.x, d.y, d.z, d.nx, d.ny, d.nz, d.kind);   // 6 Dec: impact per element
+        else {
+          const col = d.kind === 0 ? dustColor(d.x, d.y, d.z) : fxCol[d.team] || fxCol[0];
+          fx.impact(d.x, d.y, d.z, d.nx, d.ny, d.nz, d.kind, col);
+        }
+        if (onImpact && !srf) onImpact(d.team, d.x, d.y, d.z, d.kind);
       }
       if (d.splash && !far) {
         const l = Math.hypot(d.x, d.y, d.z) || 1, wp = weaponFor(d.team, config), r = Math.max(0.8, wp.splashRadius || 1.5);
@@ -442,6 +560,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const localP = new THREE.Vector3(0, 1, 0);         // rendered local player position (unit)
   const localFace = new THREE.Vector3(0, 0, 1);
   let camPitch = -0.12, camDist = CAM.back, camLift = 0, localLift = 0;
+  let fovAdd = 0, fovGoal = 0, fovHold = 0, dipY = 0;   // 6 Dec gamefeel: speed FOV kick (deg), landing camera dip (u)
   let kickX = 0, kickV = 0;                             // recoil spring (rad, rad/s) on top of camPitch, never permanent
   const aimDir = new THREE.Vector3(0, 0, -1);          // un-kicked look direction: the crosshair ray (aim stays exact during a kick)
   let haveCam = false, haveLocal = false;             // camera snaps to the local player the first time we see him
@@ -539,7 +658,32 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     transport(camFwd, pivotUp);
   }
 
+  // c3 killcam (7 Dec): while you are a cocoon, the camera turns to whoever took you down (focusT seconds);
+  // moving the mouse hands the camera back at once. The killer gets a name label in his race colour.
+  let focusId = -1, focusT = 0;
+  const _fT = new THREE.Vector3();
+  function focusCamera(dt) {
+    if (focusT <= 0) return;
+    focusT -= dt;
+    const v = visById.get(focusId);
+    if (!v || !v.root.visible || !localVis || !localVis.infected) { focusT = 0; return; }
+    _fT.set(v.p[0], v.p[1], v.p[2]).normalize();
+    if (!tangentTo(pivotUp, _fT, vT)) return;
+    const k = 1 - Math.exp(-5 * dt);
+    camFwd.lerp(vT, k); transport(camFwd, pivotUp);
+    const dist = Math.acos(Math.max(-1, Math.min(1, pivotUp.dot(_fT)))) * R;
+    const want = Math.max(CAM.pitchMin, Math.min(CAM.pitchMax, -0.05 - 0.6 / Math.max(2, dist)));
+    camPitch += (want - camPitch) * k;
+  }
+  function tangentTo(up, p, out) {   // unit tangent at up pointing toward p
+    out.copy(p).addScaledVector(up, -up.dot(p));
+    const l = out.length();
+    if (l < 1e-6) return false;
+    out.multiplyScalar(1 / l); return true;
+  }
+
   function updateCamera(dt, nowS) {
+    focusCamera(dt);
     if (haveLocal) {
       const jump = pivotUp.distanceTo(localP) * R;
       if (!haveCam || jump > CAM.snapDist) {
@@ -548,10 +692,18 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         camLift = localLift; camDist = CAM.back;
         haveCam = true;
       } else {
-        pivotUp.lerp(localP, 1 - Math.exp(-CAM.follow * dt)).normalize();
+        pivotUp.lerp(localP, 1 - Math.exp(-CAM.follow * (fpActive ? 3 : 1) * dt)).normalize();   // first person: tighter
         camLift += (localLift - camLift) * (1 - Math.exp(-CAM.liftFollow * dt));
       }
     }
+    // 6 Dec gamefeel: FOV widens on dash / pad launch (held until landing when fovHold < 0), landing dips the camera
+    if (fovHold > 0) fovHold = Math.max(0, fovHold - dt);
+    if (fovHold === 0) fovGoal = 0;
+    fovAdd += (fovGoal - fovAdd) * (1 - Math.exp(-(fovGoal > fovAdd ? 14 : 4) * dt));
+    if (Math.abs(fovAdd) < 0.02 && fovGoal === 0) fovAdd = 0;
+    const fv = CAM.fov + fovAdd;
+    if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
+    dipY *= Math.exp(-7 * dt); if (dipY > -0.002) dipY = 0;
     transport(camFwd, pivotUp);
     camRight.crossVectors(camFwd, pivotUp);
     // recoil: exact critically damped spring step (stable for any dt)
@@ -563,15 +715,37 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     aimDir.copy(camFwd).multiplyScalar(Math.cos(camPitch)).addScaledVector(pivotUp, Math.sin(camPitch));
     const cp = Math.cos(camPitch + kickX), sp = Math.sin(camPitch + kickX);
     camDir.copy(camFwd).multiplyScalar(cp).addScaledVector(pivotUp, sp);
-    pivot.copy(pivotUp).multiplyScalar(R + camLift + CAM.up).addScaledVector(camRight, CAM.right);
+    if (fpActive) {                                          // 7 Dec first person: the camera is the eye
+      pivot.copy(pivotUp).multiplyScalar(R + camLift + EYE + dipY);
+      camera.position.copy(pivot);
+      camDist = 0;
+      if (shakeT > 0) {
+        shakeT -= dt;
+        const a = shakeAmp * Math.max(0, shakeT / shakeDur) * CAM.shakeScale * 0.35;
+        camera.position.addScaledVector(camRight, a * Math.sin(nowS * 71.3)).addScaledVector(pivotUp, a * Math.sin(nowS * 53.9 + 1.7));
+      }
+      camera.up.copy(pivotUp);
+      vT.copy(camera.position).addScaledVector(camDir, 12);
+      camera.lookAt(vT);
+      camera.updateMatrixWorld();
+      camera.getWorldDirection(camDir);
+      placeSun();
+      return;
+    }
+    pivot.copy(pivotUp).multiplyScalar(R + camLift + dipY + CAM.up).addScaledVector(camRight, CAM.right);
     // light collision: pull in when an object is between pivot and camera, ease back out
     let want = CAM.back;
     const hit = world.raycast(pivot.x, pivot.y, pivot.z, -camDir.x, -camDir.y, -camDir.z, 0, want + CAM.clearance, rayOut);
     if (hit >= 0) want = Math.max(CAM.minDist, rayOut.t - CAM.clearance);
+    if (ACTIVE.t) for (let t = 0.5; t <= want; t += 0.5) {   // 6 Dec terrain: a hill behind you
+      const x = pivot.x - camDir.x * t, y = pivot.y - camDir.y * t, z = pivot.z - camDir.z * t;
+      if (Math.hypot(x, y, z) < R + ACTIVE.t.solid(x, y, z) + CAM.groundClear) { want = Math.max(CAM.minDist, t - 0.35); break; }
+    }
     camDist = want < camDist ? want : camDist + (want - camDist) * (1 - Math.exp(-CAM.pushOut * dt));
     camera.position.copy(pivot).addScaledVector(camDir, -camDist);
     const cl = camera.position.length();
-    if (cl < R + CAM.groundClear) camera.position.multiplyScalar((R + CAM.groundClear) / cl);
+    const cg = R + (ACTIVE.t ? ACTIVE.t.solid(camera.position.x, camera.position.y, camera.position.z) : 0) + CAM.groundClear;
+    if (cl < cg) camera.position.multiplyScalar(cg / cl);
     if (shakeT > 0) {
       shakeT -= dt;
       const a = shakeAmp * Math.max(0, shakeT / shakeDur) * CAM.shakeScale;
@@ -582,13 +756,27 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     camera.lookAt(vT);
     camera.updateMatrixWorld();
     camera.getWorldDirection(camDir);
-    // sun: mostly overhead wherever you are, from a fixed compass side so turning does not move the light
+    placeSun();
+  }
+  /** sun: mostly overhead wherever you are, from a fixed compass side so turning does not move the light */
+  function placeSun() {
     vT.copy(SUNW).addScaledVector(pivotUp, -SUNW.dot(pivotUp));
     if (vT.lengthSq() > 1e-6) vT.normalize().multiplyScalar(0.6);
     vT.add(pivotUp).normalize();
     sun.target.position.copy(pivotUp).multiplyScalar(R);
     sun.position.copy(sun.target.position).addScaledVector(vT, 50);
     sun.target.updateMatrixWorld();
+  }
+  // 6 Dec world viewer (dashboard, mobile): an outside controller places the camera; the view follows it with the
+  // shadow box, culling, sky and region effects. fn(camera, dt) sets camera.position / up and looks.
+  let freeCam = null;
+  function freeFrame(dt) {
+    freeCam(camera, dt);
+    camera.updateMatrixWorld();
+    pivotUp.copy(camera.position).normalize();
+    camera.getWorldDirection(camDir);
+    camFwd.copy(camDir); transport(camFwd, pivotUp);
+    placeSun();
   }
 
   /** Crosshair: ray from the camera through the screen centre vs. players, objects and the planet. */
@@ -597,8 +785,17 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     const tmin = Math.max(0, (pivot.x - o.x) * d.x + (pivot.y - o.y) * d.y + (pivot.z - o.z) * d.z);
     let best = tmin + CAM.aimRange, type = null, id = -1;
     // planet
-    const b = o.dot(d), c = o.lengthSq() - R * R, disc = b * b - c;
-    if (disc > 0) { const t = -b - Math.sqrt(disc); if (t > tmin && t < best) { best = t; type = 'ground'; } }
+    if (ACTIVE.t) {                                          // 6 Dec terrain: march the hills (0.4 u steps, then bisect)
+      const T = ACTIVE.t, below = (t) => { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; return Math.hypot(x, y, z) < R + T.solid(x, y, z); };
+      let prev = tmin;
+      for (let t = tmin + 0.4; t < best; t += 0.4) {
+        if (below(t)) { let a = prev, z = t; for (let k = 0; k < 6; k++) { const m = (a + z) / 2; if (below(m)) z = m; else a = m; } best = z; type = 'ground'; break; }
+        prev = t;
+      }
+    } else {
+      const b = o.dot(d), c = o.lengthSq() - R * R, disc = b * b - c;
+      if (disc > 0) { const t = -b - Math.sqrt(disc); if (t > tmin && t < best) { best = t; type = 'ground'; } }
+    }
     // objects
     const oi = world.raycast(o.x, o.y, o.z, d.x, d.y, d.z, tmin, best, rayOut);
     if (oi >= 0) { best = rayOut.t; type = 'object'; id = oi; }
@@ -672,19 +869,57 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     const maxLen = projStyle(team).len || TRACER.length, minLen = Math.min(0.35, maxLen);
     let len = fs != null ? (t - fs) / 1000 * sp + minLen : maxLen;        // tracer grows out of the muzzle (v5: max per weapon)
     if (len > maxLen) len = maxLen; else if (len < minLen) len = minLen;
-    proj.add(nx * rr, ny * rr, nz * rr, ex * kh + nx * kv, ey * kh + ny * kv, ez * kh + nz * kv, nx, ny, nz, team, len);
+    const ddx = ex * kh + nx * kv, ddy = ey * kh + ny * kv, ddz = ez * kh + nz * kv, hx = nx * rr, hy = ny * rr, hz = nz * rr;
+    proj.add(hx, hy, hz, ddx, ddy, ddz, nx, ny, nz, team, len, j[J_ID]);
+    // 6 Dec "echte elementen": trail bits along the stretch flown this frame (near the camera, capped per frame)
+    const st = projStyle(team);
+    if (st.trail && trailBudget > 0 && Math.random() < st.trail * pdt * 1.6 && !nearFar(hx, hy, hz)) {
+      trailBudget--;
+      const back = Math.random() * Math.min(len, sp * pdt);
+      fx.trail(team, hx - ddx * back, hy - ddy * back, hz - ddz * back, ddx, ddy, ddz, nx, ny, nz);
+    }
   }
+  const TRAIL_BUDGET = 70, TRAIL_FAR2 = 38 * 38;
+  let pdt = 1 / 60, trailBudget = TRAIL_BUDGET;
+  const nearFar = (x, y, z) => { const c = camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z; return dx * dx + dy * dy + dz * dz > TRAIL_FAR2; };
 
   // ---- frame ----
   let frameNo = 0;
-  function frame(nowMs, localId, predicted) {
+  // 7 Dec (Dennis: "op de pc haperen de poppetjes"): the prediction moves 30x per second; a 60-144 Hz screen showed
+  // the own figure (and the camera that follows it) standing still between ticks and then jumping. Render the local
+  // player between the previous and the newest predicted state instead (tickAlpha = fraction of the next tick).
+  const lpPrev = [0, 1, 0], lpCur = [0, 1, 0], lpOut = [0, 1, 0], lfPrev = [0, 0, 1], lfCur = [0, 0, 1], lfOut = [0, 0, 1];
+  let lpH0 = 0, lpH1 = 0, lpHave = false;
+  const predS = { p: lpOut, face: lfOut, h: 0, pitch: null };
+  function smoothPredicted(pr, tickAlpha) {
+    const p = pr.p, f = pr.face, h = pr.h || 0;
+    if (!lpHave || p[0] !== lpCur[0] || p[1] !== lpCur[1] || p[2] !== lpCur[2] || h !== lpH1) {
+      const jump = !lpHave || p[0] * lpCur[0] + p[1] * lpCur[1] + p[2] * lpCur[2] < 0.995;   // respawn / teleport: no blend
+      for (let c = 0; c < 3; c++) { lpPrev[c] = jump ? p[c] : lpCur[c]; lpCur[c] = p[c]; }
+      lpH0 = jump ? h : lpH1; lpH1 = h;
+      if (f) for (let c = 0; c < 3; c++) { lfPrev[c] = jump ? f[c] : lfCur[c]; lfCur[c] = f[c]; }
+      lpHave = true;
+    }
+    const k = tickAlpha == null ? 1 : Math.max(0, Math.min(1, tickAlpha));
+    let l = 0, lf = 0;
+    for (let c = 0; c < 3; c++) { lpOut[c] = lpPrev[c] + (lpCur[c] - lpPrev[c]) * k; l += lpOut[c] * lpOut[c]; }
+    l = Math.sqrt(l) || 1; for (let c = 0; c < 3; c++) lpOut[c] /= l;
+    if (f) { for (let c = 0; c < 3; c++) { lfOut[c] = lfPrev[c] + (lfCur[c] - lfPrev[c]) * k; lf += lfOut[c] * lfOut[c]; } lf = Math.sqrt(lf) || 1; for (let c = 0; c < 3; c++) lfOut[c] /= lf; }
+    predS.face = f ? lfOut : null;
+    predS.h = pr.h != null ? lpH0 + (lpH1 - lpH0) * k : null;
+    predS.pitch = pr.pitch;
+    return predS;
+  }
+
+  function frame(nowMs, localId, predicted, tickAlpha) {
     resize();
+    if (predicted && predicted.p) predicted = smoothPredicted(predicted, tickAlpha); else lpHave = false;
     const dtMs = lastNow ? Math.max(0, Math.min(250, nowMs - lastNow)) : 16.7;
     if (lastNow) { ring[head] = dtMs; ringT[head] = nowMs; head = (head + 1) % ring.length; if (count < ring.length) count++; }
     lastNow = nowMs;
     const dt = dtMs / 1000, nowS = nowMs / 1000;
     frameNo++;
-    if (menu.on) { menuFrame(dt, nowS); return; }
+    if (menu.on) { vm.update(dt, { on: false }); fpActive = false; menuFrame(dt, nowS); return; }
 
     // pick the two snapshots around the render time
     let s0 = null, s1 = null, alpha = 0, rt = 0;
@@ -712,6 +947,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         const b = s1.idx.get(id) || a;
         const d = isLocal && localRow ? localRow : a;             // discrete state
         const v = vis(id);
+        const appeared = v.seen !== frameNo - 1;                 // not drawn last frame: joined / match start / respawn
         v.seen = frameNo;
         v.setTeam(d[P_TEAM]);
         if (isLocal && predicted && predicted.p) {
@@ -739,18 +975,45 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         const popped = v.animate(dt, nowS, infected, prog, infected ? (killerTeam.has(id) ? killerTeam.get(id) : -1) : -1, invuln, pitch);
         if (invuln) kit.mat.shield.opacity = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(nowS * 12));
         // jump height: snapshot column 12; local player from prediction
-        const lift = isLocal && predicted && predicted.h != null ? predicted.h
+        const jumpH = isLocal && predicted && predicted.h != null ? predicted.h
           : ((a[P_H] || 0) + ((b[P_H] || 0) - (a[P_H] || 0)) * alpha);
+        const gnd = groundAt(v.p[0], v.p[1], v.p[2]);              // 6 Dec terrain: feet on the hills (wading in rivers)
+        const lift = gnd + jumpH;
         v.lift = lift;
-        v.locomote(dt, R, lift);
-        if (v.stepEvt) {                                          // levendiger: dust puff per footstep, ring on landing
-          const big = v.stepEvt === 2; v.stepEvt = 0;
+        v.locomote(dt, R, jumpH);
+        // 6 Dec terrain feel: what the feet are in (water / ice / lava) picks the footstep effect and the idle effect
+        const srf = ACTIVE.t && !infected && jumpH < 0.05 ? ACTIVE.t.surface(v.p[0], v.p[1], v.p[2]) : 0;
+        if (v.stepEvt || srf) {
+          const big = v.stepEvt === 2, stepped = !!v.stepEvt; v.stepEvt = 0;
           const fl2 = Math.hypot(v.p[0], v.p[1], v.p[2]) || 1, ux0 = v.p[0] / fl2, uy0 = v.p[1] / fl2, uz0 = v.p[2] / fl2;
-          const gx = ux0 * (R + 0.08), gy = uy0 * (R + 0.08), gz = uz0 * (R + 0.08);
-          if (!infected && !farFromCamera(gx, gy, gz)) fx.dust(gx, gy, gz, ux0, uy0, uz0, big);
+          const top = srf === SURF.WATER || srf === SURF.LAVA ? ACTIVE.t.level : gnd;   // liquid surface or ground
+          const gr = R + top + 0.06, gx = ux0 * gr, gy = uy0 * gr, gz = uz0 * gr;
+          if (!infected && !farFromCamera(gx, gy, gz)) {
+            if (stepped) {
+              if (srf === SURF.WATER) fx.water(gx, gy, gz, ux0, uy0, uz0, big);
+              else if (srf === SURF.ICE) { fx.glint(gx, gy, gz, ux0, uy0, uz0); if (big) fx.dust(gx, gy, gz, ux0, uy0, uz0, true); }
+              else if (srf === SURF.LAVA) fx.embers(gx, gy, gz, ux0, uy0, uz0, big ? 8 : 3);
+              else fx.dust(gx, gy, gz, ux0, uy0, uz0, big);
+              if (onStep) onStep(srf, gx, gy, gz, isLocal, big ? 1 : 0);
+            }
+            v.fxT = (v.fxT || 0) - dt;
+            if (srf && v.fxT <= 0) {                                    // continuous: ripples, glide glints, embers
+              if (srf === SURF.WATER) { fx.ripple(gx, gy, gz, ux0, uy0, uz0, 0.7 + Math.random() * 0.4); v.fxT = 0.45; }
+              else if (srf === SURF.ICE) { if (v.loco && v.loco.amp > 0.3) fx.glint(gx, gy, gz, ux0, uy0, uz0); v.fxT = 0.09; }
+              else if (srf === SURF.LAVA) { fx.embers(gx, gy, gz, ux0, uy0, uz0, 2); v.fxT = 0.12; }
+            }
+          }
         }
+        if (isLocal) localSurf = srf;
+        if (isLocal && v.landAir) { dipY = Math.min(dipY, -Math.min(0.45, 0.06 + v.landAir * 0.22)); if (fovHold < 0) fovHold = 0; v.landAir = 0; }
         place(v.root, v.p[0], v.p[1], v.p[2], v.f[0], v.f[1], v.f[2], lift);
         v.root.visible = true;
+        // c3: enemy silhouette in race colour, growing with camera distance
+        if (ENEMY_OUTLINE.on && !isLocal && localTeam >= 0 && d[P_TEAM] !== localTeam && !infected) {
+          const dc = camera.position.distanceTo(v.root.position);
+          v.setEnemyOutline(Math.max(0.35, Math.min(1, (dc - ENEMY_OUTLINE.near) / (ENEMY_OUTLINE.far - ENEMY_OUTLINE.near))));
+        } else v.setEnemyOutline(0);
+        if ((appeared && !infected) || popped) atmos.beam(v.p, config.teamColors[d[P_TEAM]] || '#ffffff');   // UFO beams you down
         if (popped) {                                             // cocoon split: pop in the new team colour
           const h = lift + 0.6;
           fx.split(vP.x * (R + h), vP.y * (R + h), vP.z * (R + h), vP.x, vP.y, vP.z, fxCol[v.glowTeam] || fxCol[0]);
@@ -770,7 +1033,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
 
     // projectiles (v4): p*(R+h), extrapolated along the great circle with hs, height with vh and gravity.
     // Own projectiles run on the newest server clock (no interpolation delay), the rest on the interpolated clock.
-    proj.begin();
+    proj.begin(nowS); pdt = dt; trailBudget = TRAIL_BUDGET;
     if (s0) {
       const rtOwn = Math.max(rt, nowMs - clockOffset);
       drawProjectiles(s0, s1, rt, false);
@@ -781,9 +1044,19 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     fx.update(dt);
 
     // camera + crosshair
-    updateCamera(dt, nowS);
-    if (localVis) localVis.root.visible = camDist > CAM.hideSelfDist;
-    updateCrosshair(localId);
+    fpActive = fpOn && !freeCam && haveLocal && !!localVis && !localVis.infected && !localVis.splitting;
+    if (freeCam) freeFrame(dt); else updateCamera(dt, nowS);
+    if (localVis) localVis.root.visible = !fpActive && camDist > CAM.hideSelfDist;
+    // first-person weapon: bob on the step clock, sway behind the mouse, landing dip, pulled back while dashing
+    if (fpActive) {
+      const c = Math.max(-1, Math.min(1, fpPrevFwd.dot(camFwd))), sgn = vT.crossVectors(fpPrevFwd, camFwd).dot(pivotUp) < 0 ? -1 : 1;
+      const yr = dt > 0 ? sgn * Math.acos(c) / dt : 0, pr = dt > 0 ? (camPitch - fpPitch0) / dt : 0;
+      fpYaw = yr;
+      const L = localVis.loco;
+      vm.update(dt, { on: true, team: localVis.team, phase: L.phase, amp: L.amp, yawRate: yr, pitchRate: pr, dip: dipY, speedK: fovAdd / 12 });
+    } else vm.update(dt, { on: false });
+    fpPrevFwd.copy(camFwd); fpPitch0 = camPitch;
+    if (!freeCam) updateCrosshair(localId);
     world.update(dt, nowS, pivotUp, camera.position.length() - R);
 
     // input frame at the local player (yaw transported from the pivot onto the player's plane)
@@ -800,6 +1073,12 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     for (let i = 0; i < pool.length; i++) {
       const v = pool[i];
       if (!v.root.visible) continue;
+      if (focusT > 0 && v.id === focusId && v.id !== localId) {   // c3 killcam: name over the one who got you
+        const name = names.get(v.id);
+        if (name && project(v.p[0], v.p[1], v.p[2], scr, v.lift + BODY_H + 0.35)) overlay.showLabel(v.id, '▼ ' + name, config.teamColors[v.team], scr.x, scr.y);
+        else overlay.hideLabel(v.id);
+        continue;
+      }
       if (v.id === localId || v.team !== localTeam || localTeam < 0) { overlay.hideLabel(v.id); continue; }
       const name = names.get(v.id);
       if (name && project(v.p[0], v.p[1], v.p[2], scr, v.lift + BODY_H + 0.35)) overlay.showLabel(v.id, name, config.teamColors[v.team], scr.x, scr.y);
@@ -808,8 +1087,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     overlay.updatePops(dt, projectPop, scr);
 
     planet.setTime(nowS);
+    lookFrame(dt, nowS);
     if (warmPending) prewarm();                       // new world meshes (welcome): warm them before their first real frame
-    renderer.render(scene, camera);
+    post.render(scene, camera);
 
     if (overlay.f3 && nowMs - statsAt > 250) {        // graph + text refresh 4x per second
       statsAt = nowMs;
@@ -826,6 +1106,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   function cameraFrame(pointer) {
     if (pointer && pointer.takeLook) {
       const l = pointer.takeLook();
+      if (focusT > 0 && (Math.abs(l.yaw) > 0.003 || Math.abs(l.pitch) > 0.003)) focusT = 0;   // c3: player takes over
       yawBy(l.yaw);
       camPitch = Math.max(CAM.pitchMin, Math.min(CAM.pitchMax, camPitch + l.pitch));
       frameOut.locked = !!pointer.locked;
@@ -839,13 +1120,13 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   }
 
   // ---- UI redesign 6 Dec: living menu background (orbiting camera, wandering figures of all races) ----
-  const MENU = { walkers: 10, area: 6.5, speed: 2.1, orbit: 0.07, camDist: 11, camH: 3.4, lookH: 0.4, hopEvery: 6, shotEvery: 3.5 };
+  const MENU = { walkers: 10, area: 6.5, speed: 2.1, orbit: 0.07, camDist: 11, camH: 3.4, lookH: 0.4, hopEvery: 16, shotEvery: 3.5 };   // 6 Dec: hops rarer (was 6), they walk now
   const menu = { on: false, ang: 0.6, walkers: null, U: new THREE.Vector3(0, 1, 0), F: new THREE.Vector3(0, 0, 1), Rt: new THREE.Vector3(1, 0, 0) };
   const mrand = (() => { let s = 12345; return () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296); })();
   function menuWalker(i) {
     const v = new PlayerVis(kit, config); v.id = -100 - i; v.lift = 0; scene.add(v.root); v.setTeam(i % config.teamColors.length);
     const a = mrand() * Math.PI * 2, r = Math.sqrt(mrand()) * MENU.area;
-    return { v, x: Math.cos(a) * r, z: Math.sin(a) * r, h: mrand() * Math.PI * 2, tx: 0, tz: 0, wait: mrand() * 2, hopT: -1, nextHop: 2 + mrand() * MENU.hopEvery, nextShot: 1 + mrand() * MENU.shotEvery };
+    return { v, x: Math.cos(a) * r, z: Math.sin(a) * r, h: mrand() * Math.PI * 2, tx: 0, tz: 0, wait: mrand() * 2, hopT: -1, nextHop: 5 + mrand() * MENU.hopEvery, nextShot: 1 + mrand() * MENU.shotEvery };
   }
   function menuPick(w) { const a = mrand() * Math.PI * 2, r = Math.sqrt(mrand()) * MENU.area; w.tx = Math.cos(a) * r; w.tz = Math.sin(a) * r; }
   function menuTo(x, z, lift, out) {   // local plane -> unit position on the planet
@@ -868,7 +1149,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         }
       }
       w.nextHop -= dt;
-      if (w.nextHop <= 0 && w.hopT < 0) { w.hopT = 0; w.nextHop = 3 + mrand() * MENU.hopEvery; }
+      if (w.nextHop <= 0 && w.hopT < 0) { w.hopT = 0; w.nextHop = 8 + mrand() * MENU.hopEvery; }
       let lift = 0;
       if (w.hopT >= 0) { w.hopT += dt; const T = 0.7; if (w.hopT >= T) w.hopT = -1; else lift = 1.4 * 4 * (w.hopT / T) * (1 - w.hopT / T); }
       w.nextShot -= dt;
@@ -904,8 +1185,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     world.update(dt, nowS, pivotUp, MENU.camH);
     overlay.updatePops(dt, projectPop, scr);
     planet.setTime(nowS);
+    lookFrame(dt, nowS);
     if (warmPending) prewarm();
-    renderer.render(scene, camera);
+    post.render(scene, camera);
   }
   function setMenu(on, focus) {
     on = !!on;
@@ -918,7 +1200,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (on === menu.on) return;
     menu.on = on;
     if (on) {
-      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0;
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0;
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
       fx.clear();
@@ -980,6 +1262,12 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     setMenu, racePortraits, get menuOn() { return menu.on; },
     /** v4: camera recoil kick of `rad` (peak ~33 ms after the shot, springs back in ~150 ms; aim is not moved). */
     kick(rad) { if (rad > 0) kickV += rad * CAM.kickRate * Math.E; },
+    /** 6 Dec gamefeel: widen the view by deg for secs (secs < 0: until you land). */
+    fovKick(deg, secs) { fovGoal = Math.max(fovGoal, deg); fovHold = secs < 0 ? -1 : Math.max(fovHold, secs); },
+    /** Currently kicked FOV in degrees (for the speed-lines overlay). */
+    get fovBoost() { return fovAdd; },
+    /** 6 Dec gamefeel: 0 normal .. 1 near death. */
+    mood(k) { post.mood(k); },
     get kickPitch() { return kickX; },
     /**
      * v4: the local player fired (client estimate, see js/render/weapon.js): muzzle flash at sim.muzzleAim right now,
@@ -991,9 +1279,16 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       if (!me || !me.p || !me.face) return;
       const v = lastLocalId != null ? visById.get(lastLocalId) : null;
       if (v) v.shot();
-      if (!muzzleWorld(me.p, me.face, me.pitch, aimDist, me.h || 0)) return;
       const tm = team != null && team >= 0 ? team : (v ? v.team : 0), st = projStyle(tm);
-      fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[tm] || fxCol[0], st.flash, st.sparks);
+      if (fpActive && vm.on) {                               // 7 Dec first person: flash at the gun in view
+        vm.shot(); vm.tip(vTip);
+        fx.muzzle(vTip.x, vTip.y, vTip.z, camDir.x, camDir.y, camDir.z, fxCol[tm] || fxCol[0], st.flash * 0.55, st.sparks);
+        fx.elementMuzzle(tm, vTip.x, vTip.y, vTip.z, camDir.x, camDir.y, camDir.z);
+        return;
+      }
+      if (!muzzleWorld(me.p, me.face, me.pitch, aimDist, me.h || 0)) return;
+      fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[tm] || fxCol[0], st.flash * 0.8, st.sparks);
+      fx.elementMuzzle(tm, mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2]);
     },
     /** v4 debug: { projectiles drawn, pending impacts, own ids } */
     projInfo() { return { drawn: proj.count, pending: pending.length, own: ownIds.size, seen: firstSeen.size, impacts, lastImpact: lastImpact.slice() }; },
@@ -1021,6 +1316,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     objHit(o, hp) { world.hit(o, hp); },
     objDestroyed(o) { world.destroy(o); },
     crosshairInfo() { return cross; },
+    /** c3 killcam: turn the camera to player id for secs (only while you are a cocoon; mouse movement cancels). */
+    focusOn(id, secs = 3) { focusId = id; focusT = secs; },
     /** Point the camera yaw along a world direction (e.g. on spawn). */
     setCameraForward(dir, pitch) {
       camFwd.set(dir[0], dir[1], dir[2]); transport(camFwd, pivotUp);
@@ -1030,7 +1327,38 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     setRenderScale(s) { const v = Math.min(2, Math.max(0.25, +s || 1)); if (v === renderScale) return; renderScale = v; applyPixelRatio(); cssW = -1; },
     setFpsCap(n) { fpsCap = Math.max(0, n | 0); },
     /** blok C: effect detail 0.25..1 (particle counts; Auto/Low quality). */
-    setFxDetail(k) { fx.setDetail(k); },
+    setFxDetail(k) {
+      fx.setDetail(k); atmos.setDetail(k);
+      post.bloom = k > 0.6;                 // Low quality: no glow
+      sun.castShadow = k > 0.9;             // shadows only on the top step (Auto drops them first when the fps is low)
+    },
+    /** Look upgrade switches (debug / screenshots): { post, bloom, shadows }. */
+    setLook(o = {}) {
+      if (o.post != null) post.enabled = !!o.post; if (o.bloom != null) post.bloom = !!o.bloom; if (o.shadows != null) sun.castShadow = !!o.shadows;
+      if (o.ambience != null) { ambOn = !!o.ambience; ambSnap = true; sun.shadow.intensity = ambOn ? AMBIENCE.shadow : 1; }   // 8 Dec: region light + fog
+    },
+    atmos,
+    /** World viewer: fixed fog distances (u) while flying; no arguments = the game's fog again (region ambience). */
+    setFog(near, far) {
+      const o = near != null;
+      if (o) { scene.fog.near = near; scene.fog.far = far ?? SKY.fogFar; }
+      if (o !== fogOverride) ambSnap = true;
+      fogOverride = o;
+    },
+    /** World viewer: fn(camera, dt) places the camera every frame (null = normal shoulder camera). */
+    setFreeCam(fn) { freeCam = fn || null; },
+    /** (unitPos) called when the mid-match UFO crate comes down (main shows a notice). */
+    set onUfoDrop(f) { onUfoDrop = f; },
+    /** 6 Dec terrain feel: footsteps / landings / bullet impacts on water, ice, lava (for sounds). */
+    set onStep(f) { onStep = f; },
+    /** 7 Dec: first-person camera with the weapon in view (falls back to third person while a cocoon). */
+    set firstPerson(b) { fpOn = !!b; },
+    get firstPerson() { return fpOn; },
+    get firstPersonActive() { return fpActive; },
+    /** 6 Dec elements: every visible projectile impact (team = weapon, kind 0 ground / 1 object / 2 body), for sounds. */
+    set onImpact(f) { onImpact = f; },
+    /** What the local player stands in: 0 ground, 1 water, 2 ice, 3 lava (js/terrain.js SURF). */
+    get localSurface() { return localSurf; },
     get renderScale() { return renderScale; },
     get fpsCap() { return fpsCap; },
     get f3() { return overlay.f3; }, set f3(v) { overlay.f3 = v; },
@@ -1038,7 +1366,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     get camPitch() { return camPitch; },
     ready,
     clear() {
-      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0;
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0;
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
       fx.clear();

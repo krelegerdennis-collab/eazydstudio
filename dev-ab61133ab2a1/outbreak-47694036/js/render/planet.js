@@ -3,6 +3,7 @@
 // instanced grass tufts so movement reads, horizon fog colour = sky horizon colour.
 // v3 (5 dec): procedural region ground shader (5 biomes, plazas, team tint), tufts per region.
 import * as THREE from 'three';
+import { SURF } from '../terrain.js';
 
 /** 3-step toon ramp shared by all toon materials. */
 let ramp = null;
@@ -69,7 +70,7 @@ uniform vec3 uTeam[5];
 uniform float uBiome[5];
 uniform vec3 uPal[24];
 uniform vec3 uStone[2];
-uniform float uBlend, uPlazaR, uTime, uR, uTint;
+uniform float uBlend, uPlazaR, uTime, uR, uTint, uLevel;
 varying vec3 vPlanetP;
 float pHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 uniform highp sampler3D uNoise;
@@ -245,10 +246,13 @@ export function buildPlanet(R, config = null) {
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
   const k1 = 14 / R;
+  const bump = new Float32Array(pos.count), dirs = new Float32Array(pos.count * 3);   // 6 Dec: kept for setTerrain
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
     const n = noise(v.x * k1 * 3, v.y * k1 * 3, v.z * k1 * 3);
-    v.setLength(R + n * 0.04 - 0.03);
+    bump[i] = n * 0.04 - 0.03;
+    v.normalize(); dirs[i * 3] = v.x; dirs[i * 3 + 1] = v.y; dirs[i * 3 + 2] = v.z;
+    v.multiplyScalar(R + bump[i]);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   // per-face brightness jitter only (the colour comes from the shader): keeps the faceted 'moving floor'
@@ -268,6 +272,7 @@ export function buildPlanet(R, config = null) {
     uStone: { value: GROUND.stone.map((h) => new THREE.Color(h)) },
     uNoise: { value: noiseVolume() },
     uBlend: { value: 0.12 }, uPlazaR: { value: 6 }, uTime: { value: 0 }, uR: { value: R }, uTint: { value: GROUND.teamTint },
+    uLevel: { value: -100 },   // 6 Dec terrain: liquid level (wet banks darken towards it); -100 = no terrain
   };
   for (const b of BIOMES) for (const h of GROUND[b]) U.uPal.value.push(new THREE.Color(h));
   for (const h of GROUND.pastels) U.uPal.value.push(new THREE.Color(h));
@@ -277,17 +282,20 @@ export function buildPlanet(R, config = null) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec3 vPlanetP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPlanetP = transformed;');
     sh.fragmentShader = GLSL_HEAD + sh.fragmentShader
-      .replace('#include <color_fragment>', 'vec3 pEmis; float pIceW;\n  diffuseColor.rgb = planetGround(pEmis, pIceW) * vColor;')
+      .replace('#include <color_fragment>', `vec3 pEmis; float pIceW;
+  diffuseColor.rgb = planetGround(pEmis, pIceW) * vColor;
+  { float hh = length(vPlanetP) - uR; float wet = 1.0 - smoothstep(uLevel + 0.02, uLevel + 0.38, hh);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.5, 0.46) + vec3(0.05, 0.04, 0.03), wet * 0.85); pEmis *= 1.0 - wet; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   totalEmissiveRadiance += pEmis;
   if (pIceW > 0.001) { float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += pIceW * fr * vec3(0.22, 0.3, 0.4); }`);
   };
-  mat.customProgramCacheKey = () => 'planet-regions-v3';
+  mat.customProgramCacheKey = () => 'planet-regions-v4-terrain';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'planet';
   const g = new THREE.Group();
   g.add(mesh);
-  const tufts = buildTufts(R, 7000);
+  const tufts = buildTufts(R, 16000);   // 6 Dec look upgrade: 7000 -> 16000, waving in the wind
   g.add(tufts);
 
   /** setRegions(centers [[x,y,z] x5], { biomes, teamColors, blend, plazaRadius }) - ground + tufts follow the regions. */
@@ -305,7 +313,28 @@ export function buildPlanet(R, config = null) {
     recolorTufts(tufts, R, U.uCenters.value, U.uBiome.value, U.uPlazaR.value);
     g.regions = { centers: U.uCenters.value.map((c) => [c.x, c.y, c.z]), biomes: U.uBiome.value.map((b) => BIOMES[b]) };
   };
-  g.setTime = (s) => { U.uTime.value = s % 1000; };
+  // 6 Dec terrain: hills + river beds in the surface, a liquid shell (water / ice / lava per region), tufts on the slopes
+  const liquid = buildLiquid(R, U);
+  liquid.visible = false;
+  g.add(liquid);
+  /** setTerrain(T | null): js/terrain.js terrain of the match (null = smooth planet again). */
+  g.setTerrain = (T) => {
+    for (let i = 0; i < pos.count; i++) {
+      const x = dirs[i * 3], y = dirs[i * 3 + 1], z = dirs[i * 3 + 2];
+      let h = bump[i];
+      if (T) { h += T.ground(x, y, z); if (T.surface(x, y, z) === SURF.ICE) h -= 0.1; }   // under the ice sheet
+      pos.setXYZ(i, x * (R + h), y * (R + h), z * (R + h));
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    U.uLevel.value = T ? T.level : -100;
+    liquid.visible = !!T;
+    if (T) liquid.scale.setScalar((R + T.level) / R);
+    tufts.userData.ter = T;
+    recolorTufts(tufts, R, U.uCenters.value, U.uBiome.value, U.uPlazaR.value);
+  };
+  g.setTime = (s) => { U.uTime.value = s % 1000; TUFT_TIME.value = s % 1000; };
   g.uniforms = U;
   if (config) {
     g.setRegions(DEFAULT_CENTERS, {
@@ -326,14 +355,82 @@ function recolorTufts(mesh, R, centers, biomes, plazaR) {
     for (let k = 0; k < 5; k++) { const d = x * centers[k].x + y * centers[k].y + z * centers[k].z; if (d > bd) { bd = d; best = k; } }
     const t = TUFT[BIOMES[biomes[best]]] || TUFT.moss;
     const onPlaza = Math.acos(Math.min(1, bd)) * R < plazaR + 0.6;
-    const hidden = onPlaza || hash01(i, 91) < t[4];
+    const T = mesh.userData.ter;
+    const gh = T ? T.ground(x, y, z) : 0;
+    const wet = T && gh < T.level + 0.12;
+    const hidden = onPlaza || wet || hash01(i, 91) < t[4];
     if (hidden) mesh.setMatrixAt(i, zero);
-    else { m4.fromArray(mats, i * 16); mesh.setMatrixAt(i, m4); }
+    else {
+      m4.fromArray(mats, i * 16);
+      if (gh) { m4.elements[12] += x * gh; m4.elements[13] += y * gh; m4.elements[14] += z * gh; }   // 6 Dec: on the hills
+      mesh.setMatrixAt(i, m4);
+    }
     c.setHSL(t[0] + (hash01(i, 92) - 0.5) * 0.04, t[1], t[2] + hash01(i, 93) * t[3]);
     mesh.setColorAt(i, c);
   }
   mesh.instanceMatrix.needsUpdate = true;
   mesh.instanceColor.needsUpdate = true;
+}
+
+/** Water colours (sRGB) for the liquid shell: water deep/light, ice base/light/crack, lava crust/hot (hot is HDR -> glow). */
+export const LIQUID = {
+  water: ['#155a78', '#2c9aa8', '#d8f4ff'], ice: ['#b8dcf4', '#f4fbff', '#6f9cd0'], lava: ['#8a2306', '#ff7a1f'], lavaGlow: 1.7,
+};
+/**
+ * 6 Dec terrain: one sphere at the liquid level (R + terrain.level). The ground covers it everywhere except in the
+ * river beds and lakes, so only those show. Colour per region (nearest centre): water ripples + glints, an ice sheet
+ * with cracks, or flowing lava (bright enough to bloom).
+ */
+function buildLiquid(R, U) {
+  const col = (h) => new THREE.Color(h);
+  const uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
+  Object.assign(uni, {
+    uCenters: U.uCenters, uBiome: U.uBiome, uTime: U.uTime, uNoise: U.uNoise,
+    uW: { value: LIQUID.water.map(col) }, uI: { value: LIQUID.ice.map(col) }, uL: { value: LIQUID.lava.map(col) }, uLG: { value: LIQUID.lavaGlow },
+  });
+  const mat = new THREE.ShaderMaterial({
+    uniforms: uni, fog: true,
+    vertexShader: `#include <common>
+      #include <fog_pars_vertex>
+      varying vec3 vP; varying vec3 vW;
+      void main(){ vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+      }`,
+    fragmentShader: `#include <common>
+      #include <fog_pars_fragment>
+      uniform vec3 uCenters[5]; uniform float uBiome[5]; uniform float uTime, uLG; uniform highp sampler3D uNoise;
+      uniform vec3 uW[3]; uniform vec3 uI[3]; uniform vec3 uL[2];
+      varying vec3 vP; varying vec3 vW;
+      float nz(vec3 p){ return texture(uNoise, p * 0.0625).r; }
+      void main(){
+        vec3 n = normalize(vP);
+        float bd = -2.0, b = 0.0;
+        for (int i = 0; i < 5; i++) { float d = dot(n, uCenters[i]); if (d > bd) { bd = d; b = uBiome[i]; } }
+        vec3 V = normalize(cameraPosition - vW);
+        float fr = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);
+        float t = uTime;
+        vec3 c;
+        if (b > 1.5 && b < 2.5) {            // lava: slow flowing crust over a glowing core
+          float f = nz(vP * 0.9 + vec3(t * 0.25, 0.0, t * 0.18)), f2 = nz(vP * 2.6 - vec3(0.0, t * 0.5, t * 0.2));
+          float hot = smoothstep(0.5, 0.8, f * 0.65 + f2 * 0.45);
+          c = mix(uL[0], uL[1] * uLG, hot);
+        } else if (b > 0.5 && b < 1.5) {     // ice sheet: soft blue, white patches, dark cracks, glossy rim
+          float m = nz(vP * 0.8), cr = 1.0 - smoothstep(0.0, 0.035, abs(nz(vP * 3.0 + 9.0) - 0.5));
+          c = mix(uI[0], uI[1], smoothstep(0.35, 0.7, m));
+          c = mix(c, uI[2], cr * 0.6) + fr * vec3(0.25, 0.32, 0.4);
+        } else {                             // water: ripples, glints, sky reflection at grazing angles
+          float w1 = nz(vP * 1.6 + vec3(t * 0.6, 0.0, t * 0.45)), w2 = nz(vP * 4.2 - vec3(0.0, t * 0.9, t * 0.35));
+          c = mix(uW[0], uW[1], w1);
+          c += smoothstep(0.86, 0.95, w1 * 0.55 + w2 * 0.6) * uW[2] * 0.55;
+          c = mix(c, uW[2] * 0.75, fr * 0.45);
+        }
+        gl_FragColor = vec4(c, 1.0);
+        #include <fog_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(R, 40), mat);
+  m.name = 'liquid'; m.receiveShadow = false;
+  return m;
 }
 
 /** Smooth-ish 3D value noise from sines (deterministic, cheap, build-time only). */
@@ -343,6 +440,7 @@ function noise(x, y, z) {
 }
 
 /** Instanced grass tufts / pebbles: one draw call; gives a sense of speed close to the camera. */
+const TUFT_TIME = { value: 0 };
 export function buildTufts(R, count = 7000, seed = 5) {
   const blade = new THREE.ConeGeometry(0.06, 0.32, 3, 1, true);
   blade.translate(0, 0.16, 0);
@@ -359,6 +457,16 @@ export function buildTufts(R, count = 7000, seed = 5) {
   geo.setAttribute('position', new THREE.BufferAttribute(posA, 3));
   geo.computeVertexNormals();
   const mat = toon(0xffffff, { side: THREE.DoubleSide });
+  // wind: blade tips sway (base fixed), phase from the instance position so neighbours move together like gusts
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTuftT = TUFT_TIME;
+    sh.vertexShader = 'uniform float uTuftT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  float tk = clamp(position.y / 0.32, 0.0, 1.0); tk *= tk;
+  vec3 ip = instanceMatrix[3].xyz;
+  float gust = sin(uTuftT * 1.7 + dot(ip, vec3(0.21, 0.17, 0.23))) + 0.5 * sin(uTuftT * 3.1 + dot(ip, vec3(0.5, 0.41, 0.37)));
+  transformed.x += gust * 0.07 * tk; transformed.z += gust * 0.04 * tk;`);
+  };
+  mat.customProgramCacheKey = () => 'twbo-tufts-wind';
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();

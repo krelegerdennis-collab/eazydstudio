@@ -33,12 +33,25 @@ export const ACTOR = {
  *  procedural bounce / waddle on top of their clips (rigBoost), plus an idle sway. */
 export const LOCO = {
   walkSpeed: 7.0,       // u/s that counts as a full walk cycle amplitude (CONFIG.player.moveSpeed)
-  strideLen: 1.5,       // u per full step cycle (left + right)
+  strideLen: 1.5,       // u per full step cycle (left + right): procedural (unrigged) figures
+  // 6 Dec "lopen i.p.v. huppelen" (Dennis): one step clock drives clip, body and footsteps; walk and run blend by speed
+  strideWalk: 1.7,      // u per cycle while walking (rigged)
+  strideRun: 3.2,       // u per cycle at full run (7 u/s: ~2.2 cycles/s = ~4.4 steps/s)
+  runFrom: 2.5,         // u/s: run blend starts
+  runTo: 5.5,           // u/s: full run
+  gaitBob: [0.45, 0.6], // walk / run: share of the clip's own hip bob that is kept (smooth shape, see fixGait)
+  strafeAmp: 0.65,      // leg swing left when stepping fully sideways
+  backAmp: 0.75,        // leg swing left when walking backwards (shorter steps)
+  backStride: 0.7,      // stride factor backwards
+  rigBob: 0.03,         // u soft body bob on the step clock for rigged figures (walk: up as the legs pass, run: up in the stride)
+  twist: 0.07,          // s: lower body lags the turn by yawRate * twist (rad)
+  twistMax: 0.45,       // rad
+  strafeSign: 1,        // flips the side-step axis if a rig's leg bones point the other way
   legH: 0.36,           // share of the height that moves as legs
   stride: 0.26,         // u foot swing (forward/back) at full amplitude (was 0.16)
   lift: 0.15,           // u foot lift (was 0.09)
-  bounce: 0.1,          // u body bounce per step (was 0.05)
-  waddle: 0.13,         // rad side roll per step (was 0.07)
+  bounce: 0.04,         // u body bounce per step (was 0.1: read as hopping; 6 Dec)
+  waddle: 0.06,         // rad side roll per step (was 0.13; 6 Dec)
   lean: 0.26,           // rad forward lean at walk speed (more when dashing) (was 0.16)
   leanSide: 0.17,       // rad lean into sideways movement (was 0.1)
   breathe: 0.035,       // idle chest scale (was 0.018)
@@ -46,13 +59,18 @@ export const LOCO = {
   air: 0.16,            // stretch while rising / falling (was 0.08)
   land: 0.3,            // squash on landing (was 0.16)
   landTime: 0.24,       // s (was 0.18)
-  rigBoost: 0.6,        // share of the procedural bounce / waddle added on top of a rigged clip
+  rigBoost: 0.35,       // share of the procedural waddle added on top of a rigged clip (6 Dec: no extra bounce)
 };
 const _m4 = new THREE.Matrix4();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion(), _qI = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
 
 /** Adds the leg-step deformation to a material clone. `u` holds per-mesh uniforms (shared phase/amp + own matrices). */
 function addWalk(mat, u) {
-  mat.onBeforeCompile = (sh) => {
+  mat.onBeforeCompile = (sh) => walkPatch(sh, u);
+  mat.customProgramCacheKey = () => 'twbo-walk1';
+}
+function walkPatch(sh, u) {
+  {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -65,8 +83,52 @@ uniform mat4 uToRoot; uniform mat4 uFromRoot;`)
   float sw = sin(uPhase) * side, up = max(0.0, cos(uPhase) * side);
   vec3 off = vec3(0.0, uLift * up, uStride * sw) * (uAmp * legW);
   transformed += (uFromRoot * vec4(off, 0.0)).xyz; }`);
+  }
+}
+
+// Outline (6 Dec, Dennis: models should look finished): inverted hull. A back-face copy of each character mesh,
+// pushed out along its normals, drawn in a dark ink colour. Shares geometry (and skeleton for rigged models).
+/** 6 Dec look upgrade: cool rim light on the figures (fresnel emissive), so they stand out from the ground. */
+export const RIM = { color: [0.55, 0.62, 1.0], strength: 0.5, power: 3.0 };
+const rimU = { uRimC: { value: new THREE.Color(...RIM.color) }, uRimK: { value: RIM.strength }, uRimP: { value: RIM.power } };
+/** 8 Dec ambience: the rim colour + strength follow the region you are in (view.js lookFrame). */
+export function setRim(color, k) { if (color) rimU.uRimC.value.copy(color); if (k != null) rimU.uRimK.value = k; }
+function addRim(mat) {
+  if (!mat.isMeshToonMaterial && !mat.isMeshStandardMaterial && !mat.isMeshLambertMaterial && !mat.isMeshPhongMaterial) return;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    Object.assign(sh.uniforms, rimU);
+    sh.fragmentShader = 'uniform vec3 uRimC; uniform float uRimK; uniform float uRimP;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRimC * uRimK * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), uRimP);');
   };
-  mat.customProgramCacheKey = () => 'twbo-walk1';
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '-rim';
+}
+export const OUTLINE = { on: true, width: 0.03,  color: 0x1a0f2e };   // width = share of the mesh's bounding radius
+const outlineMat = (width, u) => {
+  const m = new THREE.MeshBasicMaterial({ color: OUTLINE.color, side: THREE.BackSide });
+  m.userData.uOutline = { value: width }; m.userData.w0 = width;   // c3: per-actor width (enemy silhouettes)
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uOutline = m.userData.uOutline;
+    if (u) walkPatch(sh, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uOutline;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uOutline;');
+  };
+  m.customProgramCacheKey = () => 'twbo-outline' + (u ? '-walk' : '');
+  return m;
+};
+function addOutline(o, u) {
+  if (!OUTLINE.on || !o.geometry || !o.geometry.attributes.normal) return;
+  if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+  const w = o.geometry.boundingSphere.radius * OUTLINE.width;
+  let ol;
+  if (o.isSkinnedMesh) { ol = new THREE.SkinnedMesh(o.geometry, outlineMat(w, u)); ol.bind(o.skeleton, o.bindMatrix); }
+  else ol = new THREE.Mesh(o.geometry, outlineMat(w, u));
+  ol.name = 'outline'; ol.userData.outline = true; ol.castShadow = false; ol.receiveShadow = false;
+  ol.frustumCulled = o.frustumCulled;
+  if (u) ol.onBeforeRender = o.onBeforeRender;
+  o.add(ol);
 }
 
 
@@ -83,13 +145,46 @@ function tintedModel(name, teamColor, team, height, mats, walk) {
 
 /** Rigged model (Blender skeleton + clips): own skeleton, own tinted materials, own AnimationMixer. */
 const UPPER = /spine|chest|arm|head|hand|top/i;   // shoot = upper body only, so the legs keep walking
+/**
+ * 6 Dec gait fix: the rigged walk/run clips lift the hips with |sin| (highest when the legs are spread = a hop on every
+ * footfall). Rebuilt here as a smooth curve: walking is highest when the legs pass (mid-stance), running highest in
+ * the flight phase, with a smaller amplitude. Clips are shared by all clones, so this runs once per clip.
+ */
+const fixedClips = new WeakMap();
+function fixGait(clip) {
+  if (fixedClips.has(clip)) return fixedClips.get(clip);
+  let out = clip;
+  const mode = clip.name === 'walk' ? 0 : clip.name === 'run' ? 1 : -1;
+  if (mode >= 0) {
+    out = clip.clone();
+    for (const tr of out.tracks) {
+      if (!/hips\.position$/i.test(tr.name)) continue;
+      const v = tr.values, n = tr.times.length, D = out.duration || 1;
+      const b0 = [v[0], v[1], v[2]];                                   // t = 0: legs together, rest height
+      let iq = 0, best = Infinity;                                     // key nearest a quarter cycle (legs spread, max |sin|)
+      for (let i = 0; i < n; i++) { const d = Math.abs(tr.times[i] / D - 0.25); if (d < best) { best = d; iq = i; } }
+      const dv = [v[iq * 3] - b0[0], v[iq * 3 + 1] - b0[1], v[iq * 3 + 2] - b0[2]];
+      const keep = LOCO.gaitBob[mode];
+      for (let i = 0; i < n; i++) {
+        const ph = tr.times[i] / D * Math.PI * 2;
+        const c2 = Math.cos(2 * ph);
+        const sh = (mode === 0 ? 0.5 + 0.5 * c2 : 0.5 - 0.5 * c2) * keep - (mode === 0 ? 0.5 * keep : 0);   // walk: centred, run: rises at the spread
+        v[i * 3] = b0[0] + dv[0] * sh; v[i * 3 + 1] = b0[1] + dv[1] * sh; v[i * 3 + 2] = b0[2] + dv[2] * sh;
+      }
+    }
+  }
+  fixedClips.set(clip, out);
+  return out;
+}
+
 function riggedModel(name, teamColor, team, height, mats) {
   const r = cloneRigged(name);
   if (!r) return null;
   tintAll(r.obj, teamColor, team, mats, null);
   r.obj.scale.multiplyScalar(height / Math.max(1e-3, r.height));
   const mixer = new THREE.AnimationMixer(r.obj), act = {};
-  for (const c of r.clips) {
+  for (const c0 of r.clips) {
+    const c = fixGait(c0);
     let clip = c;
     if (c.name === 'shoot') clip = new THREE.AnimationClip('shoot_upper', c.duration, c.tracks.filter((t) => UPPER.test(t.name.split('.')[0])));
     const a = mixer.clipAction(clip);
@@ -97,13 +192,19 @@ function riggedModel(name, teamColor, team, height, mats) {
     act[c.name] = a;
   }
   if (!act.idle || !act.walk) return null;       // contract: at least idle + walk
-  act.idle.play();
-  return { obj: r.obj, rig: { mixer, act, base: act.idle } };
+  // 6 Dec gait: idle / walk / run always play together; weights follow the speed, walk/run time follows the step clock
+  for (const k of ['idle', 'walk', 'run']) if (act[k]) { act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
+  if (act.walk) act.walk.timeScale = 0;
+  if (act.run) act.run.timeScale = 0;
+  const bones = {};
+  r.obj.traverse((o) => { if (o.isBone && /^(hips|spine|leg_L|leg_R)$/.test(o.name)) bones[o.name] = { b: o, rest: o.quaternion.clone() }; });
+  return { obj: r.obj, rig: { mixer, act, base: act.idle, bones, w: [1, 0, 0] } };
 }
 
 function tintAll(obj, teamColor, team, mats, walk) {
-  obj.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
+  const meshes = [];
+  obj.traverse((o) => { if (o.isMesh && o.material && !o.userData.outline) meshes.push(o); });
+  for (const o of meshes) {
     const u = walk ? { ...walk.shared, uToRoot: { value: new THREE.Matrix4() }, uFromRoot: { value: new THREE.Matrix4() } } : null;
     if (u) {   // matrices into / out of the actor root frame (y up, +Z forward, feet at 0), fresh every render
       o.onBeforeRender = () => {
@@ -122,11 +223,14 @@ function tintAll(obj, teamColor, team, mats, walk) {
       }
       const own = t.clone();               // same shader program, own uniforms
       if (u) addWalk(own, u);
+      addRim(own);
       if (own.emissive) mats.push(own);
       return own;
     };
     o.material = Array.isArray(o.material) ? o.material.map(tint) : tint(o.material);
-  });
+    o.castShadow = true;                 // 6 Dec look upgrade: figures cast sun shadows
+    addOutline(o, u);
+  }
 }
 
 /** Shared geometries + per-team materials. */
@@ -160,15 +264,15 @@ export function createActorKit(config) {
 /** TRELLIS gun (models/weapon_*.glb) turned into the code-gun convention: muzzle tip at the origin, barrel along -Z,
  *  length GUN_LEN. The long horizontal axis is the barrel; the end where the grip hangs lowest is the back
  *  (config.weaponFlip[team] overrides). Built once per race, cloned per player. Lead, 5 Dec 2026. */
-const GUN_LEN = 0.46;
+export const GUN_LEN = 0.46;
 /** Live, mutable copy of config.weaponHold (the config itself is frozen); anim-test.html?tune edits it. */
 export const HOLD = [];
-function holdFor(config, t) {
+export function holdFor(config, t) {
   if (!HOLD.length && config.weaponHold) for (const h of config.weaponHold) HOLD.push({ ...h });
   return HOLD[t] || null;
 }
 const gunTemplates = new Map();
-function gunTemplate(config, team) {
+export function gunTemplate(config, team) {
   const name = config.weaponModels && config.weaponModels[team];
   if (!name || !MODELS.has(name)) return null;
   if (gunTemplates.has(name)) return gunTemplates.get(name);
@@ -201,6 +305,7 @@ function gunTemplate(config, team) {
   const dir = new THREE.Vector3(); dir[ax] = muzzleAtMax ? 1 : -1;   // muzzle direction in model space
   outer.quaternion.setFromUnitVectors(dir, new THREE.Vector3(0, 0, 1)); // muzzle points +Z, body along -Z
   const tpl = new THREE.Group(); tpl.add(outer);
+  { const ms = []; src.traverse((o) => { if (o.isMesh && !o.userData.outline) ms.push(o); }); for (const o of ms) addOutline(o, null); }   // 6 Dec: cartoon outline on the guns too
   gunTemplates.set(name, tpl);
   return tpl;
 }
@@ -222,7 +327,28 @@ function placeholderBody(kit, team, mats) {
 const _glow = new THREE.Color();
 
 /** One player's visual. Everything hangs under `root`, which the view orients each frame. */
+// c3 (7 Dec, competitive readability): enemies get their outline in their race colour, thicker with distance,
+// so they read against grass, sand and snow (also in first person). Teammates and you keep the dark ink.
+export const ENEMY_OUTLINE = { on: true, near: 7, far: 30, maxWidth: 2.6, mix: 0.85 };
+const _olInk = new THREE.Color(OUTLINE.color), _olCol = new THREE.Color(), _olTc = new THREE.Color();
+
 export class PlayerVis {
+  /** c3: k 0 = normal ink outline, 1 = full enemy silhouette (race colour, maxWidth x thicker). */
+  setEnemyOutline(k) {
+    k = Math.round(Math.max(0, Math.min(1, k)) * 20) / 20;
+    const team = this.team != null ? this.team : -1;
+    if (k === this._olK && team === this._olTeam && this._olModels === this.models.length) return;
+    this._olK = k; this._olTeam = team; this._olModels = this.models.length;
+    const tc = this.kit.teamColors[team] || _olInk;
+    _olTc.copy(tc).offsetHSL(0, 0.1, 0.08);
+    _olCol.copy(_olInk).lerp(_olTc, ENEMY_OUTLINE.mix * k);
+    const wk = 1 + (ENEMY_OUTLINE.maxWidth - 1) * k;
+    this.root.traverse((o) => {
+      if (!o.userData.outline || !o.material || !o.material.userData.uOutline) return;
+      o.material.color.copy(_olCol);
+      o.material.userData.uOutline.value = o.material.userData.w0 * wk;
+    });
+  }
   constructor(kit, config) {
     this.kit = kit; this.config = config;
     const H = kit.height;
@@ -369,6 +495,7 @@ export class PlayerVis {
 
   /** Rebuild the models (call after loadModels finished so GLBs replace placeholders). */
   resetModels() {
+    this._olK = -1;   // c3: new outline meshes, re-apply the enemy silhouette
     const t = this.team;
     this.buildModels();
     this.team = -1;
@@ -383,20 +510,45 @@ export class PlayerVis {
 
   hit() { this.flashT = ACTOR.hitFlash; this.knockT = ACTOR.hitKnockTime; const r = this.rigs[this.team]; if (r && r.act.hit) r.act.hit.reset().setEffectiveWeight(1).fadeIn(0.04).play(); }
 
-  /** Rigged clip choice: idle / walk / run by ground speed (time scale follows the speed), jump on take-off. */
-  _rig(r, dt, air, speed, dir) {
-    const A = r.act;
-    let want = A.idle, ts = 1;
-    if (!air) {
-      if (A.run && speed > LOCO.walkSpeed * 1.3) { want = A.run; ts = speed / (LOCO.walkSpeed * 2); }
-      else if (speed > 0.8) { want = A.walk; ts = speed / LOCO.walkSpeed; }
-    } else if (A.jump && !this._rigAir) A.jump.reset().play();
+  /**
+   * 6 Dec gait (Dennis: "ze huppelen meer dan lopen"): idle / walk / run blend by speed; walk and run are not played
+   * on their own clock but follow L.phase, so legs, body and footsteps share one rhythm. Afterwards the leg swing is
+   * turned sideways for strafing, shortened backwards, and the lower body lags a turn (upper body leads).
+   */
+  _rig(r, dt, air) {
+    const A = r.act, L = this.loco;
+    const sm = Math.min(1.4, L.amp) * LOCO.walkSpeed;                 // smoothed ground speed (u/s)
+    const move = air ? 0 : Math.min(1, Math.max(0, (sm - 0.3) / 0.9));
+    const run = A.run ? Math.min(1, Math.max(0, (sm - LOCO.runFrom) / (LOCO.runTo - LOCO.runFrom))) : 0;
+    const want0 = 1 - move, want1 = move * (1 - run), want2 = move * run;
+    const kk = 1 - Math.exp(-12 * dt);
+    r.w[0] += (want0 - r.w[0]) * kk; r.w[1] += (want1 - r.w[1]) * kk; r.w[2] += (want2 - r.w[2]) * kk;
+    A.idle.setEffectiveWeight(r.w[0]);
+    const cyc = ((L.phase / (Math.PI * 2)) % 1 + 1) % 1;
+    A.walk.setEffectiveWeight(r.w[1]); A.walk.time = cyc * A.walk.getClip().duration;
+    if (A.run) { A.run.setEffectiveWeight(r.w[2]); A.run.time = cyc * A.run.getClip().duration; }
+    if (air && A.jump && !this._rigAir) A.jump.reset().play();
     this._rigAir = air;
-    if (air && A.jump && A.jump.isRunning()) want = r.base;      // keep the base clip under the jump
-    if (want !== r.base) { want.reset().play(); want.crossFadeFrom(r.base, 0.18, false); r.base = want; }
-    want.timeScale = dir * Math.max(0.5, Math.min(1.8, ts));
-    if (want === A.idle) want.timeScale = 1;
+    const B = r.bones;
+    for (const k in B) B[k].b.quaternion.copy(B[k].rest);             // mixer writes on top of rest (no drift)
     r.mixer.update(dt);
+    // strafe / backwards: rotate each leg's swing (delta from rest) about the leg's own long axis, and shorten it
+    const beta = L.beta * LOCO.strafeSign, amp = 1 - (1 - LOCO.strafeAmp) * Math.abs(Math.sin(L.beta)) - (L.back > 0 ? (1 - LOCO.backAmp) * L.back : 0);
+    if (Math.abs(beta) > 0.01 || amp < 0.999) {
+      _qa.setFromAxisAngle(_Y, beta); _qb.copy(_qa).invert();
+      for (const k of ['leg_L', 'leg_R']) {
+        const e = B[k]; if (!e) continue;
+        _qd.copy(e.rest).invert().multiply(e.b.quaternion);            // delta in the leg's frame
+        _qd.premultiply(_qa).multiply(_qb);                              // swing axis turned by beta
+        _qd.slerp(_qI, 1 - amp);                                         // shorter steps
+        e.b.quaternion.copy(e.rest).multiply(_qd);
+      }
+    }
+    // turning: hips (lower body) lag, spine turns back so the upper body keeps facing the aim
+    if (Math.abs(L.twist) > 0.005) {
+      if (B.hips) B.hips.b.quaternion.multiply(_qa.setFromAxisAngle(_Y, -L.twist));
+      if (B.spine) B.spine.b.quaternion.multiply(_qa.setFromAxisAngle(_Y, L.twist));
+    }
   }
 
   /**
@@ -419,22 +571,49 @@ export class PlayerVis {
     }
     L.prev[0] = p[0]; L.prev[1] = p[1]; L.prev[2] = p[2]; L.has = true;
     const k = (r) => 1 - Math.exp(-r * dt);
+    // 7 Dec: measured per-frame velocity is noisy (30 Hz prediction / 20 Hz snapshots vs 60-144 Hz frames): low-pass it,
+    // so the step clock, walk/run blend and strafe angle do not stutter
+    L.vz = (L.vz || 0) + (vz - (L.vz || 0)) * k(14); L.vx = (L.vx || 0) + (vx - (L.vx || 0)) * k(14);
+    vz = L.vz; vx = L.vx;
     const air = lift > 0.05;
     const speed = Math.hypot(vx, vz);
     const target = this.infected || air ? 0 : Math.min(1.4, speed / LOCO.walkSpeed);
     L.amp += (target - L.amp) * k(10);
     const dir = vz < -0.5 ? -1 : 1;                                    // walking backwards: legs cycle the other way
-    const ph0 = L.phase;
-    if (!air) L.phase += dir * dt * Math.min(speed, LOCO.walkSpeed * 2.2) / LOCO.strideLen * Math.PI * 2;
-    // footstep = the phase crosses a multiple of pi (one foot down) while walking
-    if (!air && L.amp > 0.35 && Math.floor(ph0 / Math.PI) !== Math.floor(L.phase / Math.PI)) this.stepEvt = 1;
-    else L.phase += (Math.PI * 0.5 - (L.phase % Math.PI)) * k(8);   // legs settle mid-step in the air
+    const ph0 = L.phase, rigged = !!this.rigs[this.team];
+    // 6 Dec gait: one step clock. Rigged: stride per cycle grows from walk to run, shorter backwards.
+    let stride = LOCO.strideLen;
+    if (rigged) {
+      const sm = Math.min(1.4, L.amp) * LOCO.walkSpeed, run = Math.min(1, Math.max(0, (sm - LOCO.runFrom) / (LOCO.runTo - LOCO.runFrom)));
+      stride = (LOCO.strideWalk + (LOCO.strideRun - LOCO.strideWalk) * run) * (dir < 0 ? LOCO.backStride : 1);
+      L.run = run;
+    }
+    if (!air) L.phase += dir * dt * Math.min(speed, LOCO.walkSpeed * 2.2) / stride * Math.PI * 2;
+    // footstep = a foot plants: legs fully spread (rigged clip: |sin| = 1, i.e. phase crosses pi/2 + k*pi)
+    const off = rigged ? Math.PI * 0.5 : 0;
+    if (!air && L.amp > 0.25 && Math.floor((ph0 - off) / Math.PI) !== Math.floor((L.phase - off) / Math.PI)) this.stepEvt = 1;
+    else if (air || L.amp < 0.25) { const tgt = rigged ? 0 : Math.PI * 0.5, m = ((L.phase % Math.PI) + Math.PI) % Math.PI; L.phase += ((tgt === 0 && m > Math.PI * 0.5 ? Math.PI : tgt) - m) * k(8); }   // legs settle together (rigged) / mid-step
+    // strafe angle (0 = straight ahead / back, +-pi/2 = fully sideways) and backwards share, smoothed
+    const bt = speed > 0.6 && !air ? Math.atan2(vx, Math.abs(vz)) : 0;
+    L.beta = (L.beta || 0) + (bt - (L.beta || 0)) * k(10);
+    L.back = (L.back || 0) + ((dir < 0 && speed > 0.6 ? 1 : 0) - (L.back || 0)) * k(8);
+    // turn rate (rad/s) around the up axis -> lower body lag
+    if (L.pf) {
+      const cx = L.pf[1] * f[2] - L.pf[2] * f[1], cy = L.pf[2] * f[0] - L.pf[0] * f[2], cz = L.pf[0] * f[1] - L.pf[1] * f[0];
+      const s = cx * p[0] + cy * p[1] + cz * p[2], c = L.pf[0] * f[0] + L.pf[1] * f[1] + L.pf[2] * f[2];
+      const rate = Math.atan2(s, c) / dt, tw = Math.max(-LOCO.twistMax, Math.min(LOCO.twistMax, rate * LOCO.twist));
+      L.twist = (L.twist || 0) + (tw - (L.twist || 0)) * k(9);
+    } else { L.pf = new Float64Array(3); L.twist = 0; }
+    L.pf[0] = f[0]; L.pf[1] = f[1]; L.pf[2] = f[2];
     S.uPhase.value = L.phase;
     S.uAmp.value = Math.min(1, L.amp);
     // body
     L.vh = (lift - L.lift) / dt; L.lift = lift;
     if (air) L.airT += dt;
-    if (!air && this._wasAir) { L.landT = LOCO.landTime; if (L.airT > 0.2) this.stepEvt = 2; }
+    if (!air && this._wasAir) {   // 6 Dec gamefeel: a long fall squashes harder (0.6x hop .. 1.4x big drop)
+      L.landT = LOCO.landTime; L.landK = 0.6 + Math.min(0.8, L.airT * 0.6); this.landAir = L.airT;
+      if (L.airT > 0.2) this.stepEvt = 2;
+    }
     if (!air) L.airT = 0;
     this._wasAir = air;
     if (L.landT > 0) L.landT = Math.max(0, L.landT - dt);
@@ -442,17 +621,18 @@ export class PlayerVis {
     L.side += (Math.max(-1, Math.min(1, vx / LOCO.walkSpeed)) * LOCO.leanSide - L.side) * k(8);
     L.t += dt;
     const rig = this.rigs[this.team];
-    if (rig) this._rig(rig, dt, air, speed, dir);
+    if (rig) this._rig(rig, dt, air);
     const a0 = Math.min(1, L.amp), a = rig ? a0 * LOCO.rigBoost : a0, st = Math.sin(L.phase);   // rigged: clip + part of the procedural motion
     if (this.knockT > 0) this.knockT = Math.max(0, this.knockT - dt);
     const kq = this.knockT / ACTOR.hitKnockTime, knock = ACTOR.hitKnock * Math.sin(kq * Math.PI) * kq;   // snap back, ease forward
     const rq = this.recoilT / ACTOR.recoil, rock = ACTOR.recoilTilt * rq * rq;
     const idle = (1 - a0) * LOCO.idleSway * Math.sin(L.t * 1.3);
-    this.bob.position.y = -this.kit.height * ACTOR.tiltPivot + LOCO.bounce * a * Math.abs(Math.cos(L.phase));
+    // 6 Dec: smooth bob, highest when the legs pass (no hard bounce at the footfall); rigged clips carry their own bob
+    this.bob.position.y = -this.kit.height * ACTOR.tiltPivot + (rig ? LOCO.rigBob * a0 * (0.5 + 0.5 * Math.cos(2 * L.phase) * (1 - 2 * (L.run || 0))) : LOCO.bounce * a * (0.5 + 0.5 * Math.cos(2 * L.phase)));
     this.bob.rotation.set((rig ? L.lean * 0.8 : L.lean) - knock - rock, idle * 0.6, LOCO.waddle * a * st - L.side + idle);
     let sy = 1 + LOCO.breathe * (1 - a0) * Math.sin(L.t * 2.6);
     if (air) sy *= 1 + LOCO.air * Math.max(-1, Math.min(1, L.vh / 6));
-    if (L.landT > 0) { const q = L.landT / LOCO.landTime; sy *= 1 - LOCO.land * Math.sin(q * Math.PI); }
+    if (L.landT > 0) { const q = L.landT / LOCO.landTime; sy *= 1 - LOCO.land * (L.landK || 1) * Math.sin(q * Math.PI); }
     this.bob.scale.set(1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy));
   }
   shot() {
@@ -556,11 +736,18 @@ export const TRACER = { length: 1.5, coreRadius: 0.06, glowRadius: 0.2 };
  * sparks = muzzle sparks, splash = 'spores' for the lobber's splash cloud.
  */
 export const PROJ_STYLE = [
-  { name: 'Spore Lobber', len: 0.42, width: 2.4, core: '#eaffc8', glow: '#7ddc4a', flash: 1.15, sparks: 2, splash: 'spores' },   // slow round spore ball
-  { name: 'Frost Rifle', len: 2.6, width: 0.9, core: '#ffffff', glow: '#9fe0ff', flash: 1.5, sparks: 4 },                       // fast bolt, long ice streak
-  { name: 'Ember Burst', len: 0.85, width: 1.15, core: '#fff1c4', glow: '#ff7a1a', flash: 0.75, sparks: 2 },                    // short fiery tracers
-  { name: 'Dune Scatter', len: 0.32, width: 0.55, core: '#fff6dc', glow: '#e2bf7c', flash: 1.4, sparks: 5 },                    // small short sand grains
-  { name: 'Petal Buzzer', len: 0.9, width: 0.6, core: '#fff0f7', glow: '#ff9fcf', flash: 0.5, sparks: 1 },                      // thin fast tracers
+  // 6 Dec "echte elementen" (Dennis: "Kogels aanpakken, echte elementen"): shape = the element head (createProjectiles),
+  // tail = show the thin streak, ball = bright round core, glowK = glow size factor, trail = trail bits per second (view.js)
+  { name: 'Spore Lobber', len: 0.42, width: 2.4, core: '#eaffc8', glow: '#7ddc4a', flash: 1.15, sparks: 2, splash: 'spores',
+    shape: 'spore', tail: false, ball: false, glowK: 0.42, trail: 22 },                                  // bumpy spore ball that wobbles
+  { name: 'Frost Rifle', len: 2.6, width: 0.9, core: '#ffffff', glow: '#9fe0ff', flash: 1.5, sparks: 4,
+    shape: 'ice', tail: true, ball: false, glowK: 0.8, trail: 45 },                                       // crystal icicle + frost streak
+  { name: 'Ember Burst', len: 0.85, width: 1.15, core: '#fff1c4', glow: '#ff7a1a', flash: 0.75, sparks: 2,
+    shape: 'fire', tail: false, ball: true, glowK: 1.25, trail: 32 },                                     // flickering fireball
+  { name: 'Dune Scatter', len: 0.32, width: 0.55, core: '#fff6dc', glow: '#e2bf7c', flash: 1.4, sparks: 5,
+    shape: 'grain', tail: true, ball: false, glowK: 0.6, trail: 9 },                                      // tumbling sand + scrap bits
+  { name: 'Petal Buzzer', len: 0.9, width: 0.6, core: '#fff0f7', glow: '#ff9fcf', flash: 0.5, sparks: 1,
+    shape: 'petal', tail: false, ball: false, glowK: 0.55, trail: 7 },                                    // fluttering petals
 ];
 export const projStyle = (team) => PROJ_STYLE[team] || PROJ_STYLE[0];
 export function createProjectiles(kit, max = 200) {
@@ -569,7 +756,7 @@ export function createProjectiles(kit, max = 200) {
   const head = new THREE.SphereGeometry(TRACER.coreRadius * 1.6, 8, 6);
   const glowGeo = new THREE.SphereGeometry(TRACER.glowRadius, 10, 6);
   glowGeo.scale(1, 1, TRACER.length / TRACER.glowRadius / 2.2); glowGeo.translate(0, 0, -TRACER.length * 0.35);
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false });
+  const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.2), toneMapped: false, fog: false });   // >1: bloom glow (6 Dec)
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending,
     depthWrite: false, toneMapped: false, fog: false });
   // v5: tail (scaled by the tracer length) and head (always round) are separate instanced meshes (+1 draw call),
@@ -589,34 +776,97 @@ export function createProjectiles(kit, max = 200) {
   }
   glow.renderOrder = 3;
   const mesh = new THREE.Group(); mesh.add(core, ball, glow); mesh.name = 'projectiles';
+  // 6 Dec "echte elementen": one instanced head mesh per element (+5 draw calls), all made in code
+  const heads = { spore: null, ice: null, fire: null, grain: null, petal: null };
+  {
+    const sporeGeo = new THREE.IcosahedronGeometry(0.17, 1), pa = sporeGeo.attributes.position;
+    for (let i = 0; i < pa.count; i++) {                                          // bumps: deterministic per vertex direction
+      const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), l = Math.hypot(x, y, z);
+      const k = 1 + 0.2 * Math.sin(x * 41 + y * 17) * Math.cos(z * 29 - x * 11);
+      pa.setXYZ(i, x / l * 0.17 * k, y / l * 0.17 * k, z / l * 0.17 * k);
+    }
+    sporeGeo.computeVertexNormals();
+    const iceGeo = new THREE.OctahedronGeometry(0.085, 0); iceGeo.scale(1, 1, 5); iceGeo.translate(0, 0, -0.2);   // long pointed crystal
+    const fireGeo = new THREE.SphereGeometry(0.19, 12, 8); fireGeo.scale(1, 1, 2.1); fireGeo.translate(0, 0, -0.16); // flame teardrop
+    const grainGeo = new THREE.DodecahedronGeometry(0.065, 0);
+    const petalGeo = new THREE.SphereGeometry(0.1, 10, 6); petalGeo.scale(0.6, 0.14, 1.15);                       // flat petal
+    const add = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending,
+      depthWrite: false, toneMapped: false, fog: false });
+    const make = (geo, mat, order = 0) => {
+      const m = new THREE.InstancedMesh(geo, mat, max);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.renderOrder = order;
+      for (let i = 0; i < max; i++) m.setColorAt(i, W);
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage); mesh.add(m); return m;
+    };
+    heads.spore = make(sporeGeo, toon(0xffffff, { emissive: new THREE.Color('#1f4a12') }));
+    heads.ice = make(iceGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.7, 1.7), toneMapped: false, fog: false }));
+    heads.fire = make(fireGeo, add, 3);
+    heads.grain = make(grainGeo, toon(0xffffff, { emissive: new THREE.Color('#3a2c18') }));
+    heads.petal = make(petalGeo, toon(0xffffff, { emissive: new THREE.Color('#4a1f34') }));
+  }
+  const HEAD_COL = { spore: [new THREE.Color('#9be35a'), new THREE.Color('#c6f27a')], ice: [new THREE.Color('#d8f4ff'), new THREE.Color('#bfe8ff')],
+    fire: [new THREE.Color('#ff7a1f'), new THREE.Color('#ff9a2a')], grain: [new THREE.Color('#e2c48a'), new THREE.Color('#9aa3ad')],
+    petal: [new THREE.Color('#ff9fcf'), new THREE.Color('#fff0f7')] };
+  const headN = { spore: 0, ice: 0, fire: 0, grain: 0, petal: 0 };
+  const mr = new THREE.Matrix4(), mh = new THREE.Matrix4(), qa = new THREE.Quaternion(), va = new THREE.Vector3(), vs = new THREE.Vector3(1, 1, 1), v0 = new THREE.Vector3();
+  let nowT = 0;
+  function putHead(shape, basis, id, team) {
+    const m = heads[shape], n = headN[shape];
+    if (n >= max) return;
+    const ph = (id * 0.618) % 1 * 6.283, t = nowT;
+    let sc = 1;
+    if (shape === 'spore') { va.set(0.3, 1, 0.2).normalize(); qa.setFromAxisAngle(va, t * 7 + ph); sc = 1 + 0.08 * Math.sin(t * 19 + ph); }
+    else if (shape === 'ice') { va.set(0, 0, 1); qa.setFromAxisAngle(va, t * 9 + ph); }
+    else if (shape === 'fire') { qa.identity(); sc = 1 + 0.16 * Math.sin(t * 31 + ph) + 0.09 * Math.sin(t * 53 + ph * 2); }
+    else { va.set(Math.sin(ph), Math.cos(ph * 1.7), 0.5).normalize(); qa.setFromAxisAngle(va, t * (shape === 'petal' ? 11 : 17) + ph); }
+    vs.set(sc, sc, sc);
+    mr.compose(v0, qa, vs);
+    mh.multiplyMatrices(basis, mr);
+    m.setMatrixAt(n, mh);
+    m.setColorAt(n, HEAD_COL[shape][id & 1]);
+    headN[shape] = n + 1;
+    if (shape === 'petal' && n + 1 < max) {                          // a second petal tumbling beside the first
+      qa.setFromAxisAngle(va.set(Math.cos(ph), 0.4, Math.sin(ph)).normalize(), -t * 9 + ph);
+      mr.compose(v0.set(0.09, 0.05, -0.12), qa, vs.set(0.8, 0.8, 0.8)); v0.set(0, 0, 0);
+      mh.multiplyMatrices(basis, mr); m.setMatrixAt(n + 1, mh); m.setColorAt(n + 1, HEAD_COL.petal[(id + 1) & 1]); headN.petal = n + 2;
+    }
+  }
   const m4 = new THREE.Matrix4(), mb = new THREE.Matrix4(), mg = new THREE.Matrix4(), bx = new THREE.Vector3(), by = new THREE.Vector3(), bz = new THREE.Vector3();
-  let count = 0;
+  const gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3();
+  const mBase = new THREE.Matrix4(), styles = kit.teamColors.map((c, t) => projStyle(t));
+  let count = 0, nBall = 0, nTail = 0, nGlow = 0;
   return {
     mesh, max,
     get count() { return count; },
-    begin() { count = 0; },
-    /** add(px,py,pz world head, dx,dy,dz unit 3D travel dir, nx,ny,nz unit up, team, len? = tail length in u) */
-    add(px, py, pz, dx, dy, dz, nx, ny, nz, team, len = TRACER.length) {
+    /** t = seconds (spin / flicker clock) */
+    begin(t = 0) { count = nBall = nTail = nGlow = 0; nowT = t; for (const k in headN) headN[k] = 0; },
+    /** add(px,py,pz world head, dx,dy,dz unit 3D travel dir, nx,ny,nz unit up, team, len? = tail length in u, id? = spin phase) */
+    add(px, py, pz, dx, dy, dz, nx, ny, nz, team, len = TRACER.length, id = 0) {
       if (count >= max) return;
+      const st = styles[team] || styles[0];
       bz.set(dx, dy, dz);
       bx.set(ny * dz - nz * dy, nz * dx - nx * dz, nx * dy - ny * dx);              // up x dir
       if (bx.lengthSq() < 1e-8) bx.set(1, 0, 0);
       bx.normalize(); by.crossVectors(bz, bx);
+      if (st.shape) { mBase.makeBasis(bx, by, bz); mBase.setPosition(px, py, pz); putHead(st.shape, mBase, id, team); }
       const w = widths[team] || 1, k = len / TRACER.length;
       bx.multiplyScalar(w); by.multiplyScalar(w);                                    // v5: thickness per weapon
       bz.multiplyScalar(w);
       mb.makeBasis(bx, by, bz); mb.setPosition(px, py, pz);                          // round head
       bz.multiplyScalar(Math.max(k, 0.3 * w) / w);
-      mg.makeBasis(bx, by, bz); mg.setPosition(px, py, pz);                          // glow: at least a short blob
+      const gk = (st.glowK || 1) * (st.shape === 'fire' ? 1 + 0.15 * Math.sin(nowT * 37 + id) : 1);
+      mg.makeBasis(gx.copy(bx).multiplyScalar(gk), gy.copy(by).multiplyScalar(gk), gz.copy(bz).multiplyScalar(gk)); mg.setPosition(px, py, pz);   // glow: at least a short blob
       bz.multiplyScalar(k / Math.max(k, 0.3 * w));
       m4.makeBasis(bx, by, bz); m4.setPosition(px, py, pz);                          // tail: short right after the muzzle
-      core.setMatrixAt(count, m4); ball.setMatrixAt(count, mb); glow.setMatrixAt(count, mg);
       const cc = coreCol[team] || coreCol[0];
-      core.setColorAt(count, cc); ball.setColorAt(count, cc); glow.setColorAt(count, glowCol[team] || glowCol[0]);
+      if (st.tail !== false) { core.setMatrixAt(nTail, m4); core.setColorAt(nTail, cc); nTail++; }
+      if (st.ball !== false) { ball.setMatrixAt(nBall, mb); ball.setColorAt(nBall, cc); nBall++; }
+      glow.setMatrixAt(nGlow, mg); glow.setColorAt(nGlow, glowCol[team] || glowCol[0]); nGlow++;
       count++;
     },
     end() {
-      core.count = ball.count = glow.count = count;
+      core.count = nTail; ball.count = nBall; glow.count = nGlow;
+      for (const k in heads) { const m = heads[k]; m.count = headN[k]; if (headN[k]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
       core.instanceMatrix.needsUpdate = ball.instanceMatrix.needsUpdate = glow.instanceMatrix.needsUpdate = true;
       core.instanceColor.needsUpdate = ball.instanceColor.needsUpdate = glow.instanceColor.needsUpdate = true;
     },

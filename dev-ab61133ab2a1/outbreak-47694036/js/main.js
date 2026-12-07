@@ -116,7 +116,17 @@ function applySettings(s) {
   if (s.sensitivity != null) input.setSensitivity(+s.sensitivity);
   if (s.invertY != null) input.setInvertY(!!s.invertY);
   if (s.shadows != null && view.setShadows) view.setShadows(!!s.shadows);
+  if (s.firstPerson != null) view.firstPerson = !!s.firstPerson;   // 7 Dec first person
 }
+// 7 Dec: V toggles first / third person (saved like the other settings)
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyV' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target, tag = t && t.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+  if (!(net && inGame)) return;
+  settings.firstPerson = !settings.firstPerson; setSetting('settings', settings);
+  applySettings({ firstPerson: settings.firstPerson });
+});
 
 // ---- blok C: quality Auto / Hoog / Laag ----
 // Auto: in the first ~10 s of every match the fps is measured in windows of 2.5 s (after 1.5 s settling). A window
@@ -315,14 +325,14 @@ function sounds(ev, snap) {
     case 'objHit': { const o = net.objects && net.objects[ev.o]; audio.play('objHit', spatial(o && o.p)); break; }
     case 'objDestroyed': { const o = net.objects && net.objects[ev.o]; audio.play('objDestroyed', spatial(o && o.p)); break; }
     case 'jump': if (ev.id === myId) audio.play(ev.pad ? 'go' : 'jump'); break;
-    case 'pickup': if (ev.id === myId) audio.play('rescued'); break;   // v7: reuse a bright sound until we have our own
+    case 'pickup': if (ev.id === myId) { audio.play('rescued'); if (ev.what === 'ufo') hud.hint('UFO crate!', 'Full health, shield and rapid fire for 12 seconds.'); } break;   // v7: reuse a bright sound until we have our own
     case 'beacon': audio.play('lastStand'); break;
     default: break;
   }
 }
 
 function juice(ev, snap) {
-  hud.event(ev, { myId, nameOf });
+  hud.event(ev, { myId, nameOf, hpOf: (id) => { const r = rowOf(snap, id); return r ? r[2] : null; } });
   sounds(ev, snap);
   uxEvent(ev, snap);
   if (ev.type === 'hit' && ev.target === myId) {
@@ -334,6 +344,12 @@ function juice(ev, snap) {
     else hpChain.set(ev.target, ev.hp);
   }
   if (ev.type === 'ko' && ev.by === myId) view.shake(0.32, 0.22);   // levendiger: was 0.15
+  if (ev.type === 'ko' && ev.by === myId && ev.target !== myId) audio.play('killConfirm');   // c1: server-confirmed kill
+  // 6 Dec gamefeel: phone buzz + speed kick
+  if (ev.type === 'hit' && ev.target === myId && ev.by !== myId) buzz(25);
+  if (ev.type === 'ko' && ev.target === myId) buzz([60, 40, 120]);
+  if (ev.type === 'ko' && ev.target === myId && ev.by != null && ev.by !== myId) view.focusOn(ev.by, 3);   // c3 killcam
+  if (ev.type === 'jump' && ev.id === myId && ev.pad) { view.fovKick(14, -1); buzz(35); }
   if (ev.type === 'converted') {
     const r = rowOf(snap, ev.target);
     if (r) view.popup('SPLIT!', [r[3], r[4], r[5]], CONFIG.teamColors[ev.to]);
@@ -361,7 +377,7 @@ view.loop((now) => {
       const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
       if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
       if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
-      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist });
+      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });
       // same trigger / spread rules as the sim, on the predicted local player: flash, kick and crosshair react at once
       const me = net.local;
       const shots = weapon.tick(cmd, me, phase);
@@ -380,10 +396,11 @@ view.loop((now) => {
   hud.setSpread(shownSpread, view.CAM.fov);
   const wantMenu = !inGame && (!net || phase !== 'ended');
   if (wantMenu !== view.menuOn) { if (wantMenu) enterMenu(); else view.setMenu(false); }
-  view.frame(now, myId, net && inGame ? net.local : null);
+  view.frame(now, myId, net && inGame ? net.local : null, acc / TICK_MS);   // 7 Dec: tick fraction -> smooth own figure
   // pointer lock only while playing; HUD feedback for the crosshair and the radar strip
   const playing = !!(net && inGame && phase === 'play');
   if (input.lockEnabled !== playing) input.lockEnabled = playing;
+  feel(now, dtMs, playing);
   hud.setPointerLocked(!!input.locked);
   if (net && inGame) qualityFrame(now);
   if (playing && net.latest && hud.damageIds(dmgIds).length) for (const id of dmgIds) hud.damageAim(id, bearingTo(posOf(net.latest, id)));
@@ -441,6 +458,57 @@ function radarList(f) {
     radarOut.push(m);
   }
   return radarOut;
+}
+
+// ================= 6 Dec gamefeel (Claude): terrain, speed, tension, phone buzz =================
+// Dennis: "Meer foefjes voor gamefeel?" -> B, C, D, E. All client-side.
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** E: short vibration on touch phones (Android; iOS has no navigator.vibrate). Respects mute. */
+function buzz(pattern) {
+  if (!TOUCH || !navigator.vibrate || settings.muted) return;
+  try { navigator.vibrate(pattern); } catch (e) { /* not allowed before a tap */ }
+}
+const STEP_SND = [null, 'stepWater', 'stepIce', 'sizzle'];
+view.onStep = (srf, x, y, z, isLocal, kind) => {   // B: footsteps / landings / bullet impacts on water, ice, lava
+  const n = STEP_SND[srf];
+  if (!n || !net || !inGame) return;
+  if (isLocal) { audio.play(n, { gain: kind === 1 ? 1 : 0.55, pitch: kind === 1 ? 0.8 : 1 }); return; }
+  const l = Math.hypot(x, y, z) || 1, o = spatial([x / l, y / l, z / l]);
+  if (o.dist < 14) audio.play(n, { pan: o.pan, dist: o.dist, gain: kind === 2 ? 0.8 : 0.4 });
+};
+const IMP_SND = ['impSpore', 'impIce', 'impFire', 'impSand', 'impPetal'];
+view.onImpact = (team, x, y, z, kind) => {   // 6 Dec "echte elementen": impact sound per element
+  const n = IMP_SND[team];
+  if (!n || !net || !inGame) return;
+  const l = Math.hypot(x, y, z) || 1, o = spatial([x / l, y / l, z / l]);
+  if (o.dist < 24) audio.play(n, { pan: o.pan, dist: o.dist, gain: kind === 2 ? 0.85 : 0.6 });
+};
+const gf = { dash: 0, lava: false, lavaT: 0, beatT: 0, mood: 0, burnHint: false };
+function feel(now, dtMs, playing) {
+  const dt = dtMs / 1000, me = net && net.local;
+  const row = me && net.latest ? rowOf(net.latest, myId) : null;
+  const alive = !!(playing && me && me.alive !== false && !(row && (row[9] & 1)));
+  // C: dash widens the view for a moment; speed lines follow the FOV kick
+  const dashT = alive ? me.dashT || 0 : 0;
+  if (dashT > 0 && gf.dash <= 0) view.fovKick(9, 0.3);
+  gf.dash = dashT;
+  hud.speed(playing ? Math.max(0, (view.fovBoost - 3) / 9) : 0);
+  // B: lava edge, hint once, hiss
+  const lava = alive && view.localSurface === 3;
+  if (lava !== gf.lava) {
+    gf.lava = lava; hud.burn(lava);
+    if (lava) { buzz(15); gf.lavaT = 0; if (!gf.burnHint) { gf.burnHint = true; hud.hint("You're burning!", 'Lava hurts (never below 1 HP). Get out!'); } }
+  }
+  if (lava && (gf.lavaT -= dt) <= 0) { gf.lavaT = 0.45; audio.play('sizzle', { gain: 0.8 }); }
+  // D: low HP heartbeat + greyer, darker picture
+  const hp = alive ? me.hp : CONFIG.player.hp;
+  const low = alive && hp > 0 && hp <= 30;
+  if (low && (gf.beatT -= dt) <= 0) { gf.beatT = hp <= 15 ? 0.68 : 0.9; audio.play('heartbeat'); }
+  if (!low) gf.beatT = 0;
+  const want = low ? 0.35 + 0.65 * (1 - hp / 30) : 0;
+  gf.mood += (want - gf.mood) * (1 - Math.exp(-4 * dt));
+  if (gf.mood < 0.005 && want === 0) gf.mood = 0;
+  view.mood(gf.mood);
 }
 
 // ================= UX fasen 1-4 (6 Dec, Claude) =================
@@ -534,4 +602,16 @@ function endExtras(kills, rescues) {
 }
 
 // test handle (devtools / automated checks only)
+// 6 Dec: halfway through the match a UFO lowers one supply crate (sim: pu_ufo); tell everyone and point the way
+view.onUfoDrop = (u) => {
+  if (phase !== 'play') return;
+  audio.play('lastStand');
+  const me = net && net.local;
+  let where = '';
+  if (me && me.p) {
+    const d = Math.acos(Math.max(-1, Math.min(1, me.p[0] * u[0] + me.p[1] * u[1] + me.p[2] * u[2]))) * CONFIG.planet.radius;
+    where = ` It landed ${Math.round(d)} m from you: look for the beam.`;
+  }
+  hud.hint('UFO drop!', 'A supply crate is coming down. Grab it first: full health, shield and rapid fire.' + where);
+};
 window.__outbreak = { get net() { return net; }, view, hud, input, audio, weapon, get myId() { return myId; }, quality, get settings() { return settings; }, get stats() { return mstat; }, juice };

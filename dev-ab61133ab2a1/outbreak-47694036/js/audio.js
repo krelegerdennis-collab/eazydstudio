@@ -4,12 +4,15 @@
 const MAX_VOICES = 24;
 const LOW_PRIO_CUTOFF = 16;           // above this many voices, low-priority sounds are dropped
 const MAX_DIST = 40;                  // silent beyond this (world units)
-const LOW_PRIO = new Set(['shootFar', 'splash', 'objHit', 'uiHover', 'speech', 'hit']);
+const LOW_PRIO = new Set(['shootFar', 'splash', 'objHit', 'uiHover', 'speech', 'hit', 'stepWater', 'stepIce', 'sizzle', 'impSpore', 'impIce', 'impFire', 'impSand', 'impPetal']);
 // minimum seconds between two plays of the same name (anti-stacking)
 const MIN_GAP = {
   shoot: 0.07, shootFar: 0.04, hit: 0.05, hurt: 0.1, ko: 0.06, cocoon: 0.08, split: 0.1,
   splash: 0.05, objHit: 0.035, objDestroyed: 0.08, jump: 0.08, dash: 0.12, speech: 0.2, uiHover: 0.06, uiClick: 0.04,
   lastStand: 1.0,
+  stepWater: 0.12, stepIce: 0.1, sizzle: 0.35, heartbeat: 0.5, tick: 0.5, tickHi: 0.5,   // 6 Dec gamefeel
+  killConfirm: 0.2,          // c1: only you hear it, when YOUR shot took someone down
+  impSpore: 0.06, impIce: 0.08, impFire: 0.05, impSand: 0.09, impPetal: 0.05,   // 6 Dec elements
 };
 const DEFAULT_GAP = 0.03;
 // per-weapon (team index) min gap between shots: [near, far]. Shotgun gap dedupes the 5-6 pellet events of one shot.
@@ -156,6 +159,50 @@ export function createAudio() {
 
   // ---- sound definitions: (v, t, opts) -------------------------------------
   const S = {
+    // ---- 6 Dec gamefeel: terrain steps, lava, heartbeat, last-30-seconds tick ----
+    stepWater(v, t) {          // soft slosh
+      const r = rnd(0.85, 1.15);
+      noise(v, t, 0.16, 0.16, 'bandpass', 900 * r, 380, 1.4, true);
+      osc(v, 'sine', 300 * r, 620 * r, t + 0.02, 0.07, 0.08);
+    },
+    stepIce(v, t) {            // little glassy scrape
+      const r = rnd(0.9, 1.12);
+      noise(v, t, 0.07, 0.1, 'highpass', 4200 * r, 6500, 0.7);
+      osc(v, 'sine', 2900 * r, 2700 * r, t, 0.08, 0.035, { atk: 0.002 });
+    },
+    sizzle(v, t) {             // lava hiss
+      noise(v, t, 0.32, 0.16, 'highpass', 2600, 5200, 0.6);
+      noise(v, t + 0.02, 0.2, 0.1, 'bandpass', 1400, 900, 1.5, true);
+    },
+    heartbeat(v, t) {          // lub-dub
+      osc(v, 'sine', 62, 44, t, 0.12, 0.5, { atk: 0.008 });
+      osc(v, 'sine', 70, 48, t + 0.17, 0.1, 0.34, { atk: 0.008 });
+    },
+    // ---- 6 Dec "echte elementen": impact per element ----
+    impSpore(v, t) {           // wet squelch
+      const r = rnd(0.85, 1.15);
+      noise(v, t, 0.13, 0.22, 'lowpass', 900 * r, 220, 1.2, true);
+      osc(v, 'sine', 190 * r, 70, t, 0.12, 0.22);
+    },
+    impIce(v, t) {             // glassy clink + crunch
+      const r = rnd(0.92, 1.1);
+      osc(v, 'sine', 3300 * r, 3200 * r, t, 0.16, 0.08, { atk: 0.001 });
+      osc(v, 'sine', 4700 * r, 4600 * r, t + 0.012, 0.11, 0.05, { atk: 0.001 });
+      noise(v, t, 0.06, 0.16, 'highpass', 3500, 5000, 0.8);
+    },
+    impFire(v, t) {            // small whoomp
+      const r = rnd(0.88, 1.12);
+      noise(v, t, 0.2, 0.22, 'bandpass', 1100 * r, 280, 0.9, true);
+      osc(v, 'sine', 130 * r, 55, t, 0.16, 0.2);
+    },
+    impSand(v, t) { noise(v, t, 0.08, 0.14, 'bandpass', 2600 * rnd(0.9, 1.15), 1200, 1.1); },   // dry sand tick
+    impPetal(v, t) {           // soft pluck
+      const r = rnd(0.9, 1.15);
+      osc(v, 'triangle', 1250 * r, 1650 * r, t, 0.07, 0.09, { lp: 4000 });
+      noise(v, t, 0.04, 0.05, 'highpass', 4500, 4500);
+    },
+    tick(v, t) { osc(v, 'square', 1250, 1250, t, 0.03, 0.08, { lp: 4000, atk: 0.001 }); },
+    tickHi(v, t) { osc(v, 'square', 1850, 1850, t, 0.035, 0.11, { lp: 5000, atk: 0.001 }); osc(v, 'sine', 925, 925, t, 0.05, 0.06); },
     splash(v, t) {
       noise(v, t, 0.12, 0.2, 'bandpass', 1300, 450, 1.2, true);
       osc(v, 'sine', 480, 1100, t, 0.06, 0.2);
@@ -172,6 +219,12 @@ export function createAudio() {
       const r = rnd(0.85, 1.15);
       osc(v, 'sawtooth', 900 * r, 380 * r, t, 0.09, 0.09, { lp: 1800 });
       osc(v, 'sine', 250 * r, 100, t, 0.09, 0.12);
+    },
+    killConfirm(v, t) {   // c1: two rising bright notes + a low thump: unmistakably "that one was mine"
+      osc(v, 'sine', 80, 45, t, 0.14, 0.5);
+      osc(v, 'triangle', 1320, 1320, t, 0.07, 0.22, { lp: 7000 });
+      osc(v, 'triangle', 1980, 1980, t + 0.07, 0.12, 0.22, { lp: 7000 });
+      noise(v, t, 0.04, 0.12, 'highpass', 4000, 4000);
     },
     hit(v, t) {
       osc(v, 'square', 2400, 1900, t, 0.04, 0.16, { lp: 6000 });

@@ -7,7 +7,7 @@
 // Accounts (6 Dec): setAccount(state), nameError(text), showFriends(), showTop(list), showRank(k); callbacks
 //   onFriendAdd(code)->Promise, onFriendRespond(id,yes), onFriendRemove(id), onInviteFriend(id), onJoinInvite(inv),
 //   onDismissInvite(inv), onTop(), onRestoreKey(key)->Promise, onCreateAccount(name)->Promise.
-import { TIERS } from './ranks.js';
+import { TIERS, matchBreakdown, tierInfo, UNRANKED, SEASON } from './ranks.js';
 
 export const PEACE_LINES = [
   'We come in peace.',
@@ -24,7 +24,7 @@ export const PEACE_LINES = [
 ];
 
 // blok C: the HUD shows these until main passes the stored ones (opts.settings / showSettings); main owns storage.
-export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto' };
+export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto', firstPerson: false, aimAssist: true };
 // blok C: first-match tutorial (non-blocking card). [title, text, advance-on signal or null, auto-advance s]
 const TUTORIAL = [
   ['Move and aim', 'Click the screen. WASD = move, mouse = aim, Space = jump.', 'moved', 12],
@@ -55,7 +55,7 @@ const store = {
 };
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
 export const makeCode = () => ROOM_WORDS[Math.floor(Math.random() * ROOM_WORDS.length)] + '-' + (10 + Math.floor(Math.random() * 90));
-const KEYS = [['Mouse', 'look / aim'], ['WASD', 'move'], ['LMB', 'shoot'], ['Space', 'jump'], ['Shift', 'dash'], ['Esc', 'free mouse'], ['F3', 'ping / fps'], ['Gamepad', 'left stick move, right stick look, RT shoot, A jump, B dash']];
+const KEYS = [['Mouse', 'look / aim'], ['WASD', 'move'], ['LMB', 'shoot'], ['Space', 'jump'], ['Shift', 'dash'], ['Esc', 'free mouse'], ['V', 'first / third person'], ['F3', 'ping / fps'], ['Gamepad', 'left stick move, right stick look, RT shoot, A jump, B dash']];
 const RADAR_MAX = 25, RADAR_ENEMIES = 6, RADAR_HALF = Math.PI / 2;
 const FEED_MAX = 5, FEED_LIFE = 5000;
 
@@ -260,11 +260,12 @@ export function createHud(container, opts = {}) {
   const sTop = screens.top = el('div', 'hud-screen hidden', null, root);
   const topP = el('div', 'hud-panel hud-toppanel', null, sTop);
   el('h2', '', 'Leaderboard', topP);
+  el('div', 'hud-season', SEASON.name + ' · play ' + SEASON.placement + ' placement matches to get your rank badge', topP);
   const topTiers = el('div', 'hud-tiers', null, topP);
   TIERS.forEach((t) => { const d = el('span', '', null, topTiers); const i = el('i', 'tier', '', d); i.style.background = t.color; d.append(t.name + ' ' + t.min + '+'); });
   const topTable = el('table', 'hud-board hud-topboard', null, topP);
   const topMe = el('div', 'hud-meta', '', topP);
-  el('div', 'hud-meta', 'Points only count in public matches. Win +25 (+5 if you win in your start race), lose -10, +1 per player you take down (max 5, bots do not count), leaving early -15.', topP);
+  el('div', 'hud-meta', 'Points only count in public matches. They follow the place of the race you STARTED in: 1st +25, 2nd +10, 3rd 0, 4th -5, 5th -10. Still in your start race at the end +5, or your new race wins +3. +1 per player you take down (max 5, bots do not count), +1 per rescue (max 3). Leaving early -15.', topP);
   const topBack = el('button', 'hud-btn', 'Back', topP);
   topBack.onclick = () => { sTop.classList.add('hidden'); screens.start.classList.remove('hidden'); };
   window.addEventListener('keydown', (e) => {
@@ -276,7 +277,14 @@ export function createHud(container, opts = {}) {
   // ================= invite toasts (6 Dec): on the start screen and in the lobby =================
   const toasts = el('div', 'hud-toasts', null, root);
   let accState = null, toastKey = '';
-  const tierDot = (t, parent) => { const i = el('i', 'tier', '', parent); const T = TIERS[t] || null; if (T) { i.style.background = T.color; i.title = T.name; } else i.classList.add('none'); return i; };
+  // 8 Dec ranked: the tier mark is a small badge; UNRANKED (still in placement) is a grey ring, guests (-1) get none
+  const tierDot = (t, parent) => {
+    const i = el('i', 'tier', '', parent); const T = TIERS[t] || null;
+    if (T) { i.style.background = T.color; i.style.color = T.color; i.title = T.name; i.classList.add('t' + t); }
+    else if (t === UNRANKED) { i.classList.add('unr'); i.title = 'Unranked (placement)'; }
+    else i.classList.add('none');
+    return i;
+  };
   const STATUS = { match: 'In a match', lobby: 'In the lobby', menu: 'In the menu', offline: 'Offline' };
   function friendRow(f, parent, withInvite) {
     const r = el('div', 'hud-frrow st-' + f.status, null, parent);
@@ -367,6 +375,7 @@ export function createHud(container, opts = {}) {
   const bar = el('div', 'hud-teambar', null, top);
   const segs = [], legs = [];
   const legend = el('div', 'hud-legend', null, top);
+  const graceEl = el('div', 'hud-grace hidden', '', top);   // 8 Dec (Dennis: grace 30 s akkoord): safe-start strip
   for (let t = 0; t < nTeams; t++) {
     const s = el('div', 'hud-seg', null, bar); s.style.background = colors[t]; segs.push(s);
     const l = el('span', '', names[t], legend); l.style.color = colors[t]; legs.push(l);
@@ -404,6 +413,9 @@ export function createHud(container, opts = {}) {
   // UX fase 2: hurt edge (shooter colour) + low-HP pulse
   const hurtEl = el('div', 'hud-hurt', null, game);
   const lowEl = el('div', 'hud-lowhp', null, game);
+  const burnEl = el('div', 'hud-burn', null, game);     // 6 Dec gamefeel: standing in lava
+  const speedEl = el('div', 'hud-speed', null, game);   // 6 Dec gamefeel: speed lines on dash / pad launch
+  let speedShown = -1;
   // blok C: damage direction (arcs on a ring around the crosshair, pointing at the shooter), pooled
   const dmgRing = el('div', 'hud-dmg', null, game);
   const dmgPool = [];   // { node, id, until }
@@ -495,6 +507,10 @@ export function createHud(container, opts = {}) {
   field('Volume', 'volume', rng(0, 1, 0.05), (v) => Math.round(v * 100) + '%');
   const muteIn = document.createElement('input'); muteIn.type = 'checkbox';
   field('Mute sound', 'muted', muteIn);
+  const fpIn = document.createElement('input'); fpIn.type = 'checkbox';   // 7 Dec first person
+  field('First person (V)', 'firstPerson', fpIn);
+  const aaIn = document.createElement('input'); aaIn.type = 'checkbox';   // c1: off = your shots fly straight (no magnet)
+  field('Aim assist', 'aimAssist', aaIn);
   // blok C: Auto lowers the render scale (and effects) itself when the first ~10 s of a match run below ~45 fps
   const qSel = document.createElement('select'); qSel.dataset.str = '1';
   for (const [v, t] of [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; qSel.appendChild(o); }
@@ -508,7 +524,7 @@ export function createHud(container, opts = {}) {
   el('div', 'hud-meta', 'Tip: F3 shows ping and fps in game.', panel);
   el('h3', '', 'Controls (read only)', panel);
   const k2 = el('div', 'hud-keys', null, panel);
-  for (const [k, v] of KEYS.slice(0, 7)) { el('b', '', k, k2); el('span', '', v, k2); }
+  for (const [k, v] of KEYS.slice(0, 8)) { el('b', '', k, k2); el('span', '', v, k2); }
   const back = el('button', 'hud-btn', 'Back', panel);
   const closeSettings = () => { if (sSet.classList.contains('hidden')) return; sSet.classList.add('hidden'); if (overlayBack) screens[overlayBack].classList.remove('hidden'); };
   back.onclick = closeSettings;
@@ -603,11 +619,13 @@ export function createHud(container, opts = {}) {
       const me = st && st.me;
       prof.classList.toggle('hidden', !me);
       if (me) {
-        const T = TIERS[me.tier] || TIERS[0];
-        profTier.style.background = T.color;
+        const T = tierInfo(me.tier);
+        profTier.className = 'tier'; profTier.style.background = ''; profTier.style.color = '';
+        if (me.tier === UNRANKED) profTier.classList.add('unr'); else { profTier.style.background = T.color; profTier.style.color = T.color; profTier.classList.add('t' + me.tier); }
         profTxt.textContent = '';
         el('b', '', me.name, profTxt);
-        profTxt.append(' • ' + T.name + ' ' + me.points + ' pts • ' + me.wins + 'W ' + me.losses + 'L');
+        const rk = me.tier === UNRANKED ? 'Placement ' + (me.pm | 0) + '/' + (me.po || SEASON.placement) : T.name + ' ' + me.points + ' pts';
+        profTxt.append(' • ' + rk + ' • ' + me.wins + 'W ' + me.losses + 'L');
         if (document.activeElement !== nameIn && !nameIn.value.trim()) nameIn.value = me.name;
       }
       frNoAcc.classList.toggle('hidden', !!me); frBody.classList.toggle('hidden', !me);
@@ -652,7 +670,7 @@ export function createHud(container, opts = {}) {
       topTable.textContent = '';
       const hd = el('tr', '', null, topTable);
       for (const h of ['#', 'Name', 'Points', 'Wins', 'Matches']) el('th', '', h, hd);
-      if (!list.length) { const tr = el('tr', '', null, topTable); const td = el('td', '', 'No ranked matches yet. Be the first!', tr); td.colSpan = 5; }
+      if (!list.length) { const tr = el('tr', '', null, topTable); const td = el('td', '', 'Nobody has finished placement in ' + SEASON.name + ' yet. Be the first!', tr); td.colSpan = 5; }
       for (const r of list) {
         const tr = el('tr', r.id === meId ? 'me' : '', null, topTable);
         el('td', '', String(r.rank), tr);
@@ -660,21 +678,33 @@ export function createHud(container, opts = {}) {
         el('td', '', String(r.points), tr); el('td', '', String(r.wins), tr); el('td', '', String(r.matches), tr);
       }
       const me = accState && accState.me;
-      topMe.textContent = me ? 'You: ' + me.points + ' points (' + (TIERS[me.tier] || TIERS[0]).name + '), best ' + me.best + ', ' + me.kills + ' players taken down.' : 'Play a public match to get on the board.';
+      topMe.textContent = !me ? 'Play a public match to get on the board.'
+        : me.tier === UNRANKED ? 'You: placement ' + (me.pm | 0) + '/' + (me.po || SEASON.placement) + ', ' + me.points + ' points so far. After placement you get your badge and a spot on the board.'
+        : 'You: ' + me.points + ' points (' + tierInfo(me.tier).name + '), best ' + me.best + ', ' + me.kills + ' players taken down.';
       setTimeout(() => topBack.focus(), 0);
     },
-    /** Ranked result {d, pts, tier, tn, up, win, hk, sr} from the server, shown on the end screen. */
+    /** Ranked result {d, pts, tier, tn, up, win, hk, sr, pl, rs} from the server, shown on the end screen. */
     showRank(k) {
       if (!k) return;
       endRank.textContent = ''; endRank.className = 'hud-rankbox' + (k.d >= 0 ? ' plus' : ' minus') + (k.up ? ' up' : '');
-      const T = TIERS[k.tier] || TIERS[0];
+      const T = tierInfo(k.tier);
       endRank.style.setProperty('--tc', T.color);
       el('b', 'd', (k.d >= 0 ? '+' : '') + k.d, endRank);
-      const t = el('span', '', null, endRank); tierDot(k.tier, t); t.append(T.name + ' • ' + k.pts + ' points');
-      const parts = [k.win ? 'win ' + (k.sr ? '+30' : '+25') : 'loss -10'];
-      if (k.hk) parts.push(k.hk + ' takedown' + (k.hk > 1 ? 's' : '') + ' +' + k.hk);
+      const t = el('span', '', null, endRank); tierDot(k.tier, t);
+      t.append(k.tier === UNRANKED ? 'Placement ' + (k.pm | 0) + '/' + SEASON.placement + ' • ' + k.pts + ' points' : T.name + ' • ' + k.pts + ' points');
+      // 7 Dec: breakdown by the place of your start race (+ stay / new-race win, takedowns, rescues)
+      const sg = (v) => (v >= 0 ? '+' : '') + v;
+      const parts = k.pl != null
+        ? matchBreakdown({ place: k.pl, stayed: !!k.sr, win: !!k.win, humanKills: k.hk, rescues: k.rs }).map(([t, v]) => t + ' ' + sg(v))
+        : [k.win ? 'win ' + (k.sr ? '+30' : '+25') : 'loss -10'].concat(k.hk ? [k.hk + ' takedown' + (k.hk > 1 ? 's' : '') + ' +' + k.hk] : []);
+      // 8 Dec: after the last placement match your points are raised to what your hidden skill rating says
+      if (k.np && k.pl != null) {
+        const base = matchBreakdown({ place: k.pl, stayed: !!k.sr, win: !!k.win, humanKills: k.hk, rescues: k.rs }).reduce((a, [, v]) => a + v, 0);
+        if (k.d - base > 0) parts.push('Placement bonus ' + sg(k.d - base));
+      }
       el('span', 'why', parts.join(', '), endRank);
-      if (k.up) el('i', 'upi', 'Rank up! You reached ' + T.name, endRank);
+      if (k.np) el('i', 'upi', 'Placement done! Your rank: ' + T.name, endRank);
+      else if (k.up) el('i', 'upi', 'Rank up! You reached ' + T.name, endRank);
     },
     /** UI redesign: portraits of the five races (data URLs, rendered by the view). */
     setRacePortraits(urls) {
@@ -697,7 +727,7 @@ export function createHud(container, opts = {}) {
       const key = Array.isArray(nm) ? nm.join('\u0001') + '|' + (tiers || []).join(',') : '';
       if (key !== lobbyKey) {
         lobbyKey = key; lobbyNames.textContent = '';
-        if (Array.isArray(nm)) nm.forEach((n, i) => { const c = el('span', 'hud-chip', null, lobbyNames); const t = tiers && tiers[i]; if (t >= 0) tierDot(t, c); c.append(String(n)); });
+        if (Array.isArray(nm)) nm.forEach((n, i) => { const c = el('span', 'hud-chip', null, lobbyNames); const t = tiers && tiers[i]; if (t >= 0 || t === UNRANKED) tierDot(t, c); c.append(String(n)); });
       }
       if (!lobbyPeace.textContent) lobbyPeace.textContent = PEACE_LINES[Math.floor(Math.random() * PEACE_LINES.length)];
     },
@@ -712,7 +742,8 @@ export function createHud(container, opts = {}) {
       gameOn = true; xh.classList.remove('hidden'); radarEl.classList.add('hidden'); lockUi();
       nameOfStatic.clear(); for (const r of roster) nameOfStatic.set(r.id, r.name);
       teamOf.clear(); feed.textContent = ''; feedLines = []; banners.textContent = '';
-      for (const k of ['colors', 'timer', 'count', 'inf', 'net']) cache[k] = '';
+      for (const k of ['colors', 'timer', 'count', 'inf', 'net', 'grace']) cache[k] = '';
+      cache.graceOn = false; graceEl.classList.add('hidden');
       cache.lastMin = false; cache.lowHp = false; cache.goal = null; lowEl.classList.remove('on'); game.classList.remove('lastmin');
       card.classList.add('hidden'); hintEl.classList.add('hidden'); goalEl.classList.add('hidden'); infHelp.textContent = '';
       cache.phase = ''; cache.seg.fill(-1); cache.myTeam = -1; cache.hp = -1; cache.mine = -2; cache.out.fill(null);
@@ -738,6 +769,18 @@ export function createHud(container, opts = {}) {
       }
       setText(timerEl, 'timer', practice ? 'PRACTICE' : snap.phase === 'countdown' ? fmtTime(matchLength) : fmtTime(rem));
       if (low !== cache.low) { cache.low = low; timerEl.classList.toggle('low', low); }
+      // 6 Dec gamefeel: last 30 s, faster pulse + a tick every second (higher in the last 10)
+      const fin = !practice && snap.phase === 'play' && rem <= 30 && rem > 0;
+      if (fin !== cache.fin) { cache.fin = fin; timerEl.classList.toggle('final', fin); }
+      // 8 Dec safe start: in the first balance.graceTime s a KO never converts; show it, and say when it ends
+      const graceT = (config.balance && config.balance.graceTime) || 0;
+      const graceOn = !practice && graceT > 0 && snap.phase === 'play' && (snap.time || 0) < graceT;
+      if (graceOn !== cache.graceOn) {
+        if (cache.graceOn && !graceOn && snap.phase === 'play') banner('CONVERSIONS ARE ON!', '#ff5ad1');
+        cache.graceOn = graceOn; graceEl.classList.toggle('hidden', !graceOn);
+      }
+      if (graceOn) setText(graceEl, 'grace', 'SAFE START ' + Math.ceil(graceT - (snap.time || 0)) + ' s · KOs get back up in their own race');
+      if (fin) { const sec = Math.ceil(rem); if (sec !== cache.tickS) { cache.tickS = sec; cb('onUiSound', sec <= 10 ? 'tickHi' : 'tick'); } }
       if (mine) myTeam = mine[1];
       const myT = mine ? mine[1] : -1;
       for (let t = 0; t < nTeams; t++) {
@@ -784,12 +827,13 @@ export function createHud(container, opts = {}) {
         if (lowHp !== cache.lowHp) { cache.lowHp = lowHp; lowEl.classList.toggle('on', lowHp); }
         if (cache.hp !== hp) { cache.hp = hp; hpFill.style.width = Math.min(100, hp / config.player.hp * 100) + '%'; hpTxt.textContent = hp; }
         const infected = (mine[9] & 1) !== 0;
-        if (infected !== cache.tintOn) { cache.tintOn = infected; tint.classList.toggle('on', infected); infect.classList.toggle('hidden', !infected); tut.classList.toggle('away', infected); if (!infected) infBy.textContent = ''; }
+        if (infected !== cache.tintOn) { cache.tintOn = infected; tint.classList.toggle('on', infected); infect.classList.toggle('hidden', !infected); tut.classList.toggle('away', infected); if (!infected) infBy.textContent = '';
+          cache.infGrace = infected && !!cache.graceOn; cache.inf = ''; }
         if (infected) {
           // blok C: "Je bent een cocon — je team kan je redden (5 s)" with a draining bar
           const cd = config.infection.countdown || 5, left = Math.max(0, Math.min(cd, +mine[10] || 0));
           const t = String(Math.ceil(left));
-          if (t !== cache.inf) { cache.inf = t; infB.textContent = 'Your team can rescue you (' + t + ' s)'; }
+          if (t !== cache.inf) { cache.inf = t; infB.textContent = cache.infGrace ? 'Safe start: you get back up in your own race (' + t + ' s)' : 'Your team can rescue you (' + t + ' s)'; }
           const w = Math.round(left / cd * 1000) / 10;
           if (w !== cache.infBar) { cache.infBar = w; infFill.style.width = w + '%'; }
         }
@@ -797,7 +841,7 @@ export function createHud(container, opts = {}) {
       const net = (ping != null ? Math.round(ping) + ' ms' : '- ms') + '  ' + (fps != null ? Math.round(fps) + ' fps' : '');
       setText(netEl, 'net', net);
     },
-    event(ev, { myId, nameOf } = {}) {
+    event(ev, { myId, nameOf, hpOf } = {}) {
       const nm = (id) => (nameOf && nameOf(id)) || nameOfStatic.get(id) || ('#' + id);
       const col = (id) => colors[teamOf.get(id)] || '#fff';
       if (!gameOn && (ev.type === 'hit' || ev.type === 'cocoonHit' || ev.type === 'objDestroyed')) return;
@@ -807,7 +851,14 @@ export function createHud(container, opts = {}) {
         banner('You cocooned ' + nm(ev.target) + '!', col(ev.target), true);
       }
       if (ev.type === 'ko' && ev.target === myId) {
-        infBy.textContent = ev.by != null && ev.by !== myId ? 'Gecocond door ' + nm(ev.by) : '';
+        // c3 killcam card: who, with what, and how much HP they had left
+        let t = '';
+        if (ev.by != null && ev.by !== myId) {
+          const kt = teamOf.get(ev.by), wn = kt != null && config.weapons && config.weapons[kt] ? config.weapons[kt].name : '';
+          const hp = hpOf ? hpOf(ev.by) : null;
+          t = 'Cocooned by ' + nm(ev.by) + (wn ? ' · ' + wn : '') + (hp != null ? ' · ' + Math.max(1, Math.round(hp)) + ' HP left' : '');
+        }
+        infBy.textContent = t;
         if (ev.by != null) infBy.style.color = col(ev.by);
       }
       if (ev.type === 'hit' && ev.by === myId) {
@@ -1011,6 +1062,13 @@ export function createHud(container, opts = {}) {
       clearTimeout(cardTimer);
       retrigger(card, 'in');
       cardTimer = setTimeout(() => card.classList.add('hidden'), converted ? 3200 : 3800);
+    },
+    /** 6 Dec gamefeel: red/orange burning edge while in lava. */
+    burn(on) { burnEl.classList.toggle('on', !!on); },
+    /** 6 Dec gamefeel: speed lines, 0..1. */
+    speed(k) {
+      k = Math.round(Math.max(0, Math.min(1, k)) * 20) / 20;
+      if (k !== speedShown) { speedShown = k; speedEl.style.opacity = k; speedEl.classList.toggle('on', k > 0); }
     },
     /** UX fase 1: one-time hint (main remembers which were shown). */
     hint(title, text) {

@@ -49,7 +49,7 @@
 // ===============================================================================
 import { CONFIG } from '../config.js';
 import { dot, tangent, tangentLen, anyTangent, moveAlongTo, geoDist } from '../sphere.js';
-import { speedMult, objectsNear, padUnder, objFlat } from '../sim.js';
+import { speedMult, objectsNear, padUnder, objFlat, terrainOf } from '../sim.js';
 import {
   PROTOCOL_VERSION, SnapDecoder, encodeInput, quantizeCmd, encodeText, decodeText, jumpH, configHash,
 } from './protocol.js';
@@ -70,7 +70,7 @@ function defaultStorage() {
  * the renderer (net.objects) and updated in place from snapshot obj changes. Collision thresholds and
  * the spatial index are the sim's own (objectsNear on a minimal state), so prediction matches sim.js.
  */
-function makeWorld(ob, cfg) {
+function makeWorld(ob, cfg, seed = null) {
   const R = cfg.planet.radius;
   const kinds = Object.keys(cfg.objects || {});
   const objects = ob.map((o, i) => ({
@@ -82,7 +82,7 @@ function makeWorld(ob, cfg) {
   for (const k of kinds) minObjR = Math.min(minObjR, cfg.objects[k].r[0]);
   for (const o of objects) minObjR = Math.min(minObjR, o.r);
   if (!Number.isFinite(minObjR)) minObjR = pr;
-  const view = { obstacles: objects, config: cfg }; // enough for sim.objectsNear (index cached per array)
+  const view = { obstacles: objects, config: cfg, seed }; // enough for sim.objectsNear (index cached per array) + terrainOf (6 Dec)
   return { objects, cos, cfg, R, minObjR, view };
 }
 
@@ -148,15 +148,16 @@ function predictStep(world, pl, c, phase, teamCount) {
     pl.dashDir[0] = src[0]; pl.dashDir[1] = src[1]; pl.dashDir[2] = src[2];
     pl.dashT = cfg.dash.duration; pl.dashCd = cfg.dash.cooldown;
   }
+  const ter = terrainOf(world.view), tsp = ter && !(pl.jumpT > 0) ? ter.speed(pl.p[0], pl.p[1], pl.p[2]) : 1;   // 6 Dec: same as sim.step
   if (pl.dashT > 0) {
     const t = Math.min(dt, pl.dashT);
     if (!tangent(pl.p, pl.dashDir, pl.dashDir)) anyTangent(pl.p, pl.dashDir);
-    movePlayer(world, pl, pl.dashDir, cfg.dash.speed * t);
+    movePlayer(world, pl, pl.dashDir, cfg.dash.speed * t * tsp);
     pl.dashT = Math.max(0, pl.dashT - dt);
   } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
     const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
     const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg) * (padJ ? cfg.pads.speedMult : 1);
-    movePlayer(world, pl, moveLen > 0 ? _dir : pl.face, speed * (moveLen > 0 ? moveLen : 1) * dt);
+    movePlayer(world, pl, moveLen > 0 ? _dir : pl.face, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
   }
   if (cfg.pads && pl.jumpT <= 0 && padUnder(world.view, pl.p)) {   // v7 jump pad (same rule as sim.step)
     pl.jumpT = dt; pl.jumpK = 1; pl.jumpCd = cfg.jump ? cfg.jump.cooldown : 0;
@@ -254,7 +255,7 @@ export function createClient(opts = {}) {
         break;
       }
       case 'x': cb('onError')(m); break;
-      case 'k': cb('onRank')(m); break;   // ranked result: {d delta, pts, tier, tn tierName, up, win, hk, sr}
+      case 'k': cb('onRank')(m); break;   // ranked result: {d delta, pts, tier, tn tierName, up, win, hk, sr stayed, pl place of start race, rs rescues}
       default: break;
     }
   }
@@ -267,7 +268,7 @@ export function createClient(opts = {}) {
     token = m.tok;
     if (storage && token) storage.setItem(TOKEN_KEY, token);
     if (m.ch !== configHash(CONFIG)) console.warn('[net] config hash differs from server: prediction may drift');
-    world = makeWorld(m.ob, cfg);
+    world = makeWorld(m.ob, cfg, m.seed);
     api.objects = world.objects;
     decoder.reset();
     buf.length = 0; pending.length = 0; hist.clear(); clockOffset = null;
@@ -332,6 +333,9 @@ export function createClient(opts = {}) {
     seq++;
     const full = { seq, move: cmd.move, aim: cmd.aim, pitch: Number.isFinite(cmd.pitch) ? cmd.pitch : 0,
       aimDist: Number.isFinite(cmd.aimDist) ? cmd.aimDist : undefined, fire: !!cmd.fire, dash: !!cmd.dash, jump: !!cmd.jump };
+    if (cmd.assist === false) full.assist = false;
+    // c1: the tick we show the other players at, so the server hit-tests this shot where we saw them
+    if (clockOffset !== null) full.vt = Math.max(0, (now() - clockOffset) / tickMs - cfg.net.interpDelay * cfg.tickRate);
     transport.send(encodeInput(full));
     const q = quantizeCmd(full); // exactly what the server will see
     if (api.local && world && api.latest) {
