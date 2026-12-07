@@ -130,10 +130,10 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     return 0;
   }
   function attack(e, d, T) {
-    const reach = e.boss ? 5 : 3.4, src = e.boss ? e.name : aName(e.name);
+    const k = Math.max(1, e.r / 1.5), reach = (e.boss ? 5 : 3.4) * k, src = e.boss ? e.name : aName(e.name); // k: a very big beast slams from further and wider (the same as the game)
     if (e.big && d < reach && now > e.slamCd) {
       e.slamCd = now + (e.boss ? 3.2 : 4.5); e.atkT = now + 1.1;
-      pub({ t: 'sl', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: e.boss ? 4.6 : 3.2, d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
+      pub({ t: 'sl', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: +((e.boss ? 4.6 : 3.2) * k).toFixed(1), d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
       return 0;
     }
     if (d > 1.2 + e.r && now > e.atkT) return e.speed;
@@ -225,7 +225,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   function onDamage(id, o, a) {
     const P = players.get(id), c = P && P.a === a && AREAS[a] && AREAS[a].list[o.c], e = c && c.active && Number.isInteger(o.j) && c.members[o.j];
     const RU = opts.RU, H = RU && typeof o.k === 'string' && Object.hasOwn(RU.HIT, o.k) && RU.HIT[o.k];
-    if (!P || !e || e.dead || !H || !Number.isFinite(o.d) || o.d <= 0 || hyp(P.x - e.x, P.z - e.z) > H.r + 6) return; // a little slack: the position we know lags behind
+    if (!P || !e || e.dead || !H || !Number.isFinite(o.d) || o.d <= 0 || hyp(P.x - e.x, P.z - e.z) > H.r + 6 + Math.max(0, e.r - 1.5)) return; // a little slack: the position we know lags behind (and a very big beast is hit at its edge)
     const own = heroes && heroes.heroOf(id), Q = pins.get(id), h = own || RU.looseHero(Q && Q.c, Math.max(1, Math.min(RU.MAXLV, Q ? Q.lc | 0 : 1)));
     if (!RU.hitAllowed(h, o.k)) return; // not this hero's class, or not its item
     // each kind of hit lands on one monster at most n times a second, and never harder than the hero's gear, level and talents allow
