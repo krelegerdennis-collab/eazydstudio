@@ -55,7 +55,7 @@ async function open(b, phone) {
     ok(await p.evaluate(() => !document.activeElement || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)), 'Tab keeps you in the game (chat not focused)');
     // item icons: the atlas loads, the hotbar and the bag show icons, the tooltip and the loot toast too
     ok(await p.waitForFunction(() => document.querySelector('.slot[data-a="hp"] .ico'), { timeout: 20000 }).then(() => true, () => false), 'item icons load (hotbar draught)');
-    ok(await p.evaluate(() => { const V = window.__v3; V.bag[0] = { id: 9e6, name: 'Fierce Iron Flail of Wealth', slot: 'weapon', g: '%', rar: 1, ilvl: 3, stats: { dmg: 4 } }; V.toggleInv(); const n = document.querySelectorAll('#bag .ico, #gear .ico').length; V.toggleInv(); return n >= 3; }), 'bag and gear show item icons');
+    ok(await p.evaluate(() => { const V = window.__v3; V.bag[0] = { id: 9e6, name: 'Fierce Hunting Spade of Wealth', slot: 'weapon', g: '/', rar: 1, ilvl: 3, stats: { dmg: 4 } }; V.toggleInv(); const n = document.querySelectorAll('#bag .ico, #gear .ico').length; V.toggleInv(); return n >= 3; }), 'bag and gear show item icons');
     ok(await p.evaluate(() => { const V = window.__v3; V.toastLoot({ rar: 3, name: "King's Crown", info: { css: '#ff9a3a' }, it: { id: 9e6 + 1, name: "King's Crown", slot: 'head', g: 'W', rar: 3, ilvl: 20, stats: { armor: 14 } } });
       return !!document.querySelector('#lootmsg .ico') && /King's Crown/.test(document.querySelector('#lootmsg').textContent); }), 'loot toast shows the item icon');
     ok(await p.evaluate(async () => { const V = window.__v3; V.openNpc(V.NPCS.find(n => n.id === 'wubbe')); await new Promise(r => setTimeout(r, 300));

@@ -51,10 +51,10 @@
    "model": false
   },
   {
-   "key": "iron-flail",
-   "name": "Iron Flail",
+   "key": "iron-spear",
+   "name": "Iron Spear",
    "slot": "weapon",
-   "icon": "iron_flail",
+   "icon": "iron_spear",
    "status": "icon",
    "model": false
   },

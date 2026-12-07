@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew, importUntil, nodes = [], people = {} }) {
+module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew, importUntil, nodes = [], people = {}, devKeys = new Set(), respawn = () => {} }) {
   const R = Math.random, hyp = Math.hypot;
   const send = (id, o) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {});
   const heroes = new Map();   // code -> { h, code, dirty, ids: Set, drops: Map, stock, stockLvl, stockT }
@@ -95,7 +95,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   // skills: XP per skill, materials in the pouch
   function skillXp(h, sk, n) { h.sk ||= {}; h.sk[sk] = Math.min(RU.SKILL_XP_MAX, (h.sk[sk] || 0) + RU.skillGain(sk, h.cls, n)); }
   const addMats = (h, got) => { h.mats ||= {}; for (const m in got) h.mats[m] = Math.min(RU.MAT_MAX, (h.mats[m] || 0) + got[m]); };
-  const heroMsg = H => ({ t: 'hero', h: H.h, stock: H.stock, now: clock() }); // now: so a game with a wrong clock can still time its buffs
+  const heroMsg = H => ({ t: 'hero', h: H.h, stock: H.stock, now: clock(), ...(H.dev ? { dev: 1 } : {}) }); // now: so a game with a wrong clock can still time its buffs
   const sendHero = H => { for (const id of H.ids) send(id, heroMsg(H)); };
   const changed = H => { H.dirty = true; H.seen = clock(); sendHero(H); };
 
@@ -124,7 +124,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
+      else if (file && file.srv) { h = file; for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
@@ -134,6 +134,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     }
     const old = sessions.get(id); if (old && old !== H) old.ids.delete(id);
     sessions.set(id, H); H.ids.add(id); H.seen = clock();
+    // a developer's key (DEV_KEYS on the server, never in the game): this hero gets the test tools while it plays with it
+    const dev = typeof o.dev === 'string' && devKeys.has(o.dev); if (dev && !H.dev) console.log('dev tools on for', H.h.name); H.dev = dev;
     send(id, heroMsg(H));
   }
   function bye(id) { const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
@@ -251,6 +253,21 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (f < 0) return no('Your bag is full');
         h.embers -= E.cost; h.bag[f] = RU.emberItem(E.k, h.lvl, h.itemId++); break;
       }
+      case 'dev': { // test tools, only for a hero played with a developer's key; every use goes in the server log
+        if (!H.dev) return no();
+        const n = Number.isFinite(o.n) ? Math.round(o.n) : 0;
+        console.log('dev', h.name, o.v, n);
+        if (o.v === 'lvl') { h.lvl = Math.max(1, Math.min(RU.MAXLV, n)); h.xp = 0; if (Object.values(h.tal).reduce((a, b) => a + b, 0) > h.lvl - 1) h.tal = {}; for (const s of RU.SLOT_KEYS) { const it = h.gear[s], f = free(); if (it && RU.wearBlock(it, h.cls, h.lvl) && f >= 0) { h.bag[f] = it; delete h.gear[s]; } } } // gear above the new level goes into the bag (while there is room)
+        else if (o.v === 'gold') h.gold = Math.max(0, Math.min(1e7, h.gold + n));
+        else if (o.v === 'item' || o.v === 'cset') { const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = o.v === 'cset' ? RU.classSetDrop(R, h.cls, h.lvl, h.itemId++) : newItem(H, Math.max(0, Math.min(4, n)), h.lvl); }
+        else if (o.v === 'sk') { const L = Math.max(1, Math.min(RU.SKILL_MAX, n)); h.sk = {}; if (L > 1) for (const k of RU.SKILL_IDS) h.sk[k] = RU.skillXpAt(L); }
+        else if (o.v === 'mats') addMats(h, Object.fromEntries(RU.MAT_IDS.map(k => [k, 25])));
+        else if (o.v === 'pots') for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = 20;
+        else if (o.v === 'embers') h.embers = Math.min(RU.EMBER_MAX, (h.embers || 0) + 50);
+        else if (o.v === 'respawn') { H.nodes.clear(); respawn((P && P.a) || '0_0'); } // your gathering spots grow back, the camps of this area wake again
+        else return no();
+        break;
+      }
       case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;
     }
@@ -258,5 +275,6 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   }
 
   const heroOf = id => { const H = sessions.get(id); return H ? H.h : null; }; // the hero a player plays, to check their hits
-  return { hello, act, bye, forget, onKill, flushAll, heroOf, owns: code => heroes.has(code), count: () => heroes.size };
+  const isDev = id => { const H = sessions.get(id); return !!(H && H.dev); };
+  return { hello, act, bye, forget, onKill, flushAll, heroOf, isDev, owns: code => heroes.has(code), count: () => heroes.size };
 };
