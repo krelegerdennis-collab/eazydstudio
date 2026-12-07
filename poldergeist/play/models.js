@@ -292,7 +292,7 @@ export function makeRig(c, glow = .35) {
 // The 3D knife per tier is models/werpmes_<t>.glb (point +Y, an empty 'grip' node in the handle); until it is here (or if it fails) a plain knife is made here.
 const KG = { g: new Map(), n: 0 };
 function knifeGlb(t) {
-  if (!KG.g.has(t)) { KG.g.set(t, null); get('werpmes_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; if (onTier) onTier(); }); }
+  if (!KG.g.has(t)) { KG.g.set(t, null); get('werpmes_' + t).then(g => { if (!g) return; KG.g.set(t, g); KG.n++; for (const R of rigs) if (R.knives && R.dressed) dressRig(...R.dressed); if (onTier) onTier(); }); } // every Poacher rig is dressed again at once (also where no onTier is set, as in the wiki viewer)
   return KG.g.get(t);
 }
 const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
@@ -339,7 +339,7 @@ function piece(R, slot, t) {
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
   const R = h.rig; if (!R) return;
   const key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
-  if (R.code === key) return; R.code = key; // dressed again once the item list or the model is here
+  R.dressed = [h, code, wkey, bare]; if (R.code === key) return; R.code = key; // dressed again once the item list or the model is here
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
