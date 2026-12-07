@@ -124,7 +124,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   // a boss's fire on the ground (the same as the game's bossFire): marks under the heroes near it and around it; each player checks whether they stand in one
   function fire(e) {
     const F = W.kinds[e.kind].fire; e.fireT = now + F.every; e.atkT = now + F.wind + .3;
-    const pts = []; for (const P of players.values()) if (pts.length < F.n && P.a === e.camp.a && !P.d && hyp(P.x - e.x, P.z - e.z) < 22) pts.push([P.x, P.z]);
+    const pts = []; for (const P of players.values()) if (pts.length < F.n && P.a === e.camp.a && canSee(P) && hyp(P.x - e.x, P.z - e.z) < 22) pts.push([P.x, P.z]);
     while (pts.length < F.n) { const a = R() * 6.283, r = 3 + R() * 7; pts.push([e.x + Math.cos(a) * r, e.z + Math.sin(a) * r]); }
     pub({ t: 'fp', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), p: pts.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), r: F.r, w: F.wind, u: F.dur, d: Math.max(1, Math.round(ri(e.dmg[0], e.dmg[1]) * F.dmg)), c: F.col, s: e.name }, e.camp.a);
     return 0;

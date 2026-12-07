@@ -2715,7 +2715,7 @@ function monMsg(o) {
   else if ((o.t === 'wu' || o.t === 'ix') && Number.isInteger(o.c) && Number.isInteger(o.j)) { const c = CAMPS[o.c], e = c && c.active && c.members[o.j]; if (e && !e.dead) { if (o.t === 'wu') windupFx(e); else wuEnd(e); } }
   else if (o.t === 'h' && o.to === NET.id && num(o.d, 500)) hurtPlayer(Math.round(o.d), String(o.s || 'a monster').slice(0, 40), o.lv);
   else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 12) && num(o.w, 3) && num(o.d, 500) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
-  else if (o.t === 'fp' && num(o.x, 3000) && num(o.z, 3000) && Array.isArray(o.p) && o.p.length && o.p.length <= 8 && o.p.every(q => Array.isArray(q) && num(q[0], 3000) && num(q[1], 3000)) && num(o.r, 5) && num(o.w, 3) && num(o.u, 12) && num(o.d, 500) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) fireAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
+  else if (o.t === 'fp' && num(o.x, 3000) && num(o.z, 3000) && Array.isArray(o.p) && o.p.length && o.p.length <= 8 && o.p.every(q => Array.isArray(q) && num(q[0], 3000) && num(q[1], 3000) && Math.hypot(q[0] - o.x, q[1] - o.z) < 25) && num(o.r, 5) && num(o.w, 3) && num(o.u, 12) && num(o.d, 500) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) fireAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 10) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k, null, o.lv);
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40), lv: o.lv }); SFX.wail(); }
   else if (srv && (o.t === 'dI' || o.t === 'ds' || o.t === 'ph' || o.t === 'de') && typeof o.a === 'string' && typeof o.b === 'string') duelMsg(o);
@@ -3137,7 +3137,7 @@ function coneAt(o, e) {
   const B = e || enemies.find(q => q.boss && !q.dead && Math.hypot(q.x - o.x, q.z - o.z) < 4); if (B && B.h.mon) MD.monPlay(B.h, 'Breath', o.w); // a 3D boss breathes (also the copy a friend sees)
   const g = new THREE.CircleGeometry(o.r, 24, Math.PI / 2 - o.h, o.h * 2); g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .32, depthWrite: false }));
-  m.position.set(o.x, (ATILE || o.x > 500 ? 0 : heightAt(o.x, o.z)) + .08, o.z); m.rotation.y = o.a + Math.PI; scene.add(m);
+  m.position.set(o.x, heightAt(o.x, o.z) + .08, o.z); m.rotation.y = o.a + Math.PI; scene.add(m);
   setTimeout(() => {
     scene.remove(m); g.dispose(); m.material.dispose(); if (e && e.dead) return;
     const dx = player.x - o.x, dz = player.z - o.z, dd = Math.hypot(dx, dz), da = Math.abs(((Math.atan2(dx, dz) - o.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -3150,7 +3150,8 @@ function coneAt(o, e) {
 // a boss's fire on the ground (Morvrax): marks under the heroes near it and around it, then they burn for a while; standing in one hurts
 function bossFire(e) {
   const F = KINDS[e.kind].fire; e.fireT = now + F.every; e.atkT = now + F.wind + .3;
-  const pts = [player, ...NET.peers.values()].filter(P => !P.dead && Math.hypot(P.x - e.x, P.z - e.z) < 22).slice(0, F.n).map(P => [P.x, P.z]);
+  const pts = [[player.x, player.z, player.dead], ...[...NET.peers.values()].filter(P => now - P.seen < 3 && !inTown(P.tx, P.tz)).map(P => [P.tx, P.tz, P.dead])]
+    .filter(([x, z, dead]) => !dead && Math.hypot(x - e.x, z - e.z) < 22).slice(0, F.n).map(([x, z]) => [x, z]);
   while (pts.length < F.n) { const a = R() * Math.PI * 2, r = 3 + R() * 7; pts.push([e.x + Math.cos(a) * r, e.z + Math.sin(a) * r]); }
   const o = { t: 'fp', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), p: pts.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), r: F.r, w: F.wind, u: F.dur, d: Math.max(1, Math.round(ri(e.dmg[0], e.dmg[1]) * F.dmg)), c: F.col, s: e.name };
   fireAt(o, e); netPub(o); return 0;
@@ -3158,11 +3159,11 @@ function bossFire(e) {
 const fires = [];
 function fireAt(o, e) {
   const B = e || enemies.find(q => q.boss && !q.dead && Math.hypot(q.x - o.x, q.z - o.z) < 4); if (B && B.h.mon) MD.monPlay(B.h, 'Stomp', o.w);
-  const gy = (x, z) => heightAt(x, z) + .09; // on the ground, under its mark
+  const gy = (x, z) => heightAt(x, z) + .12; // just above the ground, under its mark
   for (const [x, z] of o.p) ring(x, z, o.r, o.c, o.w, 0);
   setTimeout(() => {
     if (e && e.dead) return;
-    const ms = o.p.map(([x, z]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(o.r, 28), new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .45, depthWrite: false, depthTest: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, gy(x, z), z); m.renderOrder = 5; /* over the grass, never hidden */ scene.add(m); return m; });
+    const ms = o.p.map(([x, z]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(o.r, 28), new THREE.MeshBasicMaterial({ color: o.c, transparent: true, opacity: .45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.rotation.x = -Math.PI / 2; m.position.set(x, gy(x, z), z); m.renderOrder = 5; scene.add(m); return m; });
     fires.push({ ms, p: o.p, r: o.r, end: now + o.u, d: o.d, s: o.s, lv: o.lv });
     if (Math.hypot(o.x - player.x, o.z - player.z) < 30) { shake = Math.max(shake, .35); SFX.slam(); }
   }, o.w * 1000);
