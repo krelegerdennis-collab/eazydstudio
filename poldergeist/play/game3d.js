@@ -806,10 +806,9 @@ function humanoid(o) {
     const tip = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9aff7a })); tip.position.y = .68; sp.add(tip);
     sp.position.set(0, -.55, .06); armR.add(sp); parts.blade = tip; parts.weapon = sp;
   }
-  if (o.knives) { // a throwing knife in each hand, point down
-    const knife = () => { const k = new THREE.Group(), grip = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .14, 5), M(0x3a2a1c)); k.add(grip);
-      const bl = new THREE.Mesh(new THREE.BoxGeometry(.05, .24, .012), M(0xb8bcc0)); bl.position.y = -.19; k.add(bl); k.position.set(0, -.66, .06); return [k, bl]; };
-    const [kr, br] = knife(), [kl] = knife(); armR.add(kr); armL.add(kl); parts.blade = br; parts.weapon = kr;
+  if (o.knives) { // a throwing knife in the right hand, point down (the left one carries the lantern)
+    const k = new THREE.Group(), grip = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .14, 5), M(0x3a2a1c)); k.add(grip);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(.05, .24, .012), M(0xb8bcc0)); bl.position.y = -.19; k.add(bl); k.position.set(0, -.66, .06); armR.add(k); parts.blade = bl; parts.weapon = k;
   }
   if (o.lantern) {
     const lb = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, .17, 6), new THREE.MeshBasicMaterial({ color: 0xffc070 }));
@@ -1733,7 +1732,7 @@ function makePortal(x, z, ar) { return { x, z, ar, a: ar === AREA ? portalMesh(x
 function dropPortal() { if (!portal) return; for (const g of [portal.a, portal.b]) if (g) scene.remove(g); portal = null; }
 // to another area: save where you will stand there, then load the page again for that area
 function travel(to, x, z, n) {
-  if (travel.go) return; travel.go = true; work = null; moveTarget = null; chase = null; channel = null;
+  if (travel.go) return; travel.go = true; work = null; moveTarget = null; chase = null; channel = null; pend.length = 0; // no throw or cast lands while the road loads
   player.x = x; player.z = z; saveArea = to; save(true);
   toast(`The road to ${n}…`); SFX.portal(); vign = 1;
   try { sessionStorage.setItem('pg.go', '1'); } catch (e) {}
@@ -2438,7 +2437,7 @@ function volley() {
   if (player.dead || now < (player.cd.volley || 0) || player.mp < 14) return;
   player.cd.volley = now + 2.5; player.mp -= 14; channel = null; fovPunch = 1.5;
   const t = aimEnemy || nearestEnemy(18), w = .16 * (1 + rank('wide') * .1); if (t) player.face = Math.atan2(t.x - player.x, t.z - player.z);
-  throwPose(MD.KNIFE.fan, () => { const u = t && !t.dead ? t : null; fireArrow(u); for (const k of [-2, -1, 1, 2]) fireArrow(u, k * w); SFX.shot(); setTimeout(() => SFX.shot(), 60); });
+  const f0 = player.face; throwPose(MD.KNIFE.fan, () => { const u = t && !t.dead ? t : null; if (!u) player.face = f0; fireArrow(u); /* target gone: the fan still flies where it was aimed */ for (const k of [-2, -1, 1, 2]) fireArrow(u, k * w); SFX.shot(); setTimeout(() => SFX.shot(), 60); });
 }
 const spend = (id, mp, cd) => { if (player.dead || now < (player.cd[id] || 0) || player.mp < mp) return false; player.cd[id] = now + cd; player.mp -= mp; channel = null; return true; };
 function guard() {

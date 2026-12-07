@@ -205,7 +205,7 @@ const ACT = { fistL: { c: 'Punch_Jab', i: .23, e: .55, arms: 'LR', w: 1 }, fistR
   herb: { c: 'Sword_Attack', i: .25, e: .45, arms: '', w: .55 }, herbSlam: { c: 'Sword_Attack', i: .25, e: .5, arms: '', w: .7 },
   poach: { c: 'Knife_Throw', i: .4833, e: 1, arms: 'LR', w: 1 }, poachFan: { c: 'Knife_Fan', i: .525, e: 1, arms: 'LR', w: 1 } }; // hand-keyed: i = the knife's release
 function act(R, h, k, hit) { // which clip plays at blow time k (0-1) and how much; null: none
-  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || R.c], c = a && CLIPS.d.C[a.c];
+  const a = k > 0 && CLIPS.d && ACT[R.bare ? (h.punchL ? 'fistL' : 'fistR') : h.style || (R.knives ? '' : R.c)], c = a && CLIPS.d.C[a.c];
   if (!c || h.work) return R.act = null;
   if (a.hit) hit = a.hit;
   const t = k < hit ? a.i * k / hit : a.i + (a.e - a.i) * (k - hit) / (1 - hit), w = a.w * smooth(k / .08) * (1 - smooth((k - .7) / .3));
