@@ -872,6 +872,7 @@ function hartMesh() {
 }
 function animate(h, speed, dt, attackK) {
   if (h.rig) return MD.animateRig(h, speed, dt, attackK);
+  if (h.mon) return MD.animateMon(h, speed, dt, attackK);
   if (h.quad) { // a trot that turns into a gallop
     h.phase += Math.max(speed, .4) * dt * 2.4; const s = Math.sin(h.phase) * Math.min(1, speed / 2 + .05);
     h.legs[0].rotation.x = h.legs[3].rotation.x = s * .7; h.legs[1].rotation.x = h.legs[2].rotation.x = -s * .7;
@@ -990,7 +991,7 @@ function upgradePeers() {
 }
 function setModels(m) {
   m3dMode = m; m3dOn = m !== 'simple'; try { localStorage.setItem('pg.m3d', m); } catch (e) {}
-  buildHero(cls); applyLook(); upgradePeers();
+  buildHero(cls); applyLook(); upgradePeers(); upgradeMonsters();
 }
 buildHero('turf');
 // pale ring under the player so he is easy to find in the grass
@@ -1312,7 +1313,8 @@ function upgrade(key) {
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
-  const h = ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
+  const mk = m3dOn && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
+  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base) : ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
@@ -1320,6 +1322,15 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : '');
   e.label.innerHTML = `<span class="nm">${e.name}</span> <span class="lv">${lv}</span><div class="hb"><i></i></div>`; $('#labels').appendChild(e.label);
   enemies.push(e); return e;
+}
+// a monster that came in blocky (before its 3D model loaded, or with models switched off) gets the other body; a dying one keeps its own
+function upgradeMonsters() {
+  for (const e of enemies) {
+    if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), want = !!(mk && m3dOn && MD.monReady(mk)); if (want === !!e.h.mon) continue;
+    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base) : humanoid(K.look); if (!h) continue;
+    h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
+    scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
+  }
 }
 // De Veenkoning: a giant crowned in bog-iron with a tattered peat cloak
 function kingMesh(look, gold = 0xffc040) {
@@ -1350,7 +1361,7 @@ function campTick() {
   }
 }
 function wuStop(e) { if (e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; } for (const r of e.wuFx || []) r.t = r.dur; e.wuFx = null; }
-function removeEnemy(e) { wuStop(e); scene.remove(e.h.g); e.label.remove(); const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1); }
+function removeEnemy(e) { wuStop(e); scene.remove(e.h.g); MD.freeMon(e.h); e.label.remove(); const i = enemies.indexOf(e); if (i >= 0) enemies.splice(i, 1); }
 
 // ---------- wisps: will-o'-the-wisps drifting over the haunted fen ----------
 const wisps = [];
@@ -1418,7 +1429,7 @@ function stagger(e, dt) {
   const g = e.h.g;
   if (e.lhp !== undefined && e.hp < e.lhp - .5 && e.rise >= 1) { // lost health since the last frame (our hit, a friend's, a burn)
     const dx = e.x - player.x, dz = e.z - player.z, dd = Math.hypot(dx, dz) || 1;
-    e.stag = .32; e.sk = clamp((e.lhp - e.hp) / e.maxHp * 6, .45, 1) * (e.boss ? .3 : e.big ? .5 : 1); e.sx = dx / dd; e.sz = dz / dd;
+    e.stag = .32; e.h.hitN = (e.h.hitN || 0) + 1; e.sk = clamp((e.lhp - e.hp) / e.maxHp * 6, .45, 1) * (e.boss ? .3 : e.big ? .5 : 1); e.sx = dx / dd; e.sz = dz / dd;
   }
   e.lhp = e.hp;
   if (!(e.stag > 0)) { g.rotation.x = g.rotation.z = 0; return; }
@@ -1436,6 +1447,14 @@ function dying(e, dt) {
     g.position.y += dt * 1.2; e.h.mats[0].opacity = Math.max(0, .6 - t * .6); g.scale.set(1.3 * (1 + t * .4), 1.3 * Math.max(.05, 1 - t * .8), 1.3 * (1 + t * .4));
     if (t < .8 && R() < dt * 40) emit(e.x + (R() - .5) * .8, g.position.y + .4 + R() * .8, e.z + (R() - .5) * .8, { n: 1, color: [.6, .85, 1], size: 10, life: .9, speed: .3, vy: 1.6, drag: 0 });
     return t > 1;
+  }
+  if (MD.monHasDeath(e.h)) { // a 3D monster plays its own fall; then the bog takes it
+    MD.animateMon(e.h, 0, dt, 0, .3, true); const T = fallTimes(e), b = e.base || 1;
+    if (e.fy0 === undefined) { e.fy0 = g.position.y; g.rotation.x = g.rotation.z = 0; g.scale.setScalar(b); }
+    const sink = t > T.sink ? (t - T.sink) / (T.gone - T.sink) : 0; g.position.y = e.fy0 - sink * sink * 1.4 * b;
+    if (t > T.fall && !e.landed) { e.landed = 1; emit(e.x, .2, e.z, { n: e.big ? 70 : 18, color: [.45, .4, .32], size: e.big ? 22 : 13, life: .7, speed: e.big ? 3.5 : 1.8, up: .4 }); if (e.big && Math.hypot(e.x - player.x, e.z - player.z) < 25) { shake = Math.max(shake, e.boss ? .6 : .4); SFX.slam(); } }
+    if (sink > 0 && R() < dt * 10) emit(e.x + (R() - .5), .1, e.z + (R() - .5), { n: 1, color: [.3, .4, .32], size: 9, life: .6, speed: .4, vy: .5 });
+    return t > T.gone;
   }
   const T = fallTimes(e), b = e.base || 1;
   if (e.fy === undefined) { // the first frame: turn to face whoever is nearest (that is who struck the blow), so it falls away from them
@@ -3006,7 +3025,7 @@ function startScreen() {
 }
 const nearNpc = m => { let best = null, bd = m; for (const n of NPCS) { const d = Math.hypot(n.x - player.x, n.z - player.z); if (d < bd) { bd = d; best = n; } } return best; };
 // zoom: mouse wheel, - / = keys, or pinch
-let zoom = 1, zoomT = 1; const CAM_H = 19, CAM_B = 10; // camera height and distance behind the hero at zoom 1
+let zoom = 1, zoomT = 1, camBig = 1; const CAM_H = 19, CAM_B = 10; // camera height and distance behind the hero at zoom 1
 const setZoom = z => { zoomT = clamp(z, .55, 1.6); };
 addEventListener('wheel', e => { if (e.target.closest && e.target.closest('#npc,#inv,#tal,#log,#help,#skl')) return; e.preventDefault(); setZoom(zoomT * (e.deltaY > 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
 addEventListener('keydown', e => { if (typing(e)) return; const a = keyAct(e.code); if (a === 'zout') setZoom(zoomT * 1.15); if (a === 'zin') setZoom(zoomT / 1.15); });
@@ -3273,7 +3292,7 @@ function update(dt) {
     stagger(e, dt);
     const big = e.big;
     const ak = pup ? e.pak || 0 : e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0; e.ak = ak;
-    animate(e.h, pup ? e.pspd : spd, dt, ak);
+    if (e.h.mon) MD.animateMon(e.h, pup ? e.pspd : spd, dt, ak, big ? 1.1 : .3); else animate(e.h, pup ? e.pspd : spd, dt, ak);
     if (e.squash > 0) { e.squash = Math.max(0, e.squash - dt); const q = e.squash / .18; e.h.g.scale.set(e.base * (1 + q * .22), e.base * (1 - q * .2), e.base * (1 + q * .22)); }
     if (ghost && e.rise < 1) e.h.mats[0].opacity *= e.rise;
     if (e.bleed > 0) { e.bleed -= dt; e.bleedT -= dt; if (R() < dt * 12) emit(e.x + (R() - .5) * .5, .7 + R() * .6, e.z + (R() - .5) * .5, { n: 1, color: [.75, .08, .08], size: 9, life: .5, speed: .2, vy: -1 });
@@ -3353,7 +3372,10 @@ function update(dt) {
   fovPunch *= Math.max(0, 1 - dt * 8); const fv = fov0 - fovPunch; if (Math.abs(camera.fov - fv) > .01) { camera.fov = fv; camera.updateProjectionMatrix(); }
   vign = Math.max(0, vign - dt * 1.6); $('#vign').style.opacity = Math.max(vign, player.hp / player.maxHp < .3 ? .35 + Math.sin(now * 5) * .15 : 0);
   zoom = lerp(zoom, zoomT, Math.min(1, dt * 8));
-  const CH = CAM_H * zoom * camFit, CB = CAM_B * zoom * camFit;
+  // a towering monster close by (a 3D Giant is 5.5 m): the camera eases back a little so its head stays in view
+  let tall = 0; for (const e of enemies) if (!e.dead && e.h.top && e.h.top * e.h.g.scale.y > 4 && Math.hypot(e.x - player.x, e.z - player.z) < 20) { tall = 1; break; }
+  camBig = lerp(camBig, 1 + .3 * tall, Math.min(1, dt * 1.5));
+  const CH = CAM_H * zoom * camFit * camBig, CB = CAM_B * zoom * camFit * camBig;
   camera.position.set(lerp(camera.position.x, cx, Math.min(1, dt * 5)), py + CH, lerp(camera.position.z, cz + CB, Math.min(1, dt * 5)));
   camera.lookAt(camera.position.x, py + .6, camera.position.z - CB);
   moon.position.set(player.x - 10, py + 22, player.z + 6); moon.target.position.set(player.x, py, player.z);
@@ -3386,7 +3408,7 @@ function hud() {
   if (now < (meBub.t || 0)) { const bp = project(player.x, 3.6, player.z); meBub.style.left = bp.x + 'px'; meBub.style.top = bp.y + 'px'; meBub.style.display = ''; } else meBub.style.display = 'none';
   for (const e of enemies) {
     if (e.duel) continue;
-    const big = e.big, p = project(e.x, big ? e.base * 1.95 : e.kind === 'witte' ? 2.8 : 2.2, e.z);
+    const big = e.big, p = project(e.x, e.h.top ? e.h.top * e.h.g.scale.y + .3 : big ? e.base * 1.95 : e.kind === 'witte' ? 2.8 : 2.2, e.z); // a 3D monster: just over its head
     e.label.style.left = p.x + 'px'; e.label.style.top = p.y + 'px'; e.label.style.display = p.vis && !e.dead && e.rise > .8 && Math.hypot(e.x - player.x, e.z - player.z) < 22 ? '' : 'none';
     e.label.querySelector('i').style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
     const c = lvCol(e.lv); if (e.lc !== c) { e.lc = c; e.label.querySelector('.lv').style.color = c; }

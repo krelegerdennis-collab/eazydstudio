@@ -607,3 +607,65 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
   if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(S.W[0], S.W[1], up).slerp(S.W[2], down));
   if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-sl * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); } // a lantern swings with the step
 }
+
+// --- monsters from the world builder (models/mon_<file>.glb, on a phone mon_<file>.lo.glb): one skinned mesh, Y up, front +Z, feet on y=0,
+// in metres at game size, with clips Idle, Walk, Attack, Death and maybe Hit (and a boss's own, as Breath and Stomp).
+// models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands } } (one request for all).
+// The game keeps its own monster logic; a model only replaces the blocky body. Until it is here (or if it fails) the blocky one stays.
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest' };
+const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
+let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+export const monKey = kind => MONS[kind] || null;
+export const monReady = f => !!MG.get(f);
+export function loadMon(f) {
+  if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
+  const meta = monMeta().then(J => J && typeof J[f] === 'object' ? J[f] : {});
+  const G = (TIER.t === 'lo' ? glb('mon_' + f + '.lo', 'monster lo') : Promise.resolve(null)).then(g => g || glb('mon_' + f, 'monster'));
+  return Promise.all([G, meta]).then(([g, m]) => { if (!g) return null; const D = { G: g, meta: m && typeof m === 'object' ? m : {} }; MG.set(f, D); return D; });
+}
+// a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
+export function makeMon(f, unit = 1, glow = .15) {
+  const D = MG.get(f); if (!D) return null;
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body);
+  const mats = [];
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
+  // clicking: an invisible capsule around the body (raycasting a skinned mesh is slow and misses moving limbs)
+  const rad = Math.max(.3, Math.min(sz.x, sz.z) * .4), hit = new THREE.Mesh(new THREE.CapsuleGeometry(rad, Math.max(.1, top - 2 * rad), 2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = top / 2; body.add(hit);
+  const mixer = new THREE.AnimationMixer(root), A = {};
+  for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
+  for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
+  for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
+  const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
+  return { g, mats, mon, top: top / unit, phase: 0 };
+}
+// play a one-shot clip (Attack, Breath, Stomp, Hit) so its hit moment lands in `lead` seconds (or at its own speed)
+export function monPlay(h, name, lead) {
+  const M = h.mon, a = M && M.A[name]; if (!a || M.dead) return false;
+  const d = a.getClip().duration, hit = (M.meta[name] && +M.meta[name].hit) || .5;
+  a.reset(); a.timeScale = lead > 0 ? Math.min(3, Math.max(.4, hit * d / lead)) : 1; a.play();
+  M.one = a; M.oneHit = hit * d; M.oneT = 0; return true;
+}
+const MSMOOTH = (a, b, k) => a + (b - a) * k;
+// each frame: walk or stand by speed; a blow when attackK starts (ramp: how long attackK takes from 0 to 1, the blow lands at 1); dead: the fall
+export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
+  const M = h.mon, A = M.A;
+  if (dead && !M.dead) { M.dead = true; if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
+  if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && M.one !== A.Attack) monPlay(h, 'Attack', (1 - attackK) * ramp);
+  M.ak = attackK;
+  if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
+  const k = 1 - Math.exp(-dt * 8), walk = M.w.walk = MSMOOTH(M.w.walk, M.dead ? 0 : Math.min(1, speed / .6), k);
+  let oneW = 0;
+  if (M.one) { const a = M.one, d = a.getClip().duration; if (a.time >= M.oneHit) a.timeScale = 1; // after the hit moment: its own speed
+    oneW = a.time >= d - 1e-3 || !a.isRunning() ? 0 : Math.min(1, a.time / .08 + .2) * Math.min(1, (d - a.time) / .2);
+    if (oneW <= 0) { a.setEffectiveWeight(0); M.one = null; } else a.setEffectiveWeight(oneW); }
+  const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - deadW);
+  if (A.Walk) { A.Walk.setEffectiveWeight(rest * walk); const st = +M.meta.stride; A.Walk.timeScale = st > 0 ? Math.max(.3, speed / (st * h.g.scale.x / M.unit) * A.Walk.getClip().duration) : Math.max(.5, speed / 1.5); } // in step with the ground: stride in model metres, times the size it is shown at
+  if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
+  M.mixer.update(dt);
+  if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; } // no clips yet: a little step
+}
+export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
+export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.isMesh) o.material.dispose(); }); }
