@@ -607,3 +607,70 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) {
   if (R.weapon) point(R, R.weapon, _q3.slerpQuaternions(S.W[0], S.W[1], up).slerp(S.W[2], down));
   if (R.offhand) { _q3.slerpQuaternions(S.O[0], S.O[1], up); if (S.left === 'lantern') _q3.multiply(_qs.setFromEuler(_e.set(-sl * .25, 0, Math.sin(R.phase * .5) * .05 * run))); point(R, R.offhand, _q3); }
 }
+
+
+
+
+
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
+const MG = new Map();
+let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+export const monKey = kind => MONS[kind] || null;
+export const monReady = f => !!MG.get(f);
+export function loadMon(f) {
+  if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
+
+  const get1 = (n, v, why) => loader.loadAsync(base + n + '.glb' + (v ? '?v=' + encodeURIComponent(v) : '')).catch(e => { console.warn(why, n, e.message); return null; });
+  return monMeta().then(J => { const m = J && typeof J[f] === 'object' ? J[f] : {}, V = m.v || {};
+    return (TIER.t === 'lo' ? get1('mon_' + f + '.lo', V.lo, 'monster lo') : Promise.resolve(null)).then(g => g || get1('mon_' + f, V.hi, 'monster'))
+      .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
+}
+
+/* a software GPU (no graphics card) stalls for minutes building the shadow shader of skinned meshes: there 3D monsters cast no shadow */
+let monShadow = true; export const setMonShadow = on => { monShadow = !!on; };
+export function makeMon(f, unit = 1, glow = .15) {
+  const D = MG.get(f); if (!D) return null;
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit);
+  const mats = [];
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = monShadow; o.frustumCulled = false; o.raycast = () => {}; } });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
+
+  const rad = Math.max(.3, Math.min(sz.x, sz.z) * .4), hit = new THREE.Mesh(new THREE.CapsuleGeometry(rad, Math.max(.1, top - 2 * rad), 2, 6), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = top / 2; body.add(hit);
+  const mixer = new THREE.AnimationMixer(root), A = {};
+  for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
+  for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
+  for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
+  const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
+  return { g, mats, mon, top: top / unit, phase: 0 };
+}
+
+export function monPlay(h, name, lead) {
+  const M = h.mon, a = M && M.A[name]; if (!a || M.dead) return false;
+  const d = a.getClip().duration, hit = (M.meta[name] && +M.meta[name].hit) || .5;
+  if (M.one && M.one !== a) { M.one.setEffectiveWeight(0); M.one.stop(); }
+  a.reset(); a.timeScale = lead > 0 ? Math.min(3, Math.max(.4, hit * d / lead)) : 1; a.play();
+  M.one = a; M.oneHit = hit * d; M.oneT = 0; return true;
+}
+const MSMOOTH = (a, b, k) => a + (b - a) * k;
+
+export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
+  const M = h.mon, A = M.A;
+  if (dead && !M.dead) { M.dead = true; if (M.one) { M.one.setEffectiveWeight(0); M.one.stop(); } if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
+  if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && (!M.one || M.one === A.Hit)) monPlay(h, 'Attack', (1 - attackK) * ramp);
+  M.ak = attackK;
+  if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
+  const k = 1 - Math.exp(-dt * 8), walk = M.w.walk = MSMOOTH(M.w.walk, M.dead ? 0 : Math.min(1, speed / .6), k);
+  let oneW = 0;
+  if (M.one) { const a = M.one, d = a.getClip().duration; if (a.time >= M.oneHit) a.timeScale = 1;
+    oneW = a.time >= d - 1e-3 || !a.isRunning() ? 0 : Math.min(1, a.time / .08 + .2) * Math.min(1, (d - a.time) / .2);
+    if (oneW <= 0) { a.setEffectiveWeight(0); M.one = null; } else a.setEffectiveWeight(oneW); }
+  const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - deadW);
+  if (A.Walk) { A.Walk.setEffectiveWeight(rest * walk); const st = +M.meta.stride; A.Walk.timeScale = st > 0 ? Math.max(.3, speed / (st * h.g.scale.x / M.unit) * A.Walk.getClip().duration) : Math.max(.5, speed / 1.5); }
+  if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
+  M.mixer.update(dt);
+  if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; }
+}
+export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
+export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isMesh) o.material.dispose(); }); }
