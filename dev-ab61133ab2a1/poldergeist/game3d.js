@@ -806,7 +806,12 @@ function humanoid(o) {
     const tip = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9aff7a })); tip.position.y = .68; sp.add(tip);
     sp.position.set(0, -.55, .06); armR.add(sp); parts.blade = tip; parts.weapon = sp;
   }
-  if (o.knives) { // a throwing knife in the right hand, point down (the left one carries the lantern)
+  if (o.bow) { // the Outlaw Poachers' crossbow
+    const cb = new THREE.Group(), stock = new THREE.Mesh(new THREE.BoxGeometry(.06, .06, .62), M(0x3a2a1c)); cb.add(stock);
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(.28, .02, 4, 12, Math.PI), M(0x5a4a38)); arc.rotation.x = Math.PI / 2; arc.position.z = .22; cb.add(arc);
+    cb.position.set(0, -.62, .16); armR.add(cb); parts.blade = arc; parts.weapon = cb;
+  }
+  if (o.knives) { // the Poacher hero: a throwing knife in the right hand, point down (the left one carries the lantern)
     const k = new THREE.Group(), grip = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .14, 5), M(0x3a2a1c)); k.add(grip);
     const bl = new THREE.Mesh(new THREE.BoxGeometry(.05, .24, .012), M(0xb8bcc0)); bl.position.y = -.19; k.add(bl); k.position.set(0, -.66, .06); armR.add(k); parts.blade = bl; parts.weapon = k;
   }
@@ -2428,8 +2433,8 @@ function shot() {
   player.cd.shot = now + .35; player.mp -= 4; channel = null;
   const t = aimEnemy || (aimXY ? null : nearestEnemy(18)), cd = t ? null : cursorDir();
   if (cd) player.face = Math.atan2(cd[0], cd[1]); else if (t) player.face = Math.atan2(t.x - player.x, t.z - player.z);
-  const rel = throwPose(MD.KNIFE.throw, () => { if (cd) arrowDir(cd[0], cd[1]); else fireArrow(t && !t.dead ? t : null); SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1); });
-  if (R() < rank('twin') * .12) later(rel + .12, () => fireArrow(nearestEnemy(18, t) || (t && !t.dead ? t : null)));
+  const f0 = player.face, rel = throwPose(MD.KNIFE.throw, () => { if (cd) arrowDir(cd[0], cd[1]); else { const u = t && !t.dead ? t : null; if (!u) player.face = f0; fireArrow(u); } /* target gone: the knife still flies where it was aimed */ SFX.shot(); punchCam(-Math.sin(player.face), -Math.cos(player.face), .1); });
+  if (R() < rank('twin') * .12) later(rel + .12, () => { const u = nearestEnemy(18, t) || (t && !t.dead ? t : null); if (!u) player.face = f0; fireArrow(u); });
 }
 // the Poacher's throws: the pose plays (models.js KNIFE: its style and length), the knife leaves at its release; returns that delay in s
 function throwPose(K, fn) { castPose(K.style, K.dur); const rel = K.dur * K.release; later(rel, () => { if (!player.dead) fn(); }); return rel; }

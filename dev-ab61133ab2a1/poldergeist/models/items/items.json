@@ -180,10 +180,10 @@
    }
   },
   {
-   "key": "crossbow",
-   "name": "Crossbow",
+   "key": "hunting-knives",
+   "name": "Hunting Knives",
    "slot": "weapon",
-   "icon": "crossbow",
+   "icon": "hunting_knives",
    "status": "icon",
    "model": false
   },
@@ -668,8 +668,8 @@
    "model": false
   },
   {
-   "key": "hunters-crossbow",
-   "name": "Hunter's Crossbow",
+   "key": "hunters-knives",
+   "name": "Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach1_weapon",
    "status": "icon",
@@ -716,8 +716,8 @@
    "model": false
   },
   {
-   "key": "stalkers-crossbow",
-   "name": "Stalker's Crossbow",
+   "key": "stalkers-knives",
+   "name": "Stalker's Knives",
    "slot": "weapon",
    "icon": "cs_poach2_weapon",
    "status": "icon",
@@ -764,8 +764,8 @@
    "model": false
   },
   {
-   "key": "master-hunters-crossbow",
-   "name": "Master Hunter's Crossbow",
+   "key": "master-hunters-knives",
+   "name": "Master Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach3_weapon",
    "status": "icon",
@@ -784,41 +784,8 @@
    "name": "Brimstone Lantern",
    "slot": "offhand",
    "icon": "brimstone_lantern",
-   "status": "model",
-   "model": true,
-   "len": 0.4,
-   "grip": 0.85,
-   "stretch": [
-    1,
-    1,
-    1
-   ],
-   "hold": {
-    "hand": {
-     "rot": [
-      0.0,
-      0.0,
-      0.0
-     ],
-     "pos": [
-      0.019,
-      -0.023,
-      0.03
-     ]
-    },
-    "back": {
-     "rot": [
-      0.0,
-      0.0,
-      0.0
-     ],
-     "pos": [
-      0.0,
-      0.0,
-      0.0
-     ]
-    }
-   },
+   "status": "icon",
+   "model": false,
    "lo": true
   },
   {
@@ -918,41 +885,8 @@
    "name": "Cinder Knife",
    "slot": "weapon",
    "icon": "cinder_knife",
-   "status": "model",
-   "model": true,
-   "len": 0.45,
-   "grip": 0.15,
-   "stretch": [
-    1,
-    1,
-    1
-   ],
-   "hold": {
-    "hand": {
-     "rot": [
-      53.4,
-      -108.1,
-      0.0
-     ],
-     "pos": [
-      -0.02,
-      -0.021,
-      0.053
-     ]
-    },
-    "back": {
-     "rot": [
-      0.0,
-      0.0,
-      0.0
-     ],
-     "pos": [
-      0.0,
-      0.0,
-      0.0
-     ]
-    }
-   },
+   "status": "icon",
+   "model": false,
    "lo": true
   }
  ]
