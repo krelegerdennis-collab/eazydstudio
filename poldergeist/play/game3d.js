@@ -1823,13 +1823,14 @@ const glowMesh = (R, s) => { if (s === 'weapon') return R.weapon; if (s === 'off
 // every frame for a hero (h) wearing gear G: the glowing materials breathe, the brightest item gives off its particles (none on the lowest quality)
 function forgeTick(h, G, dt) {
   const R = h && h.rig, F = h && (h.fg ||= { mats: new Map(), shells: new Map(), t: 0, em: {} });
-  if (!F) return; F.t += dt; GLOW_T.value = F.t;
+  if (!F) return; F.t += dt; GLOW_T.value = now; // one clock for every glowing hero, so nobody's sheen jumps when another hero comes or goes
   let any = 0; if (R) for (const s of GLOW_SLOTS) if (glowTier(glowItem(G, R, s))) { any = 1; break; }
   if (!any && !F.live) return; F.live = any;
+  const fxOn = qLevel < 3 && !h.far; // shells, particles and starlight: not on the lowest quality, not on heroes far away (over 30 m)
   const want = new Map(), src = {}, shells = new Map();
   if (R) GLOW_SLOTS.forEach((s, si) => { const t = glowTier(glowItem(G, R, s)); if (!t) return; const m = glowMesh(R, s); if (!m || !m.visible) return;
     let k = 0; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && o.material.userData.base) { if (!o.material.userData.glowU) glowShader(o.material, o, si * 1.9 + k++ * .7); want.set(o.material, t);
-      if (GLOW[t].halo && qLevel < 3) shells.set(glowShell(o), t); } });
+      if (GLOW[t].halo && fxOn) shells.set(glowShell(o), t); } });
     src[s] = { m, t }; });
   // every item on its own: its own colour, breathing and sheen (the sheen's phase differs per item)
   for (const [mat] of F.mats) if (!want.has(mat)) { mat.userData.glowU.value.setRGB(0, 0, 0); mat.userData.sheenU.value.setRGB(0, 0, 0); F.mats.delete(mat); }
@@ -1838,10 +1839,11 @@ function forgeTick(h, G, dt) {
   // the shells from +13 breathe with their item; a shell no longer wanted is hidden
   for (const [s] of F.shells) if (!shells.has(s)) { s.visible = false; F.shells.delete(s); }
   for (const [s, t] of shells) { const L = GLOW[t]; s.visible = true; s.material.color.setHex(L.col); s.material.opacity = L.halo * (.7 + .3 * Math.sin(F.t * L.pulse * 3.2)); s.fgPush.value = t >= 5 ? .055 : .03; F.shells.set(s, t); }
-  // particles: each item from +10 gives off its own (none on the lowest quality)
-  for (const s of GLOW_SLOTS) { const S = src[s], fx = S && qLevel < 3 ? GLOW[S.t].fx : 0, E = F.em[s];
+  // particles: each item from +10 gives off its own (none on the lowest quality or far away); a hero that stops glowing frees them
+  for (const s of GLOW_SLOTS) { const S = src[s], fx = S && fxOn ? GLOW[S.t].fx : 0, E = F.em[s];
     if (!fx || !h.g.visible) { if (E) { E.pts.visible = false; for (const s of E.halos) s.visible = false; } continue; }
     glowEmit(h, F, s, S.m, fx, GLOW[S.t].col, dt); }
+  if (!any) glowFreeEm(F);
 }
 // where an item is now, in the world (up to two points): a skinned armour piece is carried by its bones, so take the bone (or two,
 // for gloves and boots: one per hand or foot) that mainly carries most of its vertices, and move the middle of just those vertices
@@ -1862,7 +1864,8 @@ function glowAt(m, out) {
 }
 const order0 = cnt => { let t = 0; for (let k = 1; k < cnt.length; k++) if (cnt[k] > cnt[t]) t = k; return t; };
 // the glow's own particles and light spots (they live in the scene) go when the hero's model goes (shells are meshes in the rig and go with it)
-function glowDispose(h) { const F = h && h.fg; if (!F) return; for (const k in F.em) { const E = F.em[k]; scene.remove(E.pts); E.pts.geometry.dispose(); E.pts.material.dispose(); for (const s of E.halos) { scene.remove(s); s.material.dispose(); } } h.fg = null; }
+function glowFreeEm(F) { for (const k in F.em) { const E = F.em[k]; scene.remove(E.pts); E.pts.geometry.dispose(); E.pts.material.dispose(); for (const s of E.halos) { scene.remove(s); s.material.dispose(); } } F.em = {}; }
+function glowDispose(h) { const F = h && h.fg; if (!F) return; glowFreeEm(F); h.fg = null; }
 // a soft round spot of light (white in the middle, fading out), drawn once
 let glowDotT = null;
 function glowDot() { if (glowDotT) return glowDotT; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
