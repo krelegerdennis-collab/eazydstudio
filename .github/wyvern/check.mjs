@@ -296,27 +296,38 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     for (let k = 0; k < 1 + ri(3); k++) { act(x, { v: 'set', is: pick(hx), g: ri(R() < .1 ? 99999 : 2000) }); act(y, { v: 'set', is: pick(hy), g: ri(2000) }); }
     act(x, { v: 'lock' }); act(y, { v: 'lock' }); act(x, { v: 'ok' });
     const off = (out.filter(([t, o]) => t === 't/u/' + x && o.s === 'open').pop() || [, { me: { is: [] } }])[1].me.is, i0 = off.length ? off[ri(off.length)] : 0, r = R();
-    if (r < .06) HS.act(x, { a: 'put', i: i0 });
-    else if (r < .12) HS.act(x, { a: 'equip', i: i0 });
-    else if (r < .18) { HS.act(x, { a: 'sell', i: i0 }); if (R() < .5) HS.act(x, { a: 'take', i: hx.stash.findIndex(Boolean) }); } // sold, and the slot may fill again
-    else if (r < .22) HS.act(x, { a: 'junk' });
-    else if (r < .27) HS.act(x, { a: 'upgrade', i: i0 });
-    else if (r < .31) HS.act(x, { a: 'salvage', i: i0, sure: 1 });
-    else if (r < .36) { for (let k = 0; k < 4000 && hx.gold >= 60; k++) HS.act(x, { a: 'buy', k: 'hp1' }); } // spend the gold, offered or not
+    let touched = false; const snap = () => JSON.stringify([hx.bag.map(t => t && t.id), hx.stash.map(t => t && t.id), Object.values(hx.gear).map(t => t && t.id), hx.gold]);
+    const hact = o => { const s0 = snap(); HS.act(x, o); if (snap() !== s0) touched = true; }; // an action that really changed the hero must stop the swap
+    if (r < .06) hact({ a: 'put', i: i0 });
+    else if (r < .12) hact({ a: 'equip', i: i0 });
+    else if (r < .18) { hact({ a: 'sell', i: i0 }); if (R() < .5) hact({ a: 'take', i: hx.stash.findIndex(Boolean) }); } // sold, and the slot may fill again
+    else if (r < .22) hact({ a: 'junk' });
+    else if (r < .27) hact({ a: 'upgrade', i: i0 });
+    else if (r < .31) hact({ a: 'salvage', i: i0, sure: 1 });
+    else if (r < .36) { for (let k = 0; k < 4000 && hx.gold >= 60; k++) hact({ a: 'buy', k: 'hp1' }); } // spend the gold, offered or not
     else if (r < .39) { players.set(y, at(30, 5)); await wait(1100); }   // walked apart: the timer ends it
     else if (r < .41) players.set(y, at(0, 5, '1_0'));                    // left town
     else if (r < .44) act(y, { v: 'x' });                                 // stopped
     else if (r < .47) act(x, { v: 'set', is: [], g: 0 });                 // changed the offer after locking
     else if (r < .50) { HS.bye(y); HS.hello(y, { tok: TOK[y.slice(0, 1)] }, '127.0.0.1'); stand(); } // lost the connection
+    else if (r < .53) players.set(y, at(0, 5 + RU.TRADE.R + 1));          // just out of reach, before the timer runs
+    else if (r < .56) { const pre = shown(y).split('|'); hact({ a: 'equip', i: i0 }); act(x, { v: 'ok' }); const now = shown(y); // bait: show something better in the slot, then swap back
+      if (now && now.split('|').some(q => !pre.includes(q))) bad.push(`trade ${n}: the other side was shown an item that was never offered`); hact({ a: 'equip', i: i0 }); }
+    else if (r < .59) hx.gold = 0;                                        // gold lost outside a trade action (no unlock): the swap must still not pay it
+    else if (r < .62 && off.length) { const pre = shown(y).split('|'); hx.bag[i0] = { ...RU.makeItem(R, 3, 40, hx.itemId++), name: 'Swapped In' }; act(x, { v: 'ok' }); // the slot changed outside a trade action
+      if (shown(y).split('|').some(q => !pre.includes(q))) bad.push(`trade ${n}: the other side was shown an item that was never offered`); }
+    const must = touched || (r >= .36 && r < .53); // the hero changed, the offer changed, or the two may no longer trade
     const before = state(), sx = shown(x), sy = shown(y), bx = new Set([...hx.bag]), by = new Set([...hy.bag]);
     out.length = 0; act(y, { v: 'ok' }); if (side) act('C', { v: 'ok' }), act('A2', { v: 'ok' });
-    const ok = out.some(([t, o]) => o.t === 'tr' && o.s === 'done');
+    const ok = out.some(([t, o]) => o.t === 'tr' && o.s === 'done' && (t === 't/u/' + x || t === 't/u/' + y));
+    if (ok && must) bad.push(`trade ${n}: swapped after a change that must stop it (case ${r.toFixed(2)})`);
     done += out.filter(([t, o]) => o.t === 'tr' && o.s === 'done').length / 2; // each swap tells both sides
     if (ok) {
       const gotX = hx.bag.filter(it => it && !bx.has(it)).map(sig).sort().join('|'), gotY = hy.bag.filter(it => it && !by.has(it)).map(sig).sort().join('|');
       if (!side && (gotX !== sx || gotY !== sy)) bad.push(`trade ${n}: what one side got is not what they were shown`);
-      if (!side && state() !== before) bad.push(`trade ${n}: the items or gold over all heroes changed`);
+      if (state() !== before) bad.push(`trade ${n}: the items or gold over all heroes changed`);
     } else if (!side && state() !== before) bad.push(`trade ${n}: no trade, yet the items or gold changed`);
+    { const v = out.filter(([t, o]) => t === 't/u/' + y && o.t === 'tr' && o.s === 'open').pop(); if (v && !ok && must && v[1].me.lock && v[1].them.lock && r >= .36) bad.push(`trade ${n}: still locked on both sides after a change`); }
     if (heroes.some(h => h.gold < 0)) bad.push(`trade ${n}: a hero has less than 0 gold`);
     for (const h of heroes) { const l = [...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean).map(it => it.id); if (l.length !== new Set(l).size) { bad.push(`trade ${n}: an item id twice in one hero`); break; } }
     for (const k of ['A', 'A2', 'B', 'C']) act(k, { v: 'x' });

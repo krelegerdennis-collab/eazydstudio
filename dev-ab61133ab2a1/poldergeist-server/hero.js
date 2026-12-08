@@ -167,7 +167,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     return null;
   }
   function trView(T, id) {
-    const side = k => { const S = T.o[k], h = sessions.get(k).h; return { it: S.is.map(i => safeItem(h.bag[i])), g: S.g, lock: !!T.lock[k], ok: !!T.ok[k] }; };
+    const side = k => { const S = T.o[k]; return { it: S.ref.map(safeItem), g: S.g, lock: !!T.lock[k], ok: !!T.ok[k] }; }; // the offered items themselves, never what a slot holds now
     const other = id === T.a ? T.b : T.a;
     return { t: 'tr', s: 'open', with: other, name: sessions.get(other).h.name, me: { ...side(id), is: T.o[id].is }, them: side(other) };
   }
@@ -187,6 +187,16 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     for (const s of S) { s.H.dirty = true; write(s.H); s.H.seen = clock(); sendHero(s.H); } // dirty first: a write that fails is tried again by the 10 s saver
     try { fs.appendFileSync(path.join(DATA, 'trades.log'), JSON.stringify({ t: new Date().toISOString(), a: tag(S[0].H.code), an: S[0].H.h.name, b: tag(S[1].H.code), bn: S[1].H.h.name, ia: out[0], ga: S[0].O.g, ib: out[1], gb: S[1].O.g }) + '\n'); } catch (e) { console.log('trade log failed', e.message); }
     trEnd(T, null, 'done');
+  }
+  // any change to a trading hero (equip, sell, stash, Forge, a purchase…): offered items that left their slot drop out of the offer,
+  // and both sides are unlocked again, so nobody accepts a trade they have not seen since
+  function trTouch(H) {
+    for (const T of new Set(trades.values())) {
+      let hit = false;
+      for (const k of [T.a, T.b]) { if (sessions.get(k) !== H) continue; hit = true; const S = T.o[k], keep = S.is.map((i, n) => H.h.bag[i] === S.ref[n]);
+        T.o[k] = { is: S.is.filter((_, n) => keep[n]), ref: S.ref.filter((_, n) => keep[n]), g: Math.min(S.g, Math.max(0, H.h.gold)) }; }
+      if (hit) { T.lock = {}; T.ok = {}; trPush(T); }
+    }
   }
   function trAct(id, H, o) {
     const h = H.h, T = trades.get(id), t = clock(), tell = m => send(id, { t: 'herr', m });
@@ -370,7 +380,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;
     }
-    changed(H);
+    changed(H); if (trades.size) trTouch(H);
   }
 
   const heroOf = id => { const H = sessions.get(id); return H ? H.h : null; }; // the hero a player plays, to check their hits
