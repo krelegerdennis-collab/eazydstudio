@@ -133,12 +133,14 @@ addEventListener('keydown', (e) => {
 // under AUTO_MIN_FPS lowers one step: render scale x1 -> x0.85 -> x0.7 and effects 100% -> 75% -> 50% particles.
 // Steps only go down; the level is remembered (settings.autoLevel) so a weak laptop starts low next time.
 // Laag = the lowest step, Hoog = never lower. The user's render-scale slider stays the base (x its factor).
-const AUTO_SCALE = [1, 0.85, 0.7], AUTO_FX = [1, 0.75, 0.5], AUTO_MIN_FPS = 45;
-const AUTO_SETTLE = 1500, AUTO_WIN = 2500, AUTO_SPAN = 11500;
+// 8 Dec (c3 laptop): after the first ~11 s Auto keeps watching the whole match in 5 s windows (drops when < 40 fps),
+// and a 4th step (x0.55, effects 40%) exists for very weak laptops. Laag = step 2 (x0.7, no shadows / glow), as before.
+const AUTO_SCALE = [1, 0.85, 0.7, 0.55], AUTO_FX = [1, 0.75, 0.5, 0.4], AUTO_MIN_FPS = 45, AUTO_LATE_FPS = 40, LOW_LEVEL = 2;
+const AUTO_SETTLE = 1500, AUTO_WIN = 2500, AUTO_SPAN = 11500, AUTO_LATE_WIN = 5000;
 const quality = { level: 0, log: [], match: null };
 function qualityLevel() {
   const q = settings.quality || 'auto';
-  return q === 'low' ? AUTO_SCALE.length - 1 : q === 'high' ? 0 : Math.max(0, Math.min(AUTO_SCALE.length - 1, settings.autoLevel | 0));
+  return q === 'low' ? LOW_LEVEL : q === 'high' ? 0 : Math.max(0, Math.min(AUTO_SCALE.length - 1, settings.autoLevel | 0));
 }
 function applyQuality() {
   const lvl = qualityLevel(), base = +settings.renderScale || 1;
@@ -157,19 +159,22 @@ function qualityFrame(now) {
   if ((settings.quality || 'auto') !== 'auto') return;
   if (phase !== 'play') { quality.match = null; return; }
   let m = quality.match;
-  if (!m) m = quality.match = { start: now, winAt: now + AUTO_SETTLE, frames: 0, done: false };
-  if (m.done) return;
-  if (now - m.start > AUTO_SPAN) { m.done = true; return; }
+  if (!m) m = quality.match = { start: now, winAt: now + AUTO_SETTLE, frames: 0, bad: 0 };
+  const late = now - m.start > AUTO_SPAN;   // after the start window: keep watching, longer windows, lower bar
   if (document.hidden || (view.fpsCap > 0 && view.fpsCap < 50)) { m.winAt = now + 500; m.frames = 0; return; }   // throttled tab / capped: no verdict
   if (now < m.winAt) return;
   m.frames++;
   const span = now - m.winAt;
-  if (span < AUTO_WIN) return;
+  if (span < (late ? AUTO_LATE_WIN : AUTO_WIN)) return;
   const fps = (m.frames - 1) * 1000 / span;
   const before = quality.level;
   let lowered = false;
   // below ~10 fps the browser is throttling the tab (hidden pane, background window): no verdict (lead, 5 Dec)
-  if (fps < AUTO_MIN_FPS && fps >= 10 && before < AUTO_SCALE.length - 1) {
+  // late in the match one bad window is not enough (a hitch, alt-tab): two 5 s windows in a row must be slow
+  const slow = fps < (late ? AUTO_LATE_FPS : AUTO_MIN_FPS) && fps >= 10;
+  m.bad = slow ? (m.bad || 0) + 1 : 0;
+  if (slow && (!late || m.bad >= 2) && before < AUTO_SCALE.length - 1) {
+    m.bad = 0;
     settings.autoLevel = before + 1; setSetting('settings', settings); applyQuality(); lowered = true;
   }
   quality.log.push({ t: Math.round((now - m.start) / 100) / 10, fps: Math.round(fps * 10) / 10, level: before, to: quality.level });

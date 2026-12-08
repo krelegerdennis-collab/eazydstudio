@@ -352,6 +352,28 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   // ---- players ----
   const pool = [];                // PlayerVis list (for iteration without Map iterators)
   const visById = new Map();
+  // 8 Dec perf (c3 laptop): a rigged figure is ~25k triangles and is drawn 3x (body, outline, shadow). Figures behind
+  // the planet's horizon or past the fog are hidden for the render call only (game logic keeps root.visible = true).
+  // Horizon test is conservative: the occluding sphere is R - CULL.groundMin (river beds dip below R).
+  const CULL = { on: true, groundMin: 2.5, fogPad: 3 };
+  const culled = []; let lastCull = 0;
+  function cullFigures() {
+    if (!CULL.on) return 0;
+    const c = camera.position.length(), occ = R - CULL.groundMin;
+    if (c <= occ) return 0;
+    const aCam = Math.acos(occ / c), far = scene.fog ? scene.fog.far + CULL.fogPad : Infinity;
+    let n = 0;
+    for (let i = 0; i < pool.length; i++) {
+      const v = pool[i];
+      if (!v.root.visible || v.id === lastLocalId) continue;
+      const pr = v.root.position.length(), top = pr + BODY_H + 1.5;   // +1.5: cocoon / shield / jump arc margin
+      const cosA = v.root.position.dot(camera.position) / (pr * c || 1);
+      const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
+      const hidden = ang > aCam + Math.acos(Math.min(1, occ / top)) || camera.position.distanceTo(v.root.position) > far;
+      if (hidden) { v.root.visible = false; culled[n++] = v; }
+    }
+    return n;
+  }
   const freeVis = [];
   function newVis() { const v = new PlayerVis(kit, config); v.id = -1; v.lift = 0; v.root.visible = false; pool.push(v); scene.add(v.root); return v; }
   for (let i = 0; i < (config.maxPlayers || 20); i++) freeVis.push(newVis());   // built up front: no model clones mid-match
@@ -1089,7 +1111,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     planet.setTime(nowS);
     lookFrame(dt, nowS);
     if (warmPending) prewarm();                       // new world meshes (welcome): warm them before their first real frame
+    const nCull = cullFigures(); lastCull = nCull;
     post.render(scene, camera);
+    for (let i = 0; i < nCull; i++) culled[i].root.visible = true;
 
     if (overlay.f3 && nowMs - statsAt > 250) {        // graph + text refresh 4x per second
       statsAt = nowMs;
@@ -1323,6 +1347,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       camFwd.set(dir[0], dir[1], dir[2]); transport(camFwd, pivotUp);
       if (pitch != null) camPitch = Math.max(CAM.pitchMin, Math.min(CAM.pitchMax, pitch));
     },
+    /** 8 Dec perf: figures skipped by the horizon / fog cull in the last frame. */
+    get culled() { return lastCull; },
     renderInfo() { const r = renderer.info.render; return { calls: r.calls, triangles: r.triangles, programs: renderer.info.programs ? renderer.info.programs.length : 0 }; },
     setRenderScale(s) { const v = Math.min(2, Math.max(0.25, +s || 1)); if (v === renderScale) return; renderScale = v; applyPixelRatio(); cssW = -1; },
     setFpsCap(n) { fpsCap = Math.max(0, n | 0); },
@@ -1335,6 +1361,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     /** Look upgrade switches (debug / screenshots): { post, bloom, shadows }. */
     setLook(o = {}) {
       if (o.post != null) post.enabled = !!o.post; if (o.bloom != null) post.bloom = !!o.bloom; if (o.shadows != null) sun.castShadow = !!o.shadows;
+      if (o.cull != null) CULL.on = !!o.cull;   // 8 Dec perf: figures behind the horizon / in the fog skip the render
       if (o.ambience != null) { ambOn = !!o.ambience; ambSnap = true; sun.shadow.intensity = ambOn ? AMBIENCE.shadow : 1; }   // 8 Dec: region light + fog
     },
     atmos,
