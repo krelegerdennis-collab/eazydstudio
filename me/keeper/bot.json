@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-08T10:21:33Z",
+ "updated_utc": "2026-12-08T14:20:46Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 429.85,
- "value_at_last_round_usd": 393.73,
+ "value_usd": 443.58,
+ "value_at_last_round_usd": 400.98,
  "cash_pct": 16.5,
  "equity": [
   [
@@ -111,6 +111,10 @@
   [
    "2026-12-08T08:00:00Z",
    393.73
+  ],
+  [
+   "2026-12-08T12:00:00Z",
+   400.98
   ]
  ],
  "save_only": [
@@ -119,7 +123,7 @@
    1000.0
   ],
   [
-   "2026-12-08T10:21:33Z",
+   "2026-12-08T14:20:46Z",
    1000.0
   ]
  ],
@@ -131,17 +135,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-08T04:00:00Z",
    "entry_usd": 0.0026224179011885597,
-   "price_usd": 0.0036428525327096696,
-   "pnl_pct": 38.91
+   "price_usd": 0.00370664447391467,
+   "pnl_pct": 41.34
   },
   {
-   "coin": "TSUKI",
+   "coin": "BUN",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-08T04:00:00Z",
-   "entry_usd": 0.0031124480854796597,
-   "price_usd": 0.0032354764679479596,
-   "pnl_pct": 3.95
+   "since_utc": "2026-12-08T12:00:00Z",
+   "entry_usd": 0.0103841072680001,
+   "price_usd": 0.0104362692426361,
+   "pnl_pct": 0.5
   },
   {
    "coin": "NASTY",
@@ -149,8 +153,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-08T08:00:00Z",
    "entry_usd": 0.0012652793557465698,
-   "price_usd": 0.00130027874280286,
-   "pnl_pct": 2.77
+   "price_usd": 0.0013114792603843599,
+   "pnl_pct": 3.65
   },
   {
    "coin": "MI",
@@ -158,8 +162,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-08T08:00:00Z",
    "entry_usd": 0.00036799944932481193,
-   "price_usd": 0.00037495317810439096,
-   "pnl_pct": 1.89
+   "price_usd": 0.000391920228837462,
+   "pnl_pct": 6.5
   },
   {
    "coin": "FA",
@@ -167,11 +171,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-07T12:00:00Z",
    "entry_usd": 0.0018698980591569298,
-   "price_usd": 0.00201057926929272,
-   "pnl_pct": 7.52
+   "price_usd": 0.00208939603898642,
+   "pnl_pct": 11.74
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-08T12:00:00Z",
+   "coin": "TSUKI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0031716086203295597,
+   "pnl_pct": -5.94
+  },
+  {
+   "time_utc": "2026-12-08T12:00:00Z",
+   "coin": "BUN",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0103841072680001
+  },
   {
    "time_utc": "2026-12-08T08:00:00Z",
    "coin": "GRID",
@@ -213,7 +232,7 @@
   {
    "time_utc": "2026-12-08T04:00:00Z",
    "coin": "SHRUB",
-   "bucket": null,
+   "bucket": "uniswap",
    "side": "sell",
    "price_usd": 5.00040078730334e-06,
    "pnl_pct": -99.26
@@ -312,7 +331,7 @@
   {
    "time_utc": "2026-12-08T00:00:00Z",
    "coin": "SHRUB",
-   "bucket": null,
+   "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.0006276508165237649
   },
@@ -345,20 +364,6 @@
    "side": "sell",
    "price_usd": 0.00238627621406441,
    "pnl_pct": -11.93
-  },
-  {
-   "time_utc": "2026-12-07T20:00:00Z",
-   "coin": "JUGGERNAUT",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.00193679629420194
-  },
-  {
-   "time_utc": "2026-12-07T20:00:00Z",
-   "coin": "TSUKI",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0031588534246294
   }
  ],
  "rule": {
@@ -395,7 +400,7 @@
    "name": "Pons",
    "held": [
     "STARSHIP",
-    "TSUKI"
+    "BUN"
    ],
    "cash_pct": 0.0
   },
