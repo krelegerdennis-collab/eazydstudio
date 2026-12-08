@@ -80,8 +80,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   const camps = [];
   for (const A of Object.values(AREAS)) A.list = A.camps.map((c, i) => { const C = { ...c, i, a: A.id, A, active: false, respawn: 0, members: [], clearAt: 0 }; camps.push(C); return C; });
   function spawn(kind, x, z, lv, camp, rising) {
-    const K = W.kinds[kind], hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
-    return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)),
+    const K = W.kinds[kind], hp = opts.RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
+    return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp, maxHp: hp, dmg: K.dmg.map(v => Math.round(v * dm)),
       xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), hk: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: !!(K.boss && camp && camp.boss), ranged: K.ranged, passive: !!K.passive, flee: !!K.flee,
       ghost: kind === 'ghost' || kind === 'witte', elite: -1, tg: null, sums: 0 };
   }
@@ -231,7 +231,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     // each kind of hit lands on one monster at most n times a second, and never harder than the hero's gear, level and talents allow
     const hk = id + ':' + o.k, N = e.hk.get(hk); if (N && now - N.t < 1) { if (++N.n > H.n) return; } else e.hk.set(hk, { t: now, n: 1 });
     if (now - P.dmgT > 1) { P.dmgT = now; P.dmgN = 0; } if (++P.dmgN > 80) return; // all hits of one player, on all monsters (area attacks on a group)
-    const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000, e.lv)); // a monster far above the hero takes less (the level gap)
+    const d = Math.min(o.d, RU.hitMax(h, o.k, Date.now() / 1000, e.lv), e.boss ? RU.bossHitCap(e.maxHp) : Infinity); // a monster far above the hero takes less (the level gap); a boss at most BOSS_HIT of its life
     if (!(d > 0)) return; // never NaN or nothing
     if (!own) e.loose = (e.loose || 0) + d; // damage we could not check against a hero: decided now, and it stays unchecked
     e.hp -= d; e.hits.set(id, now); if (!e.tg || e.state === 'idle') e.tg = id; aggro(e); if (e.passive) { e.fx = P.x; e.fz = P.z; }
