@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { SURF } from '../terrain.js';
 import { LAVA_LIQUID, LAVA_BANK, LAVA_U } from './lava.js';   // 8 Dec: flowing lava + glowing banks
-import { SURF_GLSL, SURF_U } from './surfaces.js';            // 8 Dec: alien water + deep crystal ice
+import { SURF_GLSL, SURF_U } from './surfaces.js';
+import { MOOD_U, MOOD } from './mood.js';   // 8 Dec: dusk glow + glowing footprints            // 8 Dec: alien water + deep crystal ice
 
 /** 3-step toon ramp shared by all toon materials. */
 let ramp = null;
@@ -311,18 +312,33 @@ export function buildPlanet(R, config = null) {
 
   const mat = toon(0xffffff, { vertexColors: true });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, LAVA_U);
+    Object.assign(sh.uniforms, U, LAVA_U, MOOD_U);
     sh.vertexShader = 'varying vec3 vPlanetP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPlanetP = transformed;');
-    sh.fragmentShader = GLSL_HEAD + sh.fragmentShader
+    sh.fragmentShader = `#define STEPS ${MOOD.steps}\n#define STEP_LIFE ${MOOD.stepLife.toFixed(1)}\nuniform float uNight, uStepsOn; uniform vec4 uSteps[STEPS];\n` + GLSL_HEAD + sh.fragmentShader
       .replace('#include <color_fragment>', `vec3 pEmis; float pIceW;
   diffuseColor.rgb = planetGround(pEmis, pIceW) * vColor;
   { float hh = length(vPlanetP) - uR; float wet = 1.0 - smoothstep(uLevel + 0.02, uLevel + 0.38, hh);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.5, 0.46) + vec3(0.05, 0.04, 0.03), wet * 0.85); pEmis *= 1.0 - wet; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += pEmis + pBankE;
+  totalEmissiveRadiance += (pEmis + pBankE) * (1.0 + uNight * 1.2);
+  if (uStepsOn > 0.5) {   // 8 Dec: glowing footprints in the moss / meadow (fed by view.js -> mood.js addStep)
+    vec3 stp = vec3(0.0);
+    for (int i = 0; i < STEPS; i++) {
+      vec4 s = uSteps[i]; float age = uTime - s.w;
+      if (age < 0.0 || age > STEP_LIFE) continue;
+      float d = length(vPlanetP - s.xyz);
+      if (d > 0.4) continue;
+      float bd = -2.0, bb = 0.0; vec3 nn = normalize(s.xyz);
+      for (int k = 0; k < 5; k++) { float q = dot(nn, uCenters[k]); if (q > bd) { bd = q; bb = uBiome[k]; } }
+      vec3 sc = bb < 0.5 ? vec3(0.05, 1.0, 0.65) : vec3(1.0, 0.15, 0.8);
+      float ring = smoothstep(0.06, 0.12, d) * (1.0 - smoothstep(0.13, 0.19, d));   // a glowing ring with a faint core
+      stp += sc * (ring + 0.35 * (1.0 - smoothstep(0.0, 0.12, d))) * (1.0 - age / STEP_LIFE) * (1.0 - age / STEP_LIFE) * 0.8;
+    }
+    totalEmissiveRadiance += stp * (1.0 + uNight);
+  }
   if (pIceW > 0.001) { float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += pIceW * fr * vec3(0.22, 0.3, 0.4); }`);
   };
-  mat.customProgramCacheKey = () => 'planet-regions-v6-alien';
+  mat.customProgramCacheKey = () => 'planet-regions-v7-mood';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'planet';
   const g = new THREE.Group();
@@ -418,7 +434,7 @@ function buildLiquid(R, U) {
   const uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
   Object.assign(uni, {
     uCenters: U.uCenters, uBiome: U.uBiome, uTime: U.uTime, uNoise: U.uNoise,
-    ...LAVA_U, ...SURF_U,
+    ...LAVA_U, ...SURF_U, uNight: MOOD_U.uNight,
     uW: { value: LIQUID.water.map(col) }, uI: { value: LIQUID.ice.map(col) }, uL: { value: LIQUID.lava.map(col) }, uLG: { value: LIQUID.lavaGlow },
   });
   const mat = new THREE.ShaderMaterial({
@@ -431,7 +447,7 @@ function buildLiquid(R, U) {
       }`,
     fragmentShader: `#include <common>
       #include <fog_pars_fragment>
-      uniform vec3 uCenters[5]; uniform float uBiome[5]; uniform float uTime, uLG; uniform highp sampler3D uNoise;
+      uniform vec3 uCenters[5]; uniform float uBiome[5]; uniform float uTime, uLG, uNight; uniform highp sampler3D uNoise;
       uniform vec3 uW[3]; uniform vec3 uI[3]; uniform vec3 uL[2];
       varying vec3 vP; varying vec3 vW;
       float nz(vec3 p){ return texture(uNoise, p * 0.0625).r; }
@@ -452,6 +468,7 @@ function buildLiquid(R, U) {
         } else {                             // water (8 Dec alien): glowing turquoise, flowing, sun glint
           c = alienWater(vP, n, V, t);
         }
+        c *= 1.0 + uNight * 0.3;   // 8 Dec: dusk, the water / lava / ice glow stands out
         gl_FragColor = vec4(c, 1.0);
         #include <fog_fragment>
       }`,
@@ -487,7 +504,7 @@ export function buildTufts(R, count = 7000, seed = 5) {
   const mat = toon(0xffffff, { side: THREE.DoubleSide });
   // wind: blade tips sway (base fixed), phase from the instance position so neighbours move together like gusts
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTuftT = TUFT_TIME;
+    sh.uniforms.uTuftT = TUFT_TIME; sh.uniforms.uNight = MOOD_U.uNight;
     sh.vertexShader = 'uniform float uTuftT;\nvarying float vTipK;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
   float tk = clamp(position.y / 0.32, 0.0, 1.0); vTipK = tk; tk *= tk;
   vec3 ip = instanceMatrix[3].xyz;
@@ -497,12 +514,12 @@ export function buildTufts(R, count = 7000, seed = 5) {
   float tk3 = tk * tk;
   transformed.x += tk3 * 0.16 * sign(position.x + 0.001); transformed.y -= tk3 * 0.05;`);
     // glowing tips (bioluminescent) in the tuft's own colour
-    sh.fragmentShader = 'varying float vTipK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.fragmentShader = 'uniform float uNight;\nvarying float vTipK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
-  totalEmissiveRadiance += vColor.rgb * pow(vTipK, 4.0) * 0.9;
+  totalEmissiveRadiance += vColor.rgb * pow(vTipK, 4.0) * 0.9 * (1.0 + uNight * 1.5);
   #endif`);
   };
-  mat.customProgramCacheKey = () => 'twbo-tufts-wind-alien';
+  mat.customProgramCacheKey = () => 'twbo-tufts-wind-alien-mood';
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();

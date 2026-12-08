@@ -13,6 +13,8 @@ import { groundAt } from '../terrain.js';
 import { GLTFLoader } from '../../lib/GLTFLoader.js';
 import { SKY, toon, hash01 } from './planet.js';
 import { createSpaceFx } from './spacefx.js';   // 8 Dec: comets, shooting stars, far explosions, space battle
+import { createIslands } from './islands.js';   // 8 Dec: floating islands
+import { MOOD_U, setMoodDetail } from './mood.js';   // 8 Dec: dusk + footprints
 import { setLavaDetail } from './lava.js';       // 8 Dec: lava quality follows the effect detail
 import { setSurfDetail, SURF_U } from './surfaces.js';   // 8 Dec alien: water / ice quality + sun for the glints
 
@@ -51,12 +53,14 @@ function buildSkyDome(radius) {
     uNebA: { value: new THREE.Color(ATMOS.nebulaA) }, uNebB: { value: new THREE.Color(ATMOS.nebulaB) },
     uNeb: { value: ATMOS.nebula }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) },
     uT: { value: 0 },   // 8 Dec: the nebula turns and churns slowly
+    uAurA: { value: new THREE.Color(0.15, 1.0, 0.65) }, uAurB: { value: new THREE.Color(0.85, 0.3, 1.0) }, uAurK: { value: 0.26 },   // 8 Dec: aurora (leader colour)
+    uNight: MOOD_U.uNight,
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: GLSL_NOISE + /* glsl */`
-      uniform vec3 uZen, uMid, uHor, uGlow, uNebA, uNebB, uSun, uUp; uniform float uNeb, uT; varying vec3 vW;
+      uniform vec3 uZen, uMid, uHor, uGlow, uNebA, uNebB, uSun, uUp; uniform float uNeb, uT, uAurK, uNight; uniform vec3 uAurA, uAurB; varying vec3 vW;
       void main(){
         vec3 d = normalize(vW - cameraPosition);
         float e = dot(d, uUp);
@@ -82,7 +86,8 @@ function buildSkyDome(radius) {
         float rays = 0.5 + 0.5 * sin(az * 55.0 + sin(az * 9.0 - uT * 0.3) * 3.0);
         float ah = smoothstep(0.03, 0.14, e) * (1.0 - smoothstep(0.2, 0.5, e - cur * 0.07));
         float au = smoothstep(0.1, 0.9, cur * 0.5 + 0.5) * ah * (0.35 + 0.65 * rays);
-        c += mix(vec3(0.15, 1.0, 0.65), vec3(0.85, 0.3, 1.0), smoothstep(0.1, 0.38, e)) * au * 0.26;
+        c = mix(c, c * vec3(0.42, 0.36, 0.62), uNight * 0.75);   // 8 Dec: dusk in the last minute
+        c += mix(uAurA, uAurB, smoothstep(0.1, 0.38, e)) * au * uAurK * (1.0 + uNight * 1.3);
         // sun: hot core (bloom picks it up) + soft halo
         float s = max(0.0, dot(d, uSun));
         c += vec3(1.0, 0.92, 0.8) * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.25 + pow(s, 6.0) * 0.06);
@@ -211,6 +216,10 @@ export function createAtmos(scene, { R, config }) {
   icy.position.set(430, -180, 300);
   group.add(giant, icy);
   const space = createSpaceFx(group, { battleAt: giant.position });
+  const islands = createIslands(group, R);
+  // 8 Dec: aurora drifts to the colour of the team in the lead (setLeader)
+  const AUR = { a: new THREE.Color(0.15, 1.0, 0.65), b: new THREE.Color(0.85, 0.3, 1.0), k: 0.26, kLead: 0.34, mix: 0.8 };
+  const aurA = new THREE.Color(), aurB = new THREE.Color(); let leadCol = null;
   // the moon model orbits slowly, nearer than the planets
   const moonPivot = new THREE.Group(); group.add(moonPivot);
   moonPivot.rotation.set(0.5, 0, 0.3);
@@ -491,6 +500,10 @@ export function createAtmos(scene, { R, config }) {
     giant.rotation.y = t * 0.01;
     moonPivot.rotation.y = t * 0.004;
     updateClouds(t);
+    islands.update(t);
+    { const sk = sky.userData.U, a = 1 - Math.exp(-0.4 * Math.min(dt, 0.1));
+      aurA.copy(AUR.a); aurB.copy(AUR.b); if (leadCol) { aurA.lerp(leadCol, AUR.mix); aurB.lerp(leadCol, AUR.mix * 0.45); }
+      sk.uAurA.value.lerp(aurA, a); sk.uAurB.value.lerp(aurB, a); sk.uAurK.value += ((leadCol ? AUR.kLead : AUR.k) - sk.uAurK.value) * a; }
     space.update(Math.min(dt, 0.1), t, camera, pivotUp);
     if (weights) for (let i = 0; i < 5; i++) pU.uW.value[i] = weights[i] || 0;
     pU.uT.value = t; pU.uDetail.value = detail;
@@ -535,8 +548,11 @@ export function createAtmos(scene, { R, config }) {
 
   return {
     group, update, beam, drop, abduct, resize, loadModels, clouds, sky,
-    setDetail(d) { detail = d; space.setDetail(d); setLavaDetail(d); setSurfDetail(d); },
-    space,
+    setDetail(d) { detail = d; space.setDetail(d); setLavaDetail(d); setSurfDetail(d); setMoodDetail(d); },
+    space, islands,
+    skyFocus: giant.position,   // 8 Dec: what the menu camera looks up at
+    /** 8 Dec: aurora colour = this team colour (THREE.Color / hex), null = default green-violet */
+    setLeader(c) { leadCol = c == null ? null : (leadCol || new THREE.Color()).set(c); },
     get busySlots() { return slots.filter((s) => s.t >= 0).length; },
   };
 }

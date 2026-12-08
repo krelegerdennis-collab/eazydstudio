@@ -20,6 +20,8 @@ import * as THREE from 'three';
 import { loadModels } from '../models.js';
 import { buildPlanet, buildStars, SKY, GROUND, BIOMES } from './planet.js';
 import { createAtmos } from './atmos.js';
+import { moodAt, addStep, MOOD, MOOD_U } from './mood.js';   // 8 Dec: sunset over the match, dusk, footprints
+import { lavaErupt } from './lava.js';                        // 8 Dec: lava eruptions (fx only)
 import { createPost } from './post.js';
 import { createWorld, rayCylinder } from './world.js';
 import { regionCenters, regionOf, regionWeights, REGION_BLEND } from '../regions.js';
@@ -168,10 +170,13 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (skyU) { skyU.uHor.value.copy(ambCur.fog); skyU.uGlow.value.copy(ambCur.glow); }
     hemi.color.copy(ambCur.sky); hemi.groundColor.copy(ambCur.ground);
     sun.color.copy(ambCur.sun); sun.intensity = ambCur.sunI;
+    { const nk = MOOD_U.uNight.value, sk = (sunTilt - MOOD.sunTilt[0]) / (MOOD.sunTilt[1] - MOOD.sunTilt[0]);   // 8 Dec: sunset
+      sun.color.lerp(SUNSET, Math.max(0, sk) * 0.25 + nk * 0.3); sun.intensity *= 1 - MOOD.sunDim * nk; hemi.intensity = hemiI0 * (1 - MOOD.hemiDim * nk); }
     setRim(ambCur.rim, ambCur.rimK);
     post.heat(ambCur.heat, nowS);
   }
   let fogOverride = false;
+  const SUNSET = new THREE.Color('#ff9a70'), hemiI0 = hemi.intensity, DUSK_GRADE = new THREE.Color(...MOOD.duskGrade), _duskC = new THREE.Color();
   const regW = [0, 0, 0, 0, 0], biomeW = [0, 0, 0, 0, 0], sunDir = new THREE.Vector3(), gradeT = new THREE.Color(1, 1, 1);
   /** Atmosphere + grade for this frame (pivotUp = where the camera is). */
   function lookFrame(dt, nowS) {
@@ -185,6 +190,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     let r = 0, g = 0, b = 0;
     for (let i = 0; i < 5; i++) { const G = GRADE[BIOMES[i]]; r += G[0] * biomeW[i]; g += G[1] * biomeW[i]; b += G[2] * biomeW[i]; }
     if (r + g + b > 0) gradeT.setRGB(r, g, b); else gradeT.setRGB(1, 1, 1);
+    if (MOOD_U.uNight.value > 0) gradeT.lerp(_duskC.copy(gradeT).multiply(DUSK_GRADE), MOOD_U.uNight.value);   // 8 Dec: dusk darkens the picture
     post.grade.lerp(gradeT, 1 - Math.exp(-2 * dt));
     ambience(dt, nowS);
     atmos.update(dt, nowS, camera, pivotUp, sunDir, biomeW);
@@ -202,7 +208,13 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     // 6 Dec terrain: the same hills / rivers as the sim (js/terrain.js), only for the real region centres of this seed
     const T = centers ? null : terrainFor(s, config);
     if (T !== ACTIVE.t || !planet.terrainSet) { ACTIVE.t = T; planet.setTerrain(T); planet.terrainSet = true; }
+    // 8 Dec: region centres per biome for footprints (moss/meadow), lava eruptions and the floating islands
+    const cs = centers || regionCenters(s), bs = config.regions ? config.regions.map((r) => r.biome) : null;
+    moodRegions.centers = cs; moodRegions.glowy = cs.map((_, i) => !bs || bs[i] === 'moss' || bs[i] === 'meadow');
+    moodRegions.lava = cs.filter((_, i) => bs && bs[i] === 'lava');
+    if (atmos.islands) atmos.islands.set(cs, bs ? bs.map((b) => Math.max(0, ['moss', 'ice', 'lava', 'desert', 'meadow'].indexOf(b))) : null);
   }
+  const moodRegions = { centers: [], glowy: [], lava: [] };
   applyRegions(seed);
   const world = createWorld(scene, config);
   let onUfoDrop = null, onStep = null, localSurf = 0, onImpact = null;   // onImpact(team, x, y, z, kind) 6 Dec elements   // onStep(surface, x, y, z, isLocal, kind 0 step / 1 landing / 2 impact)
@@ -287,6 +299,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const killerTeam = new Map();   // victim id -> killer team (from 'ko' events)
   const names = new Map();
 
+  const teamN = new Int32Array(8);
   function push(snap, receivedAtMs) {
     if (!snap || !snap.players) return;
     const t = snap.time * 1000;
@@ -294,6 +307,14 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (clockOffset === null || o < clockOffset) clockOffset = o;      // faster packet: jump down
     else clockOffset += (o - clockOffset) * 0.02;                       // slow drift up (lag spike tolerance)
     if (atmos.space) atmos.space.setMatchTime(snap.time, (config.match && config.match.length) || 300);   // 8 Dec: finale meteor shower (visual only)
+    sunTilt = moodAt(snap.time, (config.match && config.match.length) || 300);   // 8 Dec: sunset + dusk (visual only)
+    if (atmos.setLeader) {   // 8 Dec: aurora in the colour of the team with the most healthy players
+      teamN.fill(0);
+      for (let i = 0; i < snap.players.length; i++) { const r = snap.players[i]; if (!(r[P_FLAGS] & flags.INFECTED)) teamN[r[P_TEAM] % 8]++; }
+      let best = -1, bn = 0, tie = false;
+      for (let k = 0; k < 8; k++) { if (teamN[k] > bn) { bn = teamN[k]; best = k; tie = false; } else if (teamN[k] === bn && bn > 0) tie = true; }
+      atmos.setLeader(best >= 0 && !tie && config.teamColors[best] ? config.teamColors[best] : null);
+    }
     // object damage is applied on arrival (no interpolation needed); both paths are idempotent
     if (snap.obj) for (let i = 0; i < snap.obj.length; i++) world.hit(snap.obj[i][0], snap.obj[i][1]);
     if (buf.length && t <= buf[buf.length - 1].t) {
@@ -791,9 +812,10 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     placeSun();
   }
   /** sun: mostly overhead wherever you are, from a fixed compass side so turning does not move the light */
+  let sunTilt = MOOD.sunTilt[0];   // 8 Dec: the sun sets over the match (mood.js)
   function placeSun() {
     vT.copy(SUNW).addScaledVector(pivotUp, -SUNW.dot(pivotUp));
-    if (vT.lengthSq() > 1e-6) vT.normalize().multiplyScalar(0.6);
+    if (vT.lengthSq() > 1e-6) vT.normalize().multiplyScalar(sunTilt);
     vT.add(pivotUp).normalize();
     sun.target.position.copy(pivotUp).multiplyScalar(R);
     sun.position.copy(sun.target.position).addScaledVector(vT, 50);
@@ -1064,7 +1086,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
               if (srf === SURF.WATER) fx.water(gx, gy, gz, ux0, uy0, uz0, big);
               else if (srf === SURF.ICE) { fx.glint(gx, gy, gz, ux0, uy0, uz0); if (big) fx.dust(gx, gy, gz, ux0, uy0, uz0, true); }
               else if (srf === SURF.LAVA) fx.embers(gx, gy, gz, ux0, uy0, uz0, big ? 8 : 3);
-              else fx.dust(gx, gy, gz, ux0, uy0, uz0, big);
+              else { fx.dust(gx, gy, gz, ux0, uy0, uz0, big); if ((isLocal || (gx - camera.position.x) ** 2 + (gy - camera.position.y) ** 2 + (gz - camera.position.z) ** 2 < MOOD.stepNear * MOOD.stepNear) && moodRegions.glowy[regionOf([ux0, uy0, uz0], moodRegions.centers)]) addStep(gx - ux0 * 0.06, gy - uy0 * 0.06, gz - uz0 * 0.06, nowS); }   // 8 Dec: glowing footprint
               if (onStep) onStep(srf, gx, gy, gz, isLocal, big ? 1 : 0);
             }
             v.fxT = (v.fxT || 0) - dt;
@@ -1114,6 +1136,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (ghosts.length) drawGhosts(performance.now());
     proj.end();
     fx.update(dt);
+    lavaErupt(dt, nowS, fx, ACTIVE.t, moodRegions.lava, R, farFromCamera);   // 8 Dec: lava eruptions (fx only)
 
     // camera + crosshair
     fpActive = fpOn && !freeCam && haveLocal && !!localVis && !localVis.infected && !localVis.splitting;
@@ -1206,7 +1229,12 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   function menuTo(x, z, lift, out) {   // local plane -> unit position on the planet
     return out.copy(menu.U).multiplyScalar(R).addScaledVector(menu.Rt, x).addScaledVector(menu.F, z).normalize().multiplyScalar(1 + 0 * lift);
   }
-  const mP = new THREE.Vector3();
+  const mP = new THREE.Vector3(), mL = new THREE.Vector3();
+  const MENU_LOOK = { cycle: 36, up: [0.5, 0.62], down: [0.88, 0.98] };
+  function menuLookUp(t) {
+    const ph = (t % MENU_LOOK.cycle) / MENU_LOOK.cycle, sm = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    return sm(MENU_LOOK.up[0], MENU_LOOK.up[1], ph) * (1 - sm(MENU_LOOK.down[0], MENU_LOOK.down[1], ph));
+  }
   function menuFrame(dt, nowS) {
     if (!menu.walkers) { menu.walkers = []; for (let i = 0; i < MENU.walkers; i++) { const w = menuWalker(i); menuPick(w); menu.walkers.push(w); } }
     for (const w of menu.walkers) {
@@ -1246,8 +1274,16 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     pivotUp.copy(menu.U); camFwd.copy(vF);
     camera.position.copy(menu.U).multiplyScalar(R + MENU.camH).addScaledVector(vF, -MENU.camDist);
     camera.up.copy(menu.U);
+    const lu = menuLookUp(nowS);   // 8 Dec: every ~36 s the camera looks up at the sky show (the gas giant + space battle)
     vT.copy(menu.U).multiplyScalar(R + MENU.lookH).addScaledVector(vF, 2);
+    if (lu > 0) {
+      if (atmos.skyFocus) mL.copy(atmos.skyFocus).sub(camera.position).normalize(); else mL.set(0, 0, 0);
+      if (mL.dot(menu.U) < 0.12 || mL.dot(vF) < -0.2) mL.copy(vF).addScaledVector(menu.U, 0.6).normalize();   // giant below the horizon / behind: look up ahead
+      mL.multiplyScalar(40).add(camera.position);
+      vT.lerp(mL, lu);
+    }
     camera.lookAt(vT);
+    if (menu.whaleDue && atmos.space) { menu.whaleDue = false; atmos.space.whale(); }
     camera.updateMatrixWorld();
     vT.copy(SUNW).addScaledVector(pivotUp, -SUNW.dot(pivotUp));
     if (vT.lengthSq() > 1e-6) vT.normalize().multiplyScalar(0.6);
@@ -1274,6 +1310,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (on === menu.on) return;
     menu.on = on;
     if (on) {
+      moodAt(-1, 0); sunTilt = MOOD.sunTilt[0]; menu.whaleDue = true;   // 8 Dec: menu = daytime, the whale swims by on opening
+      if (atmos.setLeader) atmos.setLeader(null);
+      if (atmos.space) atmos.space.setMatchTime(-1, 300);
       haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0;
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }

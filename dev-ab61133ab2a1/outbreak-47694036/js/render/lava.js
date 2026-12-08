@@ -27,9 +27,54 @@ export const LAVA_U = {
 /** Quality step 0.4..1 (atmos.setDetail): <= 0.5 = simple lava. */
 export function setLavaDetail(d) { LAVA_U.uLavaQ.value = d > 0.6 ? 1 : 0; }
 
+// 8 Dec (Dennis: "go" on gimmick 4): every ~minute a spot in a lava stream flares up and throws a fountain of glowing
+// lumps (fx only, no damage). The flare is a hot glow in the lava shader around uErupt.xyz from time uErupt.w.
+const ER_COL = new THREE.Color('#ff7a2a');
+export const ERUPT = { first: [15, 30], every: [45, 75], dur: 3.2, rate: 0.03, spread: 0.45 };
+LAVA_U.uErupt = { value: new THREE.Vector4(0, 0, 0, -100) };
+let erNext = ERUPT.first[0] + Math.random() * (ERUPT.first[1] - ERUPT.first[0]), erT = -1, erAcc = 0;
+const erP = [0, 0, 0, 0, 0, 0];
+/** Call every frame. T = terrain (js/terrain.js) or null, centers = unit centres of the lava regions, far(x,y,z) = skip fx. */
+export function lavaErupt(dt, now, fx, T, centers, R, far) {
+  if (!T || !centers || !centers.length) return;
+  if (erT < 0) {
+    erNext -= dt;
+    if (erNext > 0) return;
+    erNext = ERUPT.every[0] + Math.random() * (ERUPT.every[1] - ERUPT.every[0]);
+    let found = false;
+    for (let k = 0; k < 80 && !found; k++) {
+      const c = centers[k % centers.length];
+      let x = c[0] + (Math.random() - 0.5) * ERUPT.spread * 2, y = c[1] + (Math.random() - 0.5) * ERUPT.spread * 2, z = c[2] + (Math.random() - 0.5) * ERUPT.spread * 2;
+      const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
+      if (T.surface(x * R, y * R, z * R) === 3) {
+        const r = R + T.level + 0.06;
+        erP[0] = x * r; erP[1] = y * r; erP[2] = z * r; erP[3] = x; erP[4] = y; erP[5] = z; found = true;
+      }
+    }
+    if (!found) return;
+    erT = 0; erAcc = 0;
+    LAVA_U.uErupt.value.set(erP[0], erP[1], erP[2], now);
+    if (!far(erP[0], erP[1], erP[2])) { fx.shock(erP[0], erP[1], erP[2], erP[3], erP[4], erP[5], ER_COL, 2.6); fx.elementHit(2, erP[0], erP[1], erP[2], erP[3], erP[4], erP[5], 1); }
+  }
+  erT += dt; erAcc += dt;
+  const rate = LAVA_U.uLavaQ.value > 0.5 ? ERUPT.rate : ERUPT.rate * 2.5;
+  while (erAcc > rate) {
+    erAcc -= rate;
+    if (far(erP[0], erP[1], erP[2])) continue;
+    const j = 0.25, nx = erP[3] + (Math.random() - 0.5) * j, ny = erP[4] + (Math.random() - 0.5) * j, nz = erP[5] + (Math.random() - 0.5) * j;
+    const l = Math.hypot(nx, ny, nz);
+    fx.surfaceHit(erP[0], erP[1], erP[2], nx / l, ny / l, nz / l, 3);
+    if (erT < ERUPT.dur * 0.75) {   // flame column: a few jets stacked up the column
+      for (let k = 0; k < 3; k++) { const h = 0.4 + k * 0.7; fx.elementMuzzle(2, erP[0] + erP[3] * h, erP[1] + erP[4] * h, erP[2] + erP[5] * h, nx / l, ny / l, nz / l); }
+      fx.embers(erP[0], erP[1], erP[2], erP[3], erP[4], erP[5], 3);
+    }
+  }
+  if (erT > ERUPT.dur) erT = -1;
+}
+
 // needs: nz(vec3) (one fetch of the shared 3D noise volume, period 16), uniforms from LAVA_U
 export const LAVA_LIQUID = /* glsl */`
-uniform float uLavaQ, uLavaG, uLavaF; uniform vec3 uLavaC[4];
+uniform float uLavaQ, uLavaG, uLavaF; uniform vec3 uLavaC[4]; uniform vec4 uErupt;
 // flow direction: swirls around a tilted axis + a large slow noise bend -> every stream has a clear 'downstream'
 vec3 lavaDir(vec3 n, float w) {
   vec3 ax = normalize(vec3(0.35, 1.0, 0.2));
@@ -74,6 +119,9 @@ vec3 lavaLiquid(vec3 p, vec3 n, float t) {
     c = mix(mix(uLavaC[2], uLavaC[3], 0.25) * uLavaG, uLavaC[1] * 0.8, crust);
     molt = 1.0 - crust;
   }
+  // 8 Dec: eruption flare (js/render/lava.js lavaErupt)
+  float ea = t - uErupt.w;
+  if (ea > 0.0 && ea < 5.0) c += mix(uLavaC[2], uLavaC[3], 0.6) * uLavaG * (1.0 - smoothstep(0.3, 4.5, length(p - uErupt.xyz))) * smoothstep(0.0, 0.25, ea) * (1.0 - smoothstep(2.4, 5.5, ea)) * 2.4;
   return c;
 }`;
 
