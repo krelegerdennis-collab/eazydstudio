@@ -144,14 +144,85 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const dev = typeof o.dev === 'string' && devKeys.has(o.dev); if (dev && !H.dev) console.log('dev tools on for', H.h.name); H.dev = dev;
     send(id, heroMsg(H));
   }
-  function bye(id) { const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
-  function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
+  function bye(id) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
+  function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
+
+  // ---- trading: two heroes the server keeps, both in Millbrook and within TRADE.R m, each put up to TRADE.N bag items and gold.
+  // Both lock, then both accept; then the server swaps everything at once (both still have it, both have room), or nothing.
+  // A change to an offer unlocks both sides. Every swap goes in DATA/trades.log (a short hash of each code, names, items, gold).
+  //   from a player (act 'tr'): v ask {to} · yes {to} · no {to} · set {is: bag indexes, g} · lock · ok · x (stop)
+  //   to a player: tr {s: 'ask', from, name} · tr {s: 'open', ...} the state of the trade · tr {s: 'end', why} · tr {s: 'done'}
+  const TR = RU.TRADE, trades = new Map(), trAsks = new Map(); // player id -> trade (both ids point at the same one) · asker id -> { to, t }
+  const inTownP = P => !!P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40;
+  const tag = code => require('crypto').createHash('sha256').update(code).digest('hex').slice(0, 12);
+  const safeItem = it => JSON.parse(JSON.stringify(it), (k, v) => typeof v === 'string' ? v.replace(/[<>&"]/g, '') : v); // names travel to another player's screen
+  function trWhyNot(a, b) {
+    const A = players.get(a), B = players.get(b), Ha = sessions.get(a), Hb = sessions.get(b);
+    if (!A || !B || a === b) return 'They are not here.';
+    if (!Ha || !Hb) return 'Trading needs both heroes kept by the realm.';
+    if (Ha === Hb) return 'That is your own hero.';
+    if (!inTownP(A) || !inTownP(B)) return 'Trade in Millbrook, both of you.';
+    if (hyp(A.x - B.x, A.z - B.z) > TR.R) return 'Walk closer to trade.';
+    return null;
+  }
+  function trView(T, id) {
+    const side = k => { const S = T.o[k], h = sessions.get(k).h; return { it: S.is.map(i => safeItem(h.bag[i])), g: S.g, lock: !!T.lock[k], ok: !!T.ok[k] }; };
+    const other = id === T.a ? T.b : T.a;
+    return { t: 'tr', s: 'open', with: other, name: sessions.get(other).h.name, me: { ...side(id), is: T.o[id].is }, them: side(other) };
+  }
+  const trPush = T => { send(T.a, trView(T, T.a)); send(T.b, trView(T, T.b)); };
+  function trEnd(T, why, s = 'end') { if (T.over) return; T.over = true; trades.delete(T.a); trades.delete(T.b); for (const k of [T.a, T.b]) send(k, { t: 'tr', s, why }); }
+  function trCommit(T) {
+    const no = trWhyNot(T.a, T.b); if (no) return trEnd(T, no);
+    const S = [T.a, T.b].map(k => ({ k, H: sessions.get(k), O: T.o[k] }));
+    for (const s of S) {
+      if (s.O.is.some((i, n) => s.H.h.bag[i] !== s.O.ref[n])) return trEnd(T, 'Something in the trade changed. Nothing was traded.');
+      if (s.H.h.gold < s.O.g) return trEnd(T, 'Not enough gold. Nothing was traded.');
+    }
+    for (const [s, r] of [[S[0], S[1]], [S[1], S[0]]]) if (s.H.h.bag.filter(x => !x).length + s.O.is.length < r.O.is.length) return trEnd(T, `${s.H.h.name}'s bag is too full. Nothing was traded.`);
+    const out = S.map(s => s.O.is.map(i => s.H.h.bag[i]));
+    S.forEach((s, n) => { for (const i of s.O.is) s.H.h.bag[i] = null; s.H.h.gold -= s.O.g; });
+    S.forEach((s, n) => { const r = S[1 - n], got = out[1 - n]; s.H.h.gold += r.O.g; for (const it of got) { const f = s.H.h.bag.indexOf(null); s.H.h.bag[f] = { ...safeItem(it), id: s.H.h.itemId++ }; } });
+    for (const s of S) { write(s.H); s.H.seen = clock(); sendHero(s.H); }
+    try { fs.appendFileSync(path.join(DATA, 'trades.log'), JSON.stringify({ t: new Date().toISOString(), a: tag(S[0].H.code), an: S[0].H.h.name, b: tag(S[1].H.code), bn: S[1].H.h.name, ia: out[0], ga: S[0].O.g, ib: out[1], gb: S[1].O.g }) + '\n'); } catch (e) { console.log('trade log failed', e.message); }
+    trEnd(T, null, 'done');
+  }
+  function trAct(id, H, o) {
+    const h = H.h, T = trades.get(id), t = clock(), tell = m => send(id, { t: 'herr', m });
+    if (o.v === 'ask' && typeof o.to === 'string') {
+      const q = trAsks.get(id); if (q && t - q.t < 3) return;
+      if (T || trades.has(o.to)) return tell('One of you is already trading.');
+      const no = trWhyNot(id, o.to); if (no) return tell(no);
+      trAsks.set(id, { to: o.to, t }); send(o.to, { t: 'tr', s: 'ask', from: id, name: h.name }); tell(`You offer ${sessions.get(o.to).h.name} a trade.`);
+    } else if (o.v === 'no' && typeof o.to === 'string') { const q = trAsks.get(o.to); if (q && q.to === id) { trAsks.delete(o.to); send(o.to, { t: 'herr', m: `${h.name} does not want to trade.` }); } }
+    else if (o.v === 'yes' && typeof o.to === 'string') {
+      const q = trAsks.get(o.to); if (!q || q.to !== id || t - q.t > TR.ASK) return tell('That offer is no longer open.');
+      trAsks.delete(o.to); if (T || trades.has(o.to)) return tell('One of you is already trading.');
+      const no = trWhyNot(o.to, id); if (no) return tell(no);
+      const N = { a: o.to, b: id, o: { [o.to]: { is: [], ref: [], g: 0 }, [id]: { is: [], ref: [], g: 0 } }, lock: {}, ok: {}, t };
+      trades.set(o.to, N); trades.set(id, N); trPush(N);
+    } else if (!T) return;
+    else if (o.v === 'set') {
+      const is = Array.isArray(o.is) ? o.is : [], g = Number.isInteger(o.g) ? o.g : -1;
+      if (is.length > TR.N || new Set(is).size !== is.length || is.some(i => !Number.isInteger(i) || !h.bag[i]) || g < 0 || g > h.gold) return trPush(T);
+      T.o[id] = { is: [...is], ref: is.map(i => h.bag[i]), g }; T.lock = {}; T.ok = {}; T.t = t; trPush(T);
+    } else if (o.v === 'lock') { T.lock[id] = true; T.t = t; trPush(T); }
+    else if (o.v === 'ok') { if (!T.lock[T.a] || !T.lock[T.b]) return trPush(T); T.ok[id] = true; T.t = t; if (T.ok[T.a] && T.ok[T.b]) trCommit(T); else trPush(T); }
+    else if (o.v === 'x') trEnd(T, `${h.name} stopped the trade.`);
+  }
+  setInterval(() => { // walked away, left town, gone quiet: the trade ends, nothing changes
+    for (const T of new Set(trades.values())) { const A = players.get(T.a), B = players.get(T.b);
+      if (!A || !B || !sessions.has(T.a) || !sessions.has(T.b)) trEnd(T, 'They left.');
+      else if (!inTownP(A) || !inTownP(B) || hyp(A.x - B.x, A.z - B.z) > TR.R + 2) trEnd(T, 'You walked apart. Nothing was traded.');
+      else if (clock() - T.t > TR.IDLE) trEnd(T, 'The trade timed out. Nothing was traded.'); }
+  }, 1000).unref();
 
   // ---- everything a player can do to their hero
   function act(id, o) {
     const H = sessions.get(id); if (!H) return;
     const h = H.h, P = players.get(id), inTown = P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
     const i = Number.isInteger(o.i) ? o.i : -1, free = () => h.bag.indexOf(null);
+    if (o.a === 'tr') return trAct(id, H, o); // trading: nothing changes until both accept (trCommit)
     switch (o.a) {
       case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
       case 'unequip': { if (!RU.SLOT_KEYS.includes(o.s)) return no(); const it = h.gear[o.s]; if (!it) return no(); const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = it; delete h.gear[o.s]; break; }
