@@ -22,11 +22,15 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
     if (it.em !== undefined || it.rar === 5) return null; // ember gear is only ever bought on the server (a hero it keeps is never cleaned here): never imported
     const CS = RU.CLASS_SETS.find(S => S.id === it.set); // a class-set piece is rebuilt from the rules
-    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, 3, 0));
+    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, RU.FORGE_MAX, 0));
     const stats = {};
     for (const k of Object.keys(it.stats || {})) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.stats[k]) && it.stats[k] > 0) stats[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.stats[k]));
     const o = { id: int(it.id, 1, 1e9, 1), name: RU.renameItem({ name: String(it.name || 'Item') }).name.slice(0, 60), slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, RU.MAXLV, 1), stats };
     if (RU.SETS.some(S => S.id === it.set)) o.set = it.set;
+    // a Forge step (1-15): the stats come again from the stats before the Forge (bs), never from the imported stats
+    const up = int(it.up, 0, RU.FORGE_MAX, 0), bs = {};
+    if (up && it.bs && typeof it.bs === 'object') for (const k of Object.keys(it.bs)) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.bs[k]) && it.bs[k] > 0) bs[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.bs[k]));
+    if (up && Object.keys(bs).length) { const u = RU.upgradeItem({ ...o, stats: bs }, up); for (const k in u.stats) u.stats[k] = Math.min(400, u.stats[k]); return u; }
     return o;
   }
   const cleanList = (a, n) => Array.from({ length: n }, (_, i) => Array.isArray(a) ? cleanItem(a[i]) : null);
@@ -41,9 +45,10 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const s = d.story || {};
     h.story = { i: int(s.i, 0, RU.STORY.length), state: ['none', 'active', 'done'].includes(s.state) ? s.state : 'none', have: int(s.have, 0, 50) };
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
-    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0)
+    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember' && k !== 'ward') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0), Wardstones from the Reeve
     h.buffs = cleanBuffs(d.buffs);
     h.dmgv = d.dmgv === 1 ? 1 : 0; RU.migrateHero(h); // a save from before rules 18: its damage stats drop to the new curve, once
+    h.forgev = d.forgev === 1 ? 1 : 0; RU.forgeMigrate(h); // a save from before the Forge: class-set +1/+2/+3 become +2/+3/+5, once
     // tasks from people in the wild: a moved hero keeps only the ones already paid (so they can't be paid twice)
     for (const [k, T] of Object.entries(d.tq && typeof d.tq === 'object' ? d.tq : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && T.s === 'paid' && Object.keys(h.tq).length < 200) h.tq[k] = { s: 'paid', have: 0, kind: KINDS.includes(T.kind) ? T.kind : 'nekker', need: 0 };
     keep(h, d);
@@ -63,7 +68,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1 };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
   }
 
   // ---- saving
@@ -125,7 +130,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
+      else if (file && file.srv) { h = file; RU.forgeMigrate(h); for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
@@ -235,19 +240,32 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (--h.mats[o.k] <= 0) delete h.mats[o.k]; if (M.buff) { h.buffs ||= {}; for (const b of M.buff) h.buffs[b] = t + RU.BUFF_T; }
         break;
       }
-      case 'upgrade': { // smith a class-set piece (bag index i, or worn slot s) one step up
-        const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], U = it && it.cs && RU.UPGRADES[it.up || 0];
-        const need = U && RU.upgNeed(U, h.mats || {});
-        if (!inTown || !U || RU.skillLv(h.sk && h.sk.smith) < U.lv || !RU.hasMats(h.mats || {}, need)) return no();
-        RU.takeMats(h.mats, need); const nu = RU.classSetPiece(null, it.cls, it.t, it.slot, it.id, U.up);
-        if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; skillXp(h, 'smith', U.xp); break;
+      case 'upgrade': { // the Forge: smith an item (bag index i, or worn slot s) one step up; the server rolls
+        const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], F = it && RU.forgeNeed(it);
+        if (!inTown) return no('Stand by the blacksmith in Millbrook');
+        if (!F) return no(it ? 'That is at +' + RU.FORGE_MAX + ' already' : undefined);
+        if (RU.skillLv(h.sk && h.sk.smith) < F.lv) return no('You need Smithing level ' + F.lv);
+        h.mats ||= {}; if (!RU.hasMats(h.mats, F.need)) return no('You do not have the ore');
+        if (h.gold < F.gold) return no('You need ' + F.gold + ' gold');
+        const ward = !!o.ward && F.n >= RU.FORGE_BREAK && (h.mats.ward || 0) > 0;
+        RU.takeMats(h.mats, F.need); h.gold -= F.gold; skillXp(h, 'smith', F.xp);
+        const ok = R() < RU.forgeChance(F.n), broke = !ok && F.n >= RU.FORGE_BREAK && !ward;
+        if (ok) { const nu = RU.upgradeItem(it, F.n); if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; }
+        else if (broke) { if (o.s) delete h.gear[o.s]; else h.bag[i] = null; }
+        else if (ward && F.n >= RU.FORGE_BREAK) { if (--h.mats.ward <= 0) delete h.mats.ward; }
+        send(id, { t: 'forged', n: F.n, ok: ok ? 1 : 0, broke: broke ? 1 : 0, ward: !ok && ward ? 1 : 0, name: it.name, xp: RU.skillGain('smith', h.cls, F.xp) }); break;
       }
-      case 'reeve': case 'buyember': { // the Reeve (world.json: a person with shop 'embers'), never in the Wild Marches; you stand by him
+      case 'reeve': case 'buyember': case 'buyward': { // the Reeve (world.json: a person with shop 'embers'), never in the Wild Marches; you stand by him
         const a = (P && P.a) || '0_0';
         if (!P || RU.WILD.AREAS.includes(a) || !(people[a] || []).some(N => N.shop === 'embers' && hyp(P.x - N.x, P.z - N.z) <= RU.REEVE_R)) return no('Stand by the Reeve');
         if (o.a === 'reeve') { // hand in every carried ember: they are stored (and safe) from now on
           const n = Math.min((h.mats && h.mats.ember) || 0, RU.EMBER_MAX - (h.embers || 0)); if (n <= 0) return no((h.mats && h.mats.ember) ? 'The Reeve cannot keep more embers' : 'You carry no embers');
           h.embers = (h.embers || 0) + n; if ((h.mats.ember -= n) <= 0) delete h.mats.ember; break;
+        }
+        if (o.a === 'buyward') { // a Wardstone for WARD_COST stored embers, into the materials pouch
+          if ((h.embers || 0) < RU.WARD_COST) return no('Not enough stored embers');
+          h.mats ||= {}; if ((h.mats.ward || 0) >= RU.MAT_MAX) return no();
+          h.embers -= RU.WARD_COST; h.mats.ward = (h.mats.ward || 0) + 1; break;
         }
         const E = RU.EMBER_ITEMS.find(E => E.k === o.k), f = free(); if (!E) return no();
         if (E.cls && E.cls !== h.cls) return no('Another class wears that');

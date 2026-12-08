@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 24;
+export const RULES_V = 25;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // experience for the next level: from level 20 on each level costs 8% more per level above 19 (level 30 +88%, level 49 +240%)
 export const xpNeed = lvl => Math.round((100 * Math.pow(lvl, 1.5) + 60) * (lvl < 20 ? 1 : 1 + (lvl - 19) * .08));
@@ -97,11 +97,11 @@ export const ALL_SETS = [...SETS, ...CLASS_SETS];
 export const setById = id => ALL_SETS.find(S => S.id === id);
 // one class-set piece. R = null gives the exact shop version; with R a drop rolls 90-110% stats.
 // slot = null: a random piece of that set
-// up: smithing upgrade 0-3, each +12% stats and ' +n' in the name
+// up: Forge step 0-15 (FORGE_MAX), each UPGRADE_STEP more stats and ' +n' in the name
 export function classSetPiece(R, cls, t, slot, id, up = 0) {
   const S = CLASS_SETS.find(S => S.cls === cls && S.t === t), P = S && (slot ? S.pieces.find(P => P.slot === slot) : R && S.pieces[Math.floor(R() * S.pieces.length)]);
   if (!P) return null;
-  up = Math.max(0, Math.min(3, up | 0));
+  up = Math.max(0, Math.min(FORGE_MAX, up | 0));
   const stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * (R ? .9 + R() * .2 : 1) * (1 + up * UPGRADE_STEP)));
   const it = { id, name: P.n + (up ? ' +' + up : ''), slot: P.slot, g: P.g, rar: 4, ilvl: S.req, stats, set: S.id, cs: 1, t, cls, req: S.req };
   if (up) it.up = up;
@@ -172,7 +172,8 @@ export function migrateHero(h) {
   for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) migrateItem(it);
   h.dmgv = 1; return true;
 }
-export const itemValue = it => Math.max(1, Math.round((it.cs ? SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5) : it.em ? emberValue(it.em) : (5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]) * GOLD_MUL));
+// a Forge step makes an item worth 10% more (an item past the Forge counts its stats before it, bs)
+export const itemValue = it => Math.max(1, Math.round((it.cs ? SET_PRICE[it.t - 1] / 4 : it.em ? emberValue(it.em) : (5 + Object.entries(it.bs || it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]) * (1 + (it.up || 0) * .1) * GOLD_MUL));
 export const priceOf = it => itemValue(it) * 3;
 // what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
@@ -244,12 +245,12 @@ export const SKILLS = {
   dig: { n: 'Digging', g: '⛏', cls: 'turf', d: 'Cut peat and dig bog iron from the banks and bogs.' },
   forage: { n: 'Foraging', g: '✿', cls: 'herb', d: 'Pick herbs from the patches in the wild.' },
   trap: { n: 'Trapping', g: '◗', cls: 'poach', d: 'Set snares on the runs and trails of beasts.' },
-  smith: { n: 'Smithing', g: '⚒', d: 'Forge goods and upgrade class-set pieces at the blacksmith.' },
+  smith: { n: 'Smithing', g: '⚒', d: 'Forge goods, and smith any item up to +15 at the blacksmith.' },
   brew: { n: 'Brewing', g: '⚗', d: 'Brew draughts from herbs at the healer.' },
   fish: { n: 'Fishing', g: '≈', d: 'Fish the meres, ditches and pools.' },
   cook: { n: 'Cooking', g: '♨', d: 'Cook your catch at a fire. Cooked fish heals you slowly, even in a fight.' },
 };
-export const SKILL_IDS = Object.keys(SKILLS), SKILL_MAX = 30, CLASS_SKILL_BONUS = .2, UPGRADE_STEP = .12;
+export const SKILL_IDS = Object.keys(SKILLS), SKILL_MAX = 30, CLASS_SKILL_BONUS = .2, UPGRADE_STEP = .07;
 export const skillNeed = L => Math.round(30 * Math.pow(L, 1.5) + 20); // XP from level L to L+1
 export function skillLv(xp) { let L = 1; xp = xp || 0; while (L < SKILL_MAX && xp >= skillNeed(L)) { xp -= skillNeed(L); L++; } return L; }
 export const skillXpAt = L => { let t = 0; for (let k = 1; k < L; k++) t += skillNeed(k); return t; }; // total XP to reach level L
@@ -263,6 +264,7 @@ export const MATS = {
   starmetal: { n: 'Starmetal', g: '◆', css: '#ffe27a' }, moonpetal: { n: 'Moonpetal', g: '✿', css: '#9ad8ff' }, drakehide: { n: 'Drake Hide', g: '◗', css: '#ff5a7a' },
   // dropped by monsters in the Wild Marches (WILD below); the Reeve stores them
   ember: { n: 'Brimstone Ember', g: '✦', css: '#ff7a3a' },
+  ward: { n: 'Wardstone', g: '⬢', css: '#9ad0ff' }, // the Reeve sells it (WARD_COST stored embers); it keeps an item whole when a Forge attempt from +10 fails
   roach: { n: 'Raw Roach', g: '≈', css: '#b0c0c8' }, pike: { n: 'Raw Pike', g: '≈', css: '#8ab07a' }, eel: { n: 'Raw Eel', g: '≈', css: '#7a8aa0' }, sturgeon: { n: 'Raw Sturgeon', g: '≈', css: '#c8b0e0' },
   // cooked fish: eat it (pouch or the food button) to heal a share of your life over a few seconds
   c_roach: { n: 'Cooked Roach', g: '♨', css: '#e0b070', food: { hp: .2, t: 8 } }, c_pike: { n: 'Cooked Pike', g: '♨', css: '#e8a050', food: { hp: .35, t: 10 } },
@@ -324,14 +326,47 @@ export const RECIPES = [
 ];
 export const burnChance = (L, lv) => Math.max(0, Math.min(45, 45 - (L - lv) * 4.5)) / 100;
 export const COOK_MAX = 10; // fish per click at the fire
-// smithing a class-set piece to +1, +2, +3
-export const UPGRADES = [
-  { up: 1, lv: 5, xp: 80, need: { peat: 3, iron: 3, hide: 3 } },
-  { up: 2, lv: 15, xp: 250, need: { peat: 6, iron: 6, pelt: 4 } },
-  { up: 3, lv: 25, xp: 600, need: { peat: 8, blackiron: 5, scale: 4 }, alt: { peat: 4, starmetal: 2, drakehide: 2 } },
-];
-// the materials an upgrade will use: the usual list, or the starmetal one when you have that and not the usual
-export const upgNeed = (U, mats) => U.alt && !hasMats(mats, U.need) && hasMats(mats, U.alt) ? U.alt : U.need;
+// ---- the Forge: every item can be smithed from +1 to +15 at the blacksmith (UPGRADE_STEP more stats a step).
+// FORGE[rarity]: the core ore, the extra ore (set: 1 starmetal per 3 steps, ember: 1 Brimstone Ember per 2), the Smithing level
+// from +1, +6 and +11, and the XP factor. Rarity 4 is a world or class set, 5 is ember gear.
+export const FORGE_MAX = 15;
+export const FORGE = {
+  0: { ore: 'peat', lv: [1, 8, 13], xp: 1 },
+  1: { ore: 'iron', lv: [5, 12, 17], xp: 1.5 },
+  2: { ore: 'blackiron', lv: [15, 20, 25], xp: 2.5 },
+  3: { ore: 'starmetal', lv: [25, 28, 30], xp: 4 },
+  4: { ore: 'blackiron', extra: 'starmetal', per: 3, lv: [20, 25, 28], xp: 3 },
+  5: { ore: 'starmetal', extra: 'ember', per: 2, lv: [28, 30, 30], xp: 4.5 },
+};
+// the chance that an attempt at +n works: +1 to +5 always; from +10 a failed attempt destroys the item (unless a Wardstone guards it)
+export const FORGE_CHANCE = [1, 1, 1, 1, 1, 1, .85, .75, .65, .55, .5, .45, .4, .35, .3, .25];
+export const forgeChance = n => FORGE_CHANCE[n] ?? 0;
+export const FORGE_BREAK = 10, WARD_COST = 60; // WARD_COST: stored embers for one Wardstone at the Reeve
+export const forgeRar = it => it.em ? 5 : it.cs ? 4 : Math.max(0, Math.min(4, it.rar | 0));
+// what the next step (+n) of this item costs: { n, lv, need, gold, xp }, or null at +15
+export function forgeNeed(it) {
+  const n = (it.up || 0) + 1, F = FORGE[forgeRar(it)]; if (!F || n > FORGE_MAX) return null;
+  const need = { [F.ore]: Math.ceil(1.5 * n) }; if (F.extra) need[F.extra] = (need[F.extra] || 0) + Math.ceil(n / F.per);
+  return { n, lv: F.lv[n >= 11 ? 2 : n >= 6 ? 1 : 0], need, gold: Math.round(n * .1 * itemValue(it)), xp: Math.round(20 * n * F.xp) };
+}
+// the item at +n (0-15): a class-set piece is rebuilt from the rules; any other item keeps its stats before the Forge in bs
+export function upgradeItem(it, n) {
+  n = Math.max(0, Math.min(FORGE_MAX, n | 0));
+  if (it.cs) return classSetPiece(null, it.cls, it.t, it.slot, it.id, n);
+  const bs = it.bs || { ...it.stats }, stats = {};
+  for (const k in bs) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(bs[k] * (1 + n * UPGRADE_STEP)));
+  const o = { ...it, name: String(it.name).replace(/ \+\d+$/, '') + (n ? ' +' + n : ''), stats, bs };
+  if (n) o.up = n; else { delete o.up; delete o.bs; }
+  return o;
+}
+// class-set pieces smithed before the Forge (+1, +2, +3 at 12% a step) become +2, +3 and +5; once per hero (forgev = 1 after)
+export const FORGE_OLD = [0, 2, 3, 5];
+export function forgeMigrate(h) {
+  if (!h || h.forgev >= 1) return false;
+  for (const L of [h.bag, h.stash]) if (Array.isArray(L)) L.forEach((it, i) => { if (it && it.cs && it.up) L[i] = upgradeItem(it, FORGE_OLD[Math.min(3, it.up)] ?? it.up); });
+  for (const s in h.gear || {}) { const it = h.gear[s]; if (it && it.cs && it.up) h.gear[s] = upgradeItem(it, FORGE_OLD[Math.min(3, it.up)] ?? it.up); }
+  h.forgev = 1; return true;
+}
 export const hasMats = (mats, need) => Object.entries(need).every(([m, n]) => (mats[m] || 0) >= n);
 export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) if ((mats[m] -= n) <= 0) delete mats[m]; };
 
