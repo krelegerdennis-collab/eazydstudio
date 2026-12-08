@@ -1,12 +1,14 @@
-// Not part of CI (needs a GPU Chrome and 3 minutes). Run from the repo root: node .github/wyvern/dps.cjs . <out dir> [seconds] [turf|herb|poach] (CHROME=path to chrome)
+// Not part of CI (needs a GPU Chrome and 3 minutes). Run from the repo root: node .github/wyvern/dps.cjs . <out dir> [seconds] [turf|herb|poach|all] [level] (CHROME=path to chrome)
 // sustained DPS per class: level 50, best rolled gear for that class, a damage talent build, real mana; 60 s on one pinned monster that cannot die
 const pp = require('puppeteer-core'), http = require('http'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
-const ROOT = process.argv[2], OUT = process.argv[3], SECS = +(process.argv[4] || 60), ONLY = process.argv[5]; fs.mkdirSync(OUT, { recursive: true });
+const ROOT = process.argv[2], OUT = process.argv[3], SECS = +(process.argv[4] || 60), ONLY = process.argv[5] === 'all' ? '' : process.argv[5], LV = Math.max(1, Math.min(50, +(process.argv[6] || 50))); fs.mkdirSync(OUT, { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.css': 'text/css', '.bin': 'application/octet-stream' };
 const web = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; const f = path.join(ROOT, p);
   fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); r.end(d); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const TAL = { spade: 5, wide: 5, after: 5, kaars: 5, twin: 5, well: 5, wild: 5, eye: 5, gut: 5, pierce: 5 };
+// the damage talents, filled in this order with the points a hero of that level has (one per level after the first)
+const TAL_ORDER = ['spade', 'gut', 'twin', 'wild', 'kaars', 'after', 'eye', 'pierce', 'well', 'wide'], TAL = {};
+for (let n = LV - 1, i = 0; n > 0 && i < TAL_ORDER.length; i++) { TAL[TAL_ORDER[i]] = Math.min(5, n); n -= TAL[TAL_ORDER[i]]; }
 const NAMES = { turf: 'Man-at-Arms', herb: 'Alchemist', poach: 'Poacher' };
 web.listen(0, '127.0.0.1', async () => {
   const RU = await import(pathToFileURL(path.join(ROOT, 'dev-ab61133ab2a1/poldergeist/rules.js')).href);
@@ -21,8 +23,8 @@ web.listen(0, '127.0.0.1', async () => {
       await p.goto(U); await p.waitForFunction(() => [...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'Begin'), { timeout: 120000, polling: 500 });
       await p.evaluate(n => { const bs = [...document.querySelectorAll('button')]; bs.find(x => x.textContent.includes(n) && x.textContent.length > 20).click(); const cb = [...document.querySelectorAll('input[type=checkbox]')].find(c => /online/i.test(c.parentElement.textContent)); if (cb && cb.checked) cb.click(); bs.find(x => x.textContent.trim() === 'Begin').click(); }, NAMES[cls]);
       await p.waitForFunction(() => { try { const d = JSON.parse(localStorage.getItem('pg.save2')); return d && !d.fresh && Array.isArray(d.bag); } catch (e) { return false; } }, { timeout: 120000, polling: 1000 });
-      const gear = bestGear(cls, 50);
-      await p.evaluate((G, T) => { const d = JSON.parse(localStorage.getItem('pg.save2')); d.lvl = 50; d.xp = 0; d.gear = G; d.tal = T; d.dmgv = 1; d.tut = 9; localStorage.setItem('pg.save2', JSON.stringify(d)); }, gear, TAL);
+      const gear = bestGear(cls, LV);
+      await p.evaluate((G, T, L) => { const d = JSON.parse(localStorage.getItem('pg.save2')); d.lvl = L; d.xp = 0; d.gear = G; d.tal = T; d.dmgv = 1; d.tut = 9; localStorage.setItem('pg.save2', JSON.stringify(d)); }, gear, TAL, LV);
       await p.goto(U); await p.waitForFunction(() => [...document.querySelectorAll('button')].some(x => /^Continue/.test(x.textContent.trim()) && x.offsetParent), { timeout: 120000, polling: 500 });
       await p.evaluate(() => [...document.querySelectorAll('button')].find(x => /^Continue/.test(x.textContent.trim()) && x.offsetParent).click());
       await p.waitForFunction(() => window.__v3 && window.__v3.hasChar && window.__v3.player.h, { timeout: 120000, polling: 1000 }); await sleep(4000);

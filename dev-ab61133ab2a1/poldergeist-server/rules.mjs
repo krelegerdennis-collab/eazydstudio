@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 20;
+export const RULES_V = 21;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -384,6 +384,13 @@ export function hitMax(h, k, t, mlv) {
   const gap = Number.isFinite(mlv) ? dmgOutMul(mlv - lvl) : 1; // a monster far above you takes less
   return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * gap * 1.05) + 2;
 }
+
+// ---- bosses: their life (times the level growth) is set per boss, so a solo fight in the reference gear at the boss's level lasts
+// about 75 s at level 50 and proportionally less below; one hit takes at most BOSS_HIT of a boss's life. A boss kind in an ordinary camp
+// (the Black Boar among other monsters) keeps x1.5.
+export const BOSS_HP = { turfgraver: 5.2, king: 5.3, klok: 6.2, barrowking: 15, basiliskqueen: 29.6, wyvernlord: 30.5, morvrax: 7.4 }, BOSS_HIT = .04;
+export const monHp = (hp, kind, kBoss, inBossCamp, lv) => Math.round(hp * (1 + (lv - 1) * .32) * (kBoss ? inBossCamp && BOSS_HP[kind] || 1.5 : 1));
+export const bossHitCap = maxHp => Math.max(1, Math.ceil(maxHp * BOSS_HIT));
 
 // ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
 // till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
