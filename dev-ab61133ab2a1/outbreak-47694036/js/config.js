@@ -224,17 +224,19 @@ export const CONFIG = deepFreeze({
   weapons: [
     // Thallans: spore lobber. Slow, clear arc (gravity 9: lobs over low cover), splash. Range ~24 u (lob).
     // 8 Dec tune (Dennis: go): Spore 22->21, Frost 44->46, Dune 4.2->4.1; 1000 bots: win per race 21.5/15.5/19.8/22.4/20.8 (was 19.7/14.6/17.0/29.7/19.0)
-    { ...BLASTER, name: 'Spore Lobber', damage: 21, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
+    // J (8 Dec eve, Dennis: 'doe J'): Spore 21->20.5, Frost cooldown 1.2->1.0, Dune 4.1->3.7. 1000 bots mixed: win per race
+    // 21.5/15.5/19.8/22.4/20.8 -> 21.1/21.2/19.8/19.3/18.6; normal 17.4/11.0/23.0/28.1/20.5 -> 18.9/16.3/25.3/22.4/17.1.
+    { ...BLASTER, name: 'Spore Lobber', damage: 20.5, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
       spreadBase: 0.01, spreadMove: 0.015, spreadPerShot: 0.004, spreadMax: 0.04, splashRadius: 2.5, splashDamage: 11, recoilPitch: 0.03 },
     // Glacians: frost rifle. Precise (no base spread), slow fire, 3 hits KO, fast bolt. Range ~31.5 u.
-    { ...BLASTER, name: 'Frost Rifle', damage: 46, hitBonus: 0.4, fireCooldown: 1.2, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
+    { ...BLASTER, name: 'Frost Rifle', damage: 46, hitBonus: 0.4, fireCooldown: 1.0, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
       spreadBase: 0, spreadMove: 0.02, spreadAir: 0.03, spreadPerShot: 0.02, spreadMax: 0.05, spreadRecover: 0.12, recoilPitch: 0.06 },
     // Pyrrhi: ember burst. 3 shots per trigger (0.07 s apart), short life. Range ~16.5 u.
     { ...BLASTER, name: 'Ember Burst', damage: 11.3, fireCooldown: 0.9, hitBonus: 0, magnetScale: 0.3, burst: 3, burstGap: 0.07, projectileSpeed: 50, lifetime: 0.4,
       spreadBase: 0.01, spreadPerShot: 0.008, recoilPitch: 0.025 },
     // Driftani: dune scatter. 6 pellets with spread, short range (~17 u), strong up close (5 volleys KO since 8 Dec: 4.1 x 6 x 4 = 98.4;
     // at 4.17+ (4 volleys KO) bots gave Driftani 26-27% wins).
-    { ...BLASTER, name: 'Dune Scatter', damage: 4.1, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
+    { ...BLASTER, name: 'Dune Scatter', damage: 3.7, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
       spreadBase: 0.065, spreadMove: 0.02, spreadPerShot: 0, spreadMax: 0.12, recoilPitch: 0.07 },
     // Tinies: petal buzzer. Very fast fire (every 4 ticks), low damage (21 hits), light spread. Range 24 u.
     { ...BLASTER, name: 'Petal Buzzer', damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,

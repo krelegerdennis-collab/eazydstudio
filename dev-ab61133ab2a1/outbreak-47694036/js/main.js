@@ -4,6 +4,7 @@
 import { CONFIG } from './config.js';
 import { beaconInfo, createMatch, objectsForWelcome, kindIndex } from './sim.js';
 import { createClient } from './net/client.js';
+import { createWebSocketTransport } from './net/transport.js';
 import { serverUrl } from './net/endpoint.js';
 import { createView } from './render/view.js';
 import { createInput } from './input.js';
@@ -204,6 +205,26 @@ function setRoster(ro) {
   view.setRoster([...roster.values()].map(({ id, name }) => ({ id, name })));
 }
 
+// 8 Dec (f3 lag feel): dev switch ?lag=150 delays every message 150 ms each way (300 ms ping) to feel a far server.
+// Without ?lag the default WebSocket transport is used unchanged (undefined = client.js default).
+function devLagTransport() {
+  const ms = +new URLSearchParams(location.search).get('lag') || 0;
+  if (!(ms > 0)) return undefined;
+  return () => {
+    const t = createWebSocketTransport();
+    const wrap = { onOpen: () => {}, onMessage: () => {}, onClose: () => {},
+      get open() { return t.open; }, get bytesIn() { return t.bytesIn; }, get bytesOut() { return t.bytesOut; },
+      connect(u) {
+        t.onOpen = () => wrap.onOpen(); t.onClose = (i) => setTimeout(() => wrap.onClose(i), ms);
+        t.onMessage = (d) => setTimeout(() => wrap.onMessage(d), ms); t.connect(u); return wrap;
+      },
+      send(d) { if (!t.open) return false; setTimeout(() => t.send(d), ms); return true; },
+      close() { t.close(); },
+    };
+    console.info('[net] dev lag ' + ms + ' ms each way');
+    return wrap;
+  };
+}
 function join(name, roomCode) {
   if (net) net.close();
   const url = serverUrl(); // js/net/endpoint.js: ?server= > itch-build meta > itch/file default > same-origin
@@ -211,6 +232,7 @@ function join(name, roomCode) {
   lobbyCode = null;
   const client = net = createClient({
     url, name, code, account: acct.key || undefined,
+    transport: devLagTransport(),
     onRank: (k) => { hud.showRank(k); acct.refresh(); },
     onLobby: (m) => {
       lobbyCode = m.code || null;
@@ -238,6 +260,7 @@ function join(name, roomCode) {
       view.push(snap, recvMs);
       const st = view.stats();
       hud.update(snap, { myId, ping: Math.round(net.stats.pingMs || 0), fps: Math.round(st.fps || 0) });
+      view.setPing(net.stats.pingMs || 0);
     },
     onEvent: (ev, snap) => juice(ev, snap),
     onEnd: (r) => {
@@ -382,13 +405,13 @@ view.loop((now) => {
       const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
       if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
       if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
-      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });
+      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist, assist: settings.aimAssist !== false && input.mode === 'pad' });   // I (8 Dec): aim assist only on gamepad (touch later); mouse = straight shots
       // same trigger / spread rules as the sim, on the predicted local player: flash, kick and crosshair react at once
       const me = net.local;
       const shots = weapon.tick(cmd, me, phase);
       if (shots > 0 && me) {
         const wp = weapon.weapon(me.team);
-        view.localShot(me, cmd.aimDist, me.team);
+        view.localShot(me, cmd.aimDist, me.team, weapon.spread);
         view.kick(wp.recoilPitch * shots);
         hud.fired();
         hud.tutorialSignal('shot');

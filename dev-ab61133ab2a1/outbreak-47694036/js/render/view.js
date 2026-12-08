@@ -323,7 +323,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
           const k = shotsInSnap.get(e.owner) || 0;      // raw 'shot' events of this owner in this snapshot so far
           shotsInSnap.set(e.owner, k + 1);
           const own = lastLocalId != null && e.owner === lastLocalId;
-          if (own) ownIds.add(e.id);
+          if (own) { if (!ownIds.has(e.id)) takeGhost(); ownIds.add(e.id); }
           if (k % wp.pellets !== 0) continue;
           if (own && predictShots) continue;       // the flash already played on the click (view.localShot)
           when = t + Math.floor(k / wp.pellets) * wp.burstGap * 1000;
@@ -408,6 +408,14 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     return true;
   }
   let predictShots = false;
+  // 8 Dec (f3 lag feel): with 300 ms ping your own bullet only showed up ~330 ms after the click, already in mid-air.
+  // Now a predicted bullet ('ghost', same muzzle + path as sim.fireShot, spread guessed) flies from the click on, and the
+  // real own projectiles are drawn ahead by the input delay (ownLead ~ 1 ping) so they take over where the
+  // ghost is. A ghost is removed when the server's own projectile arrives (FIFO), at the ground, at its lifetime,
+  // or after ping + 250 ms (shot refused). GHOST.on = false restores the old behaviour.
+  const GHOST = { on: true, maxLead: 400, extra: 250 };
+  const ghosts = [];
+  let ownLead = 0, pingMs = 0;
   const shotsInSnap = new Map();       // v5: owner -> 'shot' events in the snapshot being pushed (1 flash per volley)            // true once main.js calls localShot: server 'shot' events of the local player skip the flash
   function playEvent(e) {
     switch (e.type) {
@@ -454,6 +462,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   function resetProjectiles() {
     ownIds.clear(); firstSeen.clear(); deaths.clear();
     while (pending.length) recPool.push(pending.pop());
+    ghosts.length = 0;
   }
   function projectileDeaths(prev, snap, t, pids) {
     const rows = prev.snap.projectiles || NONE, players = snap.players;
@@ -857,13 +866,50 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     else if (t >= buf[buf.length - 1].t) pair0 = pair1 = buf[buf.length - 1];
     else { pair0 = buf[i - 1]; pair1 = buf[i]; }
   }
+  function spawnGhosts(team, spread, lift) {
+    const wp = weaponFor(team, config), sp = wp.projectileSpeed || 0;
+    if (!(sp > 0)) return;
+    const a = maOut, up = a.p, d = a.dir;
+    const sx = up[1] * d[2] - up[2] * d[1], sy = up[2] * d[0] - up[0] * d[2], sz = up[0] * d[1] - up[1] * d[0];
+    const sprd = Math.min(spread, wp.spreadMax > 0 ? wp.spreadMax : Infinity);
+    for (let n = 0; n < (wp.pellets || 1); n++) {
+      let yaw = 0, de = 0;
+      if (sprd > 0) { const r = sprd * Math.sqrt(Math.random()), phi = 2 * Math.PI * Math.random(); yaw = r * Math.cos(phi); de = r * Math.sin(phi); }
+      const cy = Math.cos(yaw), sy2 = Math.sin(yaw);
+      let dx = d[0] * cy + sx * sy2, dy = d[1] * cy + sy * sy2, dz = d[2] * cy + sz * sy2;
+      const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      let e = a.elev + de; e = e > 1.3 ? 1.3 : e < -1.3 ? -1.3 : e;
+      if (ghosts.length >= 48) ghosts.shift();
+      ghosts.push({ t0: performance.now(), life: wp.lifetime || 1, row: [-1, team, up[0], up[1], up[2], dx, dy, dz, a.h + lift, sp * Math.sin(e), sp * Math.cos(e)] });
+    }
+  }
+  // The server's own projectile replaces the oldest ghost that is about one ping old (the same shot). Younger ghosts
+  // belong to later shots; ghosts that already ended (short-lived Dune pellets) leave nothing to replace.
+  function takeGhost() {
+    const now = performance.now(), minAge = pingMs - 120;
+    for (let i = 0; i < ghosts.length; i++) {
+      const age = now - ghosts[i].t0;
+      if (age >= minAge) { if (GHOST.dbg) GHOST.dbg.push(['ghost', age]); ghosts.splice(i, 1); return; }
+    }
+  }
+  function drawGhosts(nowMs) {
+    const limit = pingMs + GHOST.extra;
+    for (let i = 0; i < ghosts.length; i++) {
+      const gh = ghosts[i], ms = nowMs - gh.t0, tau = ms / 1000, j = gh.row;
+      const g = weaponFor(j[J_TEAM], config).gravity || 0;
+      const h = j[J_H] + j[J_VH] * tau - 0.5 * g * tau * tau;
+      if (ms > limit || tau > gh.life || h < 0.05) { ghosts.splice(i, 1); i--; continue; }
+      drawProjectile(j, tau, 0, tau);
+    }
+  }
   function drawProjectiles(e0, e1, t, own) {
     const rows = e1.snap.projectiles || NONE;
     for (let i = 0; i < rows.length; i++) {
       const j = rows[i];
       if (ownIds.has(j[J_ID]) !== own) continue;
       if (e0 !== e1 && !e0.pids.has(j[J_ID]) && t < e1.t) continue;   // fired after e0: appears when the clock reaches it
-      let tau = (t - e1.t) / 1000; if (tau > 0.25) tau = 0.25;
+      let tau = (t - e1.t) / 1000; const cap = own ? 0.5 : 0.25; if (tau > cap) tau = cap;
+      if (own && GHOST.dbg && !GHOST.seen.has(j[J_ID])) { GHOST.seen.add(j[J_ID]); GHOST.dbg.push(['real', t - firstSeen.get(j[J_ID]), performance.now()]); }
       drawProjectile(j, tau, t);
     }
     if (e0 === e1) return;
@@ -876,7 +922,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       drawProjectile(j, (t - e0.t) / 1000, t);
     }
   }
-  function drawProjectile(j, tau, t) {
+  function drawProjectile(j, tau, t, age) {
     const team = j[J_TEAM], wp = weaponFor(team, config), sp = wp.projectileSpeed || 1, g = wp.gravity;
     const vh0 = j[J_VH] || 0, h0 = j[J_H] != null ? j[J_H] : MUZZLE;
     const hs = j[J_HS] != null ? j[J_HS] : Math.sqrt(Math.max(0, sp * sp - vh0 * vh0));
@@ -889,7 +935,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     const v = Math.hypot(hs, vh) || 1, kh = hs / v, kv = vh / v, rr = R + h;
     const fs = firstSeen.get(j[J_ID]);
     const maxLen = projStyle(team).len || TRACER.length, minLen = Math.min(0.35, maxLen);
-    let len = fs != null ? (t - fs) / 1000 * sp + minLen : maxLen;        // tracer grows out of the muzzle (v5: max per weapon)
+    let len = age != null ? age * sp + minLen : fs != null ? (t - fs) / 1000 * sp + minLen : maxLen;        // tracer grows out of the muzzle (v5: max per weapon)
     if (len > maxLen) len = maxLen; else if (len < minLen) len = minLen;
     const ddx = ex * kh + nx * kv, ddy = ey * kh + ny * kv, ddz = ez * kh + nz * kv, hx = nx * rr, hy = ny * rr, hz = nz * rr;
     proj.add(hx, hy, hz, ddx, ddy, ddz, nx, ny, nz, team, len, j[J_ID]);
@@ -1057,11 +1103,12 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     // Own projectiles run on the newest server clock (no interpolation delay), the rest on the interpolated clock.
     proj.begin(nowS); pdt = dt; trailBudget = TRAIL_BUDGET;
     if (s0) {
-      const rtOwn = Math.max(rt, nowMs - clockOffset);
+      const rtOwn = Math.max(rt, nowMs - clockOffset) + (GHOST.on ? ownLead : 0);
       drawProjectiles(s0, s1, rt, false);
       if (ownIds.size) { pickPair(rtOwn); drawProjectiles(pair0, pair1, rtOwn, true); }
       drainImpacts(rt, rtOwn);
     }
+    if (ghosts.length) drawGhosts(performance.now());
     proj.end();
     fx.update(dt);
 
@@ -1298,12 +1345,13 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
      * gun + body recoil. From then on the server's 'shot' events of the local player do not flash again.
      * me = net.local ({p, face, pitch, h}); aimDist = the sent convergence distance.
      */
-    localShot(me, aimDist, team) {
+    localShot(me, aimDist, team, spread) {
       predictShots = true;
       if (!me || !me.p || !me.face) return;
       const v = lastLocalId != null ? visById.get(lastLocalId) : null;
       if (v) v.shot();
       const tm = team != null && team >= 0 ? team : (v ? v.team : 0), st = projStyle(tm);
+      if (GHOST.on && muzzleWorld(me.p, me.face, me.pitch, aimDist, me.h || 0)) spawnGhosts(tm, spread || 0, me.h || 0);
       if (fpActive && vm.on) {                               // 7 Dec first person: flash at the gun in view
         vm.shot(); vm.tip(vTip);
         fx.muzzle(vTip.x, vTip.y, vTip.z, camDir.x, camDir.y, camDir.z, fxCol[tm] || fxCol[0], st.flash * 0.55, st.sparks);
@@ -1314,6 +1362,11 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[tm] || fxCol[0], st.flash * 0.8, st.sparks);
       fx.elementMuzzle(tm, mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2]);
     },
+    /** 8 Dec lag feel: round trip in ms (net.stats.pingMs). The server clock estimate already trails by one way and the
+     *  shot reaches the server one way after the click, so own projectiles are drawn ahead by ~1 ping. */
+    setPing(ms) { pingMs = +ms || 0; ownLead = Math.max(0, Math.min(GHOST.maxLead, pingMs - 25)); },   // -25: measured at 300 ms ping, the real bullet then lines up with the ghost
+    get ghosts() { return ghosts.length; },
+    ghostCfg: GHOST,
     /** v4 debug: { projectiles drawn, pending impacts, own ids } */
     projInfo() { return { drawn: proj.count, pending: pending.length, own: ownIds.size, seen: firstSeen.size, impacts, lastImpact: lastImpact.slice() }; },
     /** popup(text, p, color?, dur?) — p: unit vector (sim position) or world point. */

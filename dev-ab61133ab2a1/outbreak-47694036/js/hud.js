@@ -510,7 +510,7 @@ export function createHud(container, opts = {}) {
   const fpIn = document.createElement('input'); fpIn.type = 'checkbox';   // 7 Dec first person
   field('First person (V)', 'firstPerson', fpIn);
   const aaIn = document.createElement('input'); aaIn.type = 'checkbox';   // c1: off = your shots fly straight (no magnet)
-  field('Aim assist', 'aimAssist', aaIn);
+  field('Aim assist (gamepad)', 'aimAssist', aaIn);   // I (8 Dec): mouse never gets assist
   // blok C: Auto lowers the render scale (and effects) itself when the first ~10 s of a match run below ~45 fps
   const qSel = document.createElement('select'); qSel.dataset.str = '1';
   for (const [v, t] of [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; qSel.appendChild(o); }
