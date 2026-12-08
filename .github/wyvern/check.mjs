@@ -98,7 +98,12 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     if (dk.length > 1 || (dk.length && !RU.DMG_SLOTS.includes(it.slot))) bad++;
     const old = { ...it, stats: { ...it.stats, dmgPct: 300, fire: 300, dmg: 300 } }, was = { ...old.stats }; RU.migrateItem(old); for (const k in old.stats) if (old.stats[k] > was[k]) rose++; }
   ok(!bad, `new items: at most one damage affix, only on ${RU.DMG_SLOTS.join('/')}${bad ? ` (${bad} break it)` : ''}`);
-  ok(!rose, `item migration never raises a stat${rose ? ` (${rose} rose)` : ''}`); }
+  ok(!rose, `item migration never raises a stat${rose ? ` (${rose} rose)` : ''}`);
+  // ember gear bought before the new curve (percent stats on ilvlScale) lands on what the Reeve sells now
+  let off = 0; for (const E of RU.EMBER_ITEMS) for (const L of [1, 10, 30, 50]) { const now = RU.emberItem(E.k, L, 1), old = { ...now, stats: { ...now.stats } };
+    for (const k of RU.PCT_KEYS) if (E.stats[k]) old.stats[k] = Math.max(1, Math.round(E.stats[k] * RU.ilvlScale(L)));
+    RU.migrateItem(old); for (const k in now.stats) if (old.stats[k] !== now.stats[k]) off++; }
+  ok(!off, `old ember gear migrates to the new ember gear${off ? ` (${off} stats differ)` : ''}`); }
 
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

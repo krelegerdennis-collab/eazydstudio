@@ -142,7 +142,8 @@ export function renameItem(it) {
 export function migrateItem(it) {
   if (!it || typeof it !== 'object' || it.cs || !it.stats) return it;
   const il = Math.max(1, Math.min(MAXLV, Math.round(it.ilvl) || 1)), sc = ilvlScale(il), ps = pctScale(il), S = it.stats;
-  if (it.rar === 3 || it.rar === 4) { const f = Math.min(1, ps / Math.max(.7, sc)); for (const k of PCT_KEYS) if (Number.isFinite(S[k]) && S[k] > 0) S[k] = Math.max(1, Math.round(S[k] * f)); return it; }
+  if (it.em) { const E = emberItem(it.em, il, it.id); if (E) for (const k of PCT_KEYS) if (Number.isFinite(S[k]) && Number.isFinite(E.stats[k])) S[k] = E.stats[k]; return it; } // ember gear: its percent stats become what the Reeve sells now
+  if (it.rar >= 3) { const f = Math.min(1, ps / Math.max(.7, sc)); for (const k of PCT_KEYS) if (Number.isFinite(S[k]) && S[k] > 0) S[k] = Math.max(1, Math.round(S[k] * f)); return it; }
   const OLD_MAX = { dmg: 9, dmgPct: 25, fire: 25 }; // the old affix ranges, all on ilvlScale
   for (const k of DMG_KEYS) {
     const v = S[k]; if (!Number.isFinite(v) || v <= 0) continue;
