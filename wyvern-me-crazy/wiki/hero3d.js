@@ -738,9 +738,10 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 
-export function makeMon(f, unit = 1, glow = .15) {
+export function makeMon(f, unit = 1, glow = .15, size = 1) {
+  unit /= size;
   const D = MG.get(f); if (!D) return null;
-  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit);
+  const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit * size);
   const mats = [];
   root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
   root.updateMatrixWorld(true);
