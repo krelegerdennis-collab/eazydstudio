@@ -388,7 +388,7 @@ export function hitMax(h, k, t, mlv) {
 // ---- bosses: their life (times the level growth) is set per boss, so a solo fight in the reference gear at the boss's level lasts
 // about 75 s at level 50 and proportionally less below; one hit takes at most BOSS_HIT of a boss's life. A boss kind in an ordinary camp
 // (the Black Boar among other monsters) keeps x1.5.
-export const BOSS_HP = { turfgraver: 5.2, king: 5.3, klok: 6.2, barrowking: 15, basiliskqueen: 29.6, wyvernlord: 30.5, morvrax: 7.4 }, BOSS_HIT = .04;
+export const BOSS_HP = { turfgraver: 5.2, king: 5.3, klok: 6.2, barrowking: 15, basiliskqueen: 29.6, wyvernlord: 30.5, morvrax: 7.8 }, BOSS_HIT = .04;
 export const monHp = (hp, kind, kBoss, inBossCamp, lv) => Math.round(hp * (1 + (lv - 1) * .32) * (kBoss ? inBossCamp && BOSS_HP[kind] || 1.5 : 1));
 export const bossHitCap = maxHp => Math.max(1, Math.ceil(maxHp * BOSS_HIT));
 

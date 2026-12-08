@@ -122,5 +122,11 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     ok(hits.length > 0 && big <= mx * RU.DUEL.HIT && sec <= mx * RU.DUEL.SEC, `duel caps (${c} at level 50 on a bare level-50 Alchemist): biggest hit ${big} of ${mx}, worst second ${sec}`); }
   } finally { Date.now = now0; } }
 
+// 9. bosses: every boss kind has its own life in the rules (BOSS_HP), game and server spawn it with monHp, and both cut a hit on a boss to BOSS_HIT
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), W = JSON.parse(text(`${SRV}/world.json`));
+  const miss = Object.entries(W.kinds).filter(([k, K]) => K.boss && !(RU.BOSS_HP[k] > 0)).map(([k]) => k); ok(!miss.length, `every boss kind has BOSS_HP${miss.length ? ': missing ' + miss.join(', ') : ''}`);
+  ok(/RU\.monHp\(/.test(text(`${DEV}/game3d.js`)) && /RU\.monHp\(/.test(text(`${SRV}/world.js`)), 'game and server spawn monsters with monHp');
+  ok(/RU\.bossHitCap\(/.test(text(`${DEV}/game3d.js`)) && /RU\.bossHitCap\(/.test(text(`${SRV}/world.js`)), 'game and server cut a hit on a boss to bossHitCap'); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
