@@ -1670,7 +1670,7 @@ function recalc() {
 }
 const lvlMul = () => RU.lvlMul(lvl);
 const dmgRoll = (lo, hi, fire) => RU.dmgOf(ri(lo, hi), stats, lvl, fire, rank('spade')); // the same sum the server checks hits with (rules.js)
-const hitRoll = k => { const H = RU.HIT[k]; return dmgRoll(H.lo, H.hi, H.fire); };
+const hitRoll = k => { const H = RU.HIT[k]; return Math.max(1, Math.round(dmgRoll(H.lo, H.hi, H.fire) * RU.hitCo(k))); }; // co: rules.js HIT
 const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
 const better = it => { if (!it || RU.wearBlock(it, cls, lvl)) return false; const cur = gear[it.slot]; return !cur || score(it) > score(cur); };
 const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3, pvpDef: .5, pvpDmg: .5 }[k] ?? 30), 0);

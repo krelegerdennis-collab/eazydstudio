@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 18;
+export const RULES_V = 19;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -327,7 +327,7 @@ export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(ne
 // ---- hits: the game rolls them, the server checks each one against the most that hit could do
 // lo, hi: the base roll; fire: fire damage (fire stat) or not (Thorne's Spade talent); mul: the most the roll is multiplied by;
 // crit: it can crit; flat: a fixed amount instead of a roll; n: hits on one monster per second at most; r: reach from the hero (m);
-// cls: only that class has it; item: only with that item flag (gear or set bonus)
+// cls: only that class has it; item: only with that item flag (gear or set bonus); co: the whole hit times this (for skills that land many times a second)
 export const MELEE_MUL = { turf: 1.1, herb: .75, poach: .85 };
 export const FIN_MUL = 1.6;  // the heaviest blow of the combo (Smash)
 export const REND_MUL = 1.25, BLEED = .3; // Rend: a lighter third blow, then each bleed tick is this much of it (before a crit)
@@ -335,9 +335,9 @@ export const HIT = {
   melee: { lo: 12, hi: 19, mul: 'melee', crit: 1, n: 4, r: 4 }, fist: { lo: 4, hi: 7, crit: 1, n: 4, r: 4 },
   leap: { lo: 20, hi: 28, crit: 1, n: 2, r: 8, cls: 'turf' }, after: { lo: 20, hi: 31, mul: 'after', crit: 1, n: 2, r: 8, cls: 'turf' },
   sweep: { lo: 22, hi: 31, crit: 1, n: 2, r: 8, cls: 'turf' }, quake: { lo: 16, hi: 22, crit: 1, n: 4, r: 9, cls: 'turf' },
-  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9, cls: 'herb' }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30, cls: 'herb' },
-  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30, cls: 'herb' }, gnova: { lo: 10, hi: 16, crit: 1, n: 8, r: 30, item: 'nova' },
-  arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach' }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach' },
+  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9, cls: 'herb' }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30, cls: 'herb', co: .5 },
+  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30, cls: 'herb', co: .6 }, gnova: { lo: 10, hi: 16, crit: 1, n: 8, r: 30, item: 'nova' },
+  arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach', co: .35 }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach', co: .3 },
   thorns: { flat: 12, crit: 1, n: 3, r: 6, item: 'thorns' }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40, cls: 'turf' }, burn: { flat: 4, n: 3, r: 40, cls: 'herb' },
 };
 export const lvlMul = lvl => 1 + (lvl - 1) * .03;
@@ -361,11 +361,12 @@ export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls ||
 export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, lvl - 1); // gear of its level, strong in damage; any one talent could be full
   return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; }; // such damage never pays out loot either (world.js kill)
 // the most one hit of kind k can do for this hero on a monster of level mlv (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
+export const hitCo = k => HIT[k] && HIT[k].co || 1;
 export function hitMax(h, k, t, mlv) {
   const H = HIT[k]; if (!H) return 0;
   const tal = h.tal || {}, lvl = h.lvl || 1, st = hitStats(h, t - 5);
   const mul = H.mul === 'melee' ? (MELEE_MUL[h.cls] || 1) * FIN_MUL : H.mul === 'after' ? (tal.after || 0) * .2 : H.mul === 'bleed' ? (MELEE_MUL[h.cls] || 1) * REND_MUL * BLEED : 1;
-  const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul;
+  const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul * hitCo(k);
   const gap = Number.isFinite(mlv) ? dmgOutMul(mlv - lvl) : 1; // a monster far above you takes less
   return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * gap * 1.05) + 2;
 }
