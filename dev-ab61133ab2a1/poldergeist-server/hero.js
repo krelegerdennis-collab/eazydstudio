@@ -33,10 +33,18 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     if (up && Object.keys(bs).length) { const u = RU.upgradeItem({ ...o, stats: bs }, up); for (const k in u.stats) u.stats[k] = Math.min(400, u.stats[k]); return u; }
     return o;
   }
+  // the chest holds exactly stashN slots (an old save: 24); an item past the end moves to a free slot, never lost
+  function fitStash(h) {
+    const n = RU.stashSize(h.stashN), old = Array.isArray(h.stash) ? h.stash : [], st = Array.from({ length: n }, (_, i) => old[i] || null);
+    for (const it of old.slice(n)) if (it) { const f = st.indexOf(null); if (f >= 0) st[f] = it; else st.push(it); }
+    let m = n; while (m < st.length) m += RU.STASH_ADD; while (st.length < m) st.push(null); /* more items than slots: enough room for all, in whole steps */
+    h.stash = st; h.stashN = m;
+  }
   const cleanList = (a, n) => Array.from({ length: n }, (_, i) => Array.isArray(a) ? cleanItem(a[i]) : null);
   function cleanHero(d) {
     const lvl = int(d.lvl, 1, RU.MAXLV, 1), h = fresh(d.name, d.cls);
-    Object.assign(h, { lvl, xp: int(d.xp, 0, RU.xpNeed(lvl) - 1), gold: int(d.gold, 0, 1e7), kills: int(d.kills, 0, 1e7), tut: int(d.tut, 0, 99, 9), bag: cleanList(d.bag, RU.BAG_N), stash: cleanList(d.stash, RU.STASH_N), gear: {} });
+    Object.assign(h, { lvl, xp: int(d.xp, 0, RU.xpNeed(lvl) - 1), gold: int(d.gold, 0, 1e7), kills: int(d.kills, 0, 1e7), tut: int(d.tut, 0, 99, 9), bag: cleanList(d.bag, RU.BAG_N), stashN: RU.stashSize(d.stashN), gear: {} });
+    h.stash = Array.isArray(d.stash) ? d.stash.slice(0, RU.stashSize(1e9)).map(cleanItem) : []; fitStash(h); // every imported chest item stays (up to the biggest chest)
     for (const s of RU.SLOT_KEYS) { const it = cleanItem(d.gear && d.gear[s]); if (!it || it.slot !== s) continue; if (!RU.wearBlock(it, h.cls, lvl)) h.gear[s] = it; else { const f = h.bag.indexOf(null); if (f >= 0) h.bag[f] = it; } }
     for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = int(d.pots && d.pots[k], 0, 99);
     let spent = 0; for (const k of RU.TALENT_IDS) { const r = int(d.tal && d.tal[k], 0, 5); if (r) { h.tal[k] = r; spent += r; } } if (spent > lvl - 1) h.tal = {};
@@ -66,7 +74,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   }
   function fresh(name, cls) {
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
-    return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
+    return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stashN: RU.STASH_N, stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
       pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
   }
@@ -130,7 +138,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; RU.forgeMigrate(h); for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
+      else if (file && file.srv) { h = file; fitStash(h); RU.forgeMigrate(h); for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
@@ -186,7 +194,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     S.forEach((s, n) => { const r = S[1 - n], got = out[1 - n]; s.H.h.gold += r.O.g; for (const it of got) { const f = s.H.h.bag.indexOf(null); s.H.h.bag[f] = { ...safeItem(it), id: s.H.h.itemId++ }; } });
     for (const s of S) { s.H.dirty = true; write(s.H); s.H.seen = clock(); sendHero(s.H); } // dirty first: a write that fails is tried again by the 10 s saver
     try { fs.appendFileSync(path.join(DATA, 'trades.log'), JSON.stringify({ t: new Date().toISOString(), a: tag(S[0].H.code), an: S[0].H.h.name, b: tag(S[1].H.code), bn: S[1].H.h.name, ia: out[0], ga: S[0].O.g, ib: out[1], gb: S[1].O.g }) + '\n'); } catch (e) { console.log('trade log failed', e.message); }
-    trEnd(T, null, 'done');
+    trEnd(T, null, 'done'); for (const s of S) trTouch(s.H); // another trade of the same hero (a second tab) sees the change and unlocks
   }
   // any change to a trading hero (equip, sell, stash, Forge, a purchase…): offered items that left their slot drop out of the offer,
   // and both sides are unlocked again, so nobody accepts a trade they have not seen since
@@ -195,7 +203,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let hit = false;
       for (const k of [T.a, T.b]) { if (sessions.get(k) !== H) continue; hit = true; const S = T.o[k], keep = S.is.map((i, n) => H.h.bag[i] === S.ref[n]);
         T.o[k] = { is: S.is.filter((_, n) => keep[n]), ref: S.ref.filter((_, n) => keep[n]), g: Math.min(S.g, Math.max(0, H.h.gold)) }; }
-      if (hit) { T.lock = {}; T.ok = {}; trPush(T); }
+      if (hit) { T.lock = Object.create(null); T.ok = Object.create(null); T.t = clock(); trPush(T); }
     }
   }
   function trAct(id, H, o) {
@@ -210,13 +218,13 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       const q = trAsks.get(o.to); if (!q || q.to !== id || t - q.t > TR.ASK) return tell('That offer is no longer open.');
       trAsks.delete(o.to); if (T || trades.has(o.to)) return tell('One of you is already trading.');
       const no = trWhyNot(o.to, id); if (no) return tell(no);
-      const N = { a: o.to, b: id, o: { [o.to]: { is: [], ref: [], g: 0 }, [id]: { is: [], ref: [], g: 0 } }, lock: {}, ok: {}, t };
+      const N = { a: o.to, b: id, o: Object.assign(Object.create(null), { [o.to]: { is: [], ref: [], g: 0 }, [id]: { is: [], ref: [], g: 0 } }), lock: Object.create(null), ok: Object.create(null), t }; // no prototype: a player id like __proto__ is just a key
       trades.set(o.to, N); trades.set(id, N); trPush(N);
     } else if (!T) return;
     else if (o.v === 'set') {
       const is = Array.isArray(o.is) ? o.is : [], g = Number.isInteger(o.g) ? o.g : -1;
       if (is.length > TR.N || new Set(is).size !== is.length || is.some(i => !Number.isInteger(i) || !h.bag[i]) || g < 0 || g > h.gold) return trPush(T);
-      T.o[id] = { is: [...is], ref: is.map(i => h.bag[i]), g }; T.lock = {}; T.ok = {}; T.t = t; trPush(T);
+      T.o[id] = { is: [...is], ref: is.map(i => h.bag[i]), g }; T.lock = Object.create(null); T.ok = Object.create(null); T.t = t; trPush(T);
     } else if (o.v === 'lock') { T.lock[id] = true; T.t = t; trPush(T); }
     else if (o.v === 'ok') { if (!T.lock[T.a] || !T.lock[T.b]) return trPush(T); T.ok[id] = true; T.t = t; if (T.ok[T.a] && T.ok[T.b]) trCommit(T); else trPush(T); }
     else if (o.v === 'x') trEnd(T, `${h.name} stopped the trade.`);
@@ -240,6 +248,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       case 'sell': { const it = h.bag[i]; if (!it) return no(); h.gold += RU.itemValue(it); h.bag[i] = null; break; }
       case 'junk': h.bag.forEach((it, k) => { if (it && it.rar === 0 && !it.up) { h.gold += RU.itemValue(it); h.bag[k] = null; } }); break;
       case 'put': { if (!inTown) return no(); const it = h.bag[i], k = h.stash.indexOf(null); if (!it || k < 0) return no(); h.stash[k] = it; h.bag[i] = null; break; }
+      case 'stashbuy': { const p = RU.STASH_BUY[(h.stashN - RU.STASH_N) / RU.STASH_ADD]; if (!inTown || p === undefined || h.gold < p) return no(p === undefined ? 'The chest is as big as it gets' : inTown ? `You need ${p} gold` : undefined); h.gold -= p; h.stashN += RU.STASH_ADD; h.stash.push(...Array(RU.STASH_ADD).fill(null)); break; }
       case 'take': { if (!inTown) return no(); const it = h.stash[i], f = free(); if (!it || f < 0) return no(); h.bag[f] = it; h.stash[i] = null; break; }
       case 'buy': { const p = RU.POTS.find(p => p.id === o.k); if (!inTown || !p || h.gold < p.price(h.lvl)) return no(); h.gold -= p.price(h.lvl); h.pots[p.id]++; break; }
       case 'shop': if (!inTown) return no(); if (h.lvl !== H.stockLvl || clock() - H.stockT > RU.SHOP_TIME) { H.stock = RU.restockItems(R, h.lvl, () => h.itemId++); H.stockLvl = h.lvl; H.stockT = clock(); } break;
