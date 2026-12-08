@@ -43,6 +43,7 @@ web.listen(0, '127.0.0.1', async () => {
           P.hp = P.maxHp; const d = Math.hypot(P.x - X, P.z - Z); if (d > 3.2) V.teleport(X + 2.5, Z);
           P.face = Math.atan2(X - P.x, Z - P.z); V.aim = e;
           for (const k of CL) { const before = P.mp; V.useSkill(k); if (P.mp < before) casts[k] = (casts[k] || 0) + 1; }
+          if (V.cls === 'poach') V.basicShot([X - P.x, Z - P.z].map(v => v / (Math.hypot(X - P.x, Z - P.z) || 1))); // the free knife throw (it has its own cooldown)
           V.swing();
           if (performance.now() - t0 > SECS * 1000) { clearInterval(iv); done(); } }, 50); });
         await new Promise(r => setTimeout(r, 1500)); if (e.hp < last) dealt += last - e.hp;
