@@ -43,7 +43,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
     for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0)
     h.buffs = cleanBuffs(d.buffs);
-    h.dmgv = d.dmgv === 1 ? 1 : 0; RU.migrateHero(h); // a save from before rules 18: its percent stats drop to the new curve, once
+    h.dmgv = d.dmgv === 1 ? 1 : 0; RU.migrateHero(h); // a save from before rules 18: its damage stats drop to the new curve, once
     // tasks from people in the wild: a moved hero keeps only the ones already paid (so they can't be paid twice)
     for (const [k, T] of Object.entries(d.tq && typeof d.tq === 'object' ? d.tq : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && T.s === 'paid' && Object.keys(h.tq).length < 200) h.tq[k] = { s: 'paid', have: 0, kind: KINDS.includes(T.kind) ? T.kind : 'nekker', need: 0 };
     keep(h, d);
