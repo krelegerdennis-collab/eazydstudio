@@ -30,13 +30,13 @@
     }
   },
   "wyvern": {
-    "stride": 1.383,
+    "stride": 1.345,
     "Attack": {
       "hit": 0.5
     },
     "v": {
-      "hi": "b9047594",
-      "lo": "c2d83f7e"
+      "hi": "f50a9aa0",
+      "lo": "72ceb809"
     }
   },
   "morvrax": {
