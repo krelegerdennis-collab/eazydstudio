@@ -43,6 +43,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
     for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0)
     h.buffs = cleanBuffs(d.buffs);
+    h.dmgv = d.dmgv === 1 ? 1 : 0; RU.migrateHero(h); // a save from before rules 18: its percent stats drop to the new curve, once
     // tasks from people in the wild: a moved hero keeps only the ones already paid (so they can't be paid twice)
     for (const [k, T] of Object.entries(d.tq && typeof d.tq === 'object' ? d.tq : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && T.s === 'paid' && Object.keys(h.tq).length < 200) h.tq[k] = { s: 'paid', have: 0, kind: KINDS.includes(T.kind) ? T.kind : 'nekker', need: 0 };
     keep(h, d);
@@ -62,7 +63,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1 };
   }
 
   // ---- saving
@@ -124,7 +125,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
+      else if (file && file.srv) { h = file; for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);

@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 17;
+export const RULES_V = 18;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -22,9 +22,9 @@ export const BASES = [
   { n: 'Moonstone Ring', slot: 'ring', g: 'o', imp: { crit: [2, 4] } },
 ];
 export const AFFIX = [
-  { k: 'dmg', pre: 'Fierce', min: 3, max: 9 },
-  { k: 'dmgPct', pre: 'Vicious', min: 8, max: 25 },
-  { k: 'fire', pre: 'Inferno', min: 8, max: 25 },
+  { k: 'dmg', pre: 'Fierce', min: 2, max: 5 },
+  { k: 'dmgPct', pre: 'Vicious', min: 4, max: 12 },
+  { k: 'fire', pre: 'Inferno', min: 4, max: 12 },
   { k: 'hp', pre: 'Brawny', min: 10, max: 35 },
   { k: 'mp', pre: 'Mystic', min: 8, max: 25 },
   { k: 'armor', pre: 'Plated', min: 4, max: 14 },
@@ -103,16 +103,25 @@ export const wearBlock = (it, cls, lvl) => it.cls && it.cls !== cls ? 'class' : 
 // what others see of your gear: the class-set tier (0 = none) of head, chest, legs, hands, feet, weapon, offhand
 export const gearCode = gear => CSET_SLOTS.map(s => gear[s] && gear[s].cs ? gear[s].t : 0).join('');
 export const ilvlScale = ilvl => .55 + ilvl * .075;
+// percent stats (more damage, more fire damage) grow softer with item level than flat stats: they multiply with everything else
+export const PCT_KEYS = ['dmgPct', 'fire'];
+export const pctScale = ilvl => .7 + ilvl * .026;
+const scaleOf = (k, ilvl, flat) => PCT_KEYS.includes(k) ? pctScale(ilvl) : flat;
+// damage affixes: at most one per item, only on these slots; flat damage rolled as an affix grows on the soft scale too
+export const DMG_KEYS = ['dmg', 'dmgPct', 'fire'], DMG_SLOTS = ['weapon', 'offhand', 'amulet', 'ring'];
+const affixOk = (a, slot, taken) => !(DMG_KEYS.includes(a.k) && (taken || !DMG_SLOTS.includes(slot)));
+const affixScale = (k, ilvl, flat) => k === 'dmg' ? pctScale(ilvl) : scaleOf(k, ilvl, flat);
 // one item of rarity rar (0 common, 1 magic, 2 rare, 3 legendary, 4 set) at item level ilvl, with this id
 // (rarity 5, ember, is never rolled: ember gear is only sold by the Reeve, see emberItem)
 export function makeItem(R, rar, ilvl, id) {
   const sc = ilvlScale(ilvl);
-  if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * Math.max(.7, sc))); return { id, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
-  if (rar === 3) { const L = LEGENDARIES[Math.floor(R() * LEGENDARIES.length)], stats = {}; for (const k in L.stats) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(L.stats[k] * Math.max(.7, sc))); return { id, name: L.n, slot: L.slot, g: L.g, rar, ilvl, stats }; }
+  if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * scaleOf(k, ilvl, Math.max(.7, sc)))); return { id, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
+  if (rar === 3) { const L = LEGENDARIES[Math.floor(R() * LEGENDARIES.length)], stats = {}; for (const k in L.stats) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(L.stats[k] * scaleOf(k, ilvl, Math.max(.7, sc)))); return { id, name: L.n, slot: L.slot, g: L.g, rar, ilvl, stats }; }
   const B = BASES[Math.floor(R() * BASES.length)], stats = {};
-  for (const k in B.imp) stats[k] = Math.max(1, Math.round(ri(R, ...B.imp[k]) * sc));
-  const n = rar === 0 ? 0 : rar === 1 ? ri(R, 1, 2) : ri(R, 3, 4), pool = AFFIX.slice().sort(() => R() - .5).slice(0, n);
-  for (const a of pool) stats[a.k] = (stats[a.k] || 0) + Math.max(1, Math.round(ri(R, a.min, a.max) * sc));
+  for (const k in B.imp) stats[k] = Math.max(1, Math.round(ri(R, ...B.imp[k]) * scaleOf(k, ilvl, sc)));
+  const n = rar === 0 ? 0 : rar === 1 ? ri(R, 1, 2) : ri(R, 3, 4), pool = [];
+  for (const a of AFFIX.slice().sort(() => R() - .5)) if (pool.length < n && affixOk(a, B.slot, pool.some(q => DMG_KEYS.includes(q.k)))) pool.push(a);
+  for (const a of pool) stats[a.k] = (stats[a.k] || 0) + Math.max(1, Math.round(ri(R, a.min, a.max) * affixScale(a.k, ilvl, sc)));
   let name = B.n;
   if (rar === 1) name = `${pool[0].pre} ${B.n}${pool[1] ? ' ' + SUFFIX[pool[1].k] : ''}`;
   if (rar === 2) { const A = ['Majestic', 'Ancient', 'Forgotten', 'Dark', 'Legendary', 'Noble', 'Mighty', 'Heroic'], Z = ['Strike', 'Blade', 'Fury', 'Wrath', 'Doom', 'Bane', 'Reckoning', 'Vengeance']; name = `${A[ri(R, 0, 7)]} ${Z[ri(R, 0, 7)]} ${B.n}`; }
@@ -127,6 +136,29 @@ export function renameItem(it) {
   if (it.cs) { const S = CLASS_SETS.find(S => S.id === it.set), P = S && S.pieces.find(P => P.slot === it.slot); if (P) it.name = P.n + (it.up ? ' +' + it.up : ''); return it; }
   if (typeof it.name === 'string') it.name = it.name.replace(LEGACY_RE, (m, a, o) => a + LEGACY_NAMES[o]);
   return it;
+}
+// the damage curve of rules 18: items made before it keep their other flat stats; percent stats and rolled flat damage drop to the new scale (never rise).
+// Run once per hero (h.dmgv = 1 after); a class-set piece is rebuilt from the rules and needs nothing.
+export function migrateItem(it) {
+  if (!it || typeof it !== 'object' || it.cs || !it.stats) return it;
+  const il = Math.max(1, Math.min(MAXLV, Math.round(it.ilvl) || 1)), sc = ilvlScale(il), ps = pctScale(il), S = it.stats;
+  if (it.rar === 3 || it.rar === 4) { const f = Math.min(1, ps / Math.max(.7, sc)); for (const k of PCT_KEYS) if (Number.isFinite(S[k]) && S[k] > 0) S[k] = Math.max(1, Math.round(S[k] * f)); return it; }
+  const OLD_MAX = { dmg: 9, dmgPct: 25, fire: 25 }; // the old affix ranges, all on ilvlScale
+  for (const k of DMG_KEYS) {
+    const v = S[k]; if (!Number.isFinite(v) || v <= 0) continue;
+    // the part above the best base roll of its slot was an affix: it drops to the new range and scale, and is gone off the damage slots
+    const top = Math.max(0, ...BASES.filter(B => B.slot === it.slot && B.imp[k]).map(B => Math.round(B.imp[k][1] * sc))), base = Math.min(v, top), aff = v - base;
+    const nb = base > 0 ? (PCT_KEYS.includes(k) ? Math.max(1, Math.round(base * Math.min(1, ps / sc))) : base) : 0;
+    const na = aff > 0 && DMG_SLOTS.includes(it.slot) ? Math.max(1, Math.min(aff, Math.round(aff * AFFIX.find(a => a.k === k).max / OLD_MAX[k] * ps / sc))) : 0;
+    if (nb + na > 0) S[k] = nb + na; else delete S[k];
+  }
+  return it;
+}
+// true when it changed the hero (its bag, stash and gear); a hero already on the new curve is left alone
+export function migrateHero(h) {
+  if (!h || h.dmgv >= 1) return false;
+  for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) migrateItem(it);
+  h.dmgv = 1; return true;
 }
 export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : it.em ? emberValue(it.em) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
 export const priceOf = it => itemValue(it) * 3;
@@ -307,8 +339,8 @@ export const HIT = {
   arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach' }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach' },
   thorns: { flat: 12, crit: 1, n: 3, r: 6, item: 'thorns' }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40, cls: 'turf' }, burn: { flat: 4, n: 3, r: 40, cls: 'herb' },
 };
-export const lvlMul = lvl => 1 + (lvl - 1) * .05;
-export const critMul = gut => 1.8 + gut * .15;
+export const lvlMul = lvl => 1 + (lvl - 1) * .03;
+export const critMul = gut => 1.5 + gut * .1;
 // one roll of damage: the same sum in the game and on the server
 export const dmgOf = (base, st, lvl, fire, spade) => Math.round((base + st.dmg) * (1 + st.dmgPct / 100) * lvlMul(lvl) * (fire ? 1 + st.fire / 100 : 1 + spade * .06));
 // the stats a hero hits with: gear, set bonuses, draughts still working (t: seconds since 1970), the Candlelight talent
@@ -400,7 +432,7 @@ export const PVP_KEYS = ['pvpDef', 'pvpDmg'];
 export function emberItem(k, ilvl, id) {
   const E = EMBER_ITEMS.find(E => E.k === k); if (!E) return null;
   ilvl = Math.max(1, Math.min(MAXLV, Math.round(ilvl) || 1));
-  const sc = ilvlScale(ilvl), stats = {}; for (const s in E.stats) stats[s] = Math.max(1, Math.round(E.stats[s] * sc));
+  const sc = ilvlScale(ilvl), stats = {}; for (const s in E.stats) stats[s] = Math.max(1, Math.round(E.stats[s] * scaleOf(s, ilvl, sc)));
   const it = { id, name: E.n, slot: E.slot, g: E.g, rar: 5, ilvl, stats: { ...stats, ...E.pvp }, em: E.k };
   if (E.cls) it.cls = E.cls;
   return it;
