@@ -339,12 +339,51 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   tryOnce(() => { players.set('A', at(0, 5, '1_0')); }, 'traded outside Millbrook');
   tryOnce(() => { players.set('B', at(0, 5 + RU.TRADE.R + 1)); }, 'traded too far apart');
   const keepB = [...B.bag]; tryOnce(() => { for (let k = 0; k < RU.BAG_N; k++) B.bag[k] ||= RU.makeItem(R, 0, 5, B.itemId++); }, 'traded into a full bag'); B.bag.splice(0, RU.BAG_N, ...keepB);
-  { stand(); const k = A.bag.findIndex(Boolean); A.bag[k] = { ...A.bag[k], name: 'Bad <img src=x onerror=alert(1)>', g: '"' }; const nB = B.bag.filter(Boolean).length; act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [k], g: 0 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); act('B', { v: 'ok' }); done++;
-    const got = B.bag.filter(Boolean); if (got.length !== nB + 1 || got.some(it => /[<>]/.test(it.name))) bad.push('an unsafe name reached the other hero'); if (!got.some(it => it.g === '"')) bad.push('the icon glyph " was lost'); }
+  { stand(); const k = A.bag.findIndex(Boolean); A.bag[k] = { ...A.bag[k], name: 'Bad <img src=x onerror=alert(1)>', g: '"' }; out.length = 0; const nB = B.bag.filter(Boolean).length; act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [k], g: 0 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); act('B', { v: 'ok' }); done++;
+    const got = B.bag.filter(Boolean); if (got.length !== nB + 1 || got.some(it => /[<>]/.test(it.name))) bad.push('an unsafe name reached the other hero');
+    if (out.some(([t, o]) => t === 't/u/B' && o.t === 'tr' && o.s === 'open' && o.them.it.some(it => it && /[<>]/.test(it.name)))) bad.push('an unsafe name reached the other trade window'); if (!got.some(it => it.g === '"')) bad.push('the icon glyph " was lost'); }
   const log = fs.existsSync(join(tmp, 'trades.log')) ? fs.readFileSync(join(tmp, 'trades.log'), 'utf8').trim().split('\n') : [];
   if (log.length !== done) bad.push(`trades.log has ${log.length} lines for ${done} trades`);
   if (log.some(l => Object.values(TOK).some(t => l.includes(t)))) bad.push('trades.log holds a secret code');
   ok(!bad.length && done > 250, `trading: ${done} of 1,000 random trades went through (with equip, sell, junk, Forge, salvage, stash, spending, walking apart, a dropped connection and a second tab in between); each side got exactly what it was shown, nobody below 0 gold, nothing made or lost, no id twice, nothing swapped out of town, too far apart or into a full bag, safe names, one log line per trade without the codes${bad.length ? ': ' + bad.slice(0, 3).join('; ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+// 16. a bigger Storage Chest (the real hero.js): 24 more slots up to 4 times for STASH_BUY gold, only in Millbrook; too little
+// gold or a fifth step is refused and costs nothing; an old save (no stashN) keeps 24 slots; items in slot 25 and up are still
+// there after the server writes the hero and loads it again; a save with a wrong stashN or too many items loses no item
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const players = new Map(), mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const HS = mk(), tok = 'd'.repeat(24), bad = []; let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  HS.hello('D', { tok, fresh: { name: 'Dirk', cls: 'turf' } }, '127.0.0.1'); const h = HS.heroOf('D');
+  if (h.stashN !== RU.STASH_N || h.stash.length !== RU.STASH_N) bad.push('a new hero does not start with 24 slots');
+  players.set('D', { a: '0_0', x: 0, z: 5 }); h.gold = 4999; HS.act('D', { a: 'stashbuy' });
+  if (h.stashN !== 24 || h.gold !== 4999) bad.push('bought room with too little gold');
+  players.set('D', { a: '1_0', x: 0, z: 5 }); h.gold = 99999; HS.act('D', { a: 'stashbuy' });
+  if (h.stashN !== 24 || h.gold !== 99999) bad.push('bought room outside Millbrook');
+  players.set('D', { a: '0_0', x: 0, z: 5 }); h.gold = 75000; const paid = [];
+  for (let k = 0; k < 5; k++) { const g0 = h.gold; HS.act('D', { a: 'stashbuy' }); paid.push(g0 - h.gold); }
+  if (paid.join() !== [...RU.STASH_BUY, 0].join() || h.stashN !== 120 || h.stash.length !== 120) bad.push(`the four steps cost ${paid.join('/')} and give ${h.stashN} slots`);
+  for (const k of [0, 24, 47, 100, 119]) h.stash[k] = RU.makeItem(R, 2, 20, h.itemId++);
+  const ids = h.stash.map(it => it && it.id); h.dirty = true; HS.flushAll(); HS.bye('D');
+  const H2 = mk(); H2.hello('E', { tok }, '127.0.0.1'); const h2 = H2.heroOf('E');
+  if (!h2 || h2.stashN !== 120 || h2.stash.map(it => it && it.id).join() !== ids.join()) bad.push('items in slot 25 and up are gone after the server loads the hero again');
+  // an old save (from before this rule): no stashN, 24 slots, an item in the last slot
+  const old = JSON.parse(fs.readFileSync(join(tmp, 'saves', fs.readdirSync(join(tmp, 'saves'))[0]), 'utf8')); delete old.stashN; old.stash = old.stash.slice(0, 24);
+  const tok2 = 'e'.repeat(24); H2.hello('F', { tok: tok2, fresh: { name: 'Fem', cls: 'turf' } }, '127.0.0.1'); H2.flushAll(); H2.bye('F');
+  const f2 = fs.readdirSync(join(tmp, 'saves')).find(n => !fs.readFileSync(join(tmp, 'saves', n), 'utf8').includes('"Dirk"'));
+  fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem' }));
+  const H3 = mk(); H3.hello('F', { tok: tok2 }, '127.0.0.1'); const h3 = H3.heroOf('F');
+  if (!h3 || h3.stashN !== 24 || h3.stash.length !== 24 || !h3.stash[0] || h3.stash[0].id !== old.stash[0].id) bad.push('an old save does not keep 24 slots and its items');
+  // a bad save: stashN says 24 but 30 slots hold items; and stashN 9999: no item is lost, no free room is made up
+  const many = Array.from({ length: 30 }, () => RU.makeItem(R, 1, 10, 1)).map((it, i) => ({ ...it, id: 500 + i }));
+  fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem', stashN: 24, stash: many }));
+  const H4 = mk(); H4.hello('G', { tok: tok2 }, '127.0.0.1'); const h4 = H4.heroOf('G');
+  if (!h4 || h4.stash.filter(Boolean).length !== 30 || h4.stashN !== h4.stash.length || h4.stashN !== 48) bad.push(`a save with too many chest items: ${h4 && h4.stash.filter(Boolean).length} items in ${h4 && h4.stashN} slots`);
+  fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem', stashN: 9999 }));
+  const H5 = mk(); H5.hello('K', { tok: tok2 }, '127.0.0.1'); const h5 = H5.heroOf('K');
+  if (!h5 || h5.stashN !== 120 || h5.stash.length !== 120) bad.push('a save with stashN 9999 is not capped at 120');
+  if (RU.stashSize(undefined) !== 24 || RU.stashSize(48) !== 48 || RU.stashSize(50) !== 48 || RU.stashSize(-5) !== 24 || RU.stashSize('x') !== 24) bad.push('stashSize');
+  ok(!bad.length, `a bigger chest: 4 steps of ${RU.STASH_ADD} slots for ${RU.STASH_BUY.join('/')} gold (24 -> 120), refused with too little gold, outside Millbrook or past 120; an old save keeps 24; items in slot 25+ survive a reload; a bad save loses no item${bad.length ? ': ' + bad.join('; ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

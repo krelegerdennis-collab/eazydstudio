@@ -2062,7 +2062,10 @@ function renderShop() {
       S.pieces.map(P => { const has = mine && Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>${lock ? `<span style="color:#ff6a5a">needs level ${S.req}</span> · ` : ''}Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lock ? 'disabled' : ''}>${lock ? '&#128274; Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
-    body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
+    const N = RU.STASH_ADD, tabs = stash.length / N, tv = stashTab = Math.min(stashTab, tabs - 1), next = RU.STASH_BUY[(stash.length - RU.STASH_N) / N], T = TOUCH() ? 'Tap' : 'Click';
+    body = (tabs > 1 ? `<div class="sec">CHEST ${Array.from({ length: tabs }, (_, k) => `<button class="stab${k === tv ? ' on' : ''}" data-stab="${k}">${k + 1}</button>`).join('')} <span class="dim2">${stash.filter(Boolean).length}/${stash.length}</span></div>` : '')
+      + `<div class="stash">${stash.slice(tv * N, tv * N + N).map((it, i) => slotHTML(it, 'stash', tv * N + i)).join('')}</div><div class="dim2">${T} an item in the chest to take it; ${T.toLowerCase()} an item in your bag to put it in.</div>`
+      + (next ? `<button class="wide" data-stashbuy="1"${gold < next ? ' disabled' : ''}>Room for ${N} more · ${next} gold</button>` : '');
   } else if (n.shop === 'embers') {
     // the Reeve: hand in the embers you carry (he keeps them), buy ember gear with stored embers. Only for a hero the realm keeps.
     const carry = mats.ember || 0, on = heroMode();
@@ -2106,8 +2109,14 @@ function renderShop() {
   }
   $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
 }
-const stash = Array(24).fill(null);
-function stashPut(i) { const it = bag[i]; if (!it) return; const k = stash.indexOf(null); if (k < 0) { toast('The chest is full'); return; } stash[k] = it; bag[i] = null; srvAct({ a: 'put', i }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
+const stash = Array(RU.STASH_N).fill(null); let stashTab = 0;
+const stashFit = n => { const o = stash.length; if (n < o) return; stash.length = n; for (let i = o; i < n; i++) stash[i] = null; }; // the chest only grows
+function stashBuy() {
+  const p = RU.STASH_BUY[(stash.length - RU.STASH_N) / RU.STASH_ADD]; if (p === undefined) return;
+  if (gold < p) return toast(`You need ${p - gold} more gold`);
+  gold -= p; stashFit(stash.length + RU.STASH_ADD); stashTab = stash.length / RU.STASH_ADD - 1; srvAct({ a: 'stashbuy' }); SFX.coin(); log(`The chest grows to ${stash.length} slots for ${p} gold.`, 'loot'); renderShop(); renderInv(); save();
+}
+function stashPut(i) { const it = bag[i]; if (!it) return; const k = stash.indexOf(null); if (k < 0) { toast(stash.length < RU.STASH_N + RU.STASH_ADD * RU.STASH_BUY.length ? 'The chest is full: buy more room' : 'The chest is full'); return; } stash[k] = it; bag[i] = null; srvAct({ a: 'put', i }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
 function stashTake(k) { const it = stash[k]; if (!it) return; const i = bag.indexOf(null); if (i < 0) { toast('Your bag is full'); return; } bag[i] = it; stash[k] = null; srvAct({ a: 'take', i: k }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
 function buy(id) {
   const p = POTS.find(p => p.id === id); if (!p || gold < p.price()) return;
@@ -2175,7 +2184,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, forgev: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, stashN: stash.length, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, forgev: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -2216,7 +2225,7 @@ function load() {
   try { const d = JSON.parse(localStorage.getItem('pg.save2')); if (!d) return false;
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
-    if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
+    if (d.story) Object.assign(story, d.story); setTq(d.tq); stashFit(RU.stashSize(d.stashN)); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
     lvl = d.lvl; xp = Math.max(0, Math.min(+d.xp || 0, RU.xpNeed(d.lvl) - 1)); gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
     if (d.dmgv !== 1) { const H = { bag, stash, gear }; RU.migrateHero(H); } // a save from before rules 18: damage stats drop to the new curve, once (the next save says dmgv: 1)
@@ -2877,7 +2886,7 @@ async function heroHello() {
 function applyHero(h, st, srvNow) {
   lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX);
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
-  for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
+  stashFit(h.stash.length); for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
   Object.assign(quest, h.quest); Object.assign(story, h.story); setTq(h.tq); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
@@ -3906,7 +3915,7 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
-  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } }); // Salvage on a full click only: a swipe to scroll the list never takes an item apart
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); stashBuy(); } }); // Salvage and buying chest room on a full click only: a swipe never spends // Salvage on a full click only: a swipe to scroll the list never takes an item apart
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
@@ -3914,7 +3923,7 @@ function frame() {
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.setPrice(it.t, it.cls, cls)); }
     const erow = ev.target.closest('[data-emb]'); if (erow && !b && ev.pointerType === 'touch') emberTip(erow.dataset.emb, ev);
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.ward) { useWard = !useWard; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem); else if (b.dataset.buyward) buyWard();
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.stab) { stashTab = +b.dataset.stab; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.ward) { useWard = !useWard; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem); else if (b.dataset.buyward) buyWard();
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
