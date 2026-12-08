@@ -292,8 +292,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     const t = snap.time * 1000;
     const o = receivedAtMs - t;
     if (clockOffset === null || o < clockOffset) clockOffset = o;      // faster packet: jump down
-    if (atmos.space) atmos.space.setMatchTime(snap.time, (config.match && config.match.length) || 300);   // 8 Dec: finale meteor shower (visual only)
     else clockOffset += (o - clockOffset) * 0.02;                       // slow drift up (lag spike tolerance)
+    if (atmos.space) atmos.space.setMatchTime(snap.time, (config.match && config.match.length) || 300);   // 8 Dec: finale meteor shower (visual only)
     // object damage is applied on arrival (no interpolation needed); both paths are idempotent
     if (snap.obj) for (let i = 0; i < snap.obj.length; i++) world.hit(snap.obj[i][0], snap.obj[i][1]);
     if (buf.length && t <= buf[buf.length - 1].t) {
