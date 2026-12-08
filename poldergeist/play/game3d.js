@@ -986,7 +986,7 @@ try { m3dMode = localStorage.getItem('pg.m3d') || 'auto'; m3dOn = m3dMode !== 's
 const heroMesh = c => (m3dOn && MD.isReady(c) && MD.makeRig(c, .35)) || humanoid(CLASSES[c].look);
 function buildHero(c) {
   cls = CLASSES[c] ? c : 'turf';
-  const old = player.h; if (old) { scene.remove(old.g); MD.disposeRig(old); }
+  const old = player.h; if (old) { scene.remove(old.g); glowDispose(old); MD.disposeRig(old); }
   player.h = heroMesh(cls); scene.add(player.h.g);
   player.h.g.position.set(player.x, heightAt(player.x, player.z), player.z); if (old) player.h.g.rotation.y = old.g.rotation.y;
   if (m3dOn && MD.hasModel(cls) && !MD.isReady(cls)) MD.loadClass(cls).then(D => { if (D && m3dOn && !player.h.rig) { buildHero(cls); applyLook(); } upgradePeers(); });
@@ -995,7 +995,7 @@ function buildHero(c) {
 function upgradePeers() {
   for (const P of NET.peers.values()) {
     const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
-    const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
+    const old = P.h; scene.remove(old.g); glowDispose(old); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
     if (P.gc) dress(P.h, P.c, P.gc, P.wk, P.bare);
   }
 }
@@ -1798,13 +1798,16 @@ function glowShader(mat, mesh, phase) {
   mat.customProgramCacheKey = () => 'forgeGlow4'; mat.needsUpdate = true;
 }
 // from +13 a glowing item also gets a shell: the same shape, grown a small fixed step outward from its own middle (so hard edges stay closed), drawn from the inside in additive light, so the item shines past its own edge
+const FG_SHELL = new WeakMap();
 function glowShell(o) {
-  if (o.userData.fgShell) return o.userData.fgShell;
-  const g = o.geometry, push = o.userData.fgPush = { value: .03 }, cen = { value: g.boundingSphere.center.clone() };
+  if (FG_SHELL.has(o)) return FG_SHELL.get(o);
+  const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+  const push = { value: .03 }, cen = { value: g.boundingSphere.center.clone() };
   const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide });
   m.onBeforeCompile = sh => { sh.uniforms.uPush = push; sh.uniforms.uCen = cen; sh.vertexShader = 'uniform float uPush;' + NL + 'uniform vec3 uCen;' + NL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'transformed += normalize(transformed - uCen + vec3(0.0001)) * uPush;'); };
   m.customProgramCacheKey = () => 'forgeShell3';
-  const s = o.userData.fgShell = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m); if (o.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix); /* armour follows the same bones */ s.raycast = () => {}; s.layers.mask = o.layers.mask; s.renderOrder = 2; o.add(s); return s;
+  const s = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m); if (o.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix); /* armour follows the same bones */
+  s.fgPush = push; s.userData.fg = 1; s.raycast = () => {}; s.frustumCulled = false; s.layers.mask = o.layers.mask; s.renderOrder = 2; o.add(s); FG_SHELL.set(o, s); return s;
 }
 const glowTier = it => { const u = (it && it.up) || 0; let t = 0; for (const a of GLOW_AT) if (u >= a) t++; return t; };
 const glowW = new THREE.Color(0xffffff), GLOW_SLOTS = ['weapon', 'offhand', 'head', 'chest', 'legs', 'hands', 'feet'], GLOW_N = 18, glowC = new THREE.Color(), glowV = new THREE.Vector3();
@@ -1814,6 +1817,8 @@ const glowMesh = (R, s) => { if (s === 'weapon') return R.weapon; if (s === 'off
 function forgeTick(h, G, dt) {
   const R = h && h.rig, F = h && (h.fg ||= { mats: new Map(), shells: new Map(), t: 0, em: {} });
   if (!F) return; F.t += dt; GLOW_T.value = F.t;
+  let any = 0; if (R) for (const s of GLOW_SLOTS) if (glowTier(G[s])) { any = 1; break; }
+  if (!any && !F.live) return; F.live = any;
   const want = new Map(), src = {}, shells = new Map();
   if (R) GLOW_SLOTS.forEach((s, si) => { const t = glowTier(G[s]); if (!t) return; const m = glowMesh(R, s); if (!m || !m.visible) return;
     let k = 0; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && o.material.userData.base) { if (!o.material.userData.glowU) glowShader(o.material, o, si * 1.9 + k++ * .7); want.set(o.material, t);
@@ -1825,12 +1830,28 @@ function forgeTick(h, G, dt) {
     mat.userData.glowU.value.setHex(L.col).multiplyScalar(L.k * p); mat.userData.sheenU.value.setHex(L.col).lerp(glowW, .45).multiplyScalar(L.sh); F.mats.set(mat, t); }
   // the shells from +13 breathe with their item; a shell no longer wanted is hidden
   for (const [s] of F.shells) if (!shells.has(s)) { s.visible = false; F.shells.delete(s); }
-  for (const [s, t] of shells) { const L = GLOW[t]; s.visible = true; s.material.color.setHex(L.col); s.material.opacity = L.halo * (.7 + .3 * Math.sin(F.t * L.pulse * 3.2)); s.parent.userData.fgPush.value = t >= 5 ? .055 : .03; F.shells.set(s, t); }
+  for (const [s, t] of shells) { const L = GLOW[t]; s.visible = true; s.material.color.setHex(L.col); s.material.opacity = L.halo * (.7 + .3 * Math.sin(F.t * L.pulse * 3.2)); s.fgPush.value = t >= 5 ? .055 : .03; F.shells.set(s, t); }
   // particles: each item from +10 gives off its own (none on the lowest quality)
   for (const s of GLOW_SLOTS) { const S = src[s], fx = S && qLevel < 3 ? GLOW[S.t].fx : 0, E = F.em[s];
     if (!fx) { if (E) { E.pts.visible = false; if (E.halo) E.halo.visible = false; } continue; }
     glowEmit(h, F, s, S.m, fx, GLOW[S.t].col, dt); }
 }
+// where an item is now, in the world: a skinned armour piece is carried by its bones, so take the bone that holds most of it
+// and move the piece's middle the way the skinning does (bind matrix, that bone, back); a weapon is a plain mesh on a hand
+const glowMx = new THREE.Matrix4(), FG_BONE = new WeakMap();
+function glowAt(m, out) {
+  let o = null; m.traverse(x => { if (!o && x.isSkinnedMesh && x.geometry.attributes.skinIndex) o = x; });
+  if (!o) return m.getWorldPosition(out);
+  let B = FG_BONE.get(o);
+  if (!B) { const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, sum = new Float32Array(o.skeleton.bones.length);
+    for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) sum[si.getComponent(i, k)] += sw.getComponent(i, k);
+    let bi = 0; for (let i = 1; i < sum.length; i++) if (sum[i] > sum[bi]) bi = i;
+    if (!g.boundingBox) g.computeBoundingBox(); B = { bi, c: g.boundingBox.getCenter(new THREE.Vector3()) }; FG_BONE.set(o, B); }
+  glowMx.multiplyMatrices(o.skeleton.bones[B.bi].matrixWorld, o.skeleton.boneInverses[B.bi]);
+  return out.copy(B.c).applyMatrix4(o.bindMatrix).applyMatrix4(glowMx).applyMatrix4(o.bindMatrixInverse).applyMatrix4(o.matrixWorld);
+}
+// the glow's own particles and light spots go when the hero's model goes (shells are meshes in the rig and go with it)
+function glowDispose(h) { const F = h && h.fg; if (!F) return; for (const k in F.em) { const E = F.em[k]; E.pts.geometry.dispose(); E.pts.material.dispose(); if (E.halo) E.halo.material.dispose(); } h.fg = null; }
 // a soft round spot of light (white in the middle, fading out), drawn once
 let glowDotT = null;
 function glowDot() { if (glowDotT) return glowDotT; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1841,10 +1862,10 @@ function glowEmit(h, F, s, mesh, fx, col, dt) {
   let E = F.em[s];
   if (!E) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GLOW_N * 3), 3));
     E = F.em[s] = { pts: new THREE.Points(geo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })), life: new Float32Array(GLOW_N), vel: new Float32Array(GLOW_N * 3), fx: 0, ph: Object.keys(F.em).length * 1.3 };
-    E.pts.frustumCulled = false; E.pts.layers.mask = h.g.layers.mask; h.g.add(E.pts); }
+    E.pts.frustumCulled = false; E.pts.userData.fg = 1; E.pts.layers.mask = h.g.layers.mask; h.g.add(E.pts); }
   if (E.fx !== fx) { E.fx = fx; E.life.fill(0); E.pts.material.color.setHex(col); E.pts.material.size = fx === 3 ? .12 : .09; }
-  E.pts.visible = true; mesh.getWorldPosition(glowV); h.g.worldToLocal(glowV);
-  if (fx === 3) { if (!E.halo) { E.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowDot(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); E.halo.layers.mask = h.g.layers.mask; h.g.add(E.halo); }
+  E.pts.visible = true; glowAt(mesh, glowV); h.g.worldToLocal(glowV);
+  if (fx === 3) { if (!E.halo) { E.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowDot(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); E.halo.userData.fg = 1; E.halo.layers.mask = h.g.layers.mask; h.g.add(E.halo); }
     E.halo.visible = true; E.halo.position.copy(glowV); const hs = 1.5 + .2 * Math.sin(F.t * 2.2 + E.ph); E.halo.scale.set(hs, hs, 1); E.halo.material.opacity = .55 + .15 * Math.sin(F.t * 3.1 + E.ph); }
   else if (E.halo) E.halo.visible = false;
   const P = E.pts.geometry.attributes.position, a = P.array, T = F.t + E.ph;
@@ -2538,7 +2559,7 @@ function blink(ux, uz) {
 const shades = [];
 function shade() {
   const g = MD.cloneRig(player.h.g), mat = new THREE.MeshBasicMaterial({ color: 0x141824, transparent: true, opacity: .5, depthWrite: false });
-  g.traverse(o => { if (o.isMesh) { if (o.material.visible === false) { o.visible = false; return; } /* the hidden click capsule stays hidden */ o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
+  g.traverse(o => { if (o.userData.fg) { o.visible = false; return; } /* no Forge glow on the shade */ if (o.isMesh) { if (o.material.visible === false) { o.visible = false; return; } /* the hidden click capsule stays hidden */ o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
   scene.add(g); shades.push({ g, mat, t: 0 });
 }
 function shadeTick(dt) {
@@ -3121,7 +3142,7 @@ function netMsg(t, raw) {
   const nm = cleanName(d.n) || 'Wanderer', dv = d.dv === 1 && srvWorld(), role = `${dv ? 'DEV · ' : ''}Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`; P.label.classList.toggle('dev', dv); // only our own server (it runs the world) lets just developers send dv
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
-function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; if (DU.foe && DU.foe.id === id) duelEnd(null, 'left'); scene.remove(P.h.g); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
+function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; if (DU.foe && DU.foe.id === id) duelEnd(null, 'left'); scene.remove(P.h.g); glowDispose(P.h); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
 function netTick(dt) {
   for (const P of NET.peers.values()) {
     if (now - P.seen > 9) { dropPeer(P.id); continue; }
