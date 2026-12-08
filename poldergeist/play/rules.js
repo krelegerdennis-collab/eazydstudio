@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 21;
+export const RULES_V = 22;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -265,8 +265,8 @@ export const BUFF_IDS = Object.keys(BUFFS), BUFF_T = 300, EAT_CD = 2;
 export const MAT_IDS = Object.keys(MATS), MAT_MAX = 999;
 // gathering spots. get: [mat, min, max] always, [mat, chance] sometimes. uses: harvests before it must regrow (back, seconds); t: seconds of work
 export const NODE_TYPES = {
-  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 3, back: 120, get: [['peat', 1, 2], ['iron', .25]] },
-  iron: { n: 'Iron Bog', sk: 'dig', lv: 10, xp: 25, t: 3, uses: 2, back: 150, get: [['iron', 1, 2], ['peat', .5]] },
+  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 3, back: 120, get: [['peat', 1, 2], ['iron', .35]] },
+  iron: { n: 'Iron Bog', sk: 'dig', lv: 5, xp: 25, t: 3, uses: 2, back: 150, get: [['iron', 1, 2], ['peat', .5]] },
   deep: { n: 'Deep Seam', sk: 'dig', lv: 20, xp: 50, t: 3.5, uses: 2, back: 180, get: [['blackiron', 1, 1], ['iron', .3]] },
   herb1: { n: 'Marigold Patch', sk: 'forage', lv: 1, xp: 10, t: 2, uses: 3, back: 120, get: [['marigold', 1, 2]] },
   herb2: { n: 'Silverleaf Patch', sk: 'forage', lv: 10, xp: 25, t: 2.5, uses: 2, back: 150, get: [['silverleaf', 1, 1], ['marigold', .4]] },
@@ -297,7 +297,7 @@ export const RECIPES = [
   { id: 'hp2', sk: 'brew', lv: 10, xp: 120, need: { silverleaf: 2, marigold: 1 }, pot: 'hp2', n: 1 },
   { id: 'hp2x', sk: 'brew', lv: 20, xp: 180, need: { nightshade: 1, silverleaf: 1 }, pot: 'hp2', n: 3 },
   { id: 'shoes', sk: 'smith', lv: 1, xp: 30, need: { peat: 2, iron: 1 }, gold: 12, name: 'Horseshoes for the stable' },
-  { id: 'tools', sk: 'smith', lv: 10, xp: 100, need: { peat: 2, iron: 3 }, gold: 45, name: 'Tools for the farmers' },
+  { id: 'tools', sk: 'smith', lv: 5, xp: 100, need: { peat: 2, iron: 3 }, gold: 45, name: 'Tools for the farmers' },
   { id: 'blades', sk: 'smith', lv: 20, xp: 200, need: { peat: 3, blackiron: 2 }, gold: 120, name: 'Blades for the guard' },
   { id: 'crown', sk: 'smith', lv: 25, xp: 320, need: { peat: 3, starmetal: 2, blackiron: 1 }, gold: 300, name: 'A starmetal circlet for the reeve' },
   // draughts that make you stronger: they need something from every gathering skill

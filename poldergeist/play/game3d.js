@@ -1115,7 +1115,7 @@ const NODES = [];
   for (let k = 0; k < 4000 && NODES.length < 66 && !ATILE; k++) {
     const a = S2() * 6.28, r = 34 + S2() * (EDGE - 40), x = Math.cos(a) * r, z = Math.sin(a) * r, tier = r < 74 ? 0 : r < 122 ? 1 : 2;
     if (!okSpot(x, z, 1.2) || NODES.some(N => Math.hypot(N.x - x, N.z - z) < 9)) continue;
-    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [4, 2, 0][tier]) continue; // Millbrook: level 1 spots and a few of level 10
+    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [4, 2, 0][tier]) continue; // Millbrook: tier-1 spots and a few of tier 2
     NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
   }
   // the nearest open water from a bank: direction a (0 = +z) and how far; null when there is none close by
@@ -1144,7 +1144,7 @@ const NODES = [];
   };
   LOOK.dig.push([0x2a2430, 0xffe27a]); LOOK.forage.push([0x24304a, 0x9ad8ff]);
   for (const N of NODES) {
-    const g = new THREE.Group(), tier = N.T.lv >= 25 ? 3 : N.T.lv >= 20 ? 2 : N.T.lv >= 10 ? 1 : 0, [c0, c1] = N.T.fire ? [0x5a5a58, 0xff9a3a] : LOOK[N.T.sk][tier], glow = tier >= 2 ? c1 : 0;
+    const g = new THREE.Group(), tier = Object.values(RU.NODE_TYPES).filter(T => T.sk === N.T.sk && T.lv < N.T.lv).length, /* its look: its rank among the spots of its skill (not its level) */ [c0, c1] = N.T.fire ? [0x5a5a58, 0xff9a3a] : LOOK[N.T.sk][tier], glow = tier >= 2 ? c1 : 0;
     if (N.T.fire) { // a ring of stones, crossed logs and a flame (it flickers in nodeTick)
       for (let i = 0; i < 8; i++) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(.2, 0), M(c0)); st.position.set(Math.cos(i * .785) * .75, .1, Math.sin(i * .785) * .75); g.add(st); }
       for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 1.1, 5), M(0x4a3020)); l.rotation.set(Math.PI / 2, 0, i * 1.05); l.position.y = .15; g.add(l); }
