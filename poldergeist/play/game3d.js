@@ -3915,7 +3915,7 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
-  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); stashBuy(); } }); // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }

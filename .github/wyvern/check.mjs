@@ -387,7 +387,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     const st = Array(48).fill(null); st[30] = { ...RU.makeItem(R, 2, 10, 1), id: 77 }; HI.hello('I1', { tok: 'f'.repeat(24), save: { name: 'Imp', cls: 'turf', lvl: 5, stashN: 48, stash: st } }, '127.0.0.1');
     const hi = HI.heroOf('I1'); if (!hi || hi.stashN !== 48 || !hi.stash[30]) bad.push('an imported chest item in slot 31 was lost');
     const many = Array.from({ length: 30 }, (_, i) => ({ ...RU.makeItem(R, 1, 10, 1), id: 300 + i })); HI.hello('I2', { tok: 'g'.repeat(24), save: { name: 'Imp', cls: 'turf', lvl: 5, stashN: 24, stash: many } }, '127.0.0.1');
-    const hj = HI.heroOf('I2'); if (!hj || hj.stash.filter(Boolean).length !== 30) bad.push('an import with more chest items than slots lost items'); }
+    const hj = HI.heroOf('I2'); if (!hj || hj.stash.filter(Boolean).length !== 30 || hj.stashN !== 48 || hj.stash.length !== 48) bad.push('an import with more chest items than slots lost items or did not get whole steps'); }
   if (RU.stashSize(undefined) !== 24 || RU.stashSize(48) !== 48 || RU.stashSize(50) !== 48 || RU.stashSize(-5) !== 24 || RU.stashSize('x') !== 24) bad.push('stashSize');
   ok(!bad.length, `a bigger chest: 4 steps of ${RU.STASH_ADD} slots for ${RU.STASH_BUY.join('/')} gold (24 -> 120), refused with too little gold, outside Millbrook or past 120; an old save keeps 24; items in slot 25+ survive a reload; a bad save loses no item${bad.length ? ': ' + bad.join('; ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -405,6 +405,10 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   act('B', { v: 'x' }); out.length = 0; // the same without any offer change (a change makes new lock maps)
   act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('B', { v: 'lock' }); act('__proto__', { v: 'ok' }); act('B', { v: 'ok' });
   if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished while that side never locked'); act('B', { v: 'x' });
+  out.length = 0; act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('__proto__', { v: 'lock' }); act('B', { v: 'lock' }); act('B', { v: 'ok' }); // both locked, only B accepts
+  if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished while that side never accepted'); act('B', { v: 'x' });
+  out.length = 0; act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('__proto__', { v: 'lock' }); act('B', { v: 'lock' }); HS.act('__proto__', { a: 'buy', k: 'hp1' }); act('B', { v: 'lock' }); act('B', { v: 'ok' }); act('__proto__', { v: 'ok' }); // a hero change (trTouch) unlocks both; only B locks again
+  if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished after a change unlocked it'); act('B', { v: 'x' });
   act('A2', { v: 'ask', to: 'C' }); act('C', { v: 'yes', to: 'A2' }); act('A2', { v: 'lock' }); act('C', { v: 'lock' });
   act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [0], g: 10 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); out.length = 0; act('B', { v: 'ok' });
   const done = out.some(([t, o]) => t === 't/u/B' && o.s === 'done'), v = out.filter(([t, o]) => t === 't/u/C' && o.t === 'tr' && o.s === 'open').pop();
