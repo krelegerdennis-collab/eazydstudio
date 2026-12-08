@@ -2028,7 +2028,7 @@ function load() {
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
     if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
-    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
+    lvl = d.lvl; xp = Math.max(0, Math.min(+d.xp || 0, RU.xpNeed(d.lvl) - 1)); gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
     if (d.dmgv !== 1) { const H = { bag, stash, gear }; RU.migrateHero(H); } // a save from before rules 18: damage stats drop to the new curve, once (the next save says dmgv: 1)
     hasChar = true;

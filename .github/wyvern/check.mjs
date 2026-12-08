@@ -155,5 +155,20 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   (await import('node:fs')).rmSync(tmp, { recursive: true, force: true });
   ok(!/SET_PRICE/.test(text(`${DEV}/game3d.js`)) && !/SET_PRICE/.test(text(`${SRV}/hero.js`)), 'game and server price sets with setPrice only'); }
 
+// 11. the XP curve: below level 20 as before; from 20 each level costs 8% more per level above 19. Counted in kills of a monster of your own level
+// (monster XP grows 40% a level), the road to 20 stays the same and the road to 50 about doubles; a saved hero with more XP than its level holds is cut
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const old = l => Math.round(100 * l ** 1.5 + 60), bad = [];
+  for (let l = 1; l < 50; l++) { const want = l < 20 ? old(l) : Math.round((100 * l ** 1.5 + 60) * (1 + (l - 19) * .08)); if (RU.xpNeed(l) !== want) bad.push(l); }
+  ok(!bad.length && RU.xpNeed(30) / old(30) > 1.87 && RU.xpNeed(30) / old(30) < 1.89 && RU.xpNeed(49) / old(49) > 3.39 && RU.xpNeed(49) / old(49) < 3.41, `xpNeed table 1-49${bad.length ? ': wrong at ' + bad.join(', ') : ''} (level 30 x${(RU.xpNeed(30) / old(30)).toFixed(2)}, level 49 x${(RU.xpNeed(49) / old(49)).toFixed(2)})`);
+  const kills = (f, to) => { let s = 0; for (let l = 1; l < to; l++) s += f(l) / (1 + (l - 1) * .4); return s; }, r20 = kills(RU.xpNeed, 20) / kills(old, 20), r30 = kills(RU.xpNeed, 30) / kills(old, 30), r50 = kills(RU.xpNeed, 50) / kills(old, 50);
+  ok(r20 === 1 && r30 > 1.19 && r30 < 1.25 && r50 > 1.99 && r50 < 2.07, `kills to level 20 x${r20.toFixed(2)}, to 30 x${r30.toFixed(2)}, to 50 x${r50.toFixed(2)} (plan: x1.00, about x1.25, about x2.03)`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')), tok = 'b'.repeat(24); fs.mkdirSync(join(tmp, 'saves'));
+  const mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: 0 }), HS = mk();
+  HS.hello('p1', { tok, fresh: { name: 'Tester', cls: 'herb' } }, '127.0.0.1'); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ ...HS.heroOf('p1'), lvl: 30, xp: 10 ** 7 }));
+  const HS2 = mk(); HS2.hello('p2', { tok }, '127.0.0.1'); const h2 = HS2.heroOf('p2');
+  ok(h2 && h2.lvl === 30 && h2.xp === RU.xpNeed(30) - 1, `a saved hero with too much XP loads cut to xpNeed - 1 (level ${h2 && h2.lvl}, XP ${h2 && h2.xp})`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
