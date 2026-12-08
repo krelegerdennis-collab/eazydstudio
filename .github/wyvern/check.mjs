@@ -134,6 +134,8 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   ok(RU.SET_PRICE.join() === '150,1500,5000' && RU.GOLD_MUL === .25, `set prices ${RU.SET_PRICE.join('/')}, GOLD_MUL ${RU.GOLD_MUL}`);
   ok(RU.itemValue({ cs: 1, t: 2 }) === Math.round(1500 / 4 * .25) && RU.itemValue({ rar: 0, stats: { armor: 7 } }) === Math.round(12 * .25), 'itemValue is a quarter (a set piece and a common item)');
   let g = 0, s = 1; const R = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 10 }, 0)) g += d.gold || 0;
+  let z = 0; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 1 }, 0)) if (d.gold !== undefined && d.gold < 1) z++;
+  ok(!z, `no gold drop below 1 on 20,000 level-1 kills (${z})`);
   ok(g / 20000 > 3 && g / 20000 < 4.2, `gold per plain level-10 kill: ${(g / 20000).toFixed(2)} (about 14 before GOLD_MUL)`);
   ok(RU.CSET_SHOPS.map(S => S.cls).sort().join() === 'herb,poach,turf' && RU.CSET_SHOPS.every(S => RU.csetNear(S.cls, ...RU.csetPos(S))), 'one class shop per class, each where csetNear finds it');
   const tmp = (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); (await import('node:fs')).mkdirSync(join(tmp, 'saves'));

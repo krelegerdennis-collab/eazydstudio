@@ -189,8 +189,8 @@ function dropOne(R, m, mul) {
 }
 export function lootRoll(R, m, goldPct) {
   const out = [], gf = (1 + goldPct / 100) * GOLD_MUL, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
-  if (m.elite) out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) });
-  if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
+  if (m.elite) out.push({ gold: Math.max(1, Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf)) });
+  if (R() < .65 || big || king) out.push({ gold: Math.max(1, Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf)) });
   if (king) {
     // a boss: one sure item that is legendary 1 in 3 (the Wyvern King: 1 in 2), else rare; a set piece 1 in 10; and two x4 rolls
     out.push({ rar: R() < (m.king ? 1 / 2 : 1 / 3) ? 3 : 2, ilvl: m.lv });
