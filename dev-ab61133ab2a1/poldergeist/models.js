@@ -727,7 +727,11 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
 export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
 const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-export const monKey = kind => MONS[kind] || null;
+// mon.json "kinds": a kind that wears another kind's model, changed (the world builder's variant list, e.g. the Wyvern Lord as a big dark wyvern):
+// { model: file, size: x its model, tint: '#rrggbb' over the texture, glow: 0-1 self-light, glowCol: '#rrggbb', wings: x wing length, tempo: x idle speed }
+let MKIND = {}, MKASK = null;
+export const monKinds = () => MKASK ??= monMeta().then(J => (MKIND = J && J.kinds && typeof J.kinds === 'object' ? J.kinds : {}));
+export const monKey = kind => MONS[kind] || (MKIND[kind] && MKIND[kind].model) || null;
 export const monReady = f => !!MG.get(f);
 export function loadMon(f) {
   if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
@@ -738,12 +742,17 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
-export function makeMon(f, unit = 1, glow = .15, size = 1) { // size: a kind shown bigger than its model (Morvrax, the 4x test)
+export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null) { // size: a kind shown bigger than its model (Morvrax, the 4x test); kind: its variant in mon.json
+  const V = (kind && !MONS[kind] && MKIND[kind]) || {};
+  size *= +V.size > 0 ? +V.size : 1; if (V.glow !== undefined) glow = +V.glow || 0;
   unit /= size;
   const D = MG.get(f); if (!D) return null;
   const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit * size); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
-  const mats = [];
-  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  const mats = [], tint = V.tint ? new THREE.Color(V.tint) : null, gc = V.glowCol ? new THREE.Color(V.glowCol) : null;
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow);
+    if (tint) o.material.color.copy(tint); if (gc) o.material.emissive.multiply(gc); // the texture's self-light in the variant's colour
+    o.material.userData.base = o.material.emissive.clone(); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  if (+V.wings > 0) root.traverse(o => { if (o.isBone && /^Wing_[LR]$/.test(o.name)) o.scale.setScalar(+V.wings); }); // longer wings (the clips turn bones, they never scale them)
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
   // clicking: an invisible capsule around the body (raycasting a skinned mesh is slow and misses moving limbs)
@@ -752,6 +761,7 @@ export function makeMon(f, unit = 1, glow = .15, size = 1) { // size: a kind sho
   const mixer = new THREE.AnimationMixer(root), A = {};
   for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
   for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
+  if (A.Idle && +V.tempo > 0) A.Idle.timeScale = +V.tempo; // a slower (or livelier) variant breathes at its own pace; walk and blows keep their timing
   for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
   const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
   return { g, mats, mon, top: top / unit, phase: 0 };

@@ -1355,10 +1355,15 @@ function forged(n, ok, broke, ward, name, xp) {
   if (xp > 0) gainSkill('smith', xp); recalc(); renderShop(); renderInv(); applyLook(); save();
 }
 const enemies = [];
+// the blocky body of a kind (before its 3D model is here, or with models off)
+function blockyMesh(kind) {
+  const K = KINDS[kind], ghost = kind === 'ghost' || kind === 'witte';
+  return ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
+}
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
   const mk = monOn() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
-  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size) : ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
+  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size, kind) : blockyMesh(kind);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hp0 = RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: hp0, maxHp: hp0, dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
@@ -1371,12 +1376,14 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
 // the start menu shows the world with blocky monsters: their 3D bodies (downloads, skinning, first shader builds) wait until you play
 const inMenu = () => document.body.classList.contains('menu'), monOn = () => m3dOn && !inMenu() && !SOFT_GL;
 const MON_FAR = 90; // m: past this a 3D monster is hidden; the camera never sees that far (about 40 m ahead on a phone, 72 m to a corner on the widest screen)
+let kindsSeen = false;
 function upgradeMonsters() {
+  if (monOn()) MD.monKinds().then(K => { if (Object.keys(K).length && !kindsSeen) { kindsSeen = true; upgradeMonsters(); } }); // kinds that wear another kind's model (mon.json)
   for (const e of enemies) {
     if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = monOn(), want = !!(mk && on && MD.monReady(mk));
     if (mk && on && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
     if (want === !!e.h.mon) continue;
-    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size) : humanoid(K.look); if (!h) continue;
+    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size, e.kind) : blockyMesh(e.kind); if (!h) continue;
     h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
     scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
   }

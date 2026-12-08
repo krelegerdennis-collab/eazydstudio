@@ -54,5 +54,16 @@
       "hi": "ce1a2f6b",
       "lo": "9963563d"
     }
+  },
+  "kinds": {
+    "wyvernlord": {
+      "model": "wyvern",
+      "size": 2.2,
+      "tint": "#a890c8",
+      "glow": 0.3,
+      "glowCol": "#c070ff",
+      "wings": 1.25,
+      "tempo": 0.8
+    }
   }
 }
