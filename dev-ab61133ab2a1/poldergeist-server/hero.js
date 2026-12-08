@@ -138,13 +138,13 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), nodes: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
       write(H);
     }
-    const old = sessions.get(id); if (old && old !== H) old.ids.delete(id);
+    const old = sessions.get(id); if (old && old !== H) { old.ids.delete(id); const T = trades.get(id); if (T) trEnd(T, 'They changed hero.'); } // another hero on this connection: an open trade ends
     sessions.set(id, H); H.ids.add(id); H.seen = clock();
     // a developer's key (DEV_KEYS on the server, never in the game): this hero gets the test tools while it plays with it
     const dev = typeof o.dev === 'string' && devKeys.has(o.dev); if (dev && !H.dev) console.log('dev tools on for', H.h.name); H.dev = dev;
     send(id, heroMsg(H));
   }
-  function bye(id) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
+  function bye(id) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); trAsks.delete(id); for (const [k, q] of trAsks) if (q.to === id) trAsks.delete(k); const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
   function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
 
   // ---- trading: two heroes the server keeps, both in Millbrook and within TRADE.R m, each put up to TRADE.N bag items and gold.
@@ -155,7 +155,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   const TR = RU.TRADE, trades = new Map(), trAsks = new Map(); // player id -> trade (both ids point at the same one) · asker id -> { to, t }
   const inTownP = P => !!P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40;
   const tag = code => require('crypto').createHash('sha256').update(code).digest('hex').slice(0, 12);
-  const safeItem = it => JSON.parse(JSON.stringify(it), (k, v) => typeof v === 'string' ? v.replace(/[<>&"]/g, '') : v); // names travel to another player's screen
+  // what travels to another player's screen: no <>& in any text, no " in the name (the icon glyph may be a ", the game escapes it)
+  const safeItem = it => it && typeof it === 'object' ? JSON.parse(JSON.stringify(it), (k, v) => typeof v === 'string' ? v.replace(k === 'name' ? /[<>&"]/g : /[<>&]/g, '') : v) : null;
   function trWhyNot(a, b) {
     const A = players.get(a), B = players.get(b), Ha = sessions.get(a), Hb = sessions.get(b);
     if (!A || !B || a === b) return 'They are not here.';
@@ -170,7 +171,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const other = id === T.a ? T.b : T.a;
     return { t: 'tr', s: 'open', with: other, name: sessions.get(other).h.name, me: { ...side(id), is: T.o[id].is }, them: side(other) };
   }
-  const trPush = T => { send(T.a, trView(T, T.a)); send(T.b, trView(T, T.b)); };
+  const trPush = T => { if (!sessions.has(T.a) || !sessions.has(T.b)) return trEnd(T, 'They left.'); send(T.a, trView(T, T.a)); send(T.b, trView(T, T.b)); };
   function trEnd(T, why, s = 'end') { if (T.over) return; T.over = true; trades.delete(T.a); trades.delete(T.b); for (const k of [T.a, T.b]) send(k, { t: 'tr', s, why }); }
   function trCommit(T) {
     const no = trWhyNot(T.a, T.b); if (no) return trEnd(T, no);
@@ -183,7 +184,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const out = S.map(s => s.O.is.map(i => s.H.h.bag[i]));
     S.forEach((s, n) => { for (const i of s.O.is) s.H.h.bag[i] = null; s.H.h.gold -= s.O.g; });
     S.forEach((s, n) => { const r = S[1 - n], got = out[1 - n]; s.H.h.gold += r.O.g; for (const it of got) { const f = s.H.h.bag.indexOf(null); s.H.h.bag[f] = { ...safeItem(it), id: s.H.h.itemId++ }; } });
-    for (const s of S) { write(s.H); s.H.seen = clock(); sendHero(s.H); }
+    for (const s of S) { s.H.dirty = true; write(s.H); s.H.seen = clock(); sendHero(s.H); } // dirty first: a write that fails is tried again by the 10 s saver
     try { fs.appendFileSync(path.join(DATA, 'trades.log'), JSON.stringify({ t: new Date().toISOString(), a: tag(S[0].H.code), an: S[0].H.h.name, b: tag(S[1].H.code), bn: S[1].H.h.name, ia: out[0], ga: S[0].O.g, ib: out[1], gb: S[1].O.g }) + '\n'); } catch (e) { console.log('trade log failed', e.message); }
     trEnd(T, null, 'done');
   }
