@@ -247,5 +247,25 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   ok(h.gold === g0 - 70 && h.pots.ret === p0 + 1, `the server sells a Scroll of Return for ${g0 - h.gold} gold at level 20`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
 
+// 14. tasks out in the wild: every tile person with a quest is in world.json at the same spot with the same task, asks for a kind the
+// server counts (hero.js KINDS); every area from monster level 30 has at least one, whose monster lives in that area and who stands clear of the camps
+{ const W = JSON.parse(text(`${SRV}/world.json`)), tiles = readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`));
+  const KINDS = JSON.parse(text(`${SRV}/hero.js`).match(/KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"')), bad = [], noQ = [];
+  for (const t of tiles) {
+    const A = (W.areas || {})[t]; if (!A) continue;
+    const Q = (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).npcs || []).filter(n => n.quest), lv = A.camps.filter(c => !c.dun).map(c => c.lv), hi = lv.length && Math.min(...lv) >= 30;
+    for (const n of Q) {
+      const N = (A.npcs || []).find(N => N.id === n.id), q = n.quest, here = A.camps.some(c => c.kinds.includes(q.kind));
+      const near = Math.min(...A.camps.filter(c => !c.dun).map(c => Math.hypot(c.x - n.x, c.z - n.z)));
+      if (!N || !N.quest || Math.hypot(N.x - n.x, N.z - n.z) > .01 || ['kind', 'need', 'lv', 'gold', 'rar'].some(k => N.quest[k] !== q[k])) bad.push(`${t}:${n.id} not in world.json as in the tile`);
+      if (!KINDS.includes(q.kind)) bad.push(`${t}:${n.id} asks for ${q.kind}, which the server does not count`);
+      if (hi && !here) bad.push(`${t}:${n.id} asks for ${q.kind}, which does not live in ${t}`);
+      if (hi && near < 25) bad.push(`${t}:${n.id} stands ${near.toFixed(0)} m from a camp`);
+      if (!(q.need > 0 && q.need <= 50 && q.lv > 0 && q.gold > 0 && q.rar >= 0 && q.rar <= 3 && q.t && q.text && q.done)) bad.push(`${t}:${n.id} has an incomplete task`);
+    }
+    if (hi && !Q.length) noQ.push(t);
+  }
+  ok(!bad.length && !noQ.length, `tasks in the wild: ${tiles.reduce((s, t) => s + (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).npcs || []).filter(n => n.quest).length, 0)} quest people match world.json, and ask for a kind the server counts; every area from monster level 30 has one, for a monster of that area, 25 m or more from a camp${bad.length ? ': ' + bad.join('; ') : ''}${noQ.length ? '; no task in ' + noQ.join(', ') : ''}`); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
