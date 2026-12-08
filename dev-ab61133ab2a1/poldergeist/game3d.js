@@ -1713,7 +1713,8 @@ const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dm
 
 function tipHTML(it, cmp, price) {
   const st = Object.entries(it.stats).map(([k, v]) => `<div class="st">${STAT_TXT[k](v)}</div>`).join('');
-  return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div></div></div>${st}` +
+  const gt = glowTier(it), L = GLOW[gt];
+  return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}${gt ? `;text-shadow:0 0 6px ${L.css}` : ''}">${gt ? '✦ ' : ''}${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div>${it.up ? `<div class="tt" style="color:${gt ? L.css : '#a8a898'}">${gt ? L.n + ' · ' : ''}forged +${it.up} (+${Math.round(it.up * RU.UPGRADE_STEP * 100)}% stats)</div>` : ''}</div></div>${st}` +
     (it.set ? (S1 => `<div class="tset"><div>${S1.n} (${setCount(S1.id)}/${S1.pieces.length})</div>${S1.pieces.map(P => `<div class="${Object.values(gear).some(g => g && g.name === P.n) ? 'on' : ''}">· ${P.n}</div>`).join('')}${Object.entries(S1.bonus).map(([t, b]) => `<div class="${setCount(S1.id) >= +t ? 'on' : ''}">(${t}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</div>`).join('')}</div>`)(RU.setById(it.set)) : '') +
     (it.req || it.cls ? `<div class="tt" style="color:${RU.wearBlock(it, cls, lvl) ? '#ff6a5a' : '#a8a898'}">${it.cls ? CLASSES[it.cls].n + ' only' : ''}${it.cls && it.req ? ' · ' : ''}${it.req ? 'requires level ' + it.req : ''}</div>` : '') +
     (price ? `<div class="tv">Costs ${typeof price === 'string' ? price : price + ' gold'}</div>` : `<div class="tv">Sells for ${itemValue(it)} gold</div>`) + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
@@ -1721,7 +1722,8 @@ function tipHTML(it, cmp, price) {
 function slotHTML(it, where, i) {
   if (!it) return `<div class="is empty" data-w="${where}" data-i="${i}">${where === 'gear' ? `<span class="sl">${SLOTS[i]}</span>` : ''}</div>`;
   const up = where !== 'gear' && better(it) ? '<b class="up">▲</b>' : '';
-  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}">${itemIconHTML(it)}${up}</div>`;
+  const gt = glowTier(it), fu = it.up ? `<b style="position:absolute;left:2px;bottom:0;font-size:9px;font-weight:bold;color:${gt ? GLOW[gt].css : '#b8b8a8'}${gt ? `;text-shadow:0 0 4px ${GLOW[gt].css}` : ''}">${gt ? '✦' : ''}+${it.up}</b>` : '';
+  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}"${gt ? ` style="box-shadow:inset 0 0 ${4 + gt * 2}px ${GLOW[gt].css}"` : ''}>${itemIconHTML(it)}${up}${fu}</div>`;
 }
 function renderInv() {
   const el = $('#inv'); if (!el) return;
@@ -1766,6 +1768,100 @@ function applyLook() {
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
 }
+
+// ---------- the Forge's glow: an item from +5 shows how far it was forged, on the item itself (weapon, off-hand, visible armour) ----------
+// tier 1-5 from GLOW_AT; col: the glow colour, k: how strong, pulse: how fast it breathes (0: steady), fx: 0 none, 1 sparks, 2 rising cinders, 3 circling star points
+const GLOW_AT = [5, 7, 10, 13, 15];
+const GLOW = [null,
+  { n: 'Hammered', css: '#c8d6e4', col: 0x8ea2b8, k: .03, sh: .35, pulse: 0, fx: 0, halo: 0 },
+  { n: 'Tempered', css: '#6aa8ff', col: 0x2f72ff, k: .1, sh: .7, pulse: .9, fx: 0, halo: 0 },
+  { n: 'Gilded', css: '#ffc844', col: 0xffae22, k: .14, sh: 1, pulse: 1.6, fx: 1, halo: 0 },
+  { n: 'Emberforged', css: '#ff6e4a', col: 0xff4016, k: .18, sh: 1.25, pulse: 1.2, fx: 2, halo: .32 },
+  { n: 'Starforged', css: '#f2f6ff', col: 0xe6eeff, k: .75, sh: 2.4, pulse: .7, fx: 3, halo: .75 }];
+// a glowing material gets a small shader addition: uGlow, a steady (or breathing) coloured light, and uSheen, flowing light:
+// bright threads that drift and bend over the whole item, worked out from the item's own shape (its model space, scaled by uInv,
+// offset by uPhase so every item flows on its own), plus a rim that lights up where you look along the surface. uT is shared.
+const GLOW_T = { value: 0 }, NL = String.fromCharCode(10);
+const GLSL_GLOW = ['uniform vec3 uGlow;', 'uniform vec3 uSheen;', 'uniform float uT;', 'uniform float uPhase;', 'uniform float uInv;', 'varying vec3 vFgPos;'].join(NL);
+const GLSL_SHEEN = ['#include <emissivemap_fragment>', '{', '  vec3 vd = normalize(vViewPosition);', '  float rim = pow(1.0 - abs(dot(normal, vd)), 2.5);',
+  '  vec3 q = vFgPos * uInv * 3.2 + uPhase;', '  float t = uT + uPhase;',
+  '  float w = sin(q.x * 1.3 + t * 1.1) + sin(q.y * 1.7 - t * 0.9 + q.z) + sin((q.x + q.z) * 1.1 + t * 1.3);',
+  '  float f1 = pow(1.0 - abs(sin(w * 1.2 + q.y * 0.8 - t * 1.6)), 7.0);',
+  '  float f2 = pow(1.0 - abs(sin(w * 0.9 - q.x * 1.1 + t * 1.2)), 9.0);',
+  '  totalEmissiveRadiance += uGlow + uSheen * ((f1 + f2 * 0.7) * 0.8 + rim * 0.4);', '}'].join(NL);
+function glowShader(mat, mesh, phase) {
+  const g = mesh.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+  const U = mat.userData.glowU = { value: new THREE.Color(0, 0, 0) }, S = mat.userData.sheenU = { value: new THREE.Color(0, 0, 0) }, P = { value: phase }, I = { value: 1 / Math.max(.01, g.boundingSphere.radius) };
+  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uGlow: U, uSheen: S, uT: GLOW_T, uPhase: P, uInv: I });
+    sh.vertexShader = 'varying vec3 vFgPos;' + NL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'vFgPos = position;');
+    sh.fragmentShader = GLSL_GLOW + NL + sh.fragmentShader.replace('#include <emissivemap_fragment>', GLSL_SHEEN); };
+  mat.customProgramCacheKey = () => 'forgeGlow4'; mat.needsUpdate = true;
+}
+// from +13 a glowing item also gets a shell: the same shape, grown a small fixed step outward from its own middle (so hard edges stay closed), drawn from the inside in additive light, so the item shines past its own edge
+function glowShell(o) {
+  if (o.userData.fgShell) return o.userData.fgShell;
+  const g = o.geometry, push = o.userData.fgPush = { value: .03 }, cen = { value: g.boundingSphere.center.clone() };
+  const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide });
+  m.onBeforeCompile = sh => { sh.uniforms.uPush = push; sh.uniforms.uCen = cen; sh.vertexShader = 'uniform float uPush;' + NL + 'uniform vec3 uCen;' + NL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'transformed += normalize(transformed - uCen + vec3(0.0001)) * uPush;'); };
+  m.customProgramCacheKey = () => 'forgeShell3';
+  const s = o.userData.fgShell = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m); if (o.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix); /* armour follows the same bones */ s.raycast = () => {}; s.layers.mask = o.layers.mask; s.renderOrder = 2; o.add(s); return s;
+}
+const glowTier = it => { const u = (it && it.up) || 0; let t = 0; for (const a of GLOW_AT) if (u >= a) t++; return t; };
+const glowW = new THREE.Color(0xffffff), GLOW_SLOTS = ['weapon', 'offhand', 'head', 'chest', 'legs', 'hands', 'feet'], GLOW_N = 18, glowC = new THREE.Color(), glowV = new THREE.Vector3();
+// the mesh that shows this slot on a 3D hero (armour only shows for class-set pieces)
+const glowMesh = (R, s) => { if (s === 'weapon') return R.weapon; if (s === 'offhand') return R.offhand; for (const k in R.pieces) if (R.pieces[k].visible && k.startsWith(s) && /^\D+\d$/.test(k)) return R.pieces[k]; return null; };
+// every frame for a hero (h) wearing gear G: the glowing materials breathe, the brightest item gives off its particles (none on the lowest quality)
+function forgeTick(h, G, dt) {
+  const R = h && h.rig, F = h && (h.fg ||= { mats: new Map(), shells: new Map(), t: 0, em: {} });
+  if (!F) return; F.t += dt; GLOW_T.value = F.t;
+  const want = new Map(), src = {}, shells = new Map();
+  if (R) GLOW_SLOTS.forEach((s, si) => { const t = glowTier(G[s]); if (!t) return; const m = glowMesh(R, s); if (!m || !m.visible) return;
+    let k = 0; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && o.material.userData.base) { if (!o.material.userData.glowU) glowShader(o.material, o, si * 1.9 + k++ * .7); want.set(o.material, t);
+      if (GLOW[t].halo && qLevel < 3) shells.set(glowShell(o), t); } });
+    src[s] = { m, t }; });
+  // every item on its own: its own colour, breathing and sheen (the sheen's phase differs per item)
+  for (const [mat] of F.mats) if (!want.has(mat)) { mat.userData.glowU.value.setRGB(0, 0, 0); mat.userData.sheenU.value.setRGB(0, 0, 0); F.mats.delete(mat); }
+  for (const [mat, t] of want) { const L = GLOW[t], p = L.pulse ? .6 + .4 * Math.sin(F.t * L.pulse * 3.2) : 1;
+    mat.userData.glowU.value.setHex(L.col).multiplyScalar(L.k * p); mat.userData.sheenU.value.setHex(L.col).lerp(glowW, .45).multiplyScalar(L.sh); F.mats.set(mat, t); }
+  // the shells from +13 breathe with their item; a shell no longer wanted is hidden
+  for (const [s] of F.shells) if (!shells.has(s)) { s.visible = false; F.shells.delete(s); }
+  for (const [s, t] of shells) { const L = GLOW[t]; s.visible = true; s.material.color.setHex(L.col); s.material.opacity = L.halo * (.7 + .3 * Math.sin(F.t * L.pulse * 3.2)); s.parent.userData.fgPush.value = t >= 5 ? .055 : .03; F.shells.set(s, t); }
+  // particles: each item from +10 gives off its own (none on the lowest quality)
+  for (const s of GLOW_SLOTS) { const S = src[s], fx = S && qLevel < 3 ? GLOW[S.t].fx : 0, E = F.em[s];
+    if (!fx) { if (E) { E.pts.visible = false; if (E.halo) E.halo.visible = false; } continue; }
+    glowEmit(h, F, s, S.m, fx, GLOW[S.t].col, dt); }
+}
+// a soft round spot of light (white in the middle, fading out), drawn once
+let glowDotT = null;
+function glowDot() { if (glowDotT) return glowDotT; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.55)'); g.addColorStop(.6, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return glowDotT = new THREE.CanvasTexture(c); }
+// one item's particles (fx 1 sparks, 2 rising cinders, 3 circling star points), around that item's middle in the hero's own space
+function glowEmit(h, F, s, mesh, fx, col, dt) {
+  let E = F.em[s];
+  if (!E) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GLOW_N * 3), 3));
+    E = F.em[s] = { pts: new THREE.Points(geo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })), life: new Float32Array(GLOW_N), vel: new Float32Array(GLOW_N * 3), fx: 0, ph: Object.keys(F.em).length * 1.3 };
+    E.pts.frustumCulled = false; E.pts.layers.mask = h.g.layers.mask; h.g.add(E.pts); }
+  if (E.fx !== fx) { E.fx = fx; E.life.fill(0); E.pts.material.color.setHex(col); E.pts.material.size = fx === 3 ? .12 : .09; }
+  E.pts.visible = true; mesh.getWorldPosition(glowV); h.g.worldToLocal(glowV);
+  if (fx === 3) { if (!E.halo) { E.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowDot(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); E.halo.layers.mask = h.g.layers.mask; h.g.add(E.halo); }
+    E.halo.visible = true; E.halo.position.copy(glowV); const hs = 1.5 + .2 * Math.sin(F.t * 2.2 + E.ph); E.halo.scale.set(hs, hs, 1); E.halo.material.opacity = .55 + .15 * Math.sin(F.t * 3.1 + E.ph); }
+  else if (E.halo) E.halo.visible = false;
+  const P = E.pts.geometry.attributes.position, a = P.array, T = F.t + E.ph;
+  for (let i = 0; i < GLOW_N; i++) {
+    const j = i * 3;
+    if (fx === 3) { const ang = T * 1.6 + i / GLOW_N * Math.PI * 2, r = .32 + .06 * Math.sin(T * 2 + i); a[j] = glowV.x + Math.cos(ang) * r; a[j + 1] = glowV.y + .15 * Math.sin(ang * 2 + i) + (i % 3 - 1) * .12; a[j + 2] = glowV.z + Math.sin(ang) * r; continue; }
+    if ((E.life[i] -= dt) <= 0) { // a new spark or cinder at the item
+      E.life[i] = fx === 1 ? .35 + Math.random() * .35 : .8 + Math.random() * .7;
+      a[j] = glowV.x + (Math.random() - .5) * .3; a[j + 1] = glowV.y + (Math.random() - .5) * .3; a[j + 2] = glowV.z + (Math.random() - .5) * .3;
+      E.vel[j] = (Math.random() - .5) * (fx === 1 ? 1.6 : .25); E.vel[j + 1] = fx === 1 ? Math.random() * 1.2 : .5 + Math.random() * .5; E.vel[j + 2] = (Math.random() - .5) * (fx === 1 ? 1.6 : .25);
+    }
+    if (fx === 1) E.vel[j + 1] -= 4 * dt; // sparks fall back; cinders keep rising
+    a[j] += E.vel[j] * dt; a[j + 1] += E.vel[j + 1] * dt; a[j + 2] += E.vel[j + 2] * dt;
+  }
+  P.needsUpdate = true; E.pts.material.opacity = fx === 3 ? .8 + .2 * Math.sin(T * 5) : .9;
+}
+
 
 // ---------- potions & scrolls ----------
 const POTS = RU.POTS.map(p => ({ ...p, price: () => p.price(lvl) }));
@@ -3379,7 +3475,7 @@ function update(dt) {
   player.h.work = !!work;
   player.h.air = !!player.leap; // in the air: the feet do not plant
   player.h.dead = player.dead; player.h.push = player.roll > 0 && cls === 'turf';
-  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
+  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0); forgeTick(player.h, gear, dt);
   if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead && !lungeBlocked()) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
   if (sk > B.hit && !player.swingHit && !player.dead) {
     player.swingHit = true;
