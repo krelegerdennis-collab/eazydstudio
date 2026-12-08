@@ -1337,7 +1337,7 @@ function upgrade(key) {
   const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, F = o.it && RU.forgeNeed(o.it); if (!F) return;
   if (skLv('smith') < F.lv) return toast(`You need Smithing level ${F.lv}`); if (!RU.hasMats(mats, F.need)) return toast('You do not have the ore'); if (gold < F.gold) return toast(`You need ${F.gold} gold`);
   const ward = useWard && F.n >= RU.FORGE_BREAK && (mats.ward || 0) > 0;
-  if (heroMode()) { forgeWait = performance.now() + 6000; srvAct({ a: 'upgrade', ...(o.s ? { s: o.s } : { i: o.i }), ...(ward ? { ward: 1 } : {}) }); SFX.clank(); renderShop(); return; }
+  if (heroMode()) { forgeWait = performance.now() + 6000; srvAct({ a: 'upgrade', ...(o.s ? { s: o.s } : { i: o.i }), ...(ward ? { ward: 1 } : {}) }); SFX.clank(); renderShop(); setTimeout(() => { if (forgeWait && forgeWait <= performance.now()) { forgeWait = 0; renderShop(); } }, 6100); return; }
   RU.takeMats(mats, F.need); gold -= F.gold;
   const ok = Math.random() < RU.forgeChance(F.n), broke = !ok && F.n >= RU.FORGE_BREAK && !ward;
   if (ok) { const nu = RU.upgradeItem(o.it, F.n); if (o.s) gear[o.s] = nu; else bag[o.i] = nu; }
@@ -1352,7 +1352,7 @@ function forged(n, ok, broke, ward, name, xp) {
   else if (broke) { log(`The forge fails: ${nm} breaks apart.`, 'sys'); toast(`${nm} is destroyed`); SFX.clank(); }
   else if (ward) { log(`The forge fails, but the Wardstone keeps ${nm} whole. The stone is used up.`, 'sys'); toast('The Wardstone saved it'); SFX.clank(); }
   else { log(`The forge fails: ${nm} stays as it was. The ore and gold are gone.`, 'sys'); toast('The forge fails'); SFX.clank(); }
-  if (xp > 0) gainSkill('smith', xp); recalc(); renderShop(); renderInv(); save();
+  if (xp > 0) gainSkill('smith', xp); recalc(); renderShop(); renderInv(); applyLook(); save();
 }
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
@@ -1740,7 +1740,7 @@ function equip(i) {
 }
 function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); if (s === 'weapon') toast('No weapon: you fight with your fists'); }
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
-function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
+function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
   const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
@@ -1881,7 +1881,7 @@ function upgradeHTML() {
     (list.length ? list.map(o => { const F = RU.forgeNeed(o.it), c = RARITY[RU.forgeRar(o.it)].css;
       if (!F) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name}<small>at +${RU.FORGE_MAX}: as far as the Forge goes</small></div></div>`;
       const lock = L < F.lv, ch = Math.round(RU.forgeChance(F.n) * 100), risk = F.n >= RU.FORGE_BREAK && !(useWard && wards);
-      return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name} → +${F.n}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${F.lv}</span>` : needHTML(F.need)}${F.gold ? ` · <span style="color:${gold >= F.gold ? '#e8c060' : '#ff6a5a'}">${F.gold} gold</span>` : ''} · ${ch}%${ch < 100 ? (risk ? ' · <span style="color:#ff6a5a">fails: item destroyed</span>' : F.n >= RU.FORGE_BREAK ? ' · fails: Wardstone used' : ' · fails: ore lost') : ''}${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${wait || lock || !RU.hasMats(mats, F.need) || gold < F.gold ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring an item to smith it.</div>');
+      return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name} → +${F.n}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${F.lv}</span>` : needHTML(F.need)}${F.gold ? ` · <span style="color:${gold >= F.gold ? '#e8c060' : '#ff6a5a'}">${F.gold} gold</span>` : ''} · ${ch}%${ch < 100 ? (risk ? ' · <span style="color:#ff6a5a">fails: item destroyed</span>' : F.n >= RU.FORGE_BREAK ? ' · fails: Wardstone used' : ' · fails: ore and gold lost') : ''}${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${wait || lock || !RU.hasMats(mats, F.need) || gold < F.gold ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring an item to smith it.</div>');
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
@@ -2731,7 +2731,7 @@ function heroMsg(o) {
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
   else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
-  else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX)) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
+  else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
   else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {

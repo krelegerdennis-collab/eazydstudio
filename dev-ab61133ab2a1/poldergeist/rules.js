@@ -341,6 +341,8 @@ export const FORGE = {
 // the chance that an attempt at +n works: +1 to +5 always; from +10 a failed attempt destroys the item (unless a Wardstone guards it)
 export const FORGE_CHANCE = [1, 1, 1, 1, 1, 1, .85, .75, .65, .55, .5, .45, .4, .35, .3, .25];
 export const forgeChance = n => FORGE_CHANCE[n] ?? 0;
+// FORGE_KEEP: stats the Forge leaves as they are (ember gear's hero-against-hero percents)
+export const FORGE_KEEP = ['pvpDef', 'pvpDmg'];
 export const FORGE_BREAK = 10, WARD_COST = 60; // WARD_COST: stored embers for one Wardstone at the Reeve
 export const forgeRar = it => it.em ? 5 : it.cs ? 4 : Math.max(0, Math.min(4, it.rar | 0));
 // what the next step (+n) of this item costs: { n, lv, need, gold, xp }, or null at +15
@@ -354,7 +356,7 @@ export function upgradeItem(it, n) {
   n = Math.max(0, Math.min(FORGE_MAX, n | 0));
   if (it.cs) return classSetPiece(null, it.cls, it.t, it.slot, it.id, n);
   const bs = it.bs || { ...it.stats }, stats = {};
-  for (const k in bs) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(bs[k] * (1 + n * UPGRADE_STEP)));
+  for (const k in bs) stats[k] = FLAGS.includes(k) ? 1 : FORGE_KEEP.includes(k) ? bs[k] : Math.max(1, Math.round(bs[k] * (1 + n * UPGRADE_STEP)));
   const o = { ...it, name: String(it.name).replace(/ \+\d+$/, '') + (n ? ' +' + n : ''), stats, bs };
   if (n) o.up = n; else { delete o.up; delete o.bs; }
   return o;

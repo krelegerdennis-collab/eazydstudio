@@ -156,7 +156,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
       case 'unequip': { if (!RU.SLOT_KEYS.includes(o.s)) return no(); const it = h.gear[o.s]; if (!it) return no(); const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = it; delete h.gear[o.s]; break; }
       case 'sell': { const it = h.bag[i]; if (!it) return no(); h.gold += RU.itemValue(it); h.bag[i] = null; break; }
-      case 'junk': h.bag.forEach((it, k) => { if (it && it.rar === 0) { h.gold += RU.itemValue(it); h.bag[k] = null; } }); break;
+      case 'junk': h.bag.forEach((it, k) => { if (it && it.rar === 0 && !it.up) { h.gold += RU.itemValue(it); h.bag[k] = null; } }); break;
       case 'put': { if (!inTown) return no(); const it = h.bag[i], k = h.stash.indexOf(null); if (!it || k < 0) return no(); h.stash[k] = it; h.bag[i] = null; break; }
       case 'take': { if (!inTown) return no(); const it = h.stash[i], f = free(); if (!it || f < 0) return no(); h.bag[f] = it; h.stash[i] = null; break; }
       case 'buy': { const p = RU.POTS.find(p => p.id === o.k); if (!inTown || !p || h.gold < p.price(h.lvl)) return no(); h.gold -= p.price(h.lvl); h.pots[p.id]++; break; }

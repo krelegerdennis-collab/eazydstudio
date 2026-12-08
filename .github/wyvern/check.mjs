@@ -211,6 +211,10 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   ok(w1 === 1 && e1 === 10 && h.mats.ward === 1 && h.embers === 10, `the Reeve sells a Wardstone for ${RU.WARD_COST} stored embers (ward ${w1}, embers left ${e1}), not without them`);
   const tok = 'd'.repeat(24); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ name: 'Old', cls: 'turf', lvl: 10, xp: 0, gold: 0, kills: 0, bag: [RU.classSetPiece(null, 'turf', 1, 'head', 5, 3)], gear: {}, stash: [], mats: { ward: 9 }, dmgv: 1 }));
   HS.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HS.heroOf('f2');
+  const coat = RU.emberItem('reeves-coat', 30, 12), coat15 = RU.upgradeItem(coat, 15);
+  ok(coat.stats.pvpDef > 0 && coat15.stats.pvpDef === coat.stats.pvpDef && coat15.stats.armor > coat.stats.armor, `the Forge leaves hero-against-hero stats alone (pvpDef ${coat.stats.pvpDef} at +0 and +15)`);
+  h.bag[0] = RU.upgradeItem(RU.makeItem(R, 0, 10, 80), 3); h.bag[1] = RU.makeItem(R, 0, 10, 81); HS.act('f1', { a: 'junk' });
+  ok(h.bag[0] && h.bag[0].up === 3 && !h.bag[1], 'selling junk keeps a forged common item');
   ok(h3 && h3.bag[0] && h3.bag[0].up === 5 && !(h3.mats && h3.mats.ward), `an old save loads: its class-set +3 is +${h3 && h3.bag[0] && h3.bag[0].up}, its Wardstones are not taken over`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
 
