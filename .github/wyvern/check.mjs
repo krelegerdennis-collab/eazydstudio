@@ -170,5 +170,53 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   ok(h2 && h2.lvl === 30 && h2.xp === RU.xpNeed(30) - 1, `a saved hero with too much XP loads cut to xpNeed - 1 (level ${h2 && h2.lvl}, XP ${h2 && h2.xp})`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
 
+// 12. the Forge: every item +1 to +15 (7% a step), ore per rarity, the chance table, destroyed from +10 unless a Wardstone guards it.
+// The real hero.js rolls: 10,000 attempts per step from +6 land within 1.5% of the table; old class-set +1/+2/+3 become +2/+3/+5 once
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let ore = 0; for (let n = 1; n <= 15; n++) ore += Math.ceil(1.5 * n);
+  const com = RU.makeItem(R, 0, 10, 1), cs1 = RU.classSetPiece(null, 'turf', 1, 'head', 2, 0), emb = RU.upgradeItem(RU.emberItem('ember-charm', 30, 3), 14);
+  ok(ore === 184 && JSON.stringify(RU.forgeNeed(com).need) === '{"peat":2}' && RU.forgeNeed(cs1).lv === 20 && JSON.stringify(RU.forgeNeed(cs1).need) === '{"blackiron":2,"starmetal":1}'
+    && RU.forgeNeed(emb).lv === 30 && JSON.stringify(RU.forgeNeed(emb).need) === '{"starmetal":23,"ember":8}' && RU.forgeNeed(RU.upgradeItem(com, 15)) === null, `Forge costs: ${ore} core ore from +0 to +15, set and ember extras, nothing past +15`);
+  ok([1, 2, 3, 4, 5].every(n => RU.forgeChance(n) === 1) && RU.FORGE_CHANCE.slice(6).join() === '0.85,0.75,0.65,0.55,0.5,0.45,0.4,0.35,0.3,0.25', 'Forge chance table: +1 to +5 always, +6 85% down to +15 25%');
+  const bad = [];
+  for (const it of [com, RU.makeItem(R, 1, 20, 4), RU.makeItem(R, 2, 30, 5), RU.makeItem(R, 3, 40, 6), RU.makeItem(R, 4, 20, 7), RU.emberItem('ember-charm', 30, 8)]) {
+    let u = it; for (let n = 1; n <= 15; n++) u = RU.upgradeItem(u, n);
+    const d = RU.upgradeItem(it, 15); if (JSON.stringify(u.stats) !== JSON.stringify(d.stats) || !/ \+15$/.test(u.name) || / \+\d+ \+/.test(u.name)) bad.push(it.name + ' (steps)');
+    for (const n of [5, 10, 15]) { const x = RU.upgradeItem(it, n); for (const k in it.stats) if (x.stats[k] !== (RU.FLAGS.includes(k) ? 1 : Math.max(1, Math.round(it.stats[k] * (1 + n * .07))))) bad.push(`${it.name} +${n} ${k}`); }
+    if (JSON.stringify(RU.upgradeItem(d, 0).stats) !== JSON.stringify(it.stats)) bad.push(it.name + ' (back to +0)'); }
+  const c15 = RU.upgradeItem(cs1, 15); if (c15.stats.armor !== Math.round(cs1.stats.armor * 2.05) || c15.name !== cs1.name + ' +15') bad.push('class set +15');
+  ok(!bad.length, `stats at +5/+10/+15 are 1.35/1.70/2.05x the stats before the Forge, for every rarity, never stacked${bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''}`);
+  const old = { bag: [RU.classSetPiece(null, 'turf', 1, 'head', 9, 1), RU.classSetPiece(null, 'turf', 1, 'chest', 10, 2)], stash: [], gear: { feet: RU.classSetPiece(null, 'turf', 1, 'feet', 11, 3) } };
+  RU.forgeMigrate(old); const once = old.bag.map(it => it.up).join() + ',' + old.gear.feet.up; RU.forgeMigrate(old);
+  ok(once === '2,3,5' && old.bag.map(it => it.up).join() + ',' + old.gear.feet.up === '2,3,5', `old class-set +1/+2/+3 become ${once}, and only once`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0, people: { '0_0': [{ shop: 'embers', x: 0, z: 5 }] } });
+  HS.hello('f1', { tok: 'c'.repeat(24), fresh: { name: 'Tester', cls: 'turf' } }, '127.0.0.1'); players.set('f1', { a: '0_0', x: 0, z: 5 }); const h = HS.heroOf('f1');
+  h.sk.smith = RU.SKILL_XP_MAX; const base = RU.makeItem(R, 0, 10, 77);
+  const tryAt = (n, ward) => { h.bag[0] = RU.upgradeItem(base, n - 1); h.mats.peat = 999; h.gold = 1e6; if (ward) h.mats.ward = 5; out.length = 0; HS.act('f1', { a: 'upgrade', i: 0, ...(ward ? { ward: 1 } : {}) }); return out.find(m => m.t === 'forged'); };
+  const off = [], brokeEarly = [];
+  for (let n = 6; n <= 15; n++) { let k = 0, br = 0; for (let j = 0; j < 10000; j++) { const r = tryAt(n); if (r.ok) k++; if (r.broke) br++; if (r.broke && (h.bag[0] || r.ok)) brokeEarly.push(n); }
+    if (Math.abs(k / 10000 - RU.forgeChance(n)) > .015) off.push(`+${n} ${(k / 100).toFixed(1)}%`); if (n < 10 && br) brokeEarly.push(n); if (n >= 10 && br !== 10000 - k) brokeEarly.push(n); }
+  ok(!off.length && !brokeEarly.length, `server Forge: 10,000 attempts per step +6 to +15 within 1.5% of the table, destroyed only from +10${off.length ? ': ' + off.join(', ') : ''}${brokeEarly.length ? ' broke at ' + brokeEarly.slice(0, 3).join(',') : ''}`);
+  let wb = 0, wu = 0; for (let j = 0; j < 2000; j++) { const r = tryAt(15, true); if (r.broke || !h.bag[0]) wb++; if (!r.ok) { if (h.mats.ward !== 4 || !r.ward) wu++; } else if (h.mats.ward !== 5) wu++; }
+  ok(!wb && !wu, `with a Wardstone nothing breaks at +15 (${wb}), and the stone is used only when the attempt fails (${wu} wrong)`);
+  const refuse = [], tryNo = (why, prep) => { h.bag[0] = RU.upgradeItem(base, 2); h.mats.peat = 999; h.gold = 1e6; h.sk.smith = RU.SKILL_XP_MAX; players.set('f1', { a: '0_0', x: 0, z: 5 }); prep(); out.length = 0; HS.act('f1', { a: 'upgrade', i: 0 }); if (out.some(m => m.t === 'forged') || h.bag[0].up !== 2) refuse.push(why); };
+  tryNo('out of town', () => players.set('f1', { a: '0_0', x: 60, z: 0 })); tryNo('another area', () => players.set('f1', { a: '1_0', x: 0, z: 5 }));
+  tryNo('no ore', () => { delete h.mats.peat; }); tryNo('no gold', () => { h.gold = 0; h.bag[0] = RU.upgradeItem(RU.makeItem(R, 2, 40, 78), 2); });
+  tryNo('low Smithing', () => { h.sk.smith = 0; h.bag[0] = RU.upgradeItem(RU.makeItem(R, 2, 40, 79), 2); });
+  h.bag[0] = RU.upgradeItem(base, 15); out.length = 0; HS.act('f1', { a: 'upgrade', i: 0 }); if (out.some(m => m.t === 'forged')) refuse.push('past +15');
+  ok(!refuse.length, `the server refuses a Forge attempt out of town, in another area, without ore, gold or Smithing, and past +15${refuse.length ? ': not ' + refuse.join(', ') : ''}`);
+  h.embers = 70; h.mats.ward = 0; delete h.mats.ward; HS.act('f1', { a: 'buyward' }); const w1 = h.mats.ward, e1 = h.embers; HS.act('f1', { a: 'buyward' });
+  ok(w1 === 1 && e1 === 10 && h.mats.ward === 1 && h.embers === 10, `the Reeve sells a Wardstone for ${RU.WARD_COST} stored embers (ward ${w1}, embers left ${e1}), not without them`);
+  const tok = 'd'.repeat(24); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ name: 'Old', cls: 'turf', lvl: 10, xp: 0, gold: 0, kills: 0, bag: [RU.classSetPiece(null, 'turf', 1, 'head', 5, 3)], gear: {}, stash: [], mats: { ward: 9 }, dmgv: 1 }));
+  HS.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HS.heroOf('f2');
+  const coat = RU.emberItem('reeves-coat', 30, 12), coat15 = RU.upgradeItem(coat, 15);
+  ok(coat.stats.pvpDef > 0 && coat15.stats.pvpDef === coat.stats.pvpDef && coat15.stats.armor > coat.stats.armor, `the Forge leaves hero-against-hero stats alone (pvpDef ${coat.stats.pvpDef} at +0 and +15)`);
+  h.bag[0] = RU.upgradeItem(RU.makeItem(R, 0, 10, 80), 3); h.bag[1] = RU.makeItem(R, 0, 10, 81); HS.act('f1', { a: 'junk' });
+  ok(h.bag[0] && h.bag[0].up === 3 && !h.bag[1], 'selling junk keeps a forged common item');
+  ok(h3 && h3.bag[0] && h3.bag[0].up === 5 && !(h3.mats && h3.mats.ward), `an old save loads: its class-set +3 is +${h3 && h3.bag[0] && h3.bag[0].up}, its Wardstones are not taken over`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

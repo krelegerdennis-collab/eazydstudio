@@ -1329,13 +1329,30 @@ function craft(k) {
   if (C.gold) { gold += C.gold; log(`You forge ${C.name.toLowerCase()} and earn ${C.gold} gold.`, 'loot'); SFX.clank(); SFX.coin(); }
   gainSkill(C.sk, RU.skillGain(C.sk, cls, C.xp)); renderShop(); renderInv(); save();
 }
-const upgItems = () => [...Object.entries(gear).filter(([, it]) => it && it.cs).map(([s, it]) => ({ it, s })), ...bag.map((it, i) => ({ it, i })).filter(o => o.it && o.it.cs)];
+const upgItems = () => [...Object.entries(gear).filter(([, it]) => it).map(([s, it]) => ({ it, s })), ...bag.map((it, i) => ({ it, i })).filter(o => o.it)];
+// the Forge: online the server rolls and answers with 'forged' (forgeWait until then); offline the game rolls
+let forgeWait = 0, useWard = false;
 function upgrade(key) {
-  const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, U = o.it && o.it.cs && RU.UPGRADES[o.it.up || 0]; if (!U) return;
-  const need = RU.upgNeed(U, mats); if (skLv('smith') < U.lv) return toast(`You need Smithing level ${U.lv}`); if (!RU.hasMats(mats, need)) return toast('You do not have the materials');
-  RU.takeMats(mats, need); const nu = RU.classSetPiece(null, o.it.cls, o.it.t, o.it.slot, o.it.id, U.up);
-  if (o.s) gear[o.s] = nu; else bag[o.i] = nu; srvAct(o.s ? { a: 'upgrade', s: o.s } : { a: 'upgrade', i: o.i });
-  log(`You forge ${nu.name}.`, 'loot'); toast(`${nu.name}!`); SFX.clank(); SFX.loot(4); gainSkill('smith', RU.skillGain('smith', cls, U.xp)); recalc(); renderShop(); renderInv(); save();
+  if (forgeWait > performance.now()) return;
+  const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, F = o.it && RU.forgeNeed(o.it); if (!F) return;
+  if (skLv('smith') < F.lv) return toast(`You need Smithing level ${F.lv}`); if (!RU.hasMats(mats, F.need)) return toast('You do not have the ore'); if (gold < F.gold) return toast(`You need ${F.gold} gold`);
+  const ward = useWard && F.n >= RU.FORGE_BREAK && (mats.ward || 0) > 0;
+  if (heroMode()) { forgeWait = performance.now() + 6000; srvAct({ a: 'upgrade', ...(o.s ? { s: o.s } : { i: o.i }), ...(ward ? { ward: 1 } : {}) }); SFX.clank(); renderShop(); setTimeout(() => { if (forgeWait && forgeWait <= performance.now()) { forgeWait = 0; renderShop(); } }, 6100); return; }
+  RU.takeMats(mats, F.need); gold -= F.gold;
+  const ok = Math.random() < RU.forgeChance(F.n), broke = !ok && F.n >= RU.FORGE_BREAK && !ward;
+  if (ok) { const nu = RU.upgradeItem(o.it, F.n); if (o.s) gear[o.s] = nu; else bag[o.i] = nu; }
+  else if (broke) { if (o.s) delete gear[o.s]; else bag[o.i] = null; }
+  else if (ward) { if (--mats.ward <= 0) delete mats.ward; }
+  forged(F.n, ok, broke, !ok && ward, o.it.name, RU.skillGain('smith', cls, F.xp));
+}
+// the outcome of a Forge attempt (from the server, or rolled offline); online the items come with the next hero message
+function forged(n, ok, broke, ward, name, xp) {
+  forgeWait = 0; const nm = String(name || 'the item').replace(/ \+\d+$/, '');
+  if (ok) { log(`You forge ${nm} +${n}.`, 'loot'); toast(`${nm} +${n}!`); SFX.clank(); SFX.loot(n >= 10 ? 4 : 3); }
+  else if (broke) { log(`The forge fails: ${nm} breaks apart.`, 'sys'); toast(`${nm} is destroyed`); SFX.clank(); }
+  else if (ward) { log(`The forge fails, but the Wardstone keeps ${nm} whole. The stone is used up.`, 'sys'); toast('The Wardstone saved it'); SFX.clank(); }
+  else { log(`The forge fails: ${nm} stays as it was. The ore and gold are gone.`, 'sys'); toast('The forge fails'); SFX.clank(); }
+  if (xp > 0) gainSkill('smith', xp); recalc(); renderShop(); renderInv(); applyLook(); save();
 }
 const enemies = [];
 function spawnEnemy(kind, x, z, lv, camp, rising) {
@@ -1723,7 +1740,7 @@ function equip(i) {
 }
 function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); if (s === 'weapon') toast('No weapon: you fight with your fists'); }
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
-function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
+function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
   const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
@@ -1857,10 +1874,14 @@ function craftHTML(skId) {
     return `<div class="row">${C.pot ? potIconHTML(P) : C.mat ? matIconHTML(C.mat) : iconHTML('smith', '⚒', '#d0743a')}<div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
 }
 function upgradeHTML() {
-  const L = skLv('smith'), list = upgItems();
-  return '<div class="sec">UPGRADE YOUR SET PIECES</div>' + (list.length ? list.map(o => { const U = RU.UPGRADES[o.it.up || 0];
-    if (!U) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
-    const lock = L < U.lv; return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
+  const L = skLv('smith'), list = upgItems(), wait = forgeWait > performance.now(), wards = mats.ward || 0;
+  return `<div class="sec">THE FORGE · +1 TO +${RU.FORGE_MAX}</div><div class="dim2">Each step: +${Math.round(RU.UPGRADE_STEP * 100)}% stats. From +6 an attempt can fail (ore and gold are gone); from +${RU.FORGE_BREAK} a failed attempt destroys the item.</div>` +
+    `<button class="wide" data-ward="1" ${wards ? '' : 'disabled'}>${useWard && wards ? '&#9745;' : '&#9744;'} Use Wardstone from +${RU.FORGE_BREAK} (you have ${wards})</button>` +
+    (wait ? '<div class="qbox"><b>Forging…</b></div>' : '') +
+    (list.length ? list.map(o => { const F = RU.forgeNeed(o.it), c = RARITY[RU.forgeRar(o.it)].css;
+      if (!F) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name}<small>at +${RU.FORGE_MAX}: as far as the Forge goes</small></div></div>`;
+      const lock = L < F.lv, ch = Math.round(RU.forgeChance(F.n) * 100), risk = F.n >= RU.FORGE_BREAK && !(useWard && wards);
+      return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name} → +${F.n}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${F.lv}</span>` : needHTML(F.need)}${F.gold ? ` · <span style="color:${gold >= F.gold ? '#e8c060' : '#ff6a5a'}">${F.gold} gold</span>` : ''} · ${ch}%${ch < 100 ? (risk ? ' · <span style="color:#ff6a5a">fails: item destroyed</span>' : F.n >= RU.FORGE_BREAK ? ' · fails: Wardstone used' : ' · fails: ore and gold lost') : ''}${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${wait || lock || !RU.hasMats(mats, F.need) || gold < F.gold ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring an item to smith it.</div>');
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
@@ -1887,7 +1908,8 @@ function renderShop() {
     body = `<div class="qbox"><b>EMBERS</b> Carried <b>${carry}</b> · Stored <b>${embers}</b><br><span>Monsters in the Wild Marches drop them: the wilder, the more.</span></div><button class="wide" data-reeve="in" ${on && carry ? '' : 'disabled'}>${carry ? `Hand in ${carry} ember${carry > 1 ? 's' : ''}` : 'Hand in'}</button>` +
       `<div class="sec">FOR STORED EMBERS</div>` + RU.EMBER_ITEMS.filter(E => !E.cls || E.cls === cls).map(E => { const it = RU.emberItem(E.k, lvl, 0), ok = embers >= E.cost;
         return `<div class="row" data-emb="${E.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[5].css}">${E.n}<small>${SLOTS[E.slot]} · ${Object.entries(it.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr" style="color:${ok ? '#6ad04a' : '#e8c060'}">${Math.min(embers, E.cost)} / ${E.cost}</b><button data-buyem="${E.k}" ${on && ok ? '' : 'disabled'}>Buy</button></div>`; }).join('') +
-      `<div class="dim2">Ember gear grows with your level: it is made for the level you buy it at.</div>`;
+      `<div class="dim2">Ember gear grows with your level: it is made for the level you buy it at.</div>` +
+      `<div class="sec">FOR THE FORGE</div><div class="row">${matIconHTML('ward')}<div class="nm" style="color:${RU.MATS.ward.css}">Wardstone<small>keeps an item whole when a Forge attempt from +${RU.FORGE_BREAK} fails · you have ${mats.ward || 0}</small></div><b class="pr" style="color:${embers >= RU.WARD_COST ? '#6ad04a' : '#e8c060'}">${Math.min(embers, RU.WARD_COST)} / ${RU.WARD_COST}</b><button data-buyward="1" ${on && embers >= RU.WARD_COST ? '' : 'disabled'}>Buy</button></div>`;
   } else if (n.tid !== undefined) {
     const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 3)].n.toLowerCase()} item · XP`;
     if (!Q) txt = 'Safe roads to you, traveller.';
@@ -1954,6 +1976,11 @@ function buyEmber(k) {
   const fi = bag.indexOf(null); if (fi < 0) return toast('Your bag is full');
   const it = RU.emberItem(k, lvl, itemId++); embers -= E.cost; bag[fi] = it; srvAct({ a: 'buyember', k }); SFX.coin(); log(`You buy ${it.name} for ${E.cost} embers.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
 }
+function buyWard() {
+  if (!heroMode()) return toast('The Reeve only deals with heroes the realm keeps');
+  if (embers < RU.WARD_COST) return toast(`You need ${RU.WARD_COST - embers} more stored embers`);
+  embers -= RU.WARD_COST; mats.ward = (mats.ward || 0) + 1; srvAct({ a: 'buyward' }); SFX.coin(); log(`You buy a Wardstone for ${RU.WARD_COST} embers.`, 'loot'); renderShop(); renderSkl(); save();
+}
 function questAct(a) {
   srvAct({ a: 'q', v: a });
   if (a === 'accept') { Object.assign(quest, quest.offer, { state: 'active', have: 0, offer: null }); log(`Bounty accepted: slay ${quest.need} ${KINDS[quest.kind].plural}.`, 'sys'); SFX.talk(); }
@@ -1986,7 +2013,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, forgev: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -2031,6 +2058,7 @@ function load() {
     lvl = d.lvl; xp = Math.max(0, Math.min(+d.xp || 0, RU.xpNeed(d.lvl) - 1)); gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
     if (d.dmgv !== 1) { const H = { bag, stash, gear }; RU.migrateHero(H); } // a save from before rules 18: damage stats drop to the new curve, once (the next save says dmgv: 1)
+    if (d.forgev !== 1) RU.forgeMigrate({ bag, stash, gear }); // a save from before the Forge: class-set +1/+2/+3 become +2/+3/+5, once (the next save says forgev: 1)
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
     return true;
@@ -2703,7 +2731,8 @@ function heroMsg(o) {
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
   else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
-  else if (o.t === 'herr') { DU.out = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
+  else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
+  else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
@@ -3639,7 +3668,7 @@ function frame() {
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.setPrice(it.t, it.cls, cls)); }
     const erow = ev.target.closest('[data-emb]'); if (erow && !b && ev.pointerType === 'touch') emberTip(erow.dataset.emb, ev);
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem);
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.ward) { useWard = !useWard; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem); else if (b.dataset.buyward) buyWard();
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
