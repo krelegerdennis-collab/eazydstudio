@@ -1634,7 +1634,7 @@ const TALENTS = [
   { id: 'wild', t: 1, n: 'Wildfire', d: r => `Blaze and Colourburst set monsters burning for ${r} extra second${r > 1 ? 's' : ''}` },
   { id: 'fleet', t: 2, n: 'Quickstep', d: r => `+${r * 4}% movement speed, dodge recovers ${r * 8}% faster` },
   { id: 'eye', t: 2, n: 'Marksman\'s Eye', d: r => `+${r * 2}% critical chance` },
-  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 15}% damage` },
+  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 10}% damage` },
   { id: 'pierce', t: 2, n: 'Piercing Shot', d: r => `Projectiles pass through ${r} more target${r > 1 ? 's' : ''}` },
 ];
 const tal = {};
