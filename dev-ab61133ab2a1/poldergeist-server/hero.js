@@ -255,6 +255,13 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         else if (ward && F.n >= RU.FORGE_BREAK) { if (--h.mats.ward <= 0) delete h.mats.ward; }
         send(id, { t: 'forged', n: F.n, ok: ok ? 1 : 0, broke: broke ? 1 : 0, ward: !ok && ward ? 1 : 0, name: it.name, xp: RU.skillGain('smith', h.cls, F.xp) }); break;
       }
+      case 'salvage': { // the smith takes an item from the bag apart into Forge ore (o.sure: the player said yes for rare and up)
+        const it = h.bag[i]; if (!inTown) return no('Stand by the blacksmith in Millbrook'); if (!it) return no();
+        if (RU.forgeRar(it) >= RU.SALVAGE_SURE && !o.sure) return no('Confirm first');
+        const got = RU.salvageGet(it); h.mats ||= {};
+        if (Object.entries(got).some(([m, n]) => (h.mats[m] || 0) + n > RU.MAT_MAX)) return no('Your pouch is full');
+        h.bag[i] = null; addMats(h, got); send(id, { t: 'salvaged', name: it.name, got }); break;
+      }
       case 'reeve': case 'buyember': case 'buyward': { // the Reeve (world.json: a person with shop 'embers'), never in the Wild Marches; you stand by him
         const a = (P && P.a) || '0_0';
         if (!P || RU.WILD.AREAS.includes(a) || !(people[a] || []).some(N => N.shop === 'embers' && hyp(P.x - N.x, P.z - N.z) <= RU.REEVE_R)) return no('Stand by the Reeve');

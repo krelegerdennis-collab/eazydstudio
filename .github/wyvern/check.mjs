@@ -218,5 +218,33 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   ok(h3 && h3.bag[0] && h3.bag[0].up === 5 && !(h3.mats && h3.mats.ward), `an old save loads: its class-set +3 is +${h3 && h3.bag[0] && h3.bag[0].up}, its Wardstones are not taken over`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
 
+// 13. Salvage and the Scroll of Return: what each rarity gives back (plus 25% of the core ore in a forged item), and the real hero.js
+// refuses salvage out of town, for an empty slot, for rare and up without a yes, and when the pouch is full; the scroll costs 10 + 3 x level
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const com = RU.makeItem(R, 0, 10, 1), mag = RU.makeItem(R, 1, 10, 2), rare = RU.makeItem(R, 2, 10, 3), leg = RU.makeItem(R, 3, 10, 4), cs = RU.classSetPiece(null, 'turf', 1, 'head', 5, 0), emb = RU.emberItem('ember-charm', 30, 6);
+  const J = it => JSON.stringify(RU.salvageGet(it));
+  const base = [J(com), J(mag), J(rare), J(leg), J(cs), J(emb)].join(' ');
+  ok(base === '{"peat":1} {"iron":1} {"blackiron":2} {"starmetal":1} {"starmetal":1} {"starmetal":1,"ember":5}', `salvage by rarity: ${base}`);
+  const c10 = J(RU.upgradeItem(com, 10)), c15 = J(RU.upgradeItem(com, 15)), e5 = J(RU.upgradeItem(emb, 5)), c1 = J(RU.upgradeItem(com, 1));
+  ok(c10 === '{"peat":22}' && c15 === '{"peat":47}' && e5 === '{"starmetal":7,"ember":5}' && c1 === '{"peat":1}', `forged items give the base plus 25% of the core ore put in, rounded down (+15 common: 1 + 46): common +1 ${c1}, +10 ${c10}, +15 ${c15}, ember +5 ${e5}`);
+  const ret = RU.POTS.find(p => p.id === 'ret');
+  ok(ret.price(1) === 13 && ret.price(20) === 70 && ret.price(50) === 160, `Scroll of Return: ${ret.price(1)} / ${ret.price(20)} / ${ret.price(50)} gold at level 1 / 20 / 50`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  HS.hello('s1', { tok: 'e'.repeat(24), fresh: { name: 'Salvor', cls: 'turf' } }, '127.0.0.1'); players.set('s1', { a: '0_0', x: 0, z: 5 }); const h = HS.heroOf('s1');
+  const act = (i, sure) => { out.length = 0; HS.act('s1', { a: 'salvage', i, ...(sure ? { sure: 1 } : {}) }); return out.find(m => m.t === 'salvaged'); };
+  const bad = [];
+  h.bag[0] = RU.upgradeItem(com, 10); h.mats = {}; let r = act(0); if (!r || h.bag[0] || h.mats.peat !== 22) bad.push('common +10');
+  if (act(0)) bad.push('empty slot');
+  h.bag[1] = rare; if (act(1) || !h.bag[1]) bad.push('rare without a yes'); r = act(1, true); if (!r || h.bag[1] || h.mats.blackiron !== 2) bad.push('rare with a yes');
+  h.bag[2] = com; players.set('s1', { a: '0_0', x: 60, z: 0 }); if (act(2) || !h.bag[2]) bad.push('out of town'); players.set('s1', { a: '1_0', x: 0, z: 5 }); if (act(2) || !h.bag[2]) bad.push('another area');
+  players.set('s1', { a: '0_0', x: 0, z: 5 }); h.mats.peat = RU.MAT_MAX; if (act(2) || !h.bag[2] || h.mats.peat !== RU.MAT_MAX) bad.push('full pouch');
+  h.mats.peat = 0; h.bag[3] = emb; r = act(3, true); if (!r || h.mats.starmetal !== 1 || h.mats.ember !== 5) bad.push('ember');
+  ok(!bad.length, `server salvage: gives the ore, refuses an empty slot, rare and up without a yes, out of town, another area and a full pouch${bad.length ? ': wrong for ' + bad.join(', ') : ''}`);
+  h.gold = 1000; h.lvl = 20; const g0 = h.gold, p0 = h.pots.ret; HS.act('s1', { a: 'buy', k: 'ret' });
+  ok(h.gold === g0 - 70 && h.pots.ret === p0 + 1, `the server sells a Scroll of Return for ${g0 - h.gold} gold at level 20`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

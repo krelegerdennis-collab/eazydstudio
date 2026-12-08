@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 25;
+export const RULES_V = 26;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // experience for the next level: from level 20 on each level costs 8% more per level above 19 (level 30 +88%, level 49 +240%)
 export const xpNeed = lvl => Math.round((100 * Math.pow(lvl, 1.5) + 60) * (lvl < 20 ? 1 : 1 + (lvl - 19) * .08));
@@ -208,7 +208,7 @@ export const POTS = [
   { id: 'hp1', n: 'Minor Healing Draught', g: '!', css: '#ff6a5a', d: 'Restores 35% of your life', price: lvl => 8 + lvl * 2 },
   { id: 'hp2', n: 'Healing Draught', g: '!', css: '#ff3a4a', d: 'Restores 75% of your life', price: lvl => 25 + lvl * 5 },
   { id: 'mp', n: 'Mana Draught', g: '!', css: '#5a8aff', d: 'Restores 60% of your mana', price: lvl => 10 + lvl * 2 },
-  { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Millbrook and back', price: () => 30 },
+  { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Millbrook and back', price: lvl => 10 + 3 * lvl }, // 13 gold at level 1, 70 at 20, 160 at 50
 ];
 export const CLASS_START = { turf: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } }, herb: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } }, poach: { name: 'Hunting Knives', g: '}', stats: { dmg: 2, crit: 2 } } };
 export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'well', 'wild', 'fleet', 'eye', 'gut', 'pierce'];
@@ -352,6 +352,16 @@ export function forgeNeed(it) {
   return { n, lv: F.lv[n >= 11 ? 2 : n >= 6 ? 1 : 0], need, gold: Math.round(n * .1 * itemValue(it)), xp: Math.round(20 * n * F.xp) };
 }
 // the item at +n (0-15): a class-set piece is rebuilt from the rules; any other item keeps its stats before the Forge in bs
+// Salvage at the smith: an item from the bag goes back into Forge ore, by forgeRar (0 common .. 3 legendary, 4 class set, 5 ember);
+// a forged item also gives back SALVAGE_BACK of the core ore put into it (rounded down). From SALVAGE_SURE up the game asks first.
+export const SALVAGE = [{ peat: 1 }, { iron: 1 }, { blackiron: 2 }, { starmetal: 1 }, { starmetal: 1 }, { starmetal: 1, ember: 5 }];
+export const SALVAGE_BACK = .25, SALVAGE_SURE = 2;
+export function salvageGet(it) {
+  const r = forgeRar(it), got = { ...SALVAGE[r] }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
+  let put = 0; for (let n = 1; n <= up; n++) put += Math.ceil(1.5 * n);
+  const back = Math.floor(put * SALVAGE_BACK); if (back) got[ore] = (got[ore] || 0) + back;
+  return got;
+}
 export function upgradeItem(it, n) {
   n = Math.max(0, Math.min(FORGE_MAX, n | 0));
   if (it.cs) return classSetPiece(null, it.cls, it.t, it.slot, it.id, n);
