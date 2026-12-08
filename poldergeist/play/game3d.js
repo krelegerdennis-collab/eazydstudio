@@ -1810,17 +1810,20 @@ function glowShell(o) {
   s.fgPush = push; s.userData.fg = 1; s.raycast = () => {}; s.frustumCulled = false; s.layers.mask = o.layers.mask; s.renderOrder = 2; o.add(s); FG_SHELL.set(o, s); return s;
 }
 const glowTier = it => { const u = (it && it.up) || 0; let t = 0; for (const a of GLOW_AT) if (u >= a) t++; return t; };
-const glowW = new THREE.Color(0xffffff), GLOW_SLOTS = ['weapon', 'offhand', 'head', 'chest', 'legs', 'hands', 'feet'], GLOW_N = 18, glowC = new THREE.Color(), glowV = new THREE.Vector3();
+const glowW = new THREE.Color(0xffffff), GLOW_SLOTS = ['weapon', 'offhand', 'head', 'chest', 'legs', 'hands', 'feet'], GLOW_N = 18, glowV = [new THREE.Vector3(), new THREE.Vector3()];
 // the mesh that shows this slot on a 3D hero (armour only shows for class-set pieces)
+// which item a slot's model shows: a Poacher holds two knives from the weapon slot, so the left one (the off-hand model) shows the weapon
+const glowKnife = R => { if (!R.offhand) return false; for (const k in R.pieces) if (R.pieces[k] === R.offhand) return k.startsWith('knife'); return false; };
+const glowItem = (G, R, s) => G[s === 'offhand' && glowKnife(R) ? 'weapon' : s];
 const glowMesh = (R, s) => { if (s === 'weapon') return R.weapon; if (s === 'offhand') return R.offhand; for (const k in R.pieces) if (R.pieces[k].visible && k.startsWith(s) && /^\D+\d$/.test(k)) return R.pieces[k]; return null; };
 // every frame for a hero (h) wearing gear G: the glowing materials breathe, the brightest item gives off its particles (none on the lowest quality)
 function forgeTick(h, G, dt) {
   const R = h && h.rig, F = h && (h.fg ||= { mats: new Map(), shells: new Map(), t: 0, em: {} });
   if (!F) return; F.t += dt; GLOW_T.value = F.t;
-  let any = 0; if (R) for (const s of GLOW_SLOTS) if (glowTier(G[s])) { any = 1; break; }
+  let any = 0; if (R) for (const s of GLOW_SLOTS) if (glowTier(glowItem(G, R, s))) { any = 1; break; }
   if (!any && !F.live) return; F.live = any;
   const want = new Map(), src = {}, shells = new Map();
-  if (R) GLOW_SLOTS.forEach((s, si) => { const t = glowTier(G[s]); if (!t) return; const m = glowMesh(R, s); if (!m || !m.visible) return;
+  if (R) GLOW_SLOTS.forEach((s, si) => { const t = glowTier(glowItem(G, R, s)); if (!t) return; const m = glowMesh(R, s); if (!m || !m.visible) return;
     let k = 0; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && o.material.userData.base) { if (!o.material.userData.glowU) glowShader(o.material, o, si * 1.9 + k++ * .7); want.set(o.material, t);
       if (GLOW[t].halo && qLevel < 3) shells.set(glowShell(o), t); } });
     src[s] = { m, t }; });
@@ -1833,48 +1836,54 @@ function forgeTick(h, G, dt) {
   for (const [s, t] of shells) { const L = GLOW[t]; s.visible = true; s.material.color.setHex(L.col); s.material.opacity = L.halo * (.7 + .3 * Math.sin(F.t * L.pulse * 3.2)); s.fgPush.value = t >= 5 ? .055 : .03; F.shells.set(s, t); }
   // particles: each item from +10 gives off its own (none on the lowest quality)
   for (const s of GLOW_SLOTS) { const S = src[s], fx = S && qLevel < 3 ? GLOW[S.t].fx : 0, E = F.em[s];
-    if (!fx) { if (E) { E.pts.visible = false; if (E.halo) E.halo.visible = false; } continue; }
+    if (!fx || !h.g.visible) { if (E) { E.pts.visible = false; for (const s of E.halos) s.visible = false; } continue; }
     glowEmit(h, F, s, S.m, fx, GLOW[S.t].col, dt); }
 }
-// where an item is now, in the world: a skinned armour piece is carried by its bones, so take the bone that holds most of it
-// and move the piece's middle the way the skinning does (bind matrix, that bone, back); a weapon is a plain mesh on a hand
+// where an item is now, in the world (up to two points): a skinned armour piece is carried by its bones, so take the bone (or two,
+// for gloves and boots: one per hand or foot) that mainly carries most of its vertices, and move the middle of just those vertices
+// the way the skinning does (bind matrix, that bone, back); a weapon is a plain mesh on a hand. Returns how many points it filled.
 const glowMx = new THREE.Matrix4(), FG_BONE = new WeakMap();
 function glowAt(m, out) {
   let o = null; m.traverse(x => { if (!o && x.isSkinnedMesh && x.geometry.attributes.skinIndex) o = x; });
-  if (!o) return m.getWorldPosition(out);
+  if (!o) { m.getWorldPosition(out[0]); return 1; }
   let B = FG_BONE.get(o);
-  if (!B) { const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, sum = new Float32Array(o.skeleton.bones.length);
-    for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) sum[si.getComponent(i, k)] += sw.getComponent(i, k);
-    let bi = 0; for (let i = 1; i < sum.length; i++) if (sum[i] > sum[bi]) bi = i;
-    if (!g.boundingBox) g.computeBoundingBox(); B = { bi, c: g.boundingBox.getCenter(new THREE.Vector3()) }; FG_BONE.set(o, B); }
-  glowMx.multiplyMatrices(o.skeleton.bones[B.bi].matrixWorld, o.skeleton.boneInverses[B.bi]);
-  return out.copy(B.c).applyMatrix4(o.bindMatrix).applyMatrix4(glowMx).applyMatrix4(o.bindMatrixInverse).applyMatrix4(o.matrixWorld);
+  if (!B) { const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ps = g.attributes.position, nb = o.skeleton.bones.length, cnt = new Uint32Array(nb), sum = new Float32Array(nb * 3);
+    for (let i = 0; i < si.count; i++) { let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
+      cnt[bi]++; sum[bi * 3] += ps.getX(i); sum[bi * 3 + 1] += ps.getY(i); sum[bi * 3 + 2] += ps.getZ(i); }
+    const order = [...cnt.keys()].sort((x, y) => cnt[y] - cnt[x]).filter((k, j) => cnt[k] && (j === 0 || (j === 1 && cnt[k] >= cnt[order0(cnt)] * .4)));
+    B = order.map(k => ({ bi: k, c: new THREE.Vector3(sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]).divideScalar(cnt[k]) })); FG_BONE.set(o, B); }
+  B.forEach((A, j) => { glowMx.multiplyMatrices(o.skeleton.bones[A.bi].matrixWorld, o.skeleton.boneInverses[A.bi]);
+    out[j].copy(A.c).applyMatrix4(o.bindMatrix).applyMatrix4(glowMx).applyMatrix4(o.bindMatrixInverse).applyMatrix4(o.matrixWorld); });
+  return B.length;
 }
-// the glow's own particles and light spots go when the hero's model goes (shells are meshes in the rig and go with it)
-function glowDispose(h) { const F = h && h.fg; if (!F) return; for (const k in F.em) { const E = F.em[k]; E.pts.geometry.dispose(); E.pts.material.dispose(); if (E.halo) E.halo.material.dispose(); } h.fg = null; }
+const order0 = cnt => { let t = 0; for (let k = 1; k < cnt.length; k++) if (cnt[k] > cnt[t]) t = k; return t; };
+// the glow's own particles and light spots (they live in the scene) go when the hero's model goes (shells are meshes in the rig and go with it)
+function glowDispose(h) { const F = h && h.fg; if (!F) return; for (const k in F.em) { const E = F.em[k]; scene.remove(E.pts); E.pts.geometry.dispose(); E.pts.material.dispose(); for (const s of E.halos) { scene.remove(s); s.material.dispose(); } } h.fg = null; }
 // a soft round spot of light (white in the middle, fading out), drawn once
 let glowDotT = null;
 function glowDot() { if (glowDotT) return glowDotT; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.55)'); g.addColorStop(.6, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64); return glowDotT = new THREE.CanvasTexture(c); }
-// one item's particles (fx 1 sparks, 2 rising cinders, 3 circling star points), around that item's middle in the hero's own space
+// one item's particles (fx 1 sparks, 2 rising cinders, 3 circling star points) around the item's point(s), in the world itself
+// (so cinders keep rising straight up while the hero rolls), and at +15 a soft spot of starlight on each point
 function glowEmit(h, F, s, mesh, fx, col, dt) {
   let E = F.em[s];
   if (!E) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GLOW_N * 3), 3));
-    E = F.em[s] = { pts: new THREE.Points(geo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })), life: new Float32Array(GLOW_N), vel: new Float32Array(GLOW_N * 3), fx: 0, ph: Object.keys(F.em).length * 1.3 };
-    E.pts.frustumCulled = false; E.pts.userData.fg = 1; E.pts.layers.mask = h.g.layers.mask; h.g.add(E.pts); }
+    E = F.em[s] = { pts: new THREE.Points(geo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })), life: new Float32Array(GLOW_N), vel: new Float32Array(GLOW_N * 3), fx: 0, halos: [], ph: Object.keys(F.em).length * 1.3 };
+    E.pts.frustumCulled = false; E.pts.layers.mask = h.g.layers.mask; scene.add(E.pts); }
   if (E.fx !== fx) { E.fx = fx; E.life.fill(0); E.pts.material.color.setHex(col); E.pts.material.size = fx === 3 ? .12 : .09; }
-  E.pts.visible = true; glowAt(mesh, glowV); h.g.worldToLocal(glowV);
-  if (fx === 3) { if (!E.halo) { E.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowDot(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); E.halo.userData.fg = 1; E.halo.layers.mask = h.g.layers.mask; h.g.add(E.halo); }
-    E.halo.visible = true; E.halo.position.copy(glowV); const hs = 1.5 + .2 * Math.sin(F.t * 2.2 + E.ph); E.halo.scale.set(hs, hs, 1); E.halo.material.opacity = .55 + .15 * Math.sin(F.t * 3.1 + E.ph); }
-  else if (E.halo) E.halo.visible = false;
+  E.pts.visible = true; const n = glowAt(mesh, glowV);
+  for (let j = 0; j < 2; j++) { let S = E.halos[j]; const on = fx === 3 && j < n;
+    if (on && !S) { S = E.halos[j] = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowDot(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); S.layers.mask = h.g.layers.mask; scene.add(S); }
+    if (!S) continue; S.visible = on; if (!on) continue;
+    S.position.copy(glowV[j]); const hs = (n > 1 ? 1.1 : 1.5) + .2 * Math.sin(F.t * 2.2 + E.ph + j); S.scale.set(hs, hs, 1); S.material.opacity = .55 + .15 * Math.sin(F.t * 3.1 + E.ph + j); }
   const P = E.pts.geometry.attributes.position, a = P.array, T = F.t + E.ph;
   for (let i = 0; i < GLOW_N; i++) {
-    const j = i * 3;
-    if (fx === 3) { const ang = T * 1.6 + i / GLOW_N * Math.PI * 2, r = .32 + .06 * Math.sin(T * 2 + i); a[j] = glowV.x + Math.cos(ang) * r; a[j + 1] = glowV.y + .15 * Math.sin(ang * 2 + i) + (i % 3 - 1) * .12; a[j + 2] = glowV.z + Math.sin(ang) * r; continue; }
+    const j = i * 3, V = glowV[i % n];
+    if (fx === 3) { const ang = T * 1.6 + i / GLOW_N * Math.PI * 2, r = .32 + .06 * Math.sin(T * 2 + i); a[j] = V.x + Math.cos(ang) * r; a[j + 1] = V.y + .15 * Math.sin(ang * 2 + i) + (i % 3 - 1) * .12; a[j + 2] = V.z + Math.sin(ang) * r; continue; }
     if ((E.life[i] -= dt) <= 0) { // a new spark or cinder at the item
       E.life[i] = fx === 1 ? .35 + Math.random() * .35 : .8 + Math.random() * .7;
-      a[j] = glowV.x + (Math.random() - .5) * .3; a[j + 1] = glowV.y + (Math.random() - .5) * .3; a[j + 2] = glowV.z + (Math.random() - .5) * .3;
+      a[j] = V.x + (Math.random() - .5) * .3; a[j + 1] = V.y + (Math.random() - .5) * .3; a[j + 2] = V.z + (Math.random() - .5) * .3;
       E.vel[j] = (Math.random() - .5) * (fx === 1 ? 1.6 : .25); E.vel[j + 1] = fx === 1 ? Math.random() * 1.2 : .5 + Math.random() * .5; E.vel[j + 2] = (Math.random() - .5) * (fx === 1 ? 1.6 : .25);
     }
     if (fx === 1) E.vel[j + 1] -= 4 * dt; // sparks fall back; cinders keep rising
@@ -1882,7 +1891,6 @@ function glowEmit(h, F, s, mesh, fx, col, dt) {
   }
   P.needsUpdate = true; E.pts.material.opacity = fx === 3 ? .8 + .2 * Math.sin(T * 5) : .9;
 }
-
 
 // ---------- potions & scrolls ----------
 const POTS = RU.POTS.map(p => ({ ...p, price: () => p.price(lvl) }));
