@@ -44,7 +44,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function cleanHero(d) {
     const lvl = int(d.lvl, 1, RU.MAXLV, 1), h = fresh(d.name, d.cls);
     Object.assign(h, { lvl, xp: int(d.xp, 0, RU.xpNeed(lvl) - 1), gold: int(d.gold, 0, 1e7), kills: int(d.kills, 0, 1e7), tut: int(d.tut, 0, 99, 9), bag: cleanList(d.bag, RU.BAG_N), stashN: RU.stashSize(d.stashN), gear: {} });
-    h.stash = cleanList(d.stash, h.stashN);
+    h.stash = Array.isArray(d.stash) ? d.stash.slice(0, RU.stashSize(1e9)).map(cleanItem) : []; fitStash(h); // every imported chest item stays (up to the biggest chest)
     for (const s of RU.SLOT_KEYS) { const it = cleanItem(d.gear && d.gear[s]); if (!it || it.slot !== s) continue; if (!RU.wearBlock(it, h.cls, lvl)) h.gear[s] = it; else { const f = h.bag.indexOf(null); if (f >= 0) h.bag[f] = it; } }
     for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = int(d.pots && d.pots[k], 0, 99);
     let spent = 0; for (const k of RU.TALENT_IDS) { const r = int(d.tal && d.tal[k], 0, 5); if (r) { h.tal[k] = r; spent += r; } } if (spent > lvl - 1) h.tal = {};

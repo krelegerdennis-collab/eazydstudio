@@ -2886,7 +2886,7 @@ async function heroHello() {
 function applyHero(h, st, srvNow) {
   lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX);
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
-  stashFit(h.stash.length); for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
+  stash.length = h.stash.length; for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null; // the server's chest, also when it is smaller than ours (a purchase it refused or never got)
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
   Object.assign(quest, h.quest); Object.assign(story, h.story); setTq(h.tq); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
@@ -3915,7 +3915,7 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
-  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); stashBuy(); } }); // Salvage and buying chest room on a full click only: a swipe never spends // Salvage on a full click only: a swipe to scroll the list never takes an item apart
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); stashBuy(); } }); // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }

@@ -367,7 +367,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const ids = h.stash.map(it => it && it.id); h.dirty = true; HS.flushAll(); HS.bye('D');
   const H2 = mk(); H2.hello('E', { tok }, '127.0.0.1'); const h2 = H2.heroOf('E');
   if (!h2 || h2.stashN !== 120 || h2.stash.map(it => it && it.id).join() !== ids.join()) bad.push('items in slot 25 and up are gone after the server loads the hero again');
-  // an old save (from before this rule): no stashN, 24 slots, an item in the last slot
+  // an old save (from before this rule): no stashN, 24 slots, its first item
   const old = JSON.parse(fs.readFileSync(join(tmp, 'saves', fs.readdirSync(join(tmp, 'saves'))[0]), 'utf8')); delete old.stashN; old.stash = old.stash.slice(0, 24);
   const tok2 = 'e'.repeat(24); H2.hello('F', { tok: tok2, fresh: { name: 'Fem', cls: 'turf' } }, '127.0.0.1'); H2.flushAll(); H2.bye('F');
   const f2 = fs.readdirSync(join(tmp, 'saves')).find(n => !fs.readFileSync(join(tmp, 'saves', n), 'utf8').includes('"Dirk"'));
@@ -382,8 +382,34 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem', stashN: 9999 }));
   const H5 = mk(); H5.hello('K', { tok: tok2 }, '127.0.0.1'); const h5 = H5.heroOf('K');
   if (!h5 || h5.stashN !== 120 || h5.stash.length !== 120) bad.push('a save with stashN 9999 is not capped at 120');
+  // the one-time import of a hero from a save in the browser: an item in chest slot 31 of a 48-slot chest stays; 30 items with stashN 24 all stay
+  { const HI = startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: Date.now() + 3600e3 });
+    const st = Array(48).fill(null); st[30] = { ...RU.makeItem(R, 2, 10, 1), id: 77 }; HI.hello('I1', { tok: 'f'.repeat(24), save: { name: 'Imp', cls: 'turf', lvl: 5, stashN: 48, stash: st } }, '127.0.0.1');
+    const hi = HI.heroOf('I1'); if (!hi || hi.stashN !== 48 || !hi.stash[30]) bad.push('an imported chest item in slot 31 was lost');
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...RU.makeItem(R, 1, 10, 1), id: 300 + i })); HI.hello('I2', { tok: 'g'.repeat(24), save: { name: 'Imp', cls: 'turf', lvl: 5, stashN: 24, stash: many } }, '127.0.0.1');
+    const hj = HI.heroOf('I2'); if (!hj || hj.stash.filter(Boolean).length !== 30) bad.push('an import with more chest items than slots lost items'); }
   if (RU.stashSize(undefined) !== 24 || RU.stashSize(48) !== 48 || RU.stashSize(50) !== 48 || RU.stashSize(-5) !== 24 || RU.stashSize('x') !== 24) bad.push('stashSize');
   ok(!bad.length, `a bigger chest: 4 steps of ${RU.STASH_ADD} slots for ${RU.STASH_BUY.join('/')} gold (24 -> 120), refused with too little gold, outside Millbrook or past 120; an old save keeps 24; items in slot 25+ survive a reload; a bad save loses no item${bad.length ? ': ' + bad.join('; ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+// 17. trading edge cases (the real hero.js): a player whose id is __proto__ never counts as locked without locking; a swap of
+// hero A unlocks a second trade A has open in another tab
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const bad = []; let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, act = (id, o) => HS.act(id, { a: 'tr', ...o });
+  for (const [id, k, nm] of [['__proto__', 'p', 'Pim'], ['B', 'b', 'Bas'], ['A', 'a', 'Ada'], ['C', 'c', 'Cas']]) { HS.hello(id, { tok: k.repeat(24), fresh: { name: nm, cls: 'turf' } }, '127.0.0.1'); const h = HS.heroOf(id); h.gold = 1000; h.bag[0] = RU.makeItem(R, 1, 10, h.itemId++); players.set(id, { a: '0_0', x: 0, z: 5 }); }
+  HS.hello('A2', { tok: 'a'.repeat(24) }, '127.0.0.1'); players.set('A2', { a: '0_0', x: 0, z: 5 });
+  const P = HS.heroOf('__proto__'), B = HS.heroOf('B'); act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('__proto__', { v: 'set', is: [0], g: 0 });
+  act('B', { v: 'lock' }); act('__proto__', { v: 'ok' }); act('B', { v: 'ok' });
+  if (!P.bag[0] || B.bag.filter(Boolean).length !== 1) bad.push('a player with id __proto__ traded without locking');
+  act('B', { v: 'x' }); out.length = 0; // the same without any offer change (a change makes new lock maps)
+  act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('B', { v: 'lock' }); act('__proto__', { v: 'ok' }); act('B', { v: 'ok' });
+  if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished while that side never locked'); act('B', { v: 'x' });
+  act('A2', { v: 'ask', to: 'C' }); act('C', { v: 'yes', to: 'A2' }); act('A2', { v: 'lock' }); act('C', { v: 'lock' });
+  act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [0], g: 10 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); out.length = 0; act('B', { v: 'ok' });
+  const done = out.some(([t, o]) => t === 't/u/B' && o.s === 'done'), v = out.filter(([t, o]) => t === 't/u/C' && o.t === 'tr' && o.s === 'open').pop();
+  if (!done) bad.push('the plain trade A-B did not go through'); if (!v || v[1].me.lock || v[1].them.lock) bad.push('a swap of A left the other trade of A (second tab) locked');
+  ok(!bad.length, `trading edge cases: an id __proto__ never counts as locked, a swap unlocks another trade of the same hero${bad.length ? ': ' + bad.join('; ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
