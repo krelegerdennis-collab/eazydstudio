@@ -84,5 +84,26 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   }
 }
 
+// 7. damage balance: the best rolled gear (Man-at-Arms, Might, Spade and Gut 5) kills a normal monster of its level in a Smash or two, never in one plain hit;
+// new items keep at most one damage affix, only on the damage slots; the item migration never raises a stat
+{ const RU = await import(new URL(`../../${DEV}/rules.js`, import.meta.url));
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (const L of [10, 30, 50]) { const best = {};
+    for (let i = 0; i < 3000; i++) for (const rar of [2, 3, 4]) { const it = RU.makeItem(R, rar, L, i), st = it.stats, w = (st.dmg || 0) * 3 + (st.dmgPct || 0) + (st.fire || 0) * .5; if (!best[it.slot] || w > best[it.slot].w) best[it.slot] = { w, it }; }
+    const h = { cls: 'turf', lvl: L, tal: { spade: 5, gut: 5 }, buffs: { might: Infinity }, gear: Object.fromEntries(Object.entries(best).map(([k, v]) => [k, v.it])) };
+    const hit = RU.dmgOf(RU.HIT.melee.hi, RU.hitStats(h, 1e12), L, false, 5) * RU.MELEE_MUL.turf, mon = 40 * (1 + (L - 1) * .32);
+    ok(hit < mon && hit * RU.FIN_MUL < 1.7 * mon, `balance L${L}: best-gear hit ${(hit / mon).toFixed(2)}x, Smash ${(hit * RU.FIN_MUL / mon).toFixed(2)}x a normal monster (under 1x and 1.7x)`); }
+  let bad = 0, rose = 0;
+  for (let i = 0; i < 5000; i++) { const it = RU.makeItem(R, i % 3, 1 + i % 50, i), dk = Object.keys(it.stats).filter(k => RU.DMG_KEYS.includes(k) && !RU.BASES.some(B => B.slot === it.slot && B.imp[k]));
+    if (dk.length > 1 || (dk.length && !RU.DMG_SLOTS.includes(it.slot))) bad++;
+    const old = { ...it, stats: { ...it.stats, dmgPct: 300, fire: 300, dmg: 300 } }, was = { ...old.stats }; RU.migrateItem(old); for (const k in old.stats) if (old.stats[k] > was[k]) rose++; }
+  ok(!bad, `new items: at most one damage affix, only on ${RU.DMG_SLOTS.join('/')}${bad ? ` (${bad} break it)` : ''}`);
+  ok(!rose, `item migration never raises a stat${rose ? ` (${rose} rose)` : ''}`);
+  // ember gear bought before the new curve (percent stats on ilvlScale) lands on what the Reeve sells now
+  let off = 0; for (const E of RU.EMBER_ITEMS) for (const L of [1, 10, 30, 50]) { const now = RU.emberItem(E.k, L, 1), old = { ...now, stats: { ...now.stats } };
+    for (const k of RU.PCT_KEYS) if (E.stats[k]) old.stats[k] = Math.max(1, Math.round(E.stats[k] * RU.ilvlScale(L)));
+    RU.migrateItem(old); for (const k in now.stats) if (old.stats[k] !== now.stats[k]) off++; }
+  ok(!off, `old ember gear migrates to the new ember gear${off ? ` (${off} stats differ)` : ''}`); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

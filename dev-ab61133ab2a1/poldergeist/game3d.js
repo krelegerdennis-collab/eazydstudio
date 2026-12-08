@@ -1634,7 +1634,7 @@ const TALENTS = [
   { id: 'wild', t: 1, n: 'Wildfire', d: r => `Blaze and Colourburst set monsters burning for ${r} extra second${r > 1 ? 's' : ''}` },
   { id: 'fleet', t: 2, n: 'Quickstep', d: r => `+${r * 4}% movement speed, dodge recovers ${r * 8}% faster` },
   { id: 'eye', t: 2, n: 'Marksman\'s Eye', d: r => `+${r * 2}% critical chance` },
-  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 15}% damage` },
+  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 10}% damage` },
   { id: 'pierce', t: 2, n: 'Piercing Shot', d: r => `Projectiles pass through ${r} more target${r > 1 ? 's' : ''}` },
 ];
 const tal = {};
@@ -1668,7 +1668,7 @@ function recalc() {
   player.maxHp = C.hp[0] + (lvl - 1) * C.hp[1] + stats.hp; player.maxMp = C.mp[0] + (lvl - 1) * C.mp[1] + stats.mp;
   player.hp = Math.max(1, Math.round(player.maxHp * hpFrac)); player.mp = player.maxMp * mpFrac;
 }
-const lvlMul = () => 1 + (lvl - 1) * .05;
+const lvlMul = () => RU.lvlMul(lvl);
 const dmgRoll = (lo, hi, fire) => RU.dmgOf(ri(lo, hi), stats, lvl, fire, rank('spade')); // the same sum the server checks hits with (rules.js)
 const hitRoll = k => { const H = RU.HIT[k]; return dmgRoll(H.lo, H.hi, H.fire); };
 const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
@@ -1971,7 +1971,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -2015,6 +2015,7 @@ function load() {
     if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
     lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
+    if (d.dmgv !== 1) { const H = { bag, stash, gear }; RU.migrateHero(H); } // a save from before rules 18: damage stats drop to the new curve, once (the next save says dmgv: 1)
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
     return true;
