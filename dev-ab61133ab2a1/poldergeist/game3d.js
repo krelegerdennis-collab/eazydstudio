@@ -1670,7 +1670,7 @@ function recalc() {
 }
 const lvlMul = () => RU.lvlMul(lvl);
 const dmgRoll = (lo, hi, fire) => RU.dmgOf(ri(lo, hi), stats, lvl, fire, rank('spade')); // the same sum the server checks hits with (rules.js)
-const hitRoll = k => { const H = RU.HIT[k]; return dmgRoll(H.lo, H.hi, H.fire); };
+const hitRoll = k => { const H = RU.HIT[k]; return Math.max(1, Math.round(dmgRoll(H.lo, H.hi, H.fire) * RU.hitCo(k))); }; // co: rules.js HIT
 const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
 const better = it => { if (!it || RU.wearBlock(it, cls, lvl)) return false; const cur = gear[it.slot]; return !cur || score(it) > score(cur); };
 const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3, pvpDef: .5, pvpDmg: .5 }[k] ?? 30), 0);
@@ -1698,7 +1698,7 @@ function renderInv() {
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
-    cls === 'poach' ? ['Throwing Knife', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
+    cls === 'poach' ? ['Throwing Knife', `${Math.round((14 + stats.dmg) * mm * RU.hitCo('arrow'))}–${Math.round((20 + stats.dmg) * mm * RU.hitCo('arrow'))}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100) * RU.hitCo('bolt'))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100) * RU.hitCo('bolt'))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
@@ -3459,7 +3459,7 @@ function update(dt) {
       if (b.m) { b.m.position.set(b.x, b.y, b.z); b.m.rotation.x = b.t * 28; } // end over end
       emit(b.x, b.y, b.z, { n: 1, color: [.9, .88, .75], size: 7, life: .1, speed: .1 });
       let hit = b.t > .85 || wall;
-      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Throwing Knife'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
+      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? Math.max(1, Math.round(dmgRoll(10, 14) * RU.hitCo('arrow'))) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Throwing Knife'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
       if (hit) { emit(b.x, b.y, b.z, { n: 14, color: [.9, .85, .7], size: 10, life: .3, speed: 2.5 }); if (b.m) scene.remove(b.m); bolts.splice(i, 1); }
       continue;
     }
@@ -3657,4 +3657,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
