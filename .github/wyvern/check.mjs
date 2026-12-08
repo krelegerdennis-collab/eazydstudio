@@ -171,7 +171,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   fs.rmSync(tmp, { recursive: true, force: true }); }
 
 // 12. the Forge: every item +1 to +15 (7% a step), ore per rarity, the chance table, destroyed from +10 unless a Wardstone guards it.
-// The real hero.js rolls: 10,000 attempts per step from +6 land within 1.5% of the table; old class-set +1/+2/+3 become +2/+3/+5 once
+// The real hero.js rolls: 10,000 attempts per step from +6 land within 2.5% of the table (5 standard deviations: no chance failures); old class-set +1/+2/+3 become +2/+3/+5 once
 { const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
   let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   let ore = 0; for (let n = 1; n <= 15; n++) ore += Math.ceil(1.5 * n);
@@ -197,8 +197,8 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const tryAt = (n, ward) => { h.bag[0] = RU.upgradeItem(base, n - 1); h.mats.peat = 999; h.gold = 1e6; if (ward) h.mats.ward = 5; out.length = 0; HS.act('f1', { a: 'upgrade', i: 0, ...(ward ? { ward: 1 } : {}) }); return out.find(m => m.t === 'forged'); };
   const off = [], brokeEarly = [];
   for (let n = 6; n <= 15; n++) { let k = 0, br = 0; for (let j = 0; j < 10000; j++) { const r = tryAt(n); if (r.ok) k++; if (r.broke) br++; if (r.broke && (h.bag[0] || r.ok)) brokeEarly.push(n); }
-    if (Math.abs(k / 10000 - RU.forgeChance(n)) > .015) off.push(`+${n} ${(k / 100).toFixed(1)}%`); if (n < 10 && br) brokeEarly.push(n); if (n >= 10 && br !== 10000 - k) brokeEarly.push(n); }
-  ok(!off.length && !brokeEarly.length, `server Forge: 10,000 attempts per step +6 to +15 within 1.5% of the table, destroyed only from +10${off.length ? ': ' + off.join(', ') : ''}${brokeEarly.length ? ' broke at ' + brokeEarly.slice(0, 3).join(',') : ''}`);
+    if (Math.abs(k / 10000 - RU.forgeChance(n)) > .025) off.push(`+${n} ${(k / 100).toFixed(1)}%`); if (n < 10 && br) brokeEarly.push(n); if (n >= 10 && br !== 10000 - k) brokeEarly.push(n); }
+  ok(!off.length && !brokeEarly.length, `server Forge: 10,000 attempts per step +6 to +15 within 2.5% of the table, destroyed only from +10${off.length ? ': ' + off.join(', ') : ''}${brokeEarly.length ? ' broke at ' + brokeEarly.slice(0, 3).join(',') : ''}`);
   let wb = 0, wu = 0; for (let j = 0; j < 2000; j++) { const r = tryAt(15, true); if (r.broke || !h.bag[0]) wb++; if (!r.ok) { if (h.mats.ward !== 4 || !r.ward) wu++; } else if (h.mats.ward !== 5) wu++; }
   ok(!wb && !wu, `with a Wardstone nothing breaks at +15 (${wb}), and the stone is used only when the attempt fails (${wu} wrong)`);
   const refuse = [], tryNo = (why, prep) => { h.bag[0] = RU.upgradeItem(base, 2); h.mats.peat = 999; h.gold = 1e6; h.sk.smith = RU.SKILL_XP_MAX; players.set('f1', { a: '0_0', x: 0, z: 5 }); prep(); out.length = 0; HS.act('f1', { a: 'upgrade', i: 0 }); if (out.some(m => m.t === 'forged') || h.bag[0].up !== 2) refuse.push(why); };
