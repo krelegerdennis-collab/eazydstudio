@@ -405,7 +405,7 @@ view.loop((now) => {
       const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
       if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
       if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
-      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist, assist: settings.aimAssist !== false && input.mode === 'pad' });   // I (8 Dec): aim assist only on gamepad (touch later); mouse = straight shots
+      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });   // 8 Dec: back on for mouse too (Dennis 7 Dec: 'mikhulp ook op pc standaard aan'; reconfirmed 8 Dec)
       // same trigger / spread rules as the sim, on the predicted local player: flash, kick and crosshair react at once
       const me = net.local;
       const shots = weapon.tick(cmd, me, phase);
