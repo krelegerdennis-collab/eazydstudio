@@ -27,7 +27,7 @@
 //   check (~12 cell lookups) and one steering pass (2 cell lookups).
 import { CONFIG } from './config.js';
 import { dot, tangent, anyTangent, moveAlongTo } from './sphere.js';
-import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround } from './sim.js';
+import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround, swarmTeam } from './sim.js';
 import { SURF } from './terrain.js';
 
 /** 6 Dec terrain: what firstBlock returns when a hill (or the water surface) is in the line of fire. */
@@ -267,6 +267,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
     let best = null, bestScore = Infinity, goal = null, goalScore = Infinity;
     const crowdCos = Math.cos(20 / R);
     const claims = claimsFor(state), cap = cfg.bots.maxPerHuman || 0;
+    const swarm = swarmTeam(state.teamCounts, cfg), swW = (cfg.swarm && cfg.swarm.botWeight) || 0;   // A2: hunt the swarm
     for (let i = 0; i < players.length; i++) {
       const q = players[i];
       if (q === me || q.team === me.team || q.state !== 'alive') continue;
@@ -281,6 +282,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
       if (q.invulnT > 0.3) score += 14;
       if (q.noInfectT > 0.5) score += 5;
       if (q.id === m.targetId) score -= 2.5;
+      if (q.team === swarm) score -= swW;
       if (!q.bot && cap > 0 && q.id !== m.targetId) {   // B: max N bots on one human (soft: big penalty, not a ban)
         let n = 0;
         for (const [bid, c] of claims) if (bid !== id && c.id === q.id && c.until >= t) n++;

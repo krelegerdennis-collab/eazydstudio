@@ -166,6 +166,21 @@ export function padUnder(state, p) {
 /** v7: true when object i of this state/view has no collision (pads, pickups). */
 export function objFlat(state, i) { return getIndex(state).flat[i] === 1; }
 
+/**
+ * A2 (8 Dec): the 'swarm' team: the single largest team when it has at least cfg.swarm.lead players more than the
+ * second largest, else -1. Pure function of teamCounts (client and bots use it too). Off when cfg.swarm is off.
+ */
+export function swarmTeam(teamCounts, cfg = CONFIG) {
+  const S = cfg.swarm;
+  if (!S || !S.enabled || !teamCounts) return -1;
+  let a = -1, b = -1, t1 = -1;
+  for (let t = 0; t < teamCounts.length; t++) {
+    const n = teamCounts[t];
+    if (n > a) { b = a; a = n; t1 = t; } else if (n > b) b = n;
+  }
+  return a > 0 && a - Math.max(0, b) >= (S.lead || 0) ? t1 : -1;
+}
+
 /** Max HP for a player standing up in a team of n players. */
 export function maxHpFor(n, cfg = CONFIG, base = cfg.player.hp) {
   return base + (n <= 2 ? cfg.balance.lastTeamBonusHp : 0);
@@ -825,6 +840,7 @@ export function createMatch({ seed = 1, players = [], config } = {}) {
     // v7: capturable beacon (object id, owner team, team capturing, progress s) and the pickup object ids
     beacon: { o: obstacles.findIndex((o) => objSpec(o, cfg).beacon), owner: -1, cap: -1, prog: 0 },
     pickupIds: obstacles.filter((o) => objSpec(o, cfg).pickup).map((o) => o.id),
+    ufo: { phase: 0, team: -1, ids: [] },   // A1 (8 Dec): UFO abduction (0 wait, 1 warned, 2 hovering, 3 done)
   };
   // Config is attached non-enumerable: not part of the hash, JSON or snapshot.
   Object.defineProperty(state, 'config', { value: cfg, enumerable: false, writable: true });
@@ -1000,6 +1016,35 @@ function rescue(state, q, byId, auto = false) {
   const by = findPlayer(state, byId);
   if (by) by.rescues++;
   emit(state, auto ? { type: 'rescued', target: q.id, by: null, auto: true } : { type: 'rescued', target: q.id, by: byId });
+  if (!auto) savedBlast(state, q, byId);
+}
+
+/**
+ * B1 (8 Dec): a rescued cocoon bursts open. Alive enemies of q within savedBlast.radius take savedBlast.damage
+ * (normal hit rules: invulnerability, shield, can KO) and are shoved away from q with the dash physics
+ * (dashDir away, dashT = push / dash.speed) plus a normal jump hop. Event {type:'savedBlast', id, by, n}.
+ */
+const _sb = [0, 0, 0];
+function savedBlast(state, q, byId) {
+  const cfg = cfgOf(state), SB = cfg.savedBlast;
+  if (!SB || !SB.enabled || !(SB.radius > 0)) return;
+  const R = cfg.planet.radius, cosR = Math.cos(SB.radius / R);
+  const hits = [];
+  for (const pl of state.players) {
+    if (pl === q || pl.state !== 'alive' || pl.team === q.team || dot(pl.p, q.p) <= cosR) continue;
+    hits.push(pl);
+  }
+  emit(state, { type: 'savedBlast', id: q.id, by: byId, n: hits.length });
+  const src = { owner: byId, team: q.team, id: 0 };
+  for (const pl of hits) {
+    if (pl.invulnT <= 0 && SB.push > 0 && cfg.dash && cfg.dash.speed > 0) {
+      if (!tangent(pl.p, q.p, _sb)) anyTangent(pl.p, _sb);
+      pl.dashDir[0] = -_sb[0]; pl.dashDir[1] = -_sb[1]; pl.dashDir[2] = -_sb[2];
+      pl.dashT = SB.push / cfg.dash.speed;
+      if (SB.hop && cfg.jump && pl.jumpT <= 0) { pl.jumpT = 1 / cfg.tickRate; pl.jumpK = 0; }
+    }
+    if (SB.damage > 0) applyHit(state, pl, src, SB.damage);
+  }
 }
 
 /**
@@ -1035,6 +1080,14 @@ function knockOut(state, target, byId) {
   const killer = findPlayer(state, byId);
   if (killer) killer.kills++;
   emit(state, { type: 'ko', target: target.id, by: byId });
+  // A2 (8 Dec): bounty for knocking out a member of the swarm (largest team, far ahead)
+  const SW = cfg.swarm;
+  if (SW && SW.enabled && SW.bountyHp > 0 && killer && killer.state === 'alive' && killer.team !== target.team &&
+      target.team === swarmTeam(state.teamCounts, cfg)) {
+    const mx = maxHpFor(state.teamCounts[killer.team] || 0, cfg);
+    if (killer.hp < mx) killer.hp = Math.min(mx, killer.hp + SW.bountyHp);
+    emit(state, { type: 'bounty', id: killer.id, target: target.id, hp: killer.hp });
+  }
   if (cfg.infection.killerKillRescues) {
     for (const q of state.players) {
       if (q !== target && q.state === 'infected' && q.killerId === target.id) rescue(state, q, byId);
@@ -1291,7 +1344,8 @@ function magnetize(state, pr, wp, dt, cfg) {
   }
   if (!best) return;
   tangent(pr.p, best.p, _gt);
-  const turn = M.turn * (wp.magnetScale != null ? wp.magnetScale : 1);
+  // C1 (8 Dec): per-weapon aim-assist strength (wp.assistScale, default 1), switch: weapon.magnet.perWeapon
+  const turn = M.turn * (wp.magnetScale != null ? wp.magnetScale : 1) * (M.perWeapon && wp.assistScale != null ? wp.assistScale : 1);
   if (turn <= 0) return;
   const step = Math.min(bestA, turn * dt);
   if (bestA > 1e-6) {
@@ -1400,6 +1454,85 @@ function fireShot(state, pl, wp, k, lag = 0, noMag = false) {
     if (speed > 0 && advanceProjectile(state, pr, 0, k)) projs.push(pr);
   }
   if (wp.spreadPerShot > 0) pl.spread = Math.min(wp.spreadMax > 0 ? wp.spreadMax : Infinity, pl.spread + wp.spreadPerShot);
+}
+
+// ---------------------------------------------------------------- A1 UFO abduction (8 Dec)
+function seedHash(seed, salt) {
+  let h = (Math.imul((seed >>> 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(salt, 0xc2b2ae35)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+/**
+ * A1: the UFO plan of a match (pure, from the seed; the client uses it for the HUD countdown):
+ * {warnAt, at, beamAt, count} in play seconds, or null when off. warnAt = at - warn, beamAt = at + hover.
+ */
+export function ufoPlan(seed, cfg = CONFIG) {
+  const U = cfg.ufo;
+  if (!U || !U.enabled || !(cfg.match && cfg.match.length > 0)) return null;
+  const at = Math.round(cfg.match.length * (U.at + (U.jitter || 0) * (2 * seedHash(seed, 1) - 1)) * cfg.tickRate) / cfg.tickRate;
+  const c = U.count || [2, 3];
+  const count = c[0] + Math.floor(seedHash(seed, 2) * (c[1] - c[0] + 1));
+  return { warnAt: at - (U.warn || 0), at, beamAt: at + (U.hover || 0), count };
+}
+function ufoOf(state) {
+  if (state.ufo === undefined) state.ufo = { phase: 0, team: -1, ids: [] };   // phase 0 wait, 1 warned, 2 hovering, 3 done
+  return state.ufo;
+}
+/** Once per play tick (after movement, before firing). Deterministic: no RNG. */
+function updateUfo(state, cfg) {
+  const plan = ufoPlan(state.seed, cfg);
+  if (!plan) return;
+  const u = ufoOf(state), t = state.time + 1e-9;
+  if (u.phase === 0 && t >= plan.warnAt) {
+    u.phase = 1;
+    emit(state, { type: 'ufoWarn', at: plan.at });
+  }
+  if (u.phase === 1 && t >= plan.at) {
+    u.phase = 2;
+    // the largest race (tie: lowest index) and up to `count` of its alive clones, in a seeded order
+    const tc = state.teamCounts;
+    let team = 0;
+    for (let i = 1; i < tc.length; i++) if (tc[i] > tc[team]) team = i;
+    const clones = state.players.filter((pl) => pl.team === team && pl.origTeam !== team && pl.state === 'alive');
+    clones.sort((a, b) => (seedHash(state.seed, 100 + (Number(a.id) | 0)) - seedHash(state.seed, 100 + (Number(b.id) | 0))) || cmpId(a, b));
+    u.team = team;
+    u.ids = clones.slice(0, plan.count).map((pl) => pl.id);
+    // hover point: the centre of the race's alive members
+    const c = [0, 0, 0];
+    for (const pl of state.players) if (pl.team === team && pl.state === 'alive') { c[0] += pl.p[0]; c[1] += pl.p[1]; c[2] += pl.p[2]; }
+    const l = Math.hypot(c[0], c[1], c[2]);
+    const at = l > 1e-9 ? [c[0] / l, c[1] / l, c[2] / l] : state.spawns[team].slice();
+    emit(state, { type: 'ufoArrive', team, ids: u.ids.slice(), p: at.map((x) => Math.round(x * 1e4) / 1e4), t: plan.beamAt - plan.at });
+  }
+  if (u.phase === 2 && t >= plan.beamAt) {
+    u.phase = 3;
+    const U = cfg.ufo, R = cfg.planet.radius, out = outTimes(state);
+    const home = new Map();   // origTeam -> how many landed there (spread them on the spawn ring)
+    for (const id of u.ids) {
+      const pl = findPlayer(state, id);
+      // still a clone of that race? (it may be a cocoon now, or converted again)
+      if (!pl || pl.state !== 'alive' || pl.team !== u.team || pl.origTeam === pl.team) continue;
+      const from = pl.team, to = pl.origTeam, s = state.spawns[to];
+      const k = home.get(to) || 0; home.set(to, k + 1);
+      const e1 = anyTangent(s), e2 = cross(s, e1), a = 2.4 + k * 2.1;
+      const d = [Math.cos(a) * e1[0] + Math.sin(a) * e2[0], Math.cos(a) * e1[1] + Math.sin(a) * e2[1], Math.cos(a) * e1[2] + Math.sin(a) * e2[2]];
+      const ring = (cfg.base && cfg.base.spawnRing) || cfg.player.spawnSpread || 2;
+      const p = [0, 0, 0], f = [0, 0, 0];
+      moveAlongTo(s, d, ring, R, p, f);
+      pushOut(state, p);
+      pl.p = p; pl.face = f[0] || f[1] || f[2] ? f : pl.face;
+      if (!tangent(pl.p, pl.face, pl.face)) anyTangent(pl.p, pl.face);
+      pl.team = to;
+      pl.hp = maxHpFor((state.teamCounts[to] || 0) + 1, cfg);
+      pl.invulnT = Math.max(pl.invulnT, U.invuln || 0);
+      pl.noInfectT = Math.max(pl.noInfectT, cfg.infection.minInfectionGap || 0);
+      pl.dashT = 0; pl.jumpT = 0; pl.jumpK = 0; pl.burstLeft = 0; pl.burstT = 0; pl.spread = 0;
+      countTeams(state);
+      if (state.teamCounts[to] > 0) out[to] = null;   // a wiped-out race is back in the game
+      emit(state, { type: 'abduct', id: pl.id, from, to });
+      if (from !== to) lastStand(state, from);
+    }
+  }
 }
 
 /** 7 Dec ranks ("plek van je startras"): time each race first dropped to 0 players (non-enumerable: not hashed). */
@@ -1563,6 +1696,7 @@ export function step(state, cmds) {
   }
 
   updatePickupsAndBeacon(state, dt);
+  updateUfo(state, cfg);   // A1 (8 Dec)
   recordHistory(state, cfg);
 
   // 2) existing projectiles fly
@@ -1682,6 +1816,7 @@ export function hashState(state) {
   u(state.obstacles.length);
   for (const o of state.obstacles) { s(o.kind); v(o.p); f(o.r); f(o.h); f(o.hp); f(o.maxHp); f(o.respawnT || 0); }
   if (state.beacon) { u(state.beacon.o); u(state.beacon.owner + 1); u(state.beacon.cap + 1); f(state.beacon.prog); }
+  if (state.ufo) { u(state.ufo.phase); u(state.ufo.team + 1); u(state.ufo.ids.length); for (const id of state.ufo.ids) s(id); }   // A1
   for (const c of state.teamCounts) u(c);
   u(state.players.length);
   for (const pl of state.players) {
@@ -1745,5 +1880,6 @@ export function snapshot(state) {
     ]),
     obj: takeObjChanges(state),
     events: state.events.map((e) => ({ ...e })),
+    ufo: state.ufo ? { phase: state.ufo.phase, team: state.ufo.team, ids: state.ufo.ids.slice() } : null,   // A1 (plain snapshot only)
   };
 }

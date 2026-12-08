@@ -18,6 +18,7 @@ export const ACTOR = {
   splitTime: 0.22,      // s the cocoon splits before the clone pops out
   standTime: 0.5,       // s squash-and-stretch of the new clone
   glowTime: 0.7,        // s team-colour glow on the new clone
+  swarmGlow: [0.4, 0.2, 5], // A2 swarm glow: base + amplitude * sin(t * speed) of the race colour (emissive)
   rescueGlow: 0.6,      // s soft green glow after a rescue
   recoil: 0.12,         // s model kick when shooting (levendiger: was 0.09)
   recoilSquash: 0.12,   // body squash at the shot (was 0.06)
@@ -711,15 +712,18 @@ export class PlayerVis {
     if (this.glowT > 0 && !splitting) this.glowT = Math.max(0, this.glowT - dt);
     if (this.healT > 0) this.healT = Math.max(0, this.healT - dt);
     const fw = this.flashT / ACTOR.hitFlash, gw = this.glowT / this.glowDur, hw = this.healT / ACTOR.rescueGlow;
-    if (fw > 0 || gw > 0 || hw > 0 || this._emissiveOn) {
+    // A2 (8 Dec): swarm members pulse in their own race colour (view sets this.swarm)
+    const sw = this.swarm && !infected ? ACTOR.swarmGlow[0] + ACTOR.swarmGlow[1] * Math.sin(nowS * ACTOR.swarmGlow[2]) : 0;
+    if (fw > 0 || gw > 0 || hw > 0 || sw > 0 || this._emissiveOn) {
       const tc = this.kit.teamColors[this.glowTeam] || this.kit.teamColors[0];
+      const ts = this.kit.teamColors[this.team] || this.kit.teamColors[0];
       _glow.setRGB(
-        Math.min(1, fw * 0.9 + tc.r * gw * 0.8 + 0.35 * hw),
-        Math.min(1, fw * 0.9 + tc.g * gw * 0.8 + 0.6 * hw),
-        Math.min(1, fw * 0.9 + tc.b * gw * 0.8 + 0.45 * hw));
+        Math.min(1, fw * 0.9 + tc.r * gw * 0.8 + 0.35 * hw + ts.r * sw),
+        Math.min(1, fw * 0.9 + tc.g * gw * 0.8 + 0.6 * hw + ts.g * sw),
+        Math.min(1, fw * 0.9 + tc.b * gw * 0.8 + 0.45 * hw + ts.b * sw));
       const mats = this.mats[this.team] || [];
       for (let i = 0; i < mats.length; i++) mats[i].emissive.copy(_glow);
-      this._emissiveOn = fw > 0 || gw > 0 || hw > 0;
+      this._emissiveOn = fw > 0 || gw > 0 || hw > 0 || sw > 0;
     }
     return popped;
   }

@@ -246,6 +246,24 @@ function addSway(mat, amount, h) {
   };
   mat.customProgramCacheKey = () => 'twbo-sway-' + amount + '-' + h.toFixed(3);
 }
+/** 8 Dec (Dennis: "duidelijk alien"): hue turn (rad) + saturation per nature kind, in the fragment shader (no new art).
+ *  Chains onto an existing onBeforeCompile (wind sway). Huts / bases keep their race colours. */
+export const ALIEN_TINT = { tree: [-1.3, 1.15], mushroom: [-0.6, 1.1], desert_plant: [2.6, 1.1], rock: [0.9, 1.25], lava_rock: [0.4, 1.0], ice_crystal: [0.6, 1.1] };
+function addAlienTint(mat, kind) {
+  const t = ALIEN_TINT[kind]; if (!t) return;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uHueT = { value: t[0] }; sh.uniforms.uSatT = { value: t[1] };
+    sh.fragmentShader = 'uniform float uHueT; uniform float uSatT;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec3 cc = diffuseColor.rgb; const mat3 toY = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
+    const mat3 toR = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
+    vec3 yiq = toY * cc; float hs = cos(uHueT), hn = sin(uHueT);
+    yiq.yz = vec2(yiq.y * hs - yiq.z * hn, yiq.y * hn + yiq.z * hs) * uSatT;
+    diffuseColor.rgb = max(toR * yiq, 0.0); }`);
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '-alien-' + kind;
+}
 /** 6 Dec (Dennis: "de andere modellen ook de cartoony omlijning"): inverted-hull outline for an instanced kind.
  * Same look as the actors (js/render/actors.js OUTLINE): dark back faces pushed out along the normal; sways with the model. */
 export const WORLD_OUTLINE = { on: true, width: 0.022, color: 0x1a0f2e };
@@ -796,6 +814,7 @@ export function createWorld(scene, config) {
       const kind = KINDS[k];
       loaded[k] = res; got++;
       if (WORLD.sway[kind]) addSway(res.mat, WORLD.sway[kind], res.aspect);
+      addAlienTint(res.mat, kind);   // 8 Dec alien
       if (meshes[k]) { meshes[k].geometry = res.geo; meshes[k].material = res.mat; attachOutline(meshes[k], k); }
       for (const i of kindLists[k]) baseMatrix(i);       // switch from stretched placeholder to uniform model scale
       dirty = true;

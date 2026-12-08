@@ -2,7 +2,7 @@
 // input (js/input.js) and HUD (js/hud.js). Written by Claude (AI), lead director, 5 Dec 2026.
 // No game rules here: the server is the authority, the client predicts only its own movement.
 import { CONFIG } from './config.js';
-import { beaconInfo, createMatch, objectsForWelcome, kindIndex } from './sim.js';
+import { beaconInfo, createMatch, objectsForWelcome, kindIndex, swarmTeam, ufoPlan } from './sim.js';
 import { createClient } from './net/client.js';
 import { createWebSocketTransport } from './net/transport.js';
 import { serverUrl } from './net/endpoint.js';
@@ -249,6 +249,9 @@ function join(name, roomCode) {
       setRoster(w.ro);
       // blok C: match length from the server (welcome.cfg.matchLength), not the local CONFIG
       hud.showGame({ myId, roster: [...roster.values()], matchLength: w.cfg && w.cfg.matchLength, practice: !!w.pr });
+      // A1: the UFO time follows from the seed + match length (same rule as the server sim)
+      const ml = (w.cfg && w.cfg.matchLength) || CONFIG.match.length;
+      hud.setUfo(ufoPlan(w.seed, { ...CONFIG, match: { ...CONFIG.match, length: ml }, tickRate: (w.cfg && w.cfg.tickRate) || CONFIG.tickRate }));
       if (!getSetting('tutorialDone', false)) hud.armTutorial();
       inGame = true;
     },
@@ -355,6 +358,10 @@ function sounds(ev, snap) {
     case 'jump': if (ev.id === myId) audio.play(ev.pad ? 'go' : 'jump'); break;
     case 'pickup': if (ev.id === myId) { audio.play('rescued'); if (ev.what === 'ufo') hud.hint('UFO crate!', 'Full health, shield and rapid fire for 12 seconds.'); } break;   // v7: reuse a bright sound until we have our own
     case 'beacon': audio.play('lastStand'); break;
+    case 'bounty': if (ev.id === myId) audio.play('rescued'); break;   // A2: swarm bounty (+HP)
+    case 'ufoArrive': audio.play('lastStand'); break;                                 // A1
+    case 'savedBlast': audio.play('savedBlast', spatial(posOf(snap, ev.id))); break;  // B1
+    case 'abduct': audio.play(ev.id === myId ? 'converted' : 'rescued', ev.id === myId ? undefined : spatial(posOf(snap, ev.id))); break;
     default: break;
   }
 }
@@ -378,6 +385,14 @@ function juice(ev, snap) {
   if (ev.type === 'ko' && ev.target === myId) buzz([60, 40, 120]);
   if (ev.type === 'ko' && ev.target === myId && ev.by != null && ev.by !== myId) view.focusOn(ev.by, 3);   // c3 killcam
   if (ev.type === 'jump' && ev.id === myId && ev.pad) { view.fovKick(14, -1); buzz(35); }
+  if (ev.type === 'savedBlast') { const r = rowOf(snap, ev.id); if (r) { view.savedBlast([r[3], r[4], r[5]], r[1], CONFIG.savedBlast.radius); view.popup('SAVED!', [r[3], r[4], r[5]], '#b6ff7a', 1.0); } }   // B1
+  if (ev.type === 'ufoArrive') { view.ufoArrive(ev.p, ev.t || 3); hud.setUfoTeam(ev.team); if (ev.ids && ev.ids.includes(myId)) hud.moment('THE UFO PICKS YOU!', '#b68cff'); }   // A1
+  if (ev.type === 'abduct') {
+    const r = rowOf(snap, ev.id);
+    if (r) { view.beamHome([r[3], r[4], r[5]], ev.to); view.popup('HOME!', [r[3], r[4], r[5]], CONFIG.teamColors[ev.to], 1.2); }
+    if (ev.id === myId) hud.moment('BEAMED HOME: you are ' + CONFIG.teamNames[ev.to] + ' again!', CONFIG.teamColors[ev.to]);
+  }
+  if (ev.type === 'bounty' && ev.id === myId) { const r = rowOf(snap, myId); if (r) view.popup('+' + CONFIG.swarm.bountyHp + ' HP', [r[3], r[4], r[5]], '#7dff9a', 0.9); }   // A2
   if (ev.type === 'converted') {
     const r = rowOf(snap, ev.target);
     if (r) view.popup('SPLIT!', [r[3], r[4], r[5]], CONFIG.teamColors[ev.to]);
@@ -473,6 +488,7 @@ function radarList(f) {
   const me = net.local, snap = net.latest;
   if (!me || !me.p || !snap) return radarOut;
   const R = CONFIG.planet.radius, p = me.p, fw = f.forward, rt = f.right;
+  const swarm = swarmTeam(snap.teamCounts, CONFIG);   // A2: swarm members always on the radar (any distance)
   for (const r of snap.players) {
     if (r[0] === myId) continue;
     const qx = r[3], qy = r[4], qz = r[5];
@@ -481,8 +497,9 @@ function radarList(f) {
     // direction toward q in my tangent plane
     const tx = qx - p[0] * d, ty = qy - p[1] * d, tz = qz - p[2] * d;
     const bearing = Math.atan2(tx * rt[0] + ty * rt[1] + tz * rt[2], tx * fw[0] + ty * fw[1] + tz * fw[2]);
-    const m = radarPool[radarOut.length] || (radarPool[radarOut.length] = { id: 0, team: 0, bearing: 0, dist: 0, ally: false, infected: false });
+    const m = radarPool[radarOut.length] || (radarPool[radarOut.length] = { id: 0, team: 0, bearing: 0, dist: 0, ally: false, infected: false, swarm: false });
     m.id = r[0]; m.team = r[1]; m.bearing = bearing; m.dist = dist; m.ally = r[1] === me.team; m.infected = (r[9] & 1) !== 0;
+    m.swarm = r[1] === swarm && r[1] !== me.team && !m.infected;
     radarOut.push(m);
   }
   return radarOut;
@@ -549,6 +566,7 @@ function showHint(key) {
   lastHintAt = performance.now();
   return true;
 }
+let lastSwarm = -1;   // A2
 /** Every 100 ms while playing: one-time hints, cocoon help, team goal line. */
 function uxTick(f, bh, now) {
   const me = net && net.local, snap = net && net.latest, objs = net && net.objects;
@@ -578,10 +596,18 @@ function uxTick(f, bh, now) {
   // team goal (one line, most urgent first)
   const tc = snap.teamCounts || [], mine = tc[myTeam] | 0, most = Math.max(...tc.map((x) => x | 0));
   const col = CONFIG.teamColors, nm = CONFIG.teamNames;
+  // A2 (8 Dec): announce a new swarm once
+  const swarmNow = swarmTeam(tc, CONFIG);
+  if (swarmNow !== lastSwarm) {
+    if (swarmNow >= 0 && phase === 'play') hud.moment(swarmNow === myTeam ? 'YOU ARE THE SWARM!' : nm[swarmNow].toUpperCase() + ' SWARM!', col[swarmNow]);
+    lastSwarm = swarmNow;
+  }
   let g = null, gc = '#fff';
   if (meInf) g = null;
   else if (nearCocoon && nearCocoon.dist < 25) { g = 'Rescue your teammate: shoot the cocoon ' + arrowOf(cocoonBearing) + ' ' + Math.round(nearCocoon.dist) + ' m'; gc = '#b6ff7a'; if (!hintsSeen.rescue && now - lastHintAt > 8000) showHint('rescue'); }
   else if (mine > 0 && mine <= 2 && most > mine) { g = 'Only ' + mine + ' of you left: stick together and rescue each other'; gc = '#ffb43a'; }
+  else if (swarmNow >= 0 && swarmNow !== myTeam) { g = 'The ' + nm[swarmNow] + ' swarm is too big: KO one for +' + CONFIG.swarm.bountyHp + ' HP'; gc = col[swarmNow]; }   // A2
+  else if (swarmNow >= 0 && swarmNow === myTeam) { g = 'You are the swarm: everyone hunts you. Stay together!'; gc = col[myTeam]; }
   else if (bh && bh.owner !== myTeam) { g = bh.owner >= 0 ? 'Take the tower back from the ' + nm[bh.owner] + ' ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m' : 'The tower is free: take it for +10% damage ' + arrowOf(bh.bearing) + ' ' + Math.round(bh.dist) + ' m'; gc = bh.owner >= 0 ? col[bh.owner] : '#ffffff'; }
   else if (bh && bh.owner === myTeam) { g = 'You hold the tower: take enemies down, they become ' + nm[myTeam]; gc = col[myTeam]; }
   hud.goal(g, gc);

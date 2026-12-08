@@ -24,7 +24,7 @@ import { createPost } from './post.js';
 import { createWorld, rayCylinder } from './world.js';
 import { regionCenters, regionOf, regionWeights, REGION_BLEND } from '../regions.js';
 import { terrainFor, ACTIVE, groundAt, SURF } from '../terrain.js';
-import { muzzleAim, weaponFor } from '../sim.js';
+import { muzzleAim, weaponFor, swarmTeam } from '../sim.js';
 import { createActorKit, PlayerVis, createProjectiles, PLAYER_HEIGHT, ACTOR, TRACER, projStyle, ENEMY_OUTLINE, RIM, setRim } from './actors.js';
 import { createFx } from './fx.js';
 import { createViewModel } from './viewmodel.js';
@@ -45,11 +45,11 @@ export const FLAGS = { INFECTED: 1, INVULN: 2 };
 export const AMBIENCE = {
   on: true, speed: 1.5, shadow: 0.7,       // speed: 1/s blend when you walk into another region; shadow: 1 = fully dark
   biomes: {
-    moss:   { fog: '#3a6a6e', glow: '#8affc4', near: 11, far: 54, sky: '#c4ecd8', ground: '#24402a', sun: '#f4ffe0', sunI: 2.1, rim: '#7dffb0', rimK: 0.45 },
-    ice:    { fog: '#aebfe8', glow: '#d4ecff', near: 5,  far: 40, sky: '#dcebff', ground: '#56689a', sun: '#eef6ff', sunI: 2.0, rim: '#bfe6ff', rimK: 0.6 },
-    lava:   { fog: '#7e2e2e', glow: '#ff5a2a', near: 9,  far: 50, sky: '#ffb890', ground: '#8a3010', sun: '#ffcf9e', sunI: 2.2, rim: '#ff9a5a', rimK: 0.55, heat: 1 },
-    desert: { fog: '#b08670', glow: '#ffb070', near: 10, far: 56, sky: '#ffe6c4', ground: '#5a4030', sun: '#ffe6b8', sunI: 2.3, rim: '#ffd08a', rimK: 0.45, heat: 0.25 },
-    meadow: { fog: '#5a5aa2', glow: '#ff9bd0', near: 14, far: 62, sky: '#d4ccff', ground: '#3a2a50', sun: '#fff0e8', sunI: 2.1, rim: '#c4a8ff', rimK: 0.5 },
+    moss:   { fog: '#2e5a72', glow: '#7affe0', near: 11, far: 54, sky: '#b8f0ff', ground: '#203a48', sun: '#e8fff8', sunI: 2.1, rim: '#7dfff0', rimK: 0.45 },   // 8 Dec alien
+    ice:    { fog: '#9fa4e6', glow: '#c8b8ff', near: 5,  far: 40, sky: '#e0e2ff', ground: '#5a5aa0', sun: '#f0f0ff', sunI: 2.0, rim: '#c8c0ff', rimK: 0.6 },
+    lava:   { fog: '#6e2a48', glow: '#ff5a3a', near: 9,  far: 50, sky: '#ffb0a0', ground: '#7a2030', sun: '#ffcf9e', sunI: 2.2, rim: '#ff9a5a', rimK: 0.55, heat: 1 },
+    desert: { fog: '#a0607a', glow: '#ff8ab0', near: 10, far: 56, sky: '#ffd8e8', ground: '#5a3048', sun: '#ffe8f0', sunI: 2.3, rim: '#ffb0d0', rimK: 0.45, heat: 0.25 },
+    meadow: { fog: '#6a4aa8', glow: '#ff9bd8', near: 14, far: 62, sky: '#e4d0ff', ground: '#3a2a50', sun: '#fff0f8', sunI: 2.1, rim: '#d0a8ff', rimK: 0.5 },
   },
 };
 
@@ -121,7 +121,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   scene.add(buildStars(7));
   const atmos = createAtmos(scene, { R, config });
   const post = createPost(renderer);
-  const GRADE = { moss: [1.0, 1.04, 0.95], ice: [0.93, 1.0, 1.1], lava: [1.12, 0.96, 0.88], desert: [1.08, 1.02, 0.9], meadow: [1.04, 0.99, 1.04] };
+  const GRADE = { moss: [0.95, 1.03, 1.06], ice: [0.97, 0.97, 1.1], lava: [1.12, 0.94, 0.92], desert: [1.08, 0.96, 1.0], meadow: [1.04, 0.97, 1.07] };   // 8 Dec alien
   // 8 Dec (Dennis: "3" = licht en sfeer per gebied): fog, sky/ground light, sun, rim light and heat follow the region
   const hemi = scene.children.find((o) => o.isHemisphereLight);
   const skyU = atmos.sky && atmos.sky.userData.U;
@@ -292,6 +292,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     const t = snap.time * 1000;
     const o = receivedAtMs - t;
     if (clockOffset === null || o < clockOffset) clockOffset = o;      // faster packet: jump down
+    if (atmos.space) atmos.space.setMatchTime(snap.time, (config.match && config.match.length) || 300);   // 8 Dec: finale meteor shower (visual only)
     else clockOffset += (o - clockOffset) * 0.02;                       // slow drift up (lag spike tolerance)
     // object damage is applied on arrival (no interpolation needed); both paths are idempotent
     if (snap.obj) for (let i = 0; i < snap.obj.length; i++) world.hit(snap.obj[i][0], snap.obj[i][1]);
@@ -1007,6 +1008,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
 
     // players
     localVis = null;
+    const swarm = newest ? swarmTeam(newest.snap.teamCounts, config) : -1;   // A2 (8 Dec): the swarm glows
     if (s0) {
       const rows = s0.snap.players;
       for (let i = 0; i < rows.length; i++) {
@@ -1018,6 +1020,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         const appeared = v.seen !== frameNo - 1;                 // not drawn last frame: joined / match start / respawn
         v.seen = frameNo;
         v.setTeam(d[P_TEAM]);
+        v.swarm = d[P_TEAM] === swarm;
         if (isLocal && predicted && predicted.p) {
           v.p[0] = predicted.p[0]; v.p[1] = predicted.p[1]; v.p[2] = predicted.p[2];
           const f = predicted.face;                               // face optional
@@ -1371,6 +1374,16 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     projInfo() { return { drawn: proj.count, pending: pending.length, own: ownIds.size, seen: firstSeen.size, impacts, lastImpact: lastImpact.slice() }; },
     /** popup(text, p, color?, dur?) — p: unit vector (sim position) or world point. */
     popup(text, p, color, dur, kind) { overlay.popup(text, p, color, dur, kind); },
+    /** A1 (8 Dec): the abduction UFO over unit point p for dur s; beamHome(p, team): a small UFO beams a clone down at home. */
+    ufoArrive(p, dur) { atmos.abduct(p, dur); },
+    beamHome(p, team) { atmos.beam(p, config.teamColors[team] || '#ffffff'); },
+    /** B1 (8 Dec): SAVED blast at unit point p in the team colour, radius u; small camera shake when close. */
+    savedBlast(p, team, radius) {
+      const l = Math.hypot(p[0], p[1], p[2]) || 1, ux = p[0] / l, uy = p[1] / l, uz = p[2] / l;
+      const h = R + groundAt(ux, uy, uz) + 0.6;
+      fx.blast(ux * h, uy * h, uz * h, ux, uy, uz, fxCol[team] || fxCol[0], radius);
+      if (haveLocal && Math.acos(Math.max(-1, Math.min(1, localP.x * ux + localP.y * uy + localP.z * uz))) * R < radius * 2.5) shake(0.25, 0.2);
+    },
     /** stats() -> { fps, low1, frameMs, samples } over the last 5 s (recomputed at most 4x per second). */
     stats(now = performance.now()) {
       if (now - statsCalcAt > 250) { statsCalcAt = now; computeStats(now); }

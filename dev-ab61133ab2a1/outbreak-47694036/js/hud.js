@@ -375,6 +375,8 @@ export function createHud(container, opts = {}) {
   const bar = el('div', 'hud-teambar', null, top);
   const segs = [], legs = [];
   const legend = el('div', 'hud-legend', null, top);
+  const ufoEl = el('div', 'hud-grace hud-ufo hidden', '', top);   // A1 (8 Dec): UFO INCOMING countdown
+  let ufoPlanNow = null, ufoTeamNow = -1;
   const graceEl = el('div', 'hud-grace hidden', '', top);   // 8 Dec (Dennis: grace 30 s akkoord): safe-start strip
   for (let t = 0; t < nTeams; t++) {
     const s = el('div', 'hud-seg', null, bar); s.style.background = colors[t]; segs.push(s);
@@ -744,6 +746,7 @@ export function createHud(container, opts = {}) {
       teamOf.clear(); feed.textContent = ''; feedLines = []; banners.textContent = '';
       for (const k of ['colors', 'timer', 'count', 'inf', 'net', 'grace']) cache[k] = '';
       cache.graceOn = false; graceEl.classList.add('hidden');
+      cache.ufo = ''; ufoEl.classList.add('hidden'); ufoTeamNow = -1;
       cache.lastMin = false; cache.lowHp = false; cache.goal = null; lowEl.classList.remove('on'); game.classList.remove('lastmin');
       card.classList.add('hidden'); hintEl.classList.add('hidden'); goalEl.classList.add('hidden'); infHelp.textContent = '';
       cache.phase = ''; cache.seg.fill(-1); cache.myTeam = -1; cache.hp = -1; cache.mine = -2; cache.out.fill(null);
@@ -780,6 +783,15 @@ export function createHud(container, opts = {}) {
         cache.graceOn = graceOn; graceEl.classList.toggle('hidden', !graceOn);
       }
       if (graceOn) setText(graceEl, 'grace', 'SAFE START ' + Math.ceil(graceT - (snap.time || 0)) + ' s · KOs get back up in their own race');
+      // A1 (8 Dec): UFO INCOMING (warn s ahead), then 'UFO over the X' while it beams clones home
+      const up = ufoPlanNow, ut = snap.time || 0;
+      const uMode = !practice && up && snap.phase === 'play' ? (ut >= up.warnAt && ut < up.at ? 'warn' : ut >= up.at && ut < up.beamAt ? 'hover' : '') : '';
+      if (uMode !== cache.ufo) {
+        if (uMode === 'warn') { banner('UFO INCOMING!', '#b68cff'); cb('onUiSound', 'lastStand'); }
+        cache.ufo = uMode; ufoEl.classList.toggle('hidden', !uMode);
+      }
+      if (uMode === 'warn') setText(ufoEl, 'ufoT', 'UFO INCOMING ' + Math.ceil(up.at - ut) + ' s · it takes clones of the biggest race home');
+      else if (uMode === 'hover') setText(ufoEl, 'ufoT', ufoTeamNow >= 0 ? 'UFO over the ' + config.teamNames[ufoTeamNow] + ': clones are beamed home!' : 'UFO is scanning...');
       if (fin) { const sec = Math.ceil(rem); if (sec !== cache.tickS) { cache.tickS = sec; cb('onUiSound', sec <= 10 ? 'tickHi' : 'tick'); } }
       if (mine) myTeam = mine[1];
       const myT = mine ? mine[1] : -1;
@@ -998,6 +1010,7 @@ export function createHud(container, opts = {}) {
       let enemies = [];
       for (const m of list) if (!m.ally) enemies.push(m);
       if (enemies.length > RADAR_ENEMIES) { enemies.sort((a, b) => a.dist - b.dist); enemies.length = RADAR_ENEMIES; }
+      for (const m of list) if (m.swarm && !enemies.includes(m)) enemies.push(m);   // A2: the swarm shows at any distance
       for (const m of enemies) if (!nearest || m.dist < nearest.dist) nearest = m;
       const show = [];
       for (const m of list) if (m.ally) show.push(m);
@@ -1005,7 +1018,7 @@ export function createHud(container, opts = {}) {
       for (const m of show) {
         if (n >= RADAR_MAX) break;
         let b = m.bearing; b = Math.atan2(Math.sin(b), Math.cos(b));
-        if (Math.abs(b) > RADAR_HALF) { if (b > 0) eR = true; else eL = true; if (!(m.infected && m.ally)) continue; }
+        if (Math.abs(b) > RADAR_HALF) { if (b > 0) eR = true; else eL = true; if (!(m.infected && m.ally) && !m.swarm) continue; }
         let nd = rNodes[n];
         if (!nd) { nd = rNodes[n] = el('div', 'hud-rm', null, radarEl); }
         const side = Math.abs(b) > RADAR_HALF;
@@ -1013,7 +1026,7 @@ export function createHud(container, opts = {}) {
         nd.style.left = x.toFixed(1) + '%';
         const c = colors[m.team] || '#fff';
         if (nd._c !== c) { nd._c = c; nd.style.background = c; }
-        const cls = 'hud-rm' + (m.ally ? ' ally' : ' enemy') + (m.infected ? ' inf' : '') + (m === nearest ? ' near' : '') + (side ? ' edge' : '');
+        const cls = 'hud-rm' + (m.ally ? ' ally' : ' enemy') + (m.infected ? ' inf' : '') + (m === nearest ? ' near' : '') + (side ? ' edge' : '') + (m.swarm ? ' swarm' : '');
         if (nd._k !== cls) { nd._k = cls; nd.className = cls; }
         if (nd._t !== (m.infected && m.ally ? '!' : '')) { nd._t = m.infected && m.ally ? '!' : ''; nd.textContent = nd._t; }
         nd.style.display = '';
@@ -1114,6 +1127,9 @@ export function createHud(container, opts = {}) {
       if (pracB.textContent !== t) pracB.textContent = t;
     },
     /** UX fase 3: a big moment banner (streaks). */
+    /** A1: the match's UFO plan (sim ufoPlan) and, once it arrives, the race it hovers over. */
+    setUfo(plan) { ufoPlanNow = plan || null; },
+    setUfoTeam(t) { ufoTeamNow = t; },
     moment(text, color) { if (!gameOn) return; for (const b of [...banners.querySelectorAll('.hud-banner.small')]) b.remove(); banner(text, color); },   // the streak replaces the KO line
     /** blok C: arm the first-match tutorial; it starts when the match goes to 'play'. */
     armTutorial() { if (tutI < 0) tutArmed = true; },

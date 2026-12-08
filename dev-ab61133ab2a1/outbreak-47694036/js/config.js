@@ -204,7 +204,10 @@ export const CONFIG = deepFreeze({
     // (extra radius + extra height), and curve gently toward an enemy that is already almost on the line.
     // 6 Dec (bot balance, 1000 matches): single-shot weapons get a bigger bonus (wp.hitBonus), spray weapons none
     playerHitBonus: 0.25,  // u extra on the player hit radius (and above/below the body) for projectiles only
-    magnet: { cone: 0.12, range: 32, turn: 0.9, maxGravity: 2 }, // rad half-angle, u, rad/s; vertical only if gravity <= maxGravity
+    magnet: { cone: 0.12, range: 32, turn: 0.9, maxGravity: 2, // rad half-angle, u, rad/s; vertical only if gravity <= maxGravity
+      // C1 (8 Dec, Dennis go): per-weapon aim-assist strength (weapons[t].assistScale, default 1) on top of magnetScale.
+      // false = old behaviour (every weapon full magnet). Frost Rifle 0.5: precise rifle + full magnet killed ~50% faster.
+      perWeapon: true },
     muzzleOffset: 0.7,     // v2 only (unused since v4: projectiles start at the muzzle, see player.muzzle*)
     defaultAimDist: 30,    // v4: convergence distance (u) when a cmd has no aimDist
     // c1 (7 Dec, "raak op je scherm = raak op de server"): a human's shot is hit-tested against where the other
@@ -229,19 +232,35 @@ export const CONFIG = deepFreeze({
     { ...BLASTER, name: 'Spore Lobber', damage: 20.5, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
       spreadBase: 0.01, spreadMove: 0.015, spreadPerShot: 0.004, spreadMax: 0.04, splashRadius: 2.5, splashDamage: 11, recoilPitch: 0.03 },
     // Glacians: frost rifle. Precise (no base spread), slow fire, 3 hits KO, fast bolt. Range ~31.5 u.
-    { ...BLASTER, name: 'Frost Rifle', damage: 46, hitBonus: 0.4, fireCooldown: 1.0, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
+    // C1 (8 Dec): assistScale 0.5 = half the aim-assist magnet (weapon.magnet.perWeapon); mikhulp stays on by default.
+    { ...BLASTER, name: 'Frost Rifle', damage: 46, hitBonus: 0.4, assistScale: 0.5, fireCooldown: 1.0, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
       spreadBase: 0, spreadMove: 0.02, spreadAir: 0.03, spreadPerShot: 0.02, spreadMax: 0.05, spreadRecover: 0.12, recoilPitch: 0.06 },
     // Pyrrhi: ember burst. 3 shots per trigger (0.07 s apart), short life. Range ~16.5 u.
     { ...BLASTER, name: 'Ember Burst', damage: 11.3, fireCooldown: 0.9, hitBonus: 0, magnetScale: 0.3, burst: 3, burstGap: 0.07, projectileSpeed: 50, lifetime: 0.4,
       spreadBase: 0.01, spreadPerShot: 0.008, recoilPitch: 0.025 },
     // Driftani: dune scatter. 6 pellets with spread, short range (~17 u), strong up close (5 volleys KO since 8 Dec: 4.1 x 6 x 4 = 98.4;
     // at 4.17+ (4 volleys KO) bots gave Driftani 26-27% wins).
-    { ...BLASTER, name: 'Dune Scatter', damage: 3.7, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
+    // 8 Dec (A1/A2/C1/B1): 3.7 -> 3.8; with the four mechanics Driftani fell to 15.7% (mixed), 3.8 gives 17.1%.
+    { ...BLASTER, name: 'Dune Scatter', damage: 3.8, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
       spreadBase: 0.065, spreadMove: 0.02, spreadPerShot: 0, spreadMax: 0.12, recoilPitch: 0.07 },
     // Tinies: petal buzzer. Very fast fire (every 4 ticks), low damage (21 hits), light spread. Range 24 u.
     { ...BLASTER, name: 'Petal Buzzer', damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
       spreadBase: 0.012, spreadMove: 0.015, spreadPerShot: 0.003, spreadMax: 0.04, spreadRecover: 0.1, recoilPitch: 0.01 },
   ],
+
+  // ---- 8 Dec mechanics (Dennis go: A1/A2/C1/B1). Each block has its own switch. ----
+  // A2 'swarm in sight + bounty': the largest race is the swarm when it has at least `lead` players more than the
+  // second largest. Swarm members glow and always show on the HUD radar; KO a swarm member = +bountyHp (max full hp);
+  // bots prefer swarm targets (botWeight = u of distance a swarm target is 'closer' in their target score).
+  swarm: { enabled: true, lead: 2, bountyHp: 30, botWeight: 6 },
+  // A1 'UFO abduction': once per match at about `at` x match length (+-jitter, from the seed) the HUD warns `warn` s
+  // ahead ("UFO INCOMING"), then a UFO hovers `hover` s over the largest race and beams `count` (2..3 from the seed)
+  // of its clones (team != origTeam) home: they rejoin their start race on its plaza, invulnerable for `invuln` s.
+  // No clones in the largest race = the UFO leaves empty. A wiped-out race comes back this way.
+  ufo: { enabled: true, at: 0.65, jitter: 0.03, warn: 10, hover: 3, count: [2, 3], invuln: 3 },
+  // B1 'SAVED blast': a cocoon rescued by teammates (or by downing its killer) bursts open: alive enemies within
+  // `radius` u take `damage` and are shoved away `push` u (dash physics: dashDir/dashT at dash.speed) with a small hop.
+  savedBlast: { enabled: true, radius: 3, damage: 10, push: 3.5, hop: true },
 
   // ---- Infection ----
   infection: {

@@ -144,6 +144,8 @@
 .hud-rm.enemy { border-radius: 2px; transform: rotate(45deg); }
 .hud-rm.near { width: calc(var(--u) * 1.9); height: calc(var(--u) * 1.9); margin: calc(var(--u) * -.95) 0 0 calc(var(--u) * -.95); }
 .hud-rm.edge { opacity: .6; }
+.hud-rm.swarm { opacity: 1; animation: hud-rmswarm .8s ease-in-out infinite alternate; }   /* A2: swarm members glow on the radar */
+@keyframes hud-rmswarm { from { box-shadow: 0 0 0 1px #fffa, 0 0 calc(var(--u) * .4) currentColor; } to { box-shadow: 0 0 0 1px #fff, 0 0 calc(var(--u) * 1.2) #fff8; } }
 .hud-rm.inf { animation: hud-rminf .5s ease-in-out infinite alternate; border-color: #f22; }
 @keyframes hud-rminf { from { transform: scale(1); box-shadow: 0 0 0 1px #fffa; } to { transform: scale(1.7); box-shadow: 0 0 calc(var(--u) * 1.4) #ff2a2a; } }
 .hud-radar-edge { position: absolute; top: 50%; transform: translateY(-50%); font-size: calc(var(--u) * 1.6); color: #fff; opacity: .85; }
@@ -495,6 +497,7 @@
 @media (prefers-reduced-motion: reduce) { .hud-badge, .hud-rankbox .upi, .hud-toast, .hud-prof { animation: none; } }
 
 /* 8 Dec safe start (graceTime) */
+.hud-ufo { background: #2a1145cc; color: #d8c2ff; border-color: #b68cff88; }   /* A1 UFO countdown */
 .hud-grace { margin: 4px auto 0; width: max-content; max-width: 92vw; padding: 3px 12px; border-radius: 99px; background: #0b2a3acc;
   color: #7df9ff; border: 1px solid #7df9ff66; font-size: 12px; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 

@@ -208,6 +208,18 @@ export function createFx(config) {
     emit(glow, x, y, z, 0, 0, 0, nx, ny, nz, 0.14, radius * 0.45, cA, 0, 0, 1);
   }
 
+  /** B1 (8 Dec) SAVED blast: a cocoon bursts open, two fast shock rings out to `radius` + a spray of shards and glow. */
+  function blast(x, y, z, nx, ny, nz, color, radius = 3) {
+    const l = Math.hypot(x, y, z), g = Math.max(R + groundAt(x, y, z) + 0.08, l);
+    const gx = x / l * g, gy = y / l * g, gz = z / l * g;
+    cA.copy(color).lerp(WHITE, 0.5);
+    ring(gx, gy, gz, nx, ny, nz, cA, radius, 0.45);
+    ring(gx, gy, gz, nx, ny, nz, color, radius * 0.6, 0.3);
+    burst(solid, 24, x, y, z, nx, ny, nz, color, 9, 3, 0.55, 0.12, FX.gravity, 1.2, 0.9);
+    burst(glow, 20, x, y, z, nx, ny, nz, cA, 7, 2, 0.35, 0.16, 2, 3, 0.9);
+    emit(glow, x, y, z, 0, 0, 0, nx, ny, nz, 0.2, radius * 0.5, cA, 0, 0, 1);
+  }
+
   const SPORE = new THREE.Color('#b8ff6a');
   /** v5 Spore Lobber splash: a soft green cloud of slowly rising, twinkling spores filling ~radius, plus a ring. */
   function spores(x, y, z, nx, ny, nz, color, radius = 2.5) {
@@ -425,7 +437,7 @@ export function createFx(config) {
   }
 
   return {
-    group, split, rescue, muzzle, impact, shock, spores, dust, down, water, ripple, glint, embers, surfaceHit,
+    group, split, rescue, blast, muzzle, impact, shock, spores, dust, down, water, ripple, glint, embers, surfaceHit,
     trail, elementMuzzle, elementHit, mark,
     update(dt) { for (let i = 0; i < all.length; i++) step(all[i], dt); stepMarks(dt); },
     clear() {

@@ -4,6 +4,8 @@
 // v3 (5 dec): procedural region ground shader (5 biomes, plazas, team tint), tufts per region.
 import * as THREE from 'three';
 import { SURF } from '../terrain.js';
+import { LAVA_LIQUID, LAVA_BANK, LAVA_U } from './lava.js';   // 8 Dec: flowing lava + glowing banks
+import { SURF_GLSL, SURF_U } from './surfaces.js';            // 8 Dec: alien water + deep crystal ice
 
 /** 3-step toon ramp shared by all toon materials. */
 let ramp = null;
@@ -44,20 +46,21 @@ export const BIOMES = ['moss', 'ice', 'lava', 'desert', 'meadow'];
 
 /** Ground palette per biome (sRGB): base, dark, light, accent. Pastels = meadow flowers. */
 export const GROUND = {
-  moss: ['#4c9440', '#2e6a36', '#7fc35c', '#c3dd6a'],
-  ice: ['#cfe6f5', '#8db6de', '#f3fbff', '#5f8fc8'],
-  lava: ['#433540', '#241c26', '#62505a', '#ff6a1a'],
-  desert: ['#e2bf7c', '#c4955a', '#f4dca2', '#a87444'],
-  meadow: ['#94d46c', '#68b552', '#bfe88a', '#ffffff'],
-  pastels: ['#ffb0d0', '#c8b4ff', '#fff09a', '#ffffff'],
-  stone: ['#c2b6a6', '#8c8178'],
+  // 8 Dec (Dennis: "duidelijk alien"): teal/violet moss, mint/violet crystal ice, purple basalt, magenta-rust dunes, pink-lilac meadow
+  moss: ['#2f9c8c', '#1d4f63', '#5fd6b8', '#b06cff'],
+  ice: ['#c4f0e6', '#8f9ce0', '#f0fffb', '#7a5cd0'],
+  lava: ['#3a2a44', '#1e1628', '#5a4466', '#ff6a1a'],
+  desert: ['#c8705a', '#8e3f52', '#eaa07c', '#5e2a4e'],
+  meadow: ['#d68ac4', '#9a62b8', '#f4b8dc', '#ffffff'],
+  pastels: ['#7ff0ff', '#d8ff7a', '#ffffff', '#ffb46a'],   // glowing flower bulbs
+  stone: ['#b6aec6', '#80778c'],
   teamTint: 0.12,          // how far the ground leans to the team colour (luminance kept)
 };
 
 /** Tuft colour per biome: [hue, sat, light min, light range, share hidden]. */
 const TUFT = {
-  moss: [0.30, 0.5, 0.20, 0.10, 0], ice: [0.56, 0.35, 0.70, 0.15, 0.25], lava: [0.03, 0.4, 0.10, 0.08, 0.55],
-  desert: [0.11, 0.45, 0.42, 0.12, 0.45], meadow: [0.26, 0.55, 0.36, 0.12, 0],
+  moss: [0.47, 0.55, 0.26, 0.12, 0], ice: [0.46, 0.4, 0.72, 0.14, 0.25], lava: [0.8, 0.3, 0.12, 0.08, 0.55],
+  desert: [0.96, 0.45, 0.36, 0.12, 0.45], meadow: [0.84, 0.5, 0.5, 0.14, 0],
 };
 
 const S3 = Math.sqrt(3) / 2;
@@ -80,6 +83,13 @@ float pFade(float fw, float freq) { return 1.0 - smoothstep(0.22, 0.6, fw * freq
 float pRidge(vec3 p) { return 1.0 - abs(2.0 * pNoise(p) - 1.0); }
 float pLine(float x, float t) { float w = fwidth(x) + 1e-4; return smoothstep(t - w, t + w, x); }
 float pLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 pBankE = vec3(0.0);   // 8 Dec: lava light / glowing foam on the banks (not darkened by the wet-bank pass)
+// 8 Dec alien: wind gusts running over the grass (same phase as the tuft sway in buildTufts)
+float pGust(vec3 p) { return sin(uTime * 1.7 + dot(p, vec3(0.21, 0.17, 0.23))) + 0.5 * sin(uTime * 3.1 + dot(p, vec3(0.5, 0.41, 0.37))); }
+// glowing foam where alien water meets the bank
+vec3 pFoam(vec3 p, float fine) { float d = length(p) - uR - uLevel; float k = 1.0 - smoothstep(0.0, 0.16, d);
+  if (k <= 0.0 || uLevel < -50.0) return vec3(0.0); return vec3(0.55, 1.0, 0.95) * k * k * (0.25 + 0.2 * sin(uTime * 2.2 + fine * 14.0)); }
+${LAVA_BANK}
 
 vec3 pBiome(float b, vec3 p, vec3 c, float big, float mid, float fine, float grain, float fw, float w, inout vec3 emis, inout float iceW) {
   vec3 col;
@@ -89,6 +99,12 @@ vec3 pBiome(float b, vec3 p, vec3 c, float big, float mid, float fine, float gra
     col *= 0.78 + 0.44 * grain;
     col = mix(col, uPal[3], smoothstep(0.7, 0.8, fine) * 0.45);
     col *= 1.0 - 0.28 * smoothstep(0.66, 0.82, 1.0 - fine);
+    col *= 1.0 + 0.07 * pGust(p);
+    // 8 Dec alien: glowing spore pods that breathe
+    vec3 sq = p * 1.6; vec3 si = floor(sq);
+    float pod = step(0.9, pHash(si + 2.9)) * (1.0 - smoothstep(0.07, 0.16, length(fract(sq) - 0.5))) * pFade(fw, 5.0);
+    emis += w * pod * mix(vec3(0.2, 1.0, 0.85), vec3(0.75, 0.4, 1.0), pHash(si + 8.1)) * (0.45 + 0.4 * sin(uTime * 1.4 + pHash(si) * 30.0));
+    pBankE += w * pFoam(p, fine);
   } else if (b < 1.5) {                            // ice: blue-white, cracks (ridged noise), sheen + glints
     col = mix(uPal[5], uPal[4], smoothstep(0.2, 0.7, big));
     col = mix(col, uPal[6], smoothstep(0.45, 0.8, mid) * 0.7);
@@ -96,6 +112,7 @@ vec3 pBiome(float b, vec3 p, vec3 c, float big, float mid, float fine, float gra
     float cr = pLine(pRidge(p * 0.6 + (fine - 0.5) * 0.9 + (mid - 0.5) * 1.2), 0.972) * pFade(fw, 1.2);
     cr = max(cr, pLine(pRidge(p * 1.7 + (grain - 0.5) * 0.5 + 13.0), 0.978) * pFade(fw, 3.4) * 0.6);
     col = mix(col, uPal[7], cr * 0.8);
+    emis += w * cr * vec3(0.45, 0.25, 0.9) * (0.25 + 0.15 * sin(uTime * 0.9 + mid * 20.0));   // 8 Dec alien: faint violet glow in the cracks
     vec3 gq = p * 6.0; vec3 gi = floor(gq);
     float gl = step(0.975, pHash(gi + 3.3)) * (1.0 - smoothstep(0.08, 0.2, length(fract(gq) - 0.5))) * pFade(fw, 9.0);
     emis += w * gl * vec3(0.75, 0.9, 1.0) * (0.55 + 0.45 * sin(uTime * 3.0 + pHash(gi) * 40.0));
@@ -108,9 +125,14 @@ vec3 pBiome(float b, vec3 p, vec3 c, float big, float mid, float fine, float gra
     float vf = pFade(fw, 0.84);
     float v = smoothstep(0.92, 0.985, rv) * vf, core = smoothstep(0.972, 0.995, rv) * vf;
     v = max(v, pLine(pRidge(p * 1.2 + 5.0 + (grain - 0.5) * 0.4), 0.975) * pFade(fw, 2.4) * 0.4 * smoothstep(0.5, 0.75, mid));
-    float pulse = 0.72 + 0.28 * sin(uTime * 1.7 + big * 25.0);
+    float pulse = 0.6 + 0.4 * sin(uTime * 1.7 + big * 25.0 - fine * 7.0);      // 8 Dec: the glow creeps along the veins
     col = mix(col, uPal[11] * 0.5, v);
     emis += w * (uPal[11] * (v * 0.95 + 0.07 * (1.0 - vf)) + vec3(1.0, 0.8, 0.35) * core * 0.7) * pulse;
+    // 8 Dec: scattered embers in the basalt that glow up and fade, and the light of the lava on the low banks
+    vec3 eq = p * 2.2; vec3 ei = floor(eq);
+    float em = step(0.93, pHash(ei + 5.7)) * (1.0 - smoothstep(0.06, 0.22, length(fract(eq) - 0.5))) * pFade(fw, 4.0);
+    emis += w * em * vec3(1.0, 0.36, 0.08) * max(0.0, sin(uTime * 0.9 + pHash(ei) * 30.0)) * 1.4;
+    pBankE += w * lavaBank(p, length(p) - uR, uLevel, uTime);
   } else if (b < 3.5) {                            // desert: sand, dunes along the region, fine ripples
     vec3 ax = normalize(cross(c, abs(c.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     float d = dot(p, ax) * 0.75 + (mid - 0.5) * 3.0 + (big - 0.5) * 4.0;
@@ -121,21 +143,31 @@ vec3 pBiome(float b, vec3 p, vec3 c, float big, float mid, float fine, float gra
     col *= 1.0 + (rip - 0.5) * 0.3 * pFade(fw, 0.75);
     col *= 0.95 + 0.1 * grain;
     col = mix(col, uPal[15], smoothstep(0.8, 0.9, fine) * 0.3);
+    // 8 Dec alien: patches of glassy sand that glint pink / cyan
+    float gl = smoothstep(0.74, 0.8, pNoise(p * 0.5 + 31.0));
+    col = mix(col, vec3(0.42, 0.22, 0.4), gl * 0.6);
+    vec3 dq = p * 5.0; vec3 di = floor(dq);
+    float tw = step(0.8, pHash(di + 1.7)) * (1.0 - smoothstep(0.05, 0.16, length(fract(dq) - 0.5))) * pFade(fw, 7.0);
+    emis += w * gl * tw * mix(vec3(1.0, 0.45, 0.85), vec3(0.4, 1.0, 1.0), pHash(di)) * max(0.0, sin(uTime * 2.5 + pHash(di) * 40.0)) * 1.2;
   } else {                                         // meadow: light grass + small pastel flowers
     col = mix(uPal[17], uPal[16], smoothstep(0.3, 0.7, mid));
     col = mix(col, uPal[18], smoothstep(0.5, 0.85, big) * 0.6);
     col *= 0.88 + 0.24 * grain;
+    col *= 1.0 + 0.1 * pGust(p);                  // 8 Dec alien: wind waves over the grass
     vec3 q = p * 1.7; vec3 ci = floor(q);
     float hh = pHash(ci + 7.1);
     vec3 off = vec3(pHash(ci + 1.3), pHash(ci + 2.7), pHash(ci + 5.1)) * 0.5 + 0.25;
     vec3 rq = fract(q) - off; vec3 nn = normalize(p); rq -= nn * dot(rq, nn);
+    rq += vec3(0.03, 0.0, 0.02) * sin(uTime * 2.0 + hh * 30.0);   // bulbs sway a little
     float dd = length(rq), aa = fw * 1.7 + 1e-4;
-    float fl = (1.0 - smoothstep(0.12 - aa, 0.12 + aa, dd)) * step(0.45 + 0.35 * (1.0 - mid), hh);
+    float fl = (1.0 - smoothstep(0.15 - aa, 0.15 + aa, dd)) * step(0.45 + 0.35 * (1.0 - mid), hh);
     float pick = pHash(ci + 9.4);
     vec3 fc = pick < 0.3 ? uPal[20] : pick < 0.55 ? uPal[21] : pick < 0.8 ? uPal[22] : uPal[23];
     float ff = pFade(fw, 7.0);
     col = mix(col, fc, fl * ff);
     col = mix(col, mix(uPal[20], uPal[22], 0.5), (1.0 - ff) * 0.06);
+    emis += w * fc * fl * ff * (0.35 + 0.25 * sin(uTime * 1.5 + pick * 30.0));   // glowing bulbs
+    pBankE += w * pFoam(p, fine);
   }
   return col;
 }
@@ -169,7 +201,7 @@ vec3 planetGround(out vec3 emis, out float iceW) {
       if (i == best) colBest = bc;
     }
   }
-  col /= ws; team /= ws; emis /= ws; iceW /= ws;
+  col /= ws; team /= ws; emis /= ws; iceW /= ws; pBankE /= ws;
   vec3 tc = team * (pLuma(col) / max(pLuma(team), 0.05));
   col = mix(col, tc, uTint);
   // plaza around the nearest centre: packed cobbles + team-colour ring + centre disc
@@ -195,7 +227,7 @@ vec3 planetGround(out vec3 emis, out float iceW) {
     float mortar = (1.0 - smoothstep(0.05, 0.14, edge)) * pFade(fw, 2.2);
     stone = mix(stone, uStone[1] * 0.55, mortar * 0.8);
     col = mix(col, stone, pm);
-    emis *= 1.0 - pm; iceW *= 1.0 - pm;
+    emis *= 1.0 - pm; iceW *= 1.0 - pm; pBankE *= 1.0 - pm;
     float aa = fwidth(dist) + 1e-3;
     float ring = 1.0 - smoothstep(0.24 - aa, 0.24 + aa, abs(dist - (uPlazaR - 1.0)));
     ring = max(ring, 1.0 - smoothstep(0.1 - aa, 0.1 + aa, abs(dist - 1.25)));
@@ -279,7 +311,7 @@ export function buildPlanet(R, config = null) {
 
   const mat = toon(0xffffff, { vertexColors: true });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, LAVA_U);
     sh.vertexShader = 'varying vec3 vPlanetP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPlanetP = transformed;');
     sh.fragmentShader = GLSL_HEAD + sh.fragmentShader
       .replace('#include <color_fragment>', `vec3 pEmis; float pIceW;
@@ -287,10 +319,10 @@ export function buildPlanet(R, config = null) {
   { float hh = length(vPlanetP) - uR; float wet = 1.0 - smoothstep(uLevel + 0.02, uLevel + 0.38, hh);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.5, 0.46) + vec3(0.05, 0.04, 0.03), wet * 0.85); pEmis *= 1.0 - wet; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += pEmis;
+  totalEmissiveRadiance += pEmis + pBankE;
   if (pIceW > 0.001) { float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += pIceW * fr * vec3(0.22, 0.3, 0.4); }`);
   };
-  mat.customProgramCacheKey = () => 'planet-regions-v4-terrain';
+  mat.customProgramCacheKey = () => 'planet-regions-v6-alien';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'planet';
   const g = new THREE.Group();
@@ -386,6 +418,7 @@ function buildLiquid(R, U) {
   const uni = THREE.UniformsUtils.merge([THREE.UniformsLib.fog]);
   Object.assign(uni, {
     uCenters: U.uCenters, uBiome: U.uBiome, uTime: U.uTime, uNoise: U.uNoise,
+    ...LAVA_U, ...SURF_U,
     uW: { value: LIQUID.water.map(col) }, uI: { value: LIQUID.ice.map(col) }, uL: { value: LIQUID.lava.map(col) }, uLG: { value: LIQUID.lavaGlow },
   });
   const mat = new THREE.ShaderMaterial({
@@ -402,6 +435,8 @@ function buildLiquid(R, U) {
       uniform vec3 uW[3]; uniform vec3 uI[3]; uniform vec3 uL[2];
       varying vec3 vP; varying vec3 vW;
       float nz(vec3 p){ return texture(uNoise, p * 0.0625).r; }
+      ${LAVA_LIQUID}
+      ${SURF_GLSL}
       void main(){
         vec3 n = normalize(vP);
         float bd = -2.0, b = 0.0;
@@ -410,19 +445,12 @@ function buildLiquid(R, U) {
         float fr = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0);
         float t = uTime;
         vec3 c;
-        if (b > 1.5 && b < 2.5) {            // lava: slow flowing crust over a glowing core
-          float f = nz(vP * 0.9 + vec3(t * 0.25, 0.0, t * 0.18)), f2 = nz(vP * 2.6 - vec3(0.0, t * 0.5, t * 0.2));
-          float hot = smoothstep(0.5, 0.8, f * 0.65 + f2 * 0.45);
-          c = mix(uL[0], uL[1] * uLG, hot);
-        } else if (b > 0.5 && b < 1.5) {     // ice sheet: soft blue, white patches, dark cracks, glossy rim
-          float m = nz(vP * 0.8), cr = 1.0 - smoothstep(0.0, 0.035, abs(nz(vP * 3.0 + 9.0) - 0.5));
-          c = mix(uI[0], uI[1], smoothstep(0.35, 0.7, m));
-          c = mix(c, uI[2], cr * 0.6) + fr * vec3(0.25, 0.32, 0.4);
-        } else {                             // water: ripples, glints, sky reflection at grazing angles
-          float w1 = nz(vP * 1.6 + vec3(t * 0.6, 0.0, t * 0.45)), w2 = nz(vP * 4.2 - vec3(0.0, t * 0.9, t * 0.35));
-          c = mix(uW[0], uW[1], w1);
-          c += smoothstep(0.86, 0.95, w1 * 0.55 + w2 * 0.6) * uW[2] * 0.55;
-          c = mix(c, uW[2] * 0.75, fr * 0.45);
+        if (b > 1.5 && b < 2.5) {            // lava (8 Dec, js/render/lava.js): flowing streams, crumbly crust, hot cracks
+          c = lavaLiquid(vP, n, t);
+        } else if (b > 0.5 && b < 1.5) {     // ice (8 Dec alien, js/render/surfaces.js): mint/violet crystal, depth, glowing veins
+          c = alienIce(vP, n, V, t);
+        } else {                             // water (8 Dec alien): glowing turquoise, flowing, sun glint
+          c = alienWater(vP, n, V, t);
         }
         gl_FragColor = vec4(c, 1.0);
         #include <fog_fragment>
@@ -460,13 +488,21 @@ export function buildTufts(R, count = 7000, seed = 5) {
   // wind: blade tips sway (base fixed), phase from the instance position so neighbours move together like gusts
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTuftT = TUFT_TIME;
-    sh.vertexShader = 'uniform float uTuftT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-  float tk = clamp(position.y / 0.32, 0.0, 1.0); tk *= tk;
+    sh.vertexShader = 'uniform float uTuftT;\nvarying float vTipK;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  float tk = clamp(position.y / 0.32, 0.0, 1.0); vTipK = tk; tk *= tk;
   vec3 ip = instanceMatrix[3].xyz;
   float gust = sin(uTuftT * 1.7 + dot(ip, vec3(0.21, 0.17, 0.23))) + 0.5 * sin(uTuftT * 3.1 + dot(ip, vec3(0.5, 0.41, 0.37)));
-  transformed.x += gust * 0.07 * tk; transformed.z += gust * 0.04 * tk;`);
+  transformed.x += gust * 0.07 * tk; transformed.z += gust * 0.04 * tk;
+  // 8 Dec alien: the tips curl over into hooks (tendrils instead of grass)
+  float tk3 = tk * tk;
+  transformed.x += tk3 * 0.16 * sign(position.x + 0.001); transformed.y -= tk3 * 0.05;`);
+    // glowing tips (bioluminescent) in the tuft's own colour
+    sh.fragmentShader = 'varying float vTipK;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  #if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+  totalEmissiveRadiance += vColor.rgb * pow(vTipK, 4.0) * 0.9;
+  #endif`);
   };
-  mat.customProgramCacheKey = () => 'twbo-tufts-wind';
+  mat.customProgramCacheKey = () => 'twbo-tufts-wind-alien';
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();

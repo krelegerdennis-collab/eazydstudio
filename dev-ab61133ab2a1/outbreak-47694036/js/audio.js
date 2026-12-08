@@ -12,6 +12,7 @@ const MIN_GAP = {
   lastStand: 1.0,
   stepWater: 0.12, stepIce: 0.1, sizzle: 0.35, heartbeat: 0.5, tick: 0.5, tickHi: 0.5,   // 6 Dec gamefeel
   killConfirm: 0.2,          // c1: only you hear it, when YOUR shot took someone down
+  savedBlast: 0.15,          // B1 (8 Dec): rescued cocoon bursts open
   impSpore: 0.06, impIce: 0.08, impFire: 0.05, impSand: 0.09, impPetal: 0.05,   // 6 Dec elements
 };
 const DEFAULT_GAP = 0.03;
@@ -255,6 +256,12 @@ export function createAudio() {
       osc(v, 'triangle', 988, 988, t + 0.08, 0.45, 0.2);
       osc(v, 'triangle', 1480, 1480, t + 0.17, 0.55, 0.18);
       osc(v, 'sine', 1976, 1976, t + 0.17, 0.5, 0.06);
+    },
+    savedBlast(v, t) {  // B1 (8 Dec): deep whump + bright crack + airy whoosh outward
+      osc(v, 'sine', 160, 45, t, 0.35, 0.5, { atk: 0.003 });
+      noise(v, t, 0.12, 0.3, 'bandpass', 2400, 600, 1.2);
+      noise(v, t + 0.03, 0.4, 0.14, 'bandpass', 500, 3000, 1.5, true);
+      osc(v, 'triangle', 660, 1320, t + 0.05, 0.18, 0.12);
     },
     lastStand(v, t) {   // shield up: low swell + rising fifth stab
       osc(v, 'sawtooth', 110, 220, t, 0.5, 0.18, { lp: 900, atk: 0.04 });

@@ -12,6 +12,9 @@ import * as THREE from 'three';
 import { groundAt } from '../terrain.js';
 import { GLTFLoader } from '../../lib/GLTFLoader.js';
 import { SKY, toon, hash01 } from './planet.js';
+import { createSpaceFx } from './spacefx.js';   // 8 Dec: comets, shooting stars, far explosions, space battle
+import { setLavaDetail } from './lava.js';       // 8 Dec: lava quality follows the effect detail
+import { setSurfDetail, SURF_U } from './surfaces.js';   // 8 Dec alien: water / ice quality + sun for the glints
 
 export const ATMOS = {
   zenith: '#0a0726', mid: '#2b2170', glow: '#ff9b73',      // sky colours (horizon = SKY.horizon = fog colour)
@@ -23,14 +26,15 @@ export const ATMOS = {
   beamEvery: [10, 18], beamTime: 4,                        // s, ambient UFO search beams
   spawnBeamTime: 1.3, spawnSlots: 8, spawnRange: 45,       // u: beams further from the camera are skipped
   dropTime: 6.5,
+  abductColor: '#b68cff',                                  // A1 UFO abduction beam
 };
 // biome order = js/render/planet.js BIOMES: moss, ice, lava, desert, meadow
 const PART = [
-  { color: [0.55, 1.6, 0.6], size: 0.11, rise: 0.35, wob: 0.5, wind: 0.2, glow: 1 },    // moss: glowing spores drift up
+  { color: [0.4, 1.5, 1.6], size: 0.11, rise: 0.35, wob: 0.5, wind: 0.2, glow: 1 },     // moss: glowing spores drift up (8 Dec alien: cyan)
   { color: [1.0, 1.0, 1.05], size: 0.09, rise: -1.1, wob: 0.35, wind: 0.5, glow: 0 },   // ice: snow falls
   { color: [2.4, 1.0, 0.3], size: 0.08, rise: 1.6, wob: 0.6, wind: 0.3, glow: 1 },      // lava: embers rise (bloom)
-  { color: [0.95, 0.8, 0.55], size: 0.06, rise: -0.1, wob: 0.2, wind: 3.2, glow: 0 },   // desert: blowing sand
-  { color: [1.4, 1.2, 0.6], size: 0.07, rise: 0.15, wob: 0.7, wind: 0.6, glow: 1 },     // meadow: pollen
+  { color: [0.95, 0.6, 0.7], size: 0.06, rise: -0.1, wob: 0.2, wind: 3.2, glow: 0 },    // desert: blowing sand (8 Dec alien: pink)
+  { color: [1.4, 0.8, 1.5], size: 0.07, rise: 0.15, wob: 0.7, wind: 0.6, glow: 1 },     // meadow: pollen (8 Dec alien: glowing pink)
 ];
 
 const GLSL_NOISE = /* glsl */`
@@ -46,12 +50,13 @@ function buildSkyDome(radius) {
     uHor: { value: SKY.horizon.clone() }, uGlow: { value: new THREE.Color(ATMOS.glow) },
     uNebA: { value: new THREE.Color(ATMOS.nebulaA) }, uNebB: { value: new THREE.Color(ATMOS.nebulaB) },
     uNeb: { value: ATMOS.nebula }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) },
+    uT: { value: 0 },   // 8 Dec: the nebula turns and churns slowly
   };
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: GLSL_NOISE + /* glsl */`
-      uniform vec3 uZen, uMid, uHor, uGlow, uNebA, uNebB, uSun, uUp; uniform float uNeb; varying vec3 vW;
+      uniform vec3 uZen, uMid, uHor, uGlow, uNebA, uNebB, uSun, uUp; uniform float uNeb, uT; varying vec3 vW;
       void main(){
         vec3 d = normalize(vW - cameraPosition);
         float e = dot(d, uUp);
@@ -64,10 +69,20 @@ function buildSkyDome(radius) {
         float side = max(0.0, dot(sh, dh));
         c += uGlow * pow(side, 3.0) * exp(-abs(e) * 6.0) * 0.55;
         // nebula: two-tone cloudy bands in the upper sky (world-fixed, so it turns with the planet)
-        float n = fbm(d * 2.6 + vec3(3.0, 1.0, 7.0));
+        // 8 Dec: the whole nebula turns slowly round a tilted axis, the fine layer churns against it
+        float ra = uT * 0.006; vec3 ax = normalize(vec3(0.3, 1.0, 0.15));
+        vec3 dn = d * cos(ra) + cross(ax, d) * sin(ra) + ax * dot(ax, d) * (1.0 - cos(ra));
+        float n = fbm(dn * 2.6 + vec3(3.0, 1.0, 7.0));
         float band = smoothstep(0.45, 0.85, n) * smoothstep(-0.05, 0.45, e);
-        float n2 = fbm(d * 5.3 + 11.0);
+        float n2 = fbm(dn * 5.3 + 11.0 + vec3(0.0, uT * 0.012, n * 0.6));
         c += mix(uNebA, uNebB, smoothstep(0.35, 0.7, n2)) * band * uNeb * (0.5 + n2);
+        // 8 Dec alien: aurora curtains a little above the horizon (green -> violet), slowly waving
+        float az = atan(d.z, d.x) + d.y * 1.5;
+        float cur = sin(az * 6.0 + sin(az * 2.0 + uT * 0.15) * 2.5 + uT * 0.08);
+        float rays = 0.5 + 0.5 * sin(az * 55.0 + sin(az * 9.0 - uT * 0.3) * 3.0);
+        float ah = smoothstep(0.03, 0.14, e) * (1.0 - smoothstep(0.2, 0.5, e - cur * 0.07));
+        float au = smoothstep(0.1, 0.9, cur * 0.5 + 0.5) * ah * (0.35 + 0.65 * rays);
+        c += mix(vec3(0.15, 1.0, 0.65), vec3(0.85, 0.3, 1.0), smoothstep(0.1, 0.38, e)) * au * 0.26;
         // sun: hot core (bloom picks it up) + soft halo
         float s = max(0.0, dot(d, uSun));
         c += vec3(1.0, 0.92, 0.8) * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.25 + pow(s, 6.0) * 0.06);
@@ -195,6 +210,7 @@ export function createAtmos(scene, { R, config }) {
   const icy = buildPlanetoid(26, '#9fe6ff', '#3d5fa8', 4, 7.0);
   icy.position.set(430, -180, 300);
   group.add(giant, icy);
+  const space = createSpaceFx(group, { battleAt: giant.position });
   // the moon model orbits slowly, nearer than the planets
   const moonPivot = new THREE.Group(); group.add(moonPivot);
   moonPivot.rotation.set(0.5, 0, 0.3);
@@ -436,6 +452,12 @@ export function createAtmos(scene, { R, config }) {
     const s = freeSlot(true); if (!s) return;
     startSlot(s, _v, '#ffd84a', ATMOS.dropTime, true);
   }
+  /** A1 (8 Dec): the abduction UFO hovers over a race for `dur` s (+ swoop in/out) with a violet beam. */
+  function abduct(unit, dur) {
+    _v.set(unit[0], unit[1], unit[2]).normalize();
+    const s = freeSlot(true); if (!s) return;
+    startSlot(s, _v, ATMOS.abductColor, dur / 0.6, true);   // the hover part of a slot is 60% of its time
+  }
   function updateSlots(dt, t) {
     for (const s of slots) {
       if (s.t < 0) continue;
@@ -461,13 +483,15 @@ export function createAtmos(scene, { R, config }) {
   function update(dt, t, camera, pivotUp, sunDir, weights) {
     camPos.copy(camera.position);
     const U = sky.userData.U;
-    U.uUp.value.copy(pivotUp); U.uSun.value.copy(sunDir);
+    U.uUp.value.copy(pivotUp); U.uSun.value.copy(sunDir); U.uT.value = t % 10000;
     // distant bodies: lit by a fixed sun (world), so they show phases as you walk round the planet
     sunTmp.set(0.45, 0.7, 0.55).normalize();
     giant.userData.U.uSun.value.copy(sunTmp); icy.userData.U.uSun.value.copy(sunTmp);
+    SURF_U.uSunW.value.copy(sunDir);
     giant.rotation.y = t * 0.01;
     moonPivot.rotation.y = t * 0.004;
     updateClouds(t);
+    space.update(Math.min(dt, 0.1), t, camera, pivotUp);
     if (weights) for (let i = 0; i < 5; i++) pU.uW.value[i] = weights[i] || 0;
     pU.uT.value = t; pU.uDetail.value = detail;
     updateParticles(dt, t, camera, pivotUp);
@@ -510,8 +534,9 @@ export function createAtmos(scene, { R, config }) {
   }
 
   return {
-    group, update, beam, drop, resize, loadModels, clouds, sky,
-    setDetail(d) { detail = d; },
+    group, update, beam, drop, abduct, resize, loadModels, clouds, sky,
+    setDetail(d) { detail = d; space.setDetail(d); setLavaDetail(d); setSurfDetail(d); },
+    space,
     get busySlots() { return slots.filter((s) => s.t >= 0).length; },
   };
 }
