@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 26;
+export const RULES_V = 27;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // experience for the next level: from level 20 on each level costs 8% more per level above 19 (level 30 +88%, level 49 +240%)
 export const xpNeed = lvl => Math.round((100 * Math.pow(lvl, 1.5) + 60) * (lvl < 20 ? 1 : 1 + (lvl - 19) * .08));
@@ -470,6 +470,9 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, HIT: .15, SEC: .2, ASK: 15, NO: 60, OPEN: 30 };
 // the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
 // inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
+// Trading between two heroes the server keeps, both in Millbrook: N bag items and gold each, within R m of each other; ASK s to answer
+// an offer, IDLE s without a change ends it
+export const TRADE = { N: 6, R: 8, ASK: 30, IDLE: 60 };
 export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
 // the arena ring both heroes stand in (1 m inside its edge), or null
 export const duelRingAt = (ar, A, B) => (DUEL_RINGS[ar] || []).find(([x, z]) => [A, B].every(P => Math.hypot(P.x - x, P.z - z) <= DUEL.FAR / 2 - 1)) || null;

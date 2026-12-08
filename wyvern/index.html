@@ -171,6 +171,15 @@
   #prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);padding:4px 10px;font-size:12px;color:#ffe7a8;display:none;pointer-events:none}
   #cast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);width:200px;height:8px;border:1px solid #7ab8ff;display:none;pointer-events:none}#cast i{display:block;height:100%;background:#7ab8ff}
   .slot .n{position:absolute;right:2px;bottom:0;font-size:9px;color:#ddd}
+  #trd{position:fixed;left:8px;top:112px;width:330px;max-height:calc(100% - 200px);overflow:auto;display:none;z-index:7;padding:8px 10px 10px;font-size:11px}
+  #trd .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.08em}
+  #trd .ih button{background:none;border:1px solid var(--line);color:#bbb;width:22px;height:20px;cursor:pointer;font:11px var(--mono)}
+  #trd .trh{margin-top:8px;color:#e8dcc0}#trd .trh .ok{color:#8fe08f}#trd .trh .lk{color:#ffcf7a}#trd .dim2{color:#7a766a;font-size:9px}
+  #trd .trg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:4px 0}#trd .trg .is{width:auto;height:40px}#trd .trg .is .ico{width:min(32px,100%)}
+  #trd .is.sel{outline:2px solid #ffcf7a;outline-offset:-2px;opacity:.55}
+  #trd .trgd{display:flex;gap:6px;align-items:center;color:#ffd77a}#trd input{width:90px;background:#111;border:1px solid var(--line);color:#eee;font:11px var(--mono);padding:3px 4px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+  #trd button{background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);padding:4px 8px;cursor:pointer;touch-action:manipulation}
+  #trd .trbt{margin:8px 0 4px}#trd .trbt button{width:100%;min-height:30px;color:#ffe7a8;border-color:#8a7430}#trd .trbt button.go{background:#1c2a12;color:#c8f0a0;border-color:#5a8a30}
   #npc{position:fixed;left:8px;top:112px;width:330px;max-height:calc(100% - 270px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:11px}
   #npc .ih,#tal .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.04em}
   #npc .ih span{color:#a89870;font-size:10px}
@@ -241,9 +250,10 @@
   }
   /* ---- small screens: panels fill the screen ---- */
   @media (max-width:760px),(pointer:coarse) and (max-height:500px) and (orientation:landscape){
-    #inv,#npc,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0;background:#060606}
-    #inv .ih,#npc .ih,#tal .ih,#skl .ih,#help .ih,#set .ih{position:sticky;top:-8px;background:#060606;z-index:1;padding-top:4px}
-    #inv .ih button,#npc .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
+    #inv,#npc,#trd,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0;background:#060606}
+    #inv .ih,#npc .ih,#trd .ih,#tal .ih,#skl .ih,#help .ih,#set .ih{position:sticky;top:-8px;background:#060606;z-index:1;padding-top:4px}
+    #inv .ih button,#npc .ih button,#trd .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
+    #trd .trg .is{height:46px}#trd input{height:32px;font-size:14px}#trd .trgd button{min-height:32px}
     #stats{display:none!important}#zone{font-size:17px}
     #mm canvas{width:96px;height:72px}#mm .mmi span:last-child{display:none}
     #quest{top:106px;width:104px;font-size:9px}#quest .qw{display:none}
@@ -315,6 +325,7 @@
 </div>
 <div id="joy"><i></i></div>
 <div id="pinv" class="box"></div>
+<div id="trd" class="box"></div>
 <div id="duel" class="box"><div class="dt"><span>⚔ DUEL</span><button id="dquit">Give up</button></div><div class="db dme"><i></i><b></b></div><div class="db dfo"><i></i><b></b></div></div>
 <div id="set" class="box"></div>
 <div id="tut" class="box"></div>

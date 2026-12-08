@@ -267,5 +267,84 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   }
   ok(!bad.length && !noQ.length, `tasks in the wild: ${tiles.reduce((s, t) => s + (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).npcs || []).filter(n => n.quest).length, 0)} quest people match world.json, and ask for a kind the server counts; every area from monster level 30 has one, for a monster of that area, 25 m or more from a camp${bad.length ? ': ' + bad.join('; ') : ''}${noQ.length ? '; no task in ' + noQ.join(', ') : ''}`); }
 
+// 15. trading (the real hero.js): 1,000 random trades between heroes A, B and C (A also in a second tab, A2). Between the locks and
+// the last accept the other side may equip, sell, junk, forge or salvage the offered item, put it in the stash, spend the offered
+// gold, walk apart, leave town, stop, change the offer, drop the connection, or wait for the 1 s timer. After every trade: what each
+// side got is exactly what they were shown, nobody has less than 0 gold, the items and gold over all heroes are what they were just
+// before the last accept (nothing made, nothing lost), and every item id is used once per hero. A trade outside Millbrook, too far
+// apart or into a full bag swaps nothing; names are made safe; trades.log has one line per swap and never a secret code
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const TOK = { A: 'a'.repeat(24), B: 'b'.repeat(24), C: 'c'.repeat(24) };
+  for (const [k, nm, cls] of [['A', 'Anna', 'turf'], ['B', 'Bram', 'brander'], ['C', 'Cor', 'poach']]) HS.hello(k, { tok: TOK[k], fresh: { name: nm, cls } }, '127.0.0.1');
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, ri = n => Math.floor(R() * n), wait = ms => new Promise(r => setTimeout(r, ms));
+  const heroes = ['A', 'B', 'C'].map(k => HS.heroOf(k));
+  for (const h of heroes) { h.gold = 20000; h.mats = { peat: 900, iron: 900, blackiron: 900, starmetal: 900 }; h.sk = { smith: RU.SKILL_XP_MAX }; for (let k = 0; k < 18; k++) h.bag[k] = RU.makeItem(R, ri(4), 10 + ri(20), h.itemId++); }
+  HS.hello('A2', { tok: TOK.A }, '127.0.0.1'); // a second tab of A's hero
+  const at = (x, z, a = '0_0') => ({ a, x, z }), stand = () => { players.set('A', at(0, 5)); players.set('A2', at(1, 5)); players.set('B', at(3, 5)); players.set('C', at(4, 6)); };
+  const clean = it => JSON.parse(JSON.stringify(it), (k, v) => typeof v === 'string' ? v.replace(k === 'name' ? /[<>&"]/g : /[<>&]/g, '') : v);
+  const sig = it => { const { id, ...r } = clean(it); return JSON.stringify(r); };
+  const items = () => heroes.flatMap(h => [...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean)), state = () => [items().map(sig).sort().join('|'), heroes.reduce((n, h) => n + h.gold, 0)].join('#');
+  const act = (id, o) => HS.act(id, { a: 'tr', ...o }), shown = id => { const m = out.filter(([t, o]) => t === 't/u/' + id && o.t === 'tr' && o.s === 'open').pop(); return m ? m[1].them.it.map(sig).sort().join('|') : ''; };
+  const pick = h => { const own = h.bag.map((x, i) => x ? i : -1).filter(i => i >= 0), n = ri(RU.TRADE.N + 2), is = []; while (is.length < n && own.length) is.push(own.splice(ri(own.length), 1)[0]); if (R() < .05) is.push(23); return is; };
+  let done = 0; const bad = [];
+  for (let n = 0; n < 1000 && !bad.length; n++) {
+    stand(); out.length = 0; const pair = R() < .2 ? ['A2', 'C'] : R() < .5 ? ['A', 'B'] : ['B', 'A'], [x, y] = pair, hx = HS.heroOf(x), hy = HS.heroOf(y);
+    const side = R() < .15 && x !== 'A2'; if (side) { act('A2', { v: 'ask', to: 'C' }); act('C', { v: 'yes', to: 'A2' }); act('A2', { v: 'set', is: pick(hx === HS.heroOf('A2') ? hx : HS.heroOf('A2')), g: ri(500) }); act('A2', { v: 'lock' }); act('C', { v: 'lock' }); } // the same hero in a second trade at once
+    act(x, { v: 'ask', to: y }); act(y, { v: R() < .05 ? 'no' : 'yes', to: x });
+    for (let k = 0; k < 1 + ri(3); k++) { act(x, { v: 'set', is: pick(hx), g: ri(R() < .1 ? 99999 : 2000) }); act(y, { v: 'set', is: pick(hy), g: ri(2000) }); }
+    act(x, { v: 'lock' }); act(y, { v: 'lock' }); act(x, { v: 'ok' });
+    const off = (out.filter(([t, o]) => t === 't/u/' + x && o.s === 'open').pop() || [, { me: { is: [] } }])[1].me.is, i0 = off.length ? off[ri(off.length)] : 0, r = R();
+    let touched = false; const snap = () => JSON.stringify([hx.bag.map(t => t && t.id), hx.stash.map(t => t && t.id), Object.values(hx.gear).map(t => t && t.id), hx.gold]);
+    const hact = o => { const s0 = snap(); HS.act(x, o); if (snap() !== s0) touched = true; }; // an action that really changed the hero must stop the swap
+    if (r < .06) hact({ a: 'put', i: i0 });
+    else if (r < .12) hact({ a: 'equip', i: i0 });
+    else if (r < .18) { hact({ a: 'sell', i: i0 }); if (R() < .5) hact({ a: 'take', i: hx.stash.findIndex(Boolean) }); } // sold, and the slot may fill again
+    else if (r < .22) hact({ a: 'junk' });
+    else if (r < .27) hact({ a: 'upgrade', i: i0 });
+    else if (r < .31) hact({ a: 'salvage', i: i0, sure: 1 });
+    else if (r < .36) { for (let k = 0; k < 4000 && hx.gold >= 60; k++) hact({ a: 'buy', k: 'hp1' }); } // spend the gold, offered or not
+    else if (r < .39) { players.set(y, at(30, 5)); await wait(1100); }   // walked apart: the timer ends it
+    else if (r < .41) players.set(y, at(0, 5, '1_0'));                    // left town
+    else if (r < .44) act(y, { v: 'x' });                                 // stopped
+    else if (r < .47) act(x, { v: 'set', is: [], g: 0 });                 // changed the offer after locking
+    else if (r < .50) { HS.bye(y); HS.hello(y, { tok: TOK[y.slice(0, 1)] }, '127.0.0.1'); stand(); } // lost the connection
+    else if (r < .53) players.set(y, at(0, 5 + RU.TRADE.R + 1));          // just out of reach, before the timer runs
+    else if (r < .56) { const pre = shown(y).split('|'); hact({ a: 'equip', i: i0 }); act(x, { v: 'ok' }); const now = shown(y); // bait: show something better in the slot, then swap back
+      if (now && now.split('|').some(q => !pre.includes(q))) bad.push(`trade ${n}: the other side was shown an item that was never offered`); hact({ a: 'equip', i: i0 }); }
+    else if (r < .59) hx.gold = 0;                                        // gold lost outside a trade action (no unlock): the swap must still not pay it
+    else if (r < .62 && off.length) { const pre = shown(y).split('|'); hx.bag[i0] = { ...RU.makeItem(R, 3, 40, hx.itemId++), name: 'Swapped In' }; act(x, { v: 'ok' }); // the slot changed outside a trade action
+      if (shown(y).split('|').some(q => !pre.includes(q))) bad.push(`trade ${n}: the other side was shown an item that was never offered`); }
+    const must = touched || (r >= .36 && r < .53); // the hero changed, the offer changed, or the two may no longer trade
+    const before = state(), sx = shown(x), sy = shown(y), bx = new Set([...hx.bag]), by = new Set([...hy.bag]);
+    out.length = 0; act(y, { v: 'ok' }); if (side) act('C', { v: 'ok' }), act('A2', { v: 'ok' });
+    const ok = out.some(([t, o]) => o.t === 'tr' && o.s === 'done' && (t === 't/u/' + x || t === 't/u/' + y));
+    if (ok && must) bad.push(`trade ${n}: swapped after a change that must stop it (case ${r.toFixed(2)})`);
+    done += out.filter(([t, o]) => o.t === 'tr' && o.s === 'done').length / 2; // each swap tells both sides
+    if (ok) {
+      const gotX = hx.bag.filter(it => it && !bx.has(it)).map(sig).sort().join('|'), gotY = hy.bag.filter(it => it && !by.has(it)).map(sig).sort().join('|');
+      if (!side && (gotX !== sx || gotY !== sy)) bad.push(`trade ${n}: what one side got is not what they were shown`);
+      if (state() !== before) bad.push(`trade ${n}: the items or gold over all heroes changed`);
+    } else if (!side && state() !== before) bad.push(`trade ${n}: no trade, yet the items or gold changed`);
+    { const v = out.filter(([t, o]) => t === 't/u/' + y && o.t === 'tr' && o.s === 'open').pop(); if (v && !ok && must && v[1].me.lock && v[1].them.lock && r >= .36) bad.push(`trade ${n}: still locked on both sides after a change`); }
+    if (heroes.some(h => h.gold < 0)) bad.push(`trade ${n}: a hero has less than 0 gold`);
+    for (const h of heroes) { const l = [...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean).map(it => it.id); if (l.length !== new Set(l).size) { bad.push(`trade ${n}: an item id twice in one hero`); break; } }
+    for (const k of ['A', 'A2', 'B', 'C']) act(k, { v: 'x' });
+    if (R() < .3) { stand(); HS.act(x, { a: 'take', i: hx.stash.findIndex(Boolean) }); }
+    for (const h of heroes) { h.gold = Math.max(h.gold, 3000); if (h.bag.filter(Boolean).length < 6) for (let k = 0; k < 4; k++) { const f = h.bag.indexOf(null); if (f >= 0) h.bag[f] = RU.makeItem(R, ri(4), 15, h.itemId++); } }
+  }
+  // the plain cases: out of town, too far, full bag; and a name that must arrive safe
+  const [A, B] = heroes, tryOnce = (setup, label) => { stand(); setup(); out.length = 0; const ga = A.gold; act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [A.bag.findIndex(Boolean)], g: 10 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); act('B', { v: 'ok' }); const ok = out.some(([t, o]) => o.s === 'done'); act('A', { v: 'x' }); if (ok || A.gold !== ga) bad.push(label); };
+  tryOnce(() => { players.set('A', at(0, 5, '1_0')); }, 'traded outside Millbrook');
+  tryOnce(() => { players.set('B', at(0, 5 + RU.TRADE.R + 1)); }, 'traded too far apart');
+  const keepB = [...B.bag]; tryOnce(() => { for (let k = 0; k < RU.BAG_N; k++) B.bag[k] ||= RU.makeItem(R, 0, 5, B.itemId++); }, 'traded into a full bag'); B.bag.splice(0, RU.BAG_N, ...keepB);
+  { stand(); const k = A.bag.findIndex(Boolean); A.bag[k] = { ...A.bag[k], name: 'Bad <img src=x onerror=alert(1)>', g: '"' }; const nB = B.bag.filter(Boolean).length; act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [k], g: 0 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); act('B', { v: 'ok' }); done++;
+    const got = B.bag.filter(Boolean); if (got.length !== nB + 1 || got.some(it => /[<>]/.test(it.name))) bad.push('an unsafe name reached the other hero'); if (!got.some(it => it.g === '"')) bad.push('the icon glyph " was lost'); }
+  const log = fs.existsSync(join(tmp, 'trades.log')) ? fs.readFileSync(join(tmp, 'trades.log'), 'utf8').trim().split('\n') : [];
+  if (log.length !== done) bad.push(`trades.log has ${log.length} lines for ${done} trades`);
+  if (log.some(l => Object.values(TOK).some(t => l.includes(t)))) bad.push('trades.log holds a secret code');
+  ok(!bad.length && done > 250, `trading: ${done} of 1,000 random trades went through (with equip, sell, junk, Forge, salvage, stash, spending, walking apart, a dropped connection and a second tab in between); each side got exactly what it was shown, nobody below 0 gold, nothing made or lost, no id twice, nothing swapped out of town, too far apart or into a full bag, safe names, one log line per trade without the codes${bad.length ? ': ' + bad.slice(0, 3).join('; ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

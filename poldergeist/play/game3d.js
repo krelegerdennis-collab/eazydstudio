@@ -1768,7 +1768,7 @@ function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); ba
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
-  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
@@ -2806,7 +2806,7 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Tab' || (a && !/^(Key|Digit)/.test(KEY[a]))) e.preventDefault();
   keys.add(keyNorm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Escape') { toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
+  if (e.code === 'Escape') { if (TRD.st) { srvAct({ a: 'tr', v: 'x' }); tradeClose(); } toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
   if ((e.ctrlKey || e.metaKey) && !/^(Control|Meta)/.test(keyNorm(e.code))) return; // Ctrl+R reloads, it does not drink
   const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge, food: eat,
     talk: () => { const n = nearNpc(3.6); if (n) openNpc(n); }, mute: muteToggle, inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), help: () => toggleHelp(), map: () => toggleMap(), set: () => toggleSet() };
@@ -2882,7 +2882,7 @@ function applyHero(h, st, srvNow) {
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
   Object.assign(quest, h.quest); Object.assign(story, h.story); setTq(h.tq); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
   if (Array.isArray(st)) stock = st;
-  renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
+  renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook(); if (TRD.st) renderTrade();
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
 }
 const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
@@ -2895,6 +2895,7 @@ function heroMsg(o) {
   else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
   else if (o.t === 'salvaged' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) salvaged(typeof o.name === 'string' ? o.name.slice(0, 60) : '', o.got);
   else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
+  else if (o.t === 'tr') tradeMsg(o);
   else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
@@ -2962,12 +2963,92 @@ function partyAsk(P, pid) {
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes') { NET.pid = pid; netPub({ t: 'join', pid }); log(`You join ${P.nm}'s party. Kills nearby count for everyone.`, 'party'); NET.sendT = 0; } };
   SFX.talk(); log(`${P.nm} invites you to a party.`, 'party');
 }
+// ---- trading: with a wanderer next to you in Millbrook, both heroes kept by the realm. Each side offers up to RU.TRADE.N bag items
+// and gold, both lock, both accept; the server swaps everything at once (hero.js trCommit). A change to an offer unlocks both sides.
+const TRD = { st: null, ask: null, tap: null, tapT: 0 }; // st: the trade as the server last sent it · ask: an open offer to you {from, name, t}
+const trEsc = v => String(v ?? '').replace(/[<>&"]/g, '').slice(0, 60);
+const trItem = it => it && typeof it === 'object' && RU.SLOT_KEYS.includes(it.slot) ? { ...it, name: trEsc(it.name), g: String(it.g ?? '?').replace(/[<>&]/g, '').slice(0, 2) } : null;
+const tradeClose = () => { TRD.st = null; renderTrade(); }; // also without the server: after a lost connection it has no trade left to end
+const tradeBtn = () => heroMode() ? '<button data-pa="trade">Trade</button>' : '';
+function tradeAsk(P) {
+  if (!heroMode()) return log('Trading needs your hero kept by the realm.', 'sys');
+  if (TRD.st) return log('You are already trading.', 'sys');
+  if (AREA !== '0_0' || Math.hypot(player.x, player.z) >= 40) return log('Trade in Millbrook.', 'sys');
+  if (Math.hypot(P.x - player.x, P.z - player.z) > RU.TRADE.R) return log(`Walk closer to ${P.nm} to trade.`, 'sys');
+  srvAct({ a: 'tr', v: 'ask', to: P.id });
+}
+function tradeAskUI(from, nm) {
+  const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'trade';
+  el.innerHTML = `<div>${nm} wants to trade with you.</div><button data-pa="yes">Trade</button><button data-pa="no">No thanks</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; TRD.ask = null;
+    srvAct({ a: 'tr', v: b.dataset.pa === 'yes' ? 'yes' : 'no', to: from }); };
+}
+function tradeMsg(o) {
+  if (o.s === 'ask' && typeof o.from === 'string') { const nm = trEsc(o.name).slice(0, 14) || 'A wanderer'; TRD.ask = { from: o.from, name: nm, t: now }; tradeAskUI(o.from, nm); SFX.talk(); log(`${nm} wants to trade with you.`, 'party'); }
+  else if (o.s === 'open' && o.me && o.them && Array.isArray(o.me.it) && Array.isArray(o.them.it) && Array.isArray(o.me.is)) {
+    if (!TRD.st) log(`Trading with ${trEsc(o.name).slice(0, 14)}. Pick items from your bag, lock, then accept.`, 'sys');
+    TRD.st = { name: trEsc(o.name).slice(0, 14), me: { is: o.me.is.filter(i => Number.isInteger(i) && i >= 0 && i < BAG_N), it: o.me.it.slice(0, RU.TRADE.N).map(trItem), g: o.me.g | 0, lock: !!o.me.lock, ok: !!o.me.ok },
+      them: { it: o.them.it.slice(0, RU.TRADE.N).map(trItem), g: Math.max(0, o.them.g | 0), lock: !!o.them.lock, ok: !!o.them.ok } };
+    renderTrade();
+  } else if (o.s === 'end' || o.s === 'done') {
+    const was = TRD.st; TRD.st = null; renderTrade();
+    if (o.s === 'done') { log(`Trade with ${was ? was.name : 'them'} done.`, 'loot'); toast('Trade done'); SFX.loot(2); }
+    else if (typeof o.why === 'string') { log(trEsc(o.why).slice(0, 120), 'sys'); toast(trEsc(o.why).slice(0, 120)); }
+  }
+}
+function renderTrade() {
+  const el = $('#trd'); if (!el) return; const S = TRD.st;
+  if (!S) { if (el.style.display !== 'none') hideTip(); el.style.display = 'none'; return; }
+  const gIn = el.querySelector('input'), typing = gIn && document.activeElement === gIn ? gIn.value : null; // keep what you are typing
+  el.style.display = 'block'; const N = RU.TRADE.N, mine = new Set(S.me.is);
+  const row = (list, w) => Array.from({ length: N }, (_, i) => slotHTML(list[i] || null, w, i)).join('');
+  const st = x => x.ok ? '<span class="ok">✓ accepted</span>' : x.lock ? '<span class="lk">locked</span>' : '<span class="dim2">choosing</span>';
+  const both = S.me.lock && S.them.lock;
+  const act = S.me.ok ? `<div class="dim2">Waiting for ${S.name} to accept…</div>` : !S.me.lock ? '<button data-tr="lock">Lock my offer</button>' : both ? '<button data-tr="ok" class="go">Accept the trade</button>' : `<div class="dim2">Waiting for ${S.name} to lock…</div>`;
+  el.innerHTML = `<div class="ih"><b>TRADE · ${S.name}</b><button data-tr="x" title="Stop trading">✕</button></div>
+<div class="trh">${S.name} offers ${st(S.them)}</div><div class="trg">${row(S.them.it, 'trt')}</div><div class="trgd">${S.them.g} gold</div>
+<div class="trh">You offer ${st(S.me)}</div><div class="trg">${row(S.me.it, 'trm')}</div>
+<div class="trgd">Gold <input type="number" min="0" max="${gold}" step="1" value="${typing ?? S.me.g}" inputmode="numeric"><button data-tr="g">Set</button> <span class="dim2">you have ${gold}</span></div>
+<div class="trh">Your bag <span class="dim2">· ${TOUCH() ? 'tap' : 'click'} an item to offer it, again to take it back</span></div>
+<div class="trg trb">${bag.map((it, i) => slotHTML(it, 'trb', i).replace('class="is', `class="is${mine.has(i) ? ' sel' : ''}`)).join('')}</div>
+<div class="trbt">${act}</div><div class="dim2">Any change to an offer unlocks both sides. Nothing moves until you both accept.</div>`;
+  if (typing !== null) { const I = el.querySelector('input'); I.focus(); I.setSelectionRange?.(I.value.length, I.value.length); }
+}
+const trOf = el => { const S = TRD.st, i = +el.dataset.i; if (!S) return null; return el.dataset.w === 'trb' ? bag[i] : el.dataset.w === 'trm' ? S.me.it[i] : el.dataset.w === 'trt' ? S.them.it[i] : null; };
+function tradeSet(is, g) { const S = TRD.st; if (!S) return; srvAct({ a: 'tr', v: 'set', is, g: clamp(Math.floor(g) || 0, 0, gold) }); }
+{ const el = $('#trd');
+  if (el) {
+    el.addEventListener('click', ev => { // on a full click only: a swipe to scroll the panel never changes the offer
+      ev.stopPropagation(); const S = TRD.st; if (!S) return;
+      const b = ev.target.closest('button'), c = ev.target.closest('.is[data-w]');
+      if (b && b.dataset.tr === 'x') { srvAct({ a: 'tr', v: 'x' }); tradeClose(); }
+      else if (b && b.dataset.tr === 'lock') srvAct({ a: 'tr', v: 'lock' });
+      else if (b && b.dataset.tr === 'ok') srvAct({ a: 'tr', v: 'ok' });
+      else if (b && b.dataset.tr === 'g') tradeSet(S.me.is, +el.querySelector('input').value);
+      else if (c && trOf(c)) {
+        const i = +c.dataset.i, key = c.dataset.w + i;
+        if (ev.pointerType === 'touch' && c.dataset.w !== 'trt' && (TRD.tap !== key || performance.now() - TRD.tapT > 1500)) { TRD.tap = key; TRD.tapT = performance.now(); return showTip(trOf(c), ev.clientX, ev.clientY, c.dataset.w); } // touch: the first tap shows the item, the second acts
+        TRD.tap = null;
+        if (c.dataset.w === 'trt') return showTip(trOf(c), ev.clientX, ev.clientY, 'trt');
+        if (c.dataset.w === 'trm') tradeSet(S.me.is.filter((_, k) => k !== i), S.me.g);
+        else if (mine(i)) tradeSet(S.me.is.filter(k => k !== i), S.me.g);
+        else if (S.me.is.length < RU.TRADE.N) tradeSet([...S.me.is, i], S.me.g); else toast(`At most ${RU.TRADE.N} items`);
+      }
+      function mine(i) { return S.me.is.includes(i); }
+    });
+    el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    el.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const c = ev.target.closest('.is[data-w]'), it = c && trOf(c); if (it) showTip(it, ev.clientX, ev.clientY, c.dataset.w); else hideTip(); });
+    el.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
+    el.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { tradeSet(TRD.st ? TRD.st.me.is : [], +ev.target.value); ev.target.blur(); }
+      if (ev.key === 'Escape') { ev.target.blur && ev.target.blur(); srvAct({ a: 'tr', v: 'x' }); tradeClose(); } });
+  } }
 function peerMenu(P) {
   if (DU.inv && DU.inv.id === P.id && now - DU.inv.t < 30) return duelAskUI(P); // they challenged you: answer that first
+  if (TRD.ask && TRD.ask.from === P.id && now - TRD.ask.t < RU.TRADE.ASK) return tradeAskUI(P.id, TRD.ask.name); // they offered a trade: answer that first
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'menu';
   const inP = NET.pid && P.pid === NET.pid;
-  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}${duelBtn(P)}<button data-pa="no">Close</button>`;
-  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); else if (b.dataset.pa === 'duel') duelAsk(P); };
+  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}${duelBtn(P)}${tradeBtn()}<button data-pa="no">Close</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); else if (b.dataset.pa === 'duel') duelAsk(P); else if (b.dataset.pa === 'trade') tradeAsk(P); };
 }
 function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys'); if (!NET.pid) NET.pid = NET.id; netPub({ t: 'inv', to: P.id, pid: NET.pid }); NET.sendT = 0; log(`You invite ${P.nm} to your party.`, 'party'); }
 // ---- duels: challenge a wanderer (Lv within RU.DUEL.LV) by clicking them. The server keeps a duel HP pool for both of you and
@@ -3145,8 +3226,8 @@ function netStart() {
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
-      c.on('close', () => { if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
+      c.on('connect', () => { if (TRD.st) tradeClose(); TRD.ask = null; NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
+      c.on('close', () => { if (TRD.st) tradeClose(); if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
     } catch (e) { log('Could not connect; playing offline.', 'sys'); }
