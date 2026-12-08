@@ -131,10 +131,10 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
 // 10. gold and the class shops: set prices, GOLD_MUL on loot and item values; the real hero.js sells a set piece only by the shop of that class,
 // not above your level, and for CSET_OTHER more to another class; Wubbe and the shop panel no longer use the old price list
 { const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`);
-  ok(RU.SET_PRICE.join() === '150,1500,5000' && RU.GOLD_MUL === .5, `set prices ${RU.SET_PRICE.join('/')}, GOLD_MUL ${RU.GOLD_MUL}`);
-  ok(RU.itemValue({ cs: 1, t: 2 }) === Math.round(1500 / 4 * .5) && RU.itemValue({ rar: 0, stats: { armor: 7 } }) === Math.round(12 * .5), 'itemValue is halved (a set piece and a common item)');
+  ok(RU.SET_PRICE.join() === '150,1500,5000' && RU.GOLD_MUL === .25, `set prices ${RU.SET_PRICE.join('/')}, GOLD_MUL ${RU.GOLD_MUL}`);
+  ok(RU.itemValue({ cs: 1, t: 2 }) === Math.round(1500 / 4 * .25) && RU.itemValue({ rar: 0, stats: { armor: 7 } }) === Math.round(12 * .25), 'itemValue is a quarter (a set piece and a common item)');
   let g = 0, s = 1; const R = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 10 }, 0)) g += d.gold || 0;
-  ok(g / 20000 > 6 && g / 20000 < 8, `gold per plain level-10 kill: ${(g / 20000).toFixed(2)} (about 14 before GOLD_MUL)`);
+  ok(g / 20000 > 3 && g / 20000 < 4.2, `gold per plain level-10 kill: ${(g / 20000).toFixed(2)} (about 14 before GOLD_MUL)`);
   ok(RU.CSET_SHOPS.map(S => S.cls).sort().join() === 'herb,poach,turf' && RU.CSET_SHOPS.every(S => RU.csetNear(S.cls, ...RU.csetPos(S))), 'one class shop per class, each where csetNear finds it');
   const tmp = (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); (await import('node:fs')).mkdirSync(join(tmp, 'saves'));
   const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });

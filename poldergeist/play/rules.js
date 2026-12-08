@@ -56,7 +56,7 @@ export const SET_TIERS = [{ req: 1, m: 1 }, { req: 10, m: 2 }, { req: 20, m: 3 }
 export const CRIT_CAP = 60, SPEED_CAP = 50;
 export const SET_PRICE = [150, 1500, 5000];
 // GOLD_MUL: all gold from monsters (lootRoll) and what items are worth (itemValue, so also shop prices) is scaled by it
-export const GOLD_MUL = .5;
+export const GOLD_MUL = .25;
 // the class shops on Millbrook's plaza: each sells all 3 set tiers of its own class. a: angle (deg) around the well, at CSET_D m;
 // you buy standing within CSET_R m of the shopkeeper (his panel closes at 7 m, 1 m slack for the position the server knows); a set for another class costs CSET_OTHER times the price
 export const CSET_SHOPS = [{ cls: 'turf', id: 'cs_turf', n: 'Man-at-Arms Hall', who: 'Captain Aldric', a: 113 }, { cls: 'herb', id: 'cs_herb', n: 'Alchemist\'s Workshop', who: 'Mistress Elowen', a: -65 }, { cls: 'poach', id: 'cs_poach', n: 'Poacher\'s Lodge', who: 'Old Rook', a: 165 }];
