@@ -1345,12 +1345,14 @@ function upgrade(key) {
   else if (ward) { if (--mats.ward <= 0) delete mats.ward; }
   forged(F.n, ok, broke, !ok && ward, o.it.name, RU.skillGain('smith', cls, F.xp));
 }
-// Salvage: an item from the bag back into Forge ore; rare and up ask first (a second click on the same item); online the server does it
-let salvSure = -1;
+// Salvage: an item from the bag back into Forge ore; rare and up and forged items ask first (a second click on that same item:
+// salvSure remembers the item, not the slot, and is forgotten when the smith's window closes); online the server does it
+let salvSure = null;
+const salvKey = it => it.id ?? it.name;
 function salvage(i) {
   const it = bag[i]; if (!it) return; const got = RU.salvageGet(it);
-  if (RU.forgeRar(it) >= RU.SALVAGE_SURE && salvSure !== i) { salvSure = i; renderShop(); return; }
-  salvSure = -1;
+  if (RU.salvageAsk(it) && salvSure !== salvKey(it)) { salvSure = salvKey(it); renderShop(); return; }
+  salvSure = null;
   if (Object.entries(got).some(([m, n]) => (mats[m] || 0) + n > RU.MAT_MAX)) return toast('Your pouch is full');
   if (heroMode()) { srvAct({ a: 'salvage', i, sure: 1 }); SFX.clank(); return; }
   bag[i] = null; for (const m in got) mats[m] = (mats[m] || 0) + got[m]; salvaged(it.name, got);
@@ -2019,7 +2021,7 @@ function openNpc(n) {
   if (shopOpen && innerWidth > 760) toggleInv(true);
   SFX.talk(); renderShop();
 }
-function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
+function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; salvSure = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
 function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; if (keep !== 'dev' && $('#devp')) $('#devp').style.display = 'none'; }
 function craftHTML(skId) {
   const L = skLv(skId);
@@ -2040,7 +2042,7 @@ function upgradeHTML() {
 function salvageHTML() {
   const list = bag.map((it, i) => ({ it, i })).filter(o => o.it);
   return `<div class="sec">SALVAGE · ITEMS BACK INTO ORE</div><div class="dim2">The item is gone for good. A forged item also gives back ${Math.round(RU.SALVAGE_BACK * 100)}% of the ore put into it.</div>` +
-    (list.length ? list.map(o => { const got = RU.salvageGet(o.it), c = RARITY[RU.forgeRar(o.it)].css, sure = salvSure === o.i;
+    (list.length ? list.map(o => { const got = RU.salvageGet(o.it), c = RARITY[RU.forgeRar(o.it)].css, sure = salvSure !== null && salvSure === salvKey(o.it);
       return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name}<small>${Object.entries(got).map(([m, n]) => `<span style="color:${RU.MATS[m].css}">${n} ${RU.MATS[m].n}</span>`).join(', ')}${sure ? ' · <span style="color:#ff6a5a">click again to salvage</span>' : ''}</small></div><button data-salv="${o.i}">${sure ? 'Sure?' : 'Salvage'}</button></div>`; }).join('') : '<div class="dim2">Your bag is empty.</div>');
 }
 function renderShop() {
@@ -3823,6 +3825,7 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } }); // Salvage on a full click only: a swipe to scroll the list never takes an item apart
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
@@ -3830,7 +3833,7 @@ function frame() {
     const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.setPrice(it.t, it.cls, cls)); }
     const erow = ev.target.closest('[data-emb]'); if (erow && !b && ev.pointerType === 'touch') emberTip(erow.dataset.emb, ev);
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.salv) salvage(+b.dataset.salv); else if (b.dataset.ward) { useWard = !useWard; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem); else if (b.dataset.buyward) buyWard();
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.ward) { useWard = !useWard; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem); else if (b.dataset.buyward) buyWard();
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });

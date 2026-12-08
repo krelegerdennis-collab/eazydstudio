@@ -351,17 +351,19 @@ export function forgeNeed(it) {
   const need = { [F.ore]: Math.ceil(1.5 * n) }; if (F.extra) need[F.extra] = (need[F.extra] || 0) + Math.ceil(n / F.per);
   return { n, lv: F.lv[n >= 11 ? 2 : n >= 6 ? 1 : 0], need, gold: Math.round(n * .1 * itemValue(it)), xp: Math.round(20 * n * F.xp) };
 }
-// the item at +n (0-15): a class-set piece is rebuilt from the rules; any other item keeps its stats before the Forge in bs
 // Salvage at the smith: an item from the bag goes back into Forge ore, by forgeRar (0 common .. 3 legendary, 4 class set, 5 ember);
-// a forged item also gives back SALVAGE_BACK of the core ore put into it (rounded down). From SALVAGE_SURE up the game asks first.
+// a forged item also gives back SALVAGE_BACK of the core ore put into it (rounded down). Rare and up (SALVAGE_SURE) and every
+// forged item need a yes first (salvageAsk).
 export const SALVAGE = [{ peat: 1 }, { iron: 1 }, { blackiron: 2 }, { starmetal: 1 }, { starmetal: 1 }, { starmetal: 1, ember: 5 }];
 export const SALVAGE_BACK = .25, SALVAGE_SURE = 2;
+export const salvageAsk = it => forgeRar(it) >= SALVAGE_SURE || (it.up | 0) > 0;
 export function salvageGet(it) {
   const r = forgeRar(it), got = { ...SALVAGE[r] }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
   let put = 0; for (let n = 1; n <= up; n++) put += Math.ceil(1.5 * n);
   const back = Math.floor(put * SALVAGE_BACK); if (back) got[ore] = (got[ore] || 0) + back;
   return got;
 }
+// the item at +n (0-15): a class-set piece is rebuilt from the rules; any other item keeps its stats before the Forge in bs
 export function upgradeItem(it, n) {
   n = Math.max(0, Math.min(FORGE_MAX, n | 0));
   if (it.cs) return classSetPiece(null, it.cls, it.t, it.slot, it.id, n);

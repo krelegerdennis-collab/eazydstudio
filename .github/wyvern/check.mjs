@@ -219,7 +219,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   fs.rmSync(tmp, { recursive: true, force: true }); }
 
 // 13. Salvage and the Scroll of Return: what each rarity gives back (plus 25% of the core ore in a forged item), and the real hero.js
-// refuses salvage out of town, for an empty slot, for rare and up without a yes, and when the pouch is full; the scroll costs 10 + 3 x level
+// refuses salvage out of town, for an empty slot, for rare and up or forged items without a yes, and when the pouch is full; the scroll costs 10 + 3 x level
 { const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
   let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const com = RU.makeItem(R, 0, 10, 1), mag = RU.makeItem(R, 1, 10, 2), rare = RU.makeItem(R, 2, 10, 3), leg = RU.makeItem(R, 3, 10, 4), cs = RU.classSetPiece(null, 'turf', 1, 'head', 5, 0), emb = RU.emberItem('ember-charm', 30, 6);
@@ -235,13 +235,14 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   HS.hello('s1', { tok: 'e'.repeat(24), fresh: { name: 'Salvor', cls: 'turf' } }, '127.0.0.1'); players.set('s1', { a: '0_0', x: 0, z: 5 }); const h = HS.heroOf('s1');
   const act = (i, sure) => { out.length = 0; HS.act('s1', { a: 'salvage', i, ...(sure ? { sure: 1 } : {}) }); return out.find(m => m.t === 'salvaged'); };
   const bad = [];
-  h.bag[0] = RU.upgradeItem(com, 10); h.mats = {}; let r = act(0); if (!r || h.bag[0] || h.mats.peat !== 22) bad.push('common +10');
+  h.bag[0] = RU.upgradeItem(com, 10); h.mats = {}; let r = act(0); if (r || !h.bag[0]) bad.push('forged common without a yes'); r = act(0, true); if (!r || h.bag[0] || h.mats.peat !== 22) bad.push('common +10');
+  h.bag[4] = com; r = act(4); if (!r || h.bag[4] || h.mats.peat !== 23) bad.push('plain common needs no yes');
   if (act(0)) bad.push('empty slot');
   h.bag[1] = rare; if (act(1) || !h.bag[1]) bad.push('rare without a yes'); r = act(1, true); if (!r || h.bag[1] || h.mats.blackiron !== 2) bad.push('rare with a yes');
   h.bag[2] = com; players.set('s1', { a: '0_0', x: 60, z: 0 }); if (act(2) || !h.bag[2]) bad.push('out of town'); players.set('s1', { a: '1_0', x: 0, z: 5 }); if (act(2) || !h.bag[2]) bad.push('another area');
   players.set('s1', { a: '0_0', x: 0, z: 5 }); h.mats.peat = RU.MAT_MAX; if (act(2) || !h.bag[2] || h.mats.peat !== RU.MAT_MAX) bad.push('full pouch');
   h.mats.peat = 0; h.bag[3] = emb; r = act(3, true); if (!r || h.mats.starmetal !== 1 || h.mats.ember !== 5) bad.push('ember');
-  ok(!bad.length, `server salvage: gives the ore, refuses an empty slot, rare and up without a yes, out of town, another area and a full pouch${bad.length ? ': wrong for ' + bad.join(', ') : ''}`);
+  ok(!bad.length, `server salvage: gives the ore, refuses an empty slot, rare and up or forged without a yes (a plain common needs none), out of town, another area and a full pouch${bad.length ? ': wrong for ' + bad.join(', ') : ''}`);
   h.gold = 1000; h.lvl = 20; const g0 = h.gold, p0 = h.pots.ret; HS.act('s1', { a: 'buy', k: 'ret' });
   ok(h.gold === g0 - 70 && h.pots.ret === p0 + 1, `the server sells a Scroll of Return for ${g0 - h.gold} gold at level 20`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
