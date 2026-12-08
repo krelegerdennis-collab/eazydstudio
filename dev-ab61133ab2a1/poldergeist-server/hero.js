@@ -157,10 +157,11 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       case 'buy': { const p = RU.POTS.find(p => p.id === o.k); if (!inTown || !p || h.gold < p.price(h.lvl)) return no(); h.gold -= p.price(h.lvl); h.pots[p.id]++; break; }
       case 'shop': if (!inTown) return no(); if (h.lvl !== H.stockLvl || clock() - H.stockT > RU.SHOP_TIME) { H.stock = RU.restockItems(R, h.lvl, () => h.itemId++); H.stockLvl = h.lvl; H.stockT = clock(); } break;
       case 'buyi': { const it = H.stock[i], f = free(); if (!inTown || !it || h.gold < RU.priceOf(it) || f < 0) return no(); h.gold -= RU.priceOf(it); h.bag[f] = it; H.stock[i] = null; break; }
-      case 'buyset': { // a class-set piece from Wubbe, at a fixed price, for your own class and level
-        const S = RU.CLASS_SETS.find(S => S.id === o.k), f = free(), it = S && S.cls === h.cls && RU.classSetPiece(null, S.cls, S.t, o.s, h.itemId);
-        if (!inTown || !it || h.lvl < S.req || h.gold < RU.SET_PRICE[S.t - 1] || f < 0) return no(f < 0 ? 'Your bag is full' : undefined);
-        h.itemId++; h.gold -= RU.SET_PRICE[S.t - 1]; h.bag[f] = it; break;
+      case 'buyset': { // a class-set piece from the class shop you stand by, at its fixed price (more for another class), from the tier's level
+        const S = RU.CLASS_SETS.find(S => S.id === o.k), f = free(), it = S && RU.classSetPiece(null, S.cls, S.t, o.s, h.itemId), C = S && RU.CSET_SHOPS.find(C => C.cls === S.cls), cost = S && RU.setPrice(S.t, S.cls, h.cls);
+        if (!C || !inTown || !RU.csetNear(S.cls, P.x, P.z)) return no(C ? 'Stand by the ' + C.n : undefined);
+        if (!it || h.lvl < S.req || h.gold < cost || f < 0) return no(f < 0 ? 'Your bag is full' : undefined);
+        h.itemId++; h.gold -= cost; h.bag[f] = it; break;
       }
       case 'learn': { const spent = Object.values(h.tal).reduce((a, b) => a + b, 0); if (!RU.TALENT_IDS.includes(o.k) || spent >= h.lvl - 1 || (h.tal[o.k] || 0) >= 5) return no(); h.tal[o.k] = (h.tal[o.k] || 0) + 1; break; }
       case 'drink': if (!['hp1', 'hp2', 'mp'].includes(o.k) || !h.pots[o.k]) return no(); h.pots[o.k]--; break;

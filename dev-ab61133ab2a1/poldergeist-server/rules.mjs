@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 22;
+export const RULES_V = 23;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -54,7 +54,17 @@ export const SETS = [
 export const SET_TIERS = [{ req: 1, m: 1 }, { req: 10, m: 2 }, { req: 20, m: 3 }];
 // hard limits on what gear and talents can add: total critical chance and extra movement speed, in %
 export const CRIT_CAP = 60, SPEED_CAP = 50;
-export const SET_PRICE = [40, 350, 1200];
+export const SET_PRICE = [150, 1500, 5000];
+// GOLD_MUL: all gold from monsters (lootRoll) and what items are worth (itemValue, so also shop prices) is scaled by it
+export const GOLD_MUL = .5;
+// the class shops on Millbrook's plaza: each sells all 3 set tiers of its own class. a: angle (deg) around the well, at CSET_D m;
+// you buy standing within CSET_R m of the shopkeeper (his panel closes at 7 m, 1 m slack for the position the server knows); a set for another class costs CSET_OTHER times the price
+export const CSET_SHOPS = [{ cls: 'turf', id: 'cs_turf', n: 'Man-at-Arms Hall', who: 'Captain Aldric', a: 113 }, { cls: 'herb', id: 'cs_herb', n: 'Alchemist\'s Workshop', who: 'Mistress Elowen', a: -65 }, { cls: 'poach', id: 'cs_poach', n: 'Poacher\'s Lodge', who: 'Old Rook', a: 165 }];
+export const CSET_D = 10.6, CSET_R = 8, CSET_OTHER = 1.25;
+export const csetPos = S => [Math.cos(S.a * Math.PI / 180) * CSET_D, Math.sin(S.a * Math.PI / 180) * CSET_D];
+export const csetNear = (cls, x, z) => { const S = CSET_SHOPS.find(S => S.cls === cls), [sx, sz] = S ? csetPos(S) : [0, 0]; return !!S && Math.hypot(x - sx, z - sz) <= CSET_R; };
+// what one piece of a tier-t set made for class setCls costs a hero of class heroCls
+export const setPrice = (t, setCls, heroCls) => Math.round(SET_PRICE[t - 1] * (setCls === heroCls ? 1 : CSET_OTHER));
 export const CSET_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand'];
 const CS = {
   turf: { names: ['Squire\'s Gear', 'Knight\'s Plate', 'Champion\'s Gear'], pre: ['Squire\'s', 'Knight\'s', 'Champion\'s'],
@@ -161,7 +171,7 @@ export function migrateHero(h) {
   for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) migrateItem(it);
   h.dmgv = 1; return true;
 }
-export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : it.em ? emberValue(it.em) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
+export const itemValue = it => Math.max(1, Math.round((it.cs ? SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5) : it.em ? emberValue(it.em) : (5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]) * GOLD_MUL));
 export const priceOf = it => itemValue(it) * 3;
 // what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
@@ -178,7 +188,7 @@ function dropOne(R, m, mul) {
   return mul > 1 ? { rar: 1, ilvl: m.lv } : null;
 }
 export function lootRoll(R, m, goldPct) {
-  const out = [], gf = 1 + goldPct / 100, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
+  const out = [], gf = (1 + goldPct / 100) * GOLD_MUL, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
   if (m.elite) out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) });
   if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
   if (king) {
