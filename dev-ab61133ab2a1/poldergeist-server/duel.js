@@ -54,9 +54,10 @@ module.exports = function startDuels({ RU, pub, players, heroes, tell = () => {}
       const h = heroOf(id), P = players.get(id), Q = players.get(to), d0 = near(P, Q);
       if (!h || d0 === false || d0 > H.r + 6 || !RU.hitAllowed(h, o.k)) return; // a little slack: the positions we know lag behind
       const N = U.hk.get(id + ':' + o.k); if (N && t - N.t < 1) { if (++N.n > H.n) return; } else U.hk.set(id + ':' + o.k, { t, n: 1 }); // each kind at most n times a second
-      // all hits of one hero together: at most duelBudget in any second; a hit over it is cut down to what is left
+      // all hits of one hero together: at most duelBudget in any second, and at most DUEL.SEC of the other's duel HP; one hit at most DUEL.HIT of it;
+      // a hit over any of these is cut down to what is left
       const W = U.dps[id] = U.dps[id].filter(x => t - x[0] < 1), used = W.reduce((n, x) => n + x[1], 0);
-      const d = Math.min(Math.round(o.d), RU.duelMax(h, o.k, t), RU.duelBudget(h, t) - used); if (!(d > 0)) return;
+      const d = Math.min(Math.round(o.d), RU.duelMax(h, o.k, t), RU.duelBudget(h, t) - used, Math.max(1, Math.floor(U.mx[to] * D.HIT)), Math.floor(U.mx[to] * D.SEC) - used); if (!(d > 0)) return;
       W.push([t, d]);
       U.hp[to] = Math.max(1, U.hp[to] - d);
       pub({ t: 'ph', a: id, b: to, d, hp: U.hp[to], c: o.c === 1 ? 1 : 0 }, ar); // c: the hitter's own crit flag, only for the number's colour

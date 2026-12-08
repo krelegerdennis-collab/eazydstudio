@@ -1,6 +1,7 @@
 // Wyvern Me Crazy: fast checks that every pull request must pass (run from the repo root: node .github/wyvern/check.mjs)
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 const DEV = 'dev-ab61133ab2a1/poldergeist', PLAY = 'poldergeist/play', SRV = 'dev-ab61133ab2a1/poldergeist-server';
@@ -104,6 +105,22 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     for (const k of RU.PCT_KEYS) if (E.stats[k]) old.stats[k] = Math.max(1, Math.round(E.stats[k] * RU.ilvlScale(L)));
     RU.migrateItem(old); for (const k in now.stats) if (old.stats[k] !== now.stats[k]) off++; }
   ok(!off, `old ember gear migrates to the new ember gear${off ? ` (${off} stats differ)` : ''}`); }
+
+// 8. a player without a server hero (looseHero) never hits harder than a real hero in the reference gear; in a duel the server cuts every hit to
+// DUEL.HIT of the other's duel HP and all hits in any second to DUEL.SEC (the real duel.js, each class at level 50 spamming every hit it has)
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startDuels = createRequire(import.meta.url)(`../../${SRV}/duel.js`);
+  let worse = 0; for (const c of ['turf', 'herb', 'poach']) for (let lv = 1; lv <= 50; lv++) { const L = RU.looseHero(c, lv), B = { cls: c, lvl: lv, tal: { spade: 5, gut: 5, after: 5, kaars: 5 }, buffs: { might: Infinity }, gear: RU.BEST_GEAR(c, lv) };
+    for (const k in RU.HIT) if (RU.hitAllowed(L, k) && RU.hitMax(L, k, 1e12) > RU.hitMax(B, k, 1e12)) worse++; }
+  ok(!worse, `looseHero never above a real hero in the reference gear${worse ? ` (${worse} hits above)` : ''}`);
+  const now0 = Date.now; let T = 1e6; Date.now = () => T * 1000;
+  try { for (const c of ['turf', 'herb', 'poach']) {
+    const H = { A: { cls: c, lvl: 50, tal: { spade: 5, gut: 5, after: 5, kaars: 5 }, buffs: { might: Infinity }, gear: RU.BEST_GEAR(c, 50) }, B: { cls: 'herb', lvl: 50, tal: {}, buffs: {}, gear: {} } }, hits = [];
+    const players = new Map([['A', { a: '0_0', x: 0, z: 0 }], ['B', { a: '0_0', x: 3, z: 0 }]]), S = startDuels({ RU, players, heroes: { heroOf: id => H[id] }, pub: o => { if (o.t === 'ph') hits.push([T, o.d]); } });
+    S.onPresence('A'); S.onPresence('B'); S.onMsg('A', { t: 'dq', to: 'B' }, '0_0'); S.onMsg('B', { t: 'da', to: 'A' }, '0_0'); T += RU.DUEL.GO + .01;
+    for (let i = 0; i < 90; i++) { T += 1 / 30; S.onPresence('A'); S.onPresence('B'); for (const k in RU.HIT) if (RU.hitAllowed(H.A, k)) S.onMsg('A', { t: 'pd', to: 'B', k, d: 1e9 }, '0_0'); }
+    const mx = RU.duelHp(H.B), big = Math.max(0, ...hits.map(h => h[1])), sec = Math.max(0, ...hits.map(h => hits.filter(x => x[0] > h[0] - 1 && x[0] <= h[0]).reduce((n, x) => n + x[1], 0)));
+    ok(hits.length > 0 && big <= mx * RU.DUEL.HIT && sec <= mx * RU.DUEL.SEC, `duel caps (${c} at level 50 on a bare level-50 Alchemist): biggest hit ${big} of ${mx}, worst second ${sec}`); }
+  } finally { Date.now = now0; } }
 
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

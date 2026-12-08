@@ -10,9 +10,7 @@ const TAL = { spade: 5, wide: 5, after: 5, kaars: 5, twin: 5, well: 5, wild: 5, 
 const NAMES = { turf: 'Man-at-Arms', herb: 'Alchemist', poach: 'Poacher' };
 web.listen(0, '127.0.0.1', async () => {
   const RU = await import(pathToFileURL(path.join(ROOT, 'dev-ab61133ab2a1/poldergeist/rules.js')).href);
-  const bestGear = (cls, L) => { let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, best = {};
-    for (let i = 0; i < 3000; i++) for (const rar of [2, 3, 4]) { const it = RU.makeItem(R, rar, L, 1000 + i), st = it.stats, w = (st.dmg || 0) * 3 + (st.dmgPct || 0) + (cls === 'herb' ? (st.fire || 0) : 0); if (!best[it.slot] || w > best[it.slot].w) best[it.slot] = { w, it }; }
-    return Object.fromEntries(Object.entries(best).map(([k, v]) => [k, v.it])); };
+  const bestGear = (cls, L) => RU.BEST_GEAR(cls, L); // the reference gear in the rules (looseHero uses it too)
   const U = `http://127.0.0.1:${web.address().port}/dev-ab61133ab2a1/poldergeist/?offline=1&area=0_0`, res = {};
   const b = await pp.launch({ executablePath: process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', protocolTimeout: 600000, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
   for (const cls of ONLY ? [ONLY] : ['turf', 'herb', 'poach']) {
