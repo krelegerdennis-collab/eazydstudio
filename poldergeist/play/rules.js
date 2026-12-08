@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 19;
+export const RULES_V = 20;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
@@ -358,8 +358,22 @@ const hasFlag = (h, f) => { const gear = Object.values(h.gear || {}).filter(Bool
 export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls || H.cls === h.cls) && (!H.item || hasFlag(h, H.item)); };
 // a player the server holds no hero for (the server copy is off, or not there yet): checked as a well-geared hero of the class and level it reports
 // (world.js keeps that class for the session and lets that level rise one step at a time); no item flags: Ghost Nova and Thorns need a server hero
-export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, lvl - 1); // gear of its level, strong in damage; any one talent could be full
-  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; }; // such damage never pays out loot either (world.js kill)
+// the reference gear of the balance (the DPS bot uses it too): per slot the strongest of 3,000 fixed rolls of each of rarity 2-4 at item level lvl,
+// weighed for that class (the Alchemist also counts fire). Rolled once per class and level, then kept.
+const BEST = new Map();
+export function BEST_GEAR(cls, lvl) {
+  cls = Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf'; lvl = Math.max(1, Math.min(MAXLV, Math.round(lvl) || 1));
+  const key = cls + lvl; if (BEST.has(key)) return BEST.get(key);
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, best = {};
+  for (let i = 0; i < 3000; i++) for (const rar of [2, 3, 4]) { const it = makeItem(R, rar, lvl, i + 1), st = it.stats, w = (st.dmg || 0) * 3 + (st.dmgPct || 0) + (cls === 'herb' ? st.fire || 0 : 0); if (!best[it.slot] || w > best[it.slot].w) best[it.slot] = { w, it }; }
+  const gear = Object.fromEntries(Object.entries(best).map(([k, v]) => [k, v.it])); BEST.set(key, gear); return gear;
+}
+// a player the server holds no hero for (the server copy is off, or not there yet): checked as a hero of the class and level it reports
+// (world.js keeps that class for the session and lets that level rise one step at a time) in the reference gear, Might on, the damage talents full;
+// no item flags: Ghost Nova and Thorns need a server hero. Such damage never pays out loot either (world.js kill).
+export const looseHero = (cls, lvl) => { const r = Math.min(5, lvl - 1), G = BEST_GEAR(cls, lvl), gear = {};
+  for (const k in G) { const st = { ...G[k].stats }; for (const f of FLAGS) delete st[f]; gear[k] = { ...G[k], stats: st }; }
+  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear }; };
 // the most one hit of kind k can do for this hero on a monster of level mlv (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
 export const hitCo = k => HIT[k] && HIT[k].co || 1;
 export function hitMax(h, k, t, mlv) {
@@ -383,9 +397,10 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // Your own HP is not touched: whoever drops to 1 duel HP loses, nobody dies and nobody loses anything.
 // MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
 // GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: the duel ring across (whoever leaves it loses);
-// DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
+// DPS: all your hits together do at most this many times your biggest hit per second; HIT, SEC: one hit at most HIT, all hits in a second at most SEC
+// of the other hero's duel HP (a hit over it is cut down); ASK: one challenge to the same hero per ASK s;
 // NO: after a "No thanks" that hero can't challenge you again for NO s; OPEN: a challenge can be accepted for OPEN s
-export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60, OPEN: 30 };
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, HIT: .15, SEC: .2, ASK: 15, NO: 60, OPEN: 30 };
 // the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
 // inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
 export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
