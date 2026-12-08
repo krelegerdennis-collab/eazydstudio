@@ -378,6 +378,7 @@ function placeHouse(g, x, z, L, D) {
 MUTE = !!ATILE;
 const polar = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
 const SHOPS = { aaltje: -41, wubbe: 93, jelte: -127, trijntje: 28, kist: -27 }; // angles (deg) around the plaza, between the roads
+for (const S of RU.CSET_SHOPS) SHOPS[S.id] = S.a; // the class shops (rules.js: the server knows where they stand)
 const LAMPS = [];
 {
   // the three shops face the plaza
@@ -411,6 +412,13 @@ const LAMPS = [];
   bb.add(box(.12, 2.2, .12, wood, -.9, 1.1, 0), box(.12, 2.2, .12, wood, .9, 1.1, 0), box(2, 1.1, .08, lam(0x4a3828), 0, 1.6, 0));
   for (let k = 0; k < 5; k++) bb.add(box(.36, .44, .02, glowM(0x8a8676), -.7 + k * .35, 1.55 + (k % 2) * .18, .06));
   bb.position.set(bx - 1.8, heightAt(bx, bz), bz + .6); bb.rotation.y = Math.atan2(-bx, -bz); bake(bb); addBlocker({ x: bx - 1.8, z: bz + .6, r: 1 });
+  // the class shops: a stall under a banner in the class colour
+  for (const S of RU.CSET_SHOPS) {
+    const [cx, cz] = polar(S.a, 12.6), st = new THREE.Group(), cl = lam({ turf: 0x8a2a22, herb: 0x4a3a5a, poach: 0x3a4a2a }[S.cls]);
+    st.add(box(2.2, .08, .9, lam(0x4a3420), 0, .9, 0), box(.1, .9, .1, wood, -1, .45, -.35), box(.1, .9, .1, wood, 1, .45, .35), box(.1, .9, .1, wood, -1, .45, .35), box(.1, .9, .1, wood, 1, .45, -.35),
+      box(.12, 2.7, .12, wood, -1.15, 1.35, -.45), box(.12, 2.7, .12, wood, 1.15, 1.35, -.45), box(2.5, .1, .1, wood, 0, 2.65, -.45), box(2.1, 1.1, .04, cl, 0, 2.02, -.47), box(.5, .5, .05, glowM(0xe8c060), 0, 2.05, -.44));
+    st.position.set(cx, heightAt(cx, cz), cz); st.rotation.y = Math.atan2(-cx, -cz); bake(st); addBlocker({ x: cx, z: cz, r: 1.1 });
+  }
   // lantern posts around the plaza
   for (const a of [-84, 0, 62, 140, -160]) {
     const [x, z] = polar(a, 9.5); if (pathD(x, z) < 2) continue;
@@ -1008,6 +1016,10 @@ const NPCS = [
   { id: 'kist', name: 'Storage Chest', role: 'Storage', chest: true },
   { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
+{ const LK = { turf: { skin: 0xc0987a, coat: 0x5a5048, coat2: 0x3e3830, shoulder: 0x8a8478, sleeve: 0x5a5048, legs: 0x3a3228, cape: 0x8a2a22, glow: .3, scale: 1.45 },
+    herb: { skin: 0xd0aa90, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, legs: 0x2a2a20, staff: true, glow: .3, scale: 1.3 },
+    poach: { skin: 0xb89070, coat: 0x3a4a2a, coat2: 0x2e3a22, hood: 0x2a2a1e, legs: 0x2a2418, boots: 0x1e1610, cape: 0x3a4a2a, glow: .3, scale: 1.35 } };
+  for (const S of RU.CSET_SHOPS) NPCS.push({ id: S.id, name: S.who, role: S.n, shop: 'cset', cls: S.cls, look: LK[S.cls] }); }
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 // people who live out in the wild come with their map tile; some of them have a task for you
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
@@ -1832,7 +1844,8 @@ function openNpc(n) {
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
-  if (n.id === 'wubbe') { renderShop.tier = 0; if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
+  if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
+  if (n.shop === 'cset') renderShop.tier = 0;
   if (shopOpen && innerWidth > 760) toggleInv(true);
   SFX.talk(); renderShop();
 }
@@ -1857,11 +1870,13 @@ function renderShop() {
     txt = 'Draughts brewed from marigold and moonwort, dearie. Drink one when the beasts get too close.';
     body = POTS.map(p => `<div class="row">${potIconHTML(p)}<div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
   } else if (n.id === 'wubbe') {
-    txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
-    const tiers = RU.CLASS_SETS.filter(S => S.cls === cls), top = tiers.filter(S => S.req <= lvl).length || 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.SET_PRICE[tv - 1];
-    const setBody = `<div class="sec">${CLASSES[cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
-      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
-    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+    txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here. Sets? The class shops on the plaza sell those.';
+    body = craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+  } else if (n.shop === 'cset') {
+    const mine = n.cls === cls, tiers = RU.CLASS_SETS.filter(S => S.cls === n.cls), top = mine ? tiers.filter(S => S.req <= lvl).length || 1 : 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.setPrice(tv, n.cls, cls), lock = lvl < S.req;
+    txt = mine ? `Every ${CLASSES[n.cls].n.toLowerCase()} in the realm comes here for a proper set. Pick your tier.` : `These are made for ${/^[AEIOU]/.test(CLASSES[n.cls].n) ? 'an' : 'a'} ${CLASSES[n.cls].n.toLowerCase()}. I will sell to you, but it costs a quarter more.`;
+    body = `<div class="sec">${CLASSES[n.cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece${mine ? '' : ` (+${Math.round((RU.CSET_OTHER - 1) * 100)}%: not your class, you cannot wear these yourself)`} · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
+      S.pieces.map(P => { const has = mine && Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>${lock ? `<span style="color:#ff6a5a">needs level ${S.req}</span> · ` : ''}Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lock ? 'disabled' : ''}>${lock ? '&#128274; Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
@@ -1921,7 +1936,7 @@ function buyItem(i) {
 }
 const setPiece = key => { const [sid, slot] = String(key).split(':'), S = RU.CLASS_SETS.find(S => S.id === sid); return S ? RU.classSetPiece(null, S.cls, S.t, slot, 0) : null; };
 function buySet(key) {
-  const it = setPiece(key); if (!it || it.cls !== cls) return; const price = RU.SET_PRICE[it.t - 1];
+  const it = setPiece(key), n = talkTo; if (!it || !n || n.shop !== 'cset' || n.cls !== it.cls) return; const price = RU.setPrice(it.t, it.cls, cls);
   if (lvl < it.req) { toast(`You need level ${it.req}`); return; } if (gold < price) return;
   const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; }
   it.id = itemId++; gold -= price; bag[fi] = it; srvAct({ a: 'buyset', k: it.set, s: it.slot }); SFX.coin(); log(`You buy ${it.name}.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
@@ -2652,7 +2667,7 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}), ...(K.fire ? { fire: K.fire } : {}) }])),
-  npcs: NPCS.filter(n => n.quest || n.shop).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
+  npcs: NPCS.filter(n => n.tid !== undefined && (n.quest || n.shop)).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
@@ -3621,12 +3636,12 @@ function frame() {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
     if (row && !b && ev.pointerType === 'touch') { const it = stock[+row.dataset.stock]; if (it) showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); }
-    const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[it.t - 1]); }
+    const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.setPrice(it.t, it.cls, cls)); }
     const erow = ev.target.closest('[data-emb]'); if (erow && !b && ev.pointerType === 'touch') emberTip(erow.dataset.emb, ev);
     if (!b) return;
     if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem);
   });
-  npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
+  npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
   $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });

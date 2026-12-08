@@ -128,5 +128,32 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   ok(/RU\.monHp\(/.test(text(`${DEV}/game3d.js`)) && /RU\.monHp\(/.test(text(`${SRV}/world.js`)), 'game and server spawn monsters with monHp');
   ok(/RU\.bossHitCap\(/.test(text(`${DEV}/game3d.js`)) && /RU\.bossHitCap\(/.test(text(`${SRV}/world.js`)), 'game and server cut a hit on a boss to bossHitCap'); }
 
+// 10. gold and the class shops: set prices, GOLD_MUL on loot and item values; the real hero.js sells a set piece only by the shop of that class,
+// not above your level, and for CSET_OTHER more to another class; Wubbe and the shop panel no longer use the old price list
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`);
+  ok(RU.SET_PRICE.join() === '150,1500,5000' && RU.GOLD_MUL === .25, `set prices ${RU.SET_PRICE.join('/')}, GOLD_MUL ${RU.GOLD_MUL}`);
+  ok(RU.itemValue({ cs: 1, t: 2 }) === Math.round(1500 / 4 * .25) && RU.itemValue({ rar: 0, stats: { armor: 7 } }) === Math.round(12 * .25), 'itemValue is a quarter (a set piece and a common item)');
+  let g = 0, s = 1; const R = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 10 }, 0)) g += d.gold || 0;
+  let z = 0; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 1 }, 0)) if (d.gold !== undefined && d.gold < 1) z++;
+  ok(!z, `no gold drop below 1 on 20,000 level-1 kills (${z})`);
+  ok(g / 20000 > 3 && g / 20000 < 4.2, `gold per plain level-10 kill: ${(g / 20000).toFixed(2)} (about 14 before GOLD_MUL)`);
+  ok(RU.CSET_SHOPS.map(S => S.cls).sort().join() === 'herb,poach,turf' && RU.CSET_SHOPS.every(S => RU.csetNear(S.cls, ...RU.csetPos(S))), 'one class shop per class, each where csetNear finds it');
+  const tmp = (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); (await import('node:fs')).mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const buy = (cls, lvl, gold, set, at) => { const id = 'p' + Math.random(), tok = 'a'.repeat(20) + Math.floor(Math.random() * 1e9); players.set(id, at); HS.hello(id, { tok, fresh: { name: 'Tester', cls } }, '127.0.0.1');
+    const h = HS.heroOf(id); h.lvl = lvl; h.gold = gold; out.length = 0; HS.act(id, { a: 'buyset', k: set, s: 'head' }); const err = out.find(m => m.t === 'herr');
+    return { paid: gold - h.gold, got: h.bag.some(it => it && it.set === set), err: err && err.m }; };
+  const at = cls => { const [x, z] = RU.csetPos(RU.CSET_SHOPS.find(S => S.cls === cls)); return { a: '0_0', x: x * .9, z: z * .9 }; };
+  for (const S of RU.CSET_SHOPS) { const T1 = RU.CLASS_SETS.find(C => C.cls === S.cls && C.t === 1), r = buy(S.cls, 5, 1000, T1.id, at(S.cls));
+    ok(r.got && r.paid === 150, `${S.n}: a ${S.cls} buys tier 1 for 150 (paid ${r.paid})`); }
+  const T2 = RU.CLASS_SETS.find(C => C.cls === 'turf' && C.t === 2), T1h = RU.CLASS_SETS.find(C => C.cls === 'herb' && C.t === 1);
+  let r = buy('turf', 5, 99999, T2.id, at('turf')); ok(!r.got && r.paid === 0, `tier 2 is refused below level ${T2.req}`);
+  r = buy('turf', 5, 1000, T1h.id, at('herb')); ok(r.got && r.paid === Math.round(150 * RU.CSET_OTHER), `another class pays +25% (paid ${r.paid})`);
+  r = buy('herb', 5, 1000, T1h.id, at('turf')); ok(!r.got && r.paid === 0 && /Alchemist/.test(r.err || ''), `a set is only sold by its own shop (${r.err})`);
+  r = buy('herb', 5, 1000, T1h.id, { a: '0_0', x: 0, z: 0 }); ok(!r.got && r.paid === 0, 'not from the well in the middle of the plaza');
+  r = buy('herb', 5, 1000, T1h.id, { ...at('herb'), a: '0_1' }); ok(!r.got && r.paid === 0, 'not in another area at the same spot');
+  (await import('node:fs')).rmSync(tmp, { recursive: true, force: true });
+  ok(!/SET_PRICE/.test(text(`${DEV}/game3d.js`)) && !/SET_PRICE/.test(text(`${SRV}/hero.js`)), 'game and server price sets with setPrice only'); }
+
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
