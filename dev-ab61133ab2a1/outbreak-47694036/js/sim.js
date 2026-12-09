@@ -790,6 +790,10 @@ export function createMatch({ seed = 1, players = [], config } = {}) {
     shieldT: 0,            // v7 power-ups (s left)
     rapidT: 0,
     dashDir: [1, 0, 0],
+    dashEl: 0,             // 8 Dec dash elements: 1 = the running dash is an own dash (leaves a field at its end)
+    dashFrom: [0, 0, 0],   // where that dash started
+    zb: 0,                 // s left of the own-race field buff
+    zd: new Array(cfg.teams).fill(0), // s left of each race's field debuff (index = race of the field)
     kills: 0,
     infections: 0,
     rescues: 0,
@@ -841,6 +845,7 @@ export function createMatch({ seed = 1, players = [], config } = {}) {
     beacon: { o: obstacles.findIndex((o) => objSpec(o, cfg).beacon), owner: -1, cap: -1, prog: 0 },
     pickupIds: obstacles.filter((o) => objSpec(o, cfg).pickup).map((o) => o.id),
     ufo: { phase: 0, team: -1, ids: [] },   // A1 (8 Dec): UFO abduction (0 wait, 1 warned, 2 hovering, 3 done)
+    zones: [],             // 8 Dec dash elements: {owner, team, a, b, t, hit:[ids]} (see updateZones)
   };
   // Config is attached non-enumerable: not part of the hash, JSON or snapshot.
   Object.defineProperty(state, 'config', { value: cfg, enumerable: false, writable: true });
@@ -1040,10 +1045,97 @@ function savedBlast(state, q, byId) {
     if (pl.invulnT <= 0 && SB.push > 0 && cfg.dash && cfg.dash.speed > 0) {
       if (!tangent(pl.p, q.p, _sb)) anyTangent(pl.p, _sb);
       pl.dashDir[0] = -_sb[0]; pl.dashDir[1] = -_sb[1]; pl.dashDir[2] = -_sb[2];
-      pl.dashT = SB.push / cfg.dash.speed;
+      pl.dashT = SB.push / cfg.dash.speed; pl.dashEl = 0;
       if (SB.hop && cfg.jump && pl.jumpT <= 0) { pl.jumpT = 1 / cfg.tickRate; pl.jumpK = 0; }
     }
     if (SB.damage > 0) applyHit(state, pl, src, SB.damage);
+  }
+}
+
+// ---------------------------------------------------------------- 8 Dec: dash elements
+
+/** True when unit point p lies in field z (capsule a-b, chord distance x planet radius <= dashElement.radius). */
+export function inZone(z, p, cfg = CONFIG) {
+  const a = z.a, b = z.b, E = cfg.dashElement;
+  const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+  const apx = p[0] - a[0], apy = p[1] - a[1], apz = p[2] - a[2];
+  const L = abx * abx + aby * aby + abz * abz;
+  let t = L > 1e-12 ? (apx * abx + apy * aby + apz * abz) / L : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = apx - t * abx, dy = apy - t * aby, dz = apz - t * abz;
+  const r = E.radius / cfg.planet.radius;
+  return dx * dx + dy * dy + dz * dz <= r * r;
+}
+const elOn = (cfg) => !!(cfg.dashElement && cfg.dashElement.enabled);
+/** pl has the field buff of race k (only its own race's fields buff it). */
+function elBuff(pl, cfg, k) { return elOn(cfg) && pl.team === k && pl.zb > 0; }
+/** pl suffers the field debuff of race k. */
+function elDebuff(pl, cfg, k) { return elOn(cfg) && !!pl.zd && pl.zd[k] > 0; }
+/** Walk speed factor from fields (Glacians buff / debuff). Shared with the client prediction. */
+export function elSpeedMult(pl, cfg = CONFIG) {
+  if (!elOn(cfg)) return 1;
+  const E = cfg.dashElement;
+  return (elBuff(pl, cfg, 1) ? E.speedBuff : 1) * (elBuff(pl, cfg, 3) ? (E.tailwindSpeed || 1) : 1) * (elDebuff(pl, cfg, 1) ? E.slowMult : 1);
+}
+/** Fire cooldown factor from fields (Pyrrhi buff, Tinies debuff). */
+function elFireMult(pl, cfg) {
+  if (!elOn(cfg)) return 1;
+  const E = cfg.dashElement;
+  return (elBuff(pl, cfg, 2) ? 1 / E.fireRateBuff : 1) * (elDebuff(pl, cfg, 4) ? 1 / E.fireRateDebuff : 1);
+}
+/** An own dash ended: its field replaces the maker's previous one. Event {type:'zone', id, team, a, b}. */
+function makeZone(state, pl) {
+  const zs = state.zones, E = cfgOf(state).dashElement; if (!zs) return;
+  if (E.races && !E.races[pl.team]) return;   // per-race switch (balance tests)
+  for (let i = zs.length - 1; i >= 0; i--) if (zs[i].owner === pl.id) zs.splice(i, 1);
+  const z = { owner: pl.id, team: pl.team, a: pl.dashFrom.slice(), b: pl.p.slice(), t: 0, hit: [] };
+  zs.push(z);
+  emit(state, { type: 'zone', id: pl.id, team: pl.team, a: z.a.slice(), b: z.b.slice() });
+}
+/** pl changed race (conversion / UFO): its field disappears and its buff ends. */
+function dropZones(state, pl) {
+  const zs = state.zones;
+  if (zs) for (let i = zs.length - 1; i >= 0; i--) if (zs[i].owner === pl.id) zs.splice(i, 1);
+  pl.zb = 0;
+}
+/**
+ * Once per play tick, before movement: age/expire fields, run down buff/debuff timers, mark alive players
+ * inside fields (own race -> zb, enemy race k -> zd[k], unless invulnerable), then apply the per-tick effects:
+ * Tinies heal, Pyrrhi burn (min 1 HP), Driftani gust (once per field per enemy, dash physics + hop).
+ */
+const _zt = [0, 0, 0];
+function updateZones(state, cfg, dt) {
+  const E = cfg.dashElement, zs = state.zones;
+  if (!E || !E.enabled || !zs) return;
+  let w = 0;
+  for (let i = 0; i < zs.length; i++) { const z = zs[i]; z.t += dt; if (z.t < E.life - 1e-9) zs[w++] = z; }
+  zs.length = w;
+  for (const pl of state.players) {
+    if (pl.zb > 0) pl.zb = Math.max(0, pl.zb - dt);
+    for (let k = 0; k < pl.zd.length; k++) if (pl.zd[k] > 0) pl.zd[k] = Math.max(0, pl.zd[k] - dt);
+    if (pl.state !== 'alive') continue;
+    for (const z of zs) {
+      if (!inZone(z, pl.p, cfg)) continue;
+      if (z.team === pl.team) { pl.zb = E.linger; continue; }
+      if (pl.invulnT > 0) continue;
+      if (z.team < pl.zd.length) pl.zd[z.team] = E.linger;
+      if (z.team === 3 && E.push > 0 && cfg.dash && cfg.dash.speed > 0 && !z.hit.includes(pl.id)) {
+        z.hit.push(pl.id);
+        const mid = [z.a[0] + z.b[0], z.a[1] + z.b[1], z.a[2] + z.b[2]];
+        const ml = Math.hypot(mid[0], mid[1], mid[2]) || 1; mid[0] /= ml; mid[1] /= ml; mid[2] /= ml;
+        if (!tangent(pl.p, mid, _zt)) anyTangent(pl.p, _zt);
+        const sg = E.pull ? 1 : -1, dist = E.pull ? Math.min(E.push, geoDist(pl.p, mid, cfg.planet.radius)) : E.push;
+        pl.dashDir[0] = sg * _zt[0]; pl.dashDir[1] = sg * _zt[1]; pl.dashDir[2] = sg * _zt[2];
+        pl.dashT = dist / cfg.dash.speed; pl.dashEl = 0;
+        if (cfg.jump && pl.jumpT <= 0) { pl.jumpT = dt; pl.jumpK = 0; }
+        emit(state, { type: 'gust', id: pl.id, by: z.owner });
+      }
+    }
+    if (pl.zb > 0 && pl.team === 4 && E.healHps > 0) {
+      const mx = maxHpFor(state.teamCounts[pl.team] || 0, cfg);
+      if (pl.hp < mx) pl.hp = Math.min(mx, pl.hp + E.healHps * dt);
+    }
+    if (pl.zd[2] > 0 && pl.invulnT <= 0 && pl.hp > 1 && E.burnDps > 0) pl.hp = Math.max(1, pl.hp - E.burnDps * dt);
   }
 }
 
@@ -1073,7 +1165,7 @@ function knockOut(state, target, byId) {
   target.infectT = cfg.infection.countdown;
   target.killerId = byId;
   target.cocoonHits = 0; target.cocoonDmg = 0;
-  target.dashT = 0;
+  target.dashT = 0; target.dashEl = 0;
   target.jumpT = 0;
   // v2.1 early-calm rule: a KO in the first balance.graceTime s of play never converts (auto-rescue).
   target.graceKO = state.time < ((cfg.balance && cfg.balance.graceTime) || 0) - 1e-9;
@@ -1104,6 +1196,8 @@ function applyHit(state, target, pr, dmg) {
   target.lastHitT = state.time;
   const PU = cfg.pickups, BC = cfg.beacon;
   if (target.shieldT > 0 && PU) dmg *= PU.shieldMult;                                   // v7 shield power-up
+  const DE = cfg.dashElement;
+  if (DE && DE.enabled && target.zb > 0 && target.team === 0) dmg *= DE.dmgTakenMult;    // 8 Dec Thallans moss mantle
   if (BC && state.beacon && state.beacon.owner >= 0 && state.beacon.owner === pr.team) dmg *= 1 + BC.damageBonus; // v7 beacon
   const UD = cfg.balance && cfg.balance.underdog;   // c2: small races hit harder (snowball brake; off when missing)
   if (UD && UD.perPlayer > 0) {
@@ -1427,7 +1521,9 @@ function fireShot(state, pl, wp, k, lag = 0, noMag = false) {
   const cfg = cfgOf(state);
   const a = muzzleAim(pl, cfg, _aim, groundOf(state, pl.p));
   const speed = wp.projectileSpeed;
-  const spread = Math.min(pl.spread, wp.spreadMax > 0 ? wp.spreadMax : Infinity);
+  const DE = cfg.dashElement, spored = !!(DE && DE.enabled && pl.zd && pl.zd[0] > 0);   // 8 Dec Thallans spores
+  const spread = Math.min(pl.spread, wp.spreadMax > 0 ? wp.spreadMax : Infinity) + (spored ? DE.sporeSpread || 0 : 0);
+  if (spored && DE.sporeNoAssist) noMag = true;
   const projs = state.projectiles;
   const up = a.p, d = a.dir;
   const sx = up[1] * d[2] - up[2] * d[1], sy = up[2] * d[0] - up[0] * d[2], sz = up[0] * d[1] - up[1] * d[0];
@@ -1527,6 +1623,7 @@ function updateUfo(state, cfg) {
       pl.invulnT = Math.max(pl.invulnT, U.invuln || 0);
       pl.noInfectT = Math.max(pl.noInfectT, cfg.infection.minInfectionGap || 0);
       pl.dashT = 0; pl.jumpT = 0; pl.jumpK = 0; pl.burstLeft = 0; pl.burstT = 0; pl.spread = 0;
+      if (from !== to) dropZones(state, pl);   // 8 Dec dash elements
       countTeams(state);
       if (state.teamCounts[to] > 0) out[to] = null;   // a wiped-out race is back in the game
       emit(state, { type: 'abduct', id: pl.id, from, to });
@@ -1618,6 +1715,7 @@ export function step(state, cmds) {
   state.playTick++;
   state.time = state.playTick / cfg.tickRate;
   countTeams(state);
+  updateZones(state, cfg, dt);   // 8 Dec dash elements
 
   // 1) timers, aim, pitch, movement, dash, jump
   for (let i = 0; i < players.length; i++) {
@@ -1634,7 +1732,7 @@ export function step(state, cmds) {
     if (pl.shieldT > 0) pl.shieldT = Math.max(0, pl.shieldT - dt);
     if (pl.rapidT > 0) pl.rapidT = Math.max(0, pl.rapidT - dt);
     if (pl.state !== 'alive') {
-      pl.dashT = 0;
+      pl.dashT = 0; pl.dashEl = 0;
       pl.burstLeft = 0; pl.burstT = 0;
       pl.infectT = Math.max(0, pl.infectT - dt); // KO'd in an earlier tick: exactly countdown seconds
       continue;
@@ -1662,7 +1760,8 @@ export function step(state, cmds) {
       const src = moveLen > 0 ? _dir : pl.face;
       pl.dashDir[0] = src[0]; pl.dashDir[1] = src[1]; pl.dashDir[2] = src[2];
       pl.dashT = cfg.dash.duration;
-      pl.dashCd = cfg.dash.cooldown;
+      pl.dashCd = cfg.dash.cooldown * (elBuff(pl, cfg, 3) ? cfg.dashElement.dashCdMult : 1);   // 8 Dec Driftani tailwind
+      if (cfg.dashElement && cfg.dashElement.enabled) { pl.dashEl = 1; pl.dashFrom[0] = pl.p[0]; pl.dashFrom[1] = pl.p[1]; pl.dashFrom[2] = pl.p[2]; }
     }
     const ter = terrainOf(state), tsp = ter && !(pl.jumpT > 0) ? ter.speed(pl.p[0], pl.p[1], pl.p[2]) : 1;   // 6 Dec: water / lava / ice
     if (pl.dashT > 0) {
@@ -1670,10 +1769,12 @@ export function step(state, cmds) {
       if (!tangent(pl.p, pl.dashDir, pl.dashDir)) anyTangent(pl.p, pl.dashDir);
       movePlayer(state, pl, pl.dashDir, cfg.dash.speed * t * tsp);
       pl.dashT = Math.max(0, pl.dashT - dt);
+      if (pl.dashT <= 0 && pl.dashEl) { pl.dashEl = 0; makeZone(state, pl); }   // 8 Dec dash elements
     } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
       // v7: a pad launch carries you along your move direction (or facing) at pads.speedMult
       const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
-      const speed = cfg.player.moveSpeed * speedMult(state.teamCounts[pl.team], cfg) * (padJ ? cfg.pads.speedMult : 1);
+      const speed = cfg.player.moveSpeed * speedMult(state.teamCounts[pl.team], cfg) * (padJ ? cfg.pads.speedMult : 1) *
+        elSpeedMult(pl, cfg);   // 8 Dec Glacians ice glide / frost
       const dir = moveLen > 0 ? _dir : pl.face;
       movePlayer(state, pl, dir, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
     }
@@ -1743,7 +1844,7 @@ export function step(state, cmds) {
       continue;
     }
     if (!c || c.fire !== true || pl.fireCd > 0 || !canShoot) continue;
-    const cdMul = pl.rapidT > 0 && cfg.pickups ? cfg.pickups.rapidMult : 1;   // v7 rapid power-up
+    const cdMul = (pl.rapidT > 0 && cfg.pickups ? cfg.pickups.rapidMult : 1) * elFireMult(pl, cfg);   // v7 rapid power-up, 8 Dec ember glow / pollen
     pl.fireCd = Math.max(wp.fireCooldown * cdMul, (wp.burst - 1) * wp.burstGap + dt);
     const lag = lagOf(state, i, c, cfg), na = noAssistOf(state, i, c);
     fireShot(state, pl, wp, k, lag, na);
@@ -1771,6 +1872,7 @@ export function step(state, cmds) {
     q.invulnT = cfg.infection.invulnAfterRespawn;
     q.noInfectT = cfg.infection.minInfectionGap;
     q.spread = 0; q.burstLeft = 0; q.burstT = 0;
+    if (from !== to) dropZones(state, q);   // 8 Dec dash elements
     const by = q.killerId;
     q.killerId = null;
     if (killer) killer.infections++;
@@ -1826,7 +1928,9 @@ export function hashState(state) {
     u(pl.kills); u(pl.infections); u(pl.rescues); u(pl.lastSeq);
     f(pl.aimDist || 0); f(pl.spread || 0); u(pl.burstLeft || 0); f(pl.burstT || 0);
     u(pl.jumpK || 0); f(pl.shieldT || 0); f(pl.rapidT || 0);
+    u(pl.dashEl || 0); if (pl.dashFrom) v(pl.dashFrom); f(pl.zb || 0); if (pl.zd) for (const x of pl.zd) f(x);   // 8 Dec
   }
+  if (state.zones) { u(state.zones.length); for (const z of state.zones) { s(z.owner); u(z.team); v(z.a); v(z.b); f(z.t); u(z.hit.length); for (const id of z.hit) s(id); } }
   u(state.projectiles.length);
   for (const pr of state.projectiles) { u(pr.id); s(pr.owner); u(pr.team); v(pr.p); v(pr.dir); f(pr.h); f(pr.vh); f(pr.hs || 0); f(pr.t); }
   const hex = (x) => (x >>> 0).toString(16).padStart(8, '0');

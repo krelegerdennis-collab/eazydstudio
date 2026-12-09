@@ -29,6 +29,7 @@ import { terrainFor, ACTIVE, groundAt, SURF } from '../terrain.js';
 import { muzzleAim, weaponFor, swarmTeam } from '../sim.js';
 import { createActorKit, PlayerVis, createProjectiles, PLAYER_HEIGHT, ACTOR, TRACER, projStyle, ENEMY_OUTLINE, RIM, setRim } from './actors.js';
 import { createFx } from './fx.js';
+import { createZones } from './zones.js';                        // 8 Dec dash elements
 import { createViewModel } from './viewmodel.js';
 import { createOverlay } from './overlay.js';
 import { get as getSetting } from './settings.js';
@@ -226,6 +227,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   scene.add(proj.mesh);
   const fx = createFx(config);
   scene.add(fx.group);
+  const zones = createZones(config, fx, scene, config.teamColors);   // 8 Dec dash elements
+  let onZoneEnter = null;            // (race, good) callback when the local player steps into a field
+  const zoneSeen = new Set();        // fields the local player already got the cue for
   // 7 Dec first person (Dennis: "first person mode proberen maar dan wil ik ook het wapen zien")
   const vm = createViewModel(camera, kit, config);
   let fpOn = false, fpActive = false, fpYaw = 0, fpPitch0 = 0;
@@ -336,6 +340,14 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       for (let i = 0; i < evs.length; i++) {
         const e = evs[i], ty = e.type;
         if (ty === 'splash') { const d = deaths.get(e.id); if (d) d.splash = true; continue; }
+        if (ty === 'zone') { zones.add(e); continue; }                                       // 8 Dec dash elements
+        if ((ty === 'converted' || ty === 'abduct') && e.from !== e.to) zones.drop(ty === 'converted' ? e.target : e.id);
+        if (ty === 'gust') {
+          const r = idx.get(e.id);
+          if (r) { const l = Math.hypot(r[P_PX], r[P_PX + 1], r[P_PX + 2]) || 1, ux = r[P_PX] / l, uy = r[P_PX + 1] / l, uz = r[P_PX + 2] / l, h = R + groundAt(ux, uy, uz);
+            fx.dust(ux * h, uy * h, uz * h, ux, uy, uz, true); fx.elementMuzzle(3, ux * (h + 0.6), uy * (h + 0.6), uz * (h + 0.6), ux, uy, uz); }
+          continue;
+        }
         let when = t;
         if (ty === 'shot') {
           // v5: one flash per shot, not per pellet (Dune Scatter: 6 'shot' events in one tick); burst shots that
@@ -482,6 +494,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const pending = [], recPool = [];
   const rayHit = { t: 0 };
   function resetProjectiles() {
+    zones.clear();   // 8 Dec dash elements
     ownIds.clear(); firstSeen.clear(); deaths.clear();
     while (pending.length) recPool.push(pending.pop());
     ghosts.length = 0;
@@ -1115,6 +1128,15 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         if (isLocal) {
           localP.set(v.p[0], v.p[1], v.p[2]).normalize(); localFace.set(v.f[0], v.f[1], v.f[2]);
           localLift = lift; haveLocal = true; localVis = v;
+          // 8 Dec dash elements: cue once per field when you step in (own race = buff, other race = debuff)
+          if (!infected && zones.count) {
+            for (const z of zones.at([localP.x, localP.y, localP.z])) {
+              const key = z.owner + ':' + z.a[0];
+              if (zoneSeen.has(key)) continue;
+              zoneSeen.add(key); if (zoneSeen.size > 64) zoneSeen.clear();
+              if (onZoneEnter) onZoneEnter(z.team, z.team === d[P_TEAM], [localP.x, localP.y, localP.z]);
+            }
+          }
         }
       }
     }
@@ -1136,6 +1158,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (ghosts.length) drawGhosts(performance.now());
     proj.end();
     fx.update(dt);
+    zones.update(dt, farFromCamera);   // 8 Dec dash elements
     lavaErupt(dt, nowS, fx, ACTIVE.t, moodRegions.lava, R, farFromCamera);   // 8 Dec: lava eruptions (fx only)
 
     // camera + crosshair
@@ -1416,6 +1439,9 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     /** A1 (8 Dec): the abduction UFO over unit point p for dur s; beamHome(p, team): a small UFO beams a clone down at home. */
     ufoArrive(p, dur) { atmos.abduct(p, dur); },
     beamHome(p, team) { atmos.beam(p, config.teamColors[team] || '#ffffff'); },
+    /** 8 Dec dash elements: fields on the ground; onZoneEnter(fn(race, good, p)) = cue when the local player steps in. */
+    zones,
+    set onZoneEnter(fn) { onZoneEnter = typeof fn === 'function' ? fn : null; },
     /** B1 (8 Dec): SAVED blast at unit point p in the team colour, radius u; small camera shake when close. */
     savedBlast(p, team, radius) {
       const l = Math.hypot(p[0], p[1], p[2]) || 1, ux = p[0] / l, uy = p[1] / l, uz = p[2] / l;

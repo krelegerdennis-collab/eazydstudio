@@ -241,7 +241,9 @@ export const CONFIG = deepFreeze({
     // Driftani: dune scatter. 6 pellets with spread, short range (~17 u), strong up close (5 volleys KO since 8 Dec: 4.1 x 6 x 4 = 98.4;
     // at 4.17+ (4 volleys KO) bots gave Driftani 26-27% wins).
     // 8 Dec (A1/A2/C1/B1): 3.7 -> 3.8; with the four mechanics Driftani fell to 15.7% (mixed), 3.8 gives 17.1%.
-    { ...BLASTER, name: 'Dune Scatter', damage: 3.8, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
+    // 8 Dec dash elements: 3.8 -> 4.15 (still 5 volleys KO: 4.15 x 6 x 4 = 99.6). With the fields Driftani won ~12%; with this
+    // and the tailwind speed 16.9% (mixed, 1000 matches).
+    { ...BLASTER, name: 'Dune Scatter', damage: 4.15, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
       spreadBase: 0.065, spreadMove: 0.02, spreadPerShot: 0, spreadMax: 0.12, recoilPitch: 0.07 },
     // Tinies: petal buzzer. Very fast fire (every 4 ticks), low damage (21 hits), light spread. Range 24 u.
     { ...BLASTER, name: 'Petal Buzzer', damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
@@ -261,6 +263,26 @@ export const CONFIG = deepFreeze({
   // B1 'SAVED blast': a cocoon rescued by teammates (or by downing its killer) bursts open: alive enemies within
   // `radius` u take `damage` and are shoved away `push` u (dash physics: dashDir/dashT at dash.speed) with a small hop.
   savedBlast: { enabled: true, radius: 3, damage: 10, push: 3.5, hop: true },
+  // 8 Dec 'dash elements' (Dennis go): an own dash leaves a field in the race colour: a capsule from dash start to dash
+  // end, `radius` u, `life` s, 1 per player (a new dash replaces it), fields never stack. Inside it teammates (maker
+  // included) get the race's buff, enemies its debuff (both last `linger` s after leaving). Invulnerable enemies are
+  // immune; cocoons are not touched; element damage never KOs (min 1 HP, like lava). Race = team index:
+  //  0 Thallans moss mantle (dmgTakenMult) | spores in the eyes (+sporeSpread rad, no aim magnet)
+  //  1 Glacians ice glide (speedBuff)       | frost (slowMult on walking)
+  //  2 Pyrrhi ember glow (fireRateBuff)     | burn (burnDps, min 1 HP)
+  //  3 Driftani tailwind (dashCdMult, tailwindSpeed) | sand vortex (pulled up to `push` u toward the field centre, once per field per enemy;
+  //                                           pull: false = blown away instead. Pull since the first 1000-match run: away hurt the
+  //                                           short-range Dune Scatter, Driftani 12% wins)
+  //  4 Tinies nectar (healHps)              | pollen (fireRateDebuff: fire rate x)
+  dashElement: { enabled: true, radius: 2, life: 3, linger: 0.5,
+    dmgTakenMult: 0.85, sporeSpread: 0.03, sporeNoAssist: true,
+    speedBuff: 1.2, slowMult: 0.65,
+    fireRateBuff: 1.2, burnDps: 6,
+    dashCdMult: 0.5, tailwindSpeed: 1.25, push: 2.5, pull: true,   // tailwind also walks 25% faster (bots: Driftani fell to ~12% without it)
+    healHps: 5, fireRateDebuff: 0.75,
+    botUse: [1, 1, 1, 1, 1],   // bots: how eagerly each race dashes for its field (x the level's tries per second)
+    botAvoid: true,            // bots: steer around enemy fields
+    races: [1, 1, 1, 1, 1] },  // per race: 0 = this race leaves no field (balance tests)
 
   // ---- Infection ----
   infection: {

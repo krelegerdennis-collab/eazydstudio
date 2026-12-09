@@ -27,7 +27,7 @@
 //   check (~12 cell lookups) and one steering pass (2 cell lookups).
 import { CONFIG } from './config.js';
 import { dot, tangent, anyTangent, moveAlongTo } from './sphere.js';
-import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround, swarmTeam } from './sim.js';
+import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround, swarmTeam, inZone } from './sim.js';
 import { SURF } from './terrain.js';
 
 /** 6 Dec terrain: what firstBlock returns when a hill (or the water surface) is in the line of fire. */
@@ -35,9 +35,9 @@ const HILL = { hp: Infinity, h: Infinity, terrain: true };
 
 // Behaviour constants per level (not balance numbers; proposal: move to CONFIG.bots[level]).
 const BEHAVE = {
-  easy:   { prefDist: 9,  strafe: 0.55, coverChance: 0.25, shootCoverChance: 0.15, overCoverJump: 0.1, pitchErr: 0.35, dodge: 0.15 },
-  normal: { prefDist: 11, strafe: 0.8,  coverChance: 0.55, shootCoverChance: 0.4,  overCoverJump: 0.35, pitchErr: 0.3, dodge: 0.35 },
-  hard:   { prefDist: 13, strafe: 0.95, coverChance: 0.8,  shootCoverChance: 0.75, overCoverJump: 0.6, pitchErr: 0.25, dodge: 0.6 },
+  easy:   { prefDist: 9,  strafe: 0.55, coverChance: 0.25, shootCoverChance: 0.15, overCoverJump: 0.1, pitchErr: 0.35, dodge: 0.15, element: 0.4 },
+  normal: { prefDist: 11, strafe: 0.8,  coverChance: 0.55, shootCoverChance: 0.4,  overCoverJump: 0.35, pitchErr: 0.3, dodge: 0.35, element: 0.8 },
+  hard:   { prefDist: 13, strafe: 0.95, coverChance: 0.8,  shootCoverChance: 0.75, overCoverJump: 0.6, pitchErr: 0.25, dodge: 0.6, element: 1.2 },
 };
 // B (5 Dec, solo among bots): which bot is after which target, per state object (server only; think() still never
 // writes the state). Used to keep at most cfg.bots.maxPerHuman bots on one human player.
@@ -733,6 +733,40 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
       if (!dash && canDash && m.kind === 'cocoon' && tg) {
         const d = geo(p, tg.p, R);
         if (d > 9 && tg.infectT < 2.2 && rnd() < 0.2) dash = true; // hurry to the cocoon
+      }
+    }
+
+    // 8 Dec dash elements: use the dash for the race field (B.element = tries per second while it makes sense),
+    // and do not walk into an enemy field.
+    const DE = cfg.dashElement;
+    if (DE && DE.enabled) {
+      if (!dash && canDash && tg && m.kind !== 'cocoon' && t >= m.reactUntil) {
+        const d = geo(p, tg.p, R);
+        const race = me.team;
+        // offence (Glacians, Pyrrhi, Driftani, Thallans): field toward a close enemy; Tinies: heal when hurt in a fight
+        const want = race === 4 ? (me.hp < P.hp * 0.7 && d < range) : (d < DE.radius + cfg.dash.speed * cfg.dash.duration + 1.5);
+        const use = DE.botUse ? (DE.botUse[race] ?? 1) : 1;
+        if (want && rnd() < (B.element || 0) * use * dt) {
+          const u = tangent(p, tg.p, tmp2) || anyTangent(p, tmp2);
+          sideOf(p, u, tmp);
+          if (race === 4) for (let k = 0; k < 3; k++) mv[k] = tmp[k] * m.strafeSign;      // sideways: stay in the fight
+          else for (let k = 0; k < 3; k++) mv[k] = u[k] * 0.8 + tmp[k] * m.strafeSign * 0.6; // past the enemy
+          dash = true;
+        }
+      }
+      const zs = state.zones;
+      if (DE.botAvoid !== false && zs && zs.length && !dash && (mv[0] || mv[1] || mv[2])) {
+        const ml = Math.hypot(mv[0], mv[1], mv[2]);
+        _lv[0] = mv[0] / ml; _lv[1] = mv[1] / ml; _lv[2] = mv[2] / ml;
+        if (tangent(p, _lv, _lv)) {
+          moveAlongTo(p, _lv, 1.2, R, _q, _qd);
+          for (const z of zs) {
+            if (z.team === me.team || inZone(z, p, cfg) || !inZone(z, _q, cfg)) continue;
+            sideOf(p, _lv, tmp);
+            for (let k = 0; k < 3; k++) mv[k] = tmp[k] * m.strafeSign * ml;
+            break;
+          }
+        }
       }
     }
 

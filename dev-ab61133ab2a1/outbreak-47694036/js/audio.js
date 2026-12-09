@@ -13,6 +13,7 @@ const MIN_GAP = {
   stepWater: 0.12, stepIce: 0.1, sizzle: 0.35, heartbeat: 0.5, tick: 0.5, tickHi: 0.5,   // 6 Dec gamefeel
   killConfirm: 0.2,          // c1: only you hear it, when YOUR shot took someone down
   savedBlast: 0.15,          // B1 (8 Dec): rescued cocoon bursts open
+  zone: 0.08, gust: 0.12, zoneIn: 0.6,   // 8 Dec dash elements
   impSpore: 0.06, impIce: 0.08, impFire: 0.05, impSand: 0.09, impPetal: 0.05,   // 6 Dec elements
 };
 const DEFAULT_GAP = 0.03;
@@ -256,6 +257,22 @@ export function createAudio() {
       osc(v, 'triangle', 988, 988, t + 0.08, 0.45, 0.2);
       osc(v, 'triangle', 1480, 1480, t + 0.17, 0.55, 0.18);
       osc(v, 'sine', 1976, 1976, t + 0.17, 0.5, 0.06);
+    },
+    zone(v, t, o) {     // 8 Dec dash elements: a field appears (o.race 0 moss poof, 1 frost crackle, 2 ember hiss, 3 sand rush, 4 petal chimes)
+      const r = o ? o.race : 0;
+      if (r === 0) { noise(v, t, 0.3, 0.22, 'lowpass', 900, 300, 0.8, true); osc(v, 'sine', 220, 140, t, 0.2, 0.2, { atk: 0.02 }); }
+      else if (r === 1) { for (let i = 0; i < 4; i++) osc(v, 'triangle', rnd(2200, 3400), rnd(2000, 3000), t + i * 0.04, 0.06, 0.08); noise(v, t, 0.2, 0.12, 'highpass', 5000, 3000); }
+      else if (r === 2) { noise(v, t, 0.45, 0.22, 'highpass', 2500, 6000, 0.7, true); osc(v, 'sawtooth', 110, 70, t, 0.25, 0.08, { lp: 600 }); }
+      else if (r === 3) { noise(v, t, 0.4, 0.28, 'bandpass', 600, 2400, 1.1, true); }
+      else { [1568, 2093, 2637].forEach((f, i) => osc(v, 'triangle', f, f, t + i * 0.05, 0.25, 0.09)); noise(v, t, 0.15, 0.05, 'highpass', 6000, 6000); }
+    },
+    gust(v, t) {        // 8 Dec: Driftani sand gust shoves you away
+      noise(v, t, 0.35, 0.35, 'bandpass', 400, 2600, 1.3, true);
+      osc(v, 'sine', 140, 60, t, 0.2, 0.3);
+    },
+    zoneIn(v, t, o) {   // 8 Dec: you enter a field (good = soft rising, bad = low warble)
+      if (o && o.good) { osc(v, 'sine', 660, 990, t, 0.18, 0.12); osc(v, 'triangle', 1320, 1320, t + 0.06, 0.2, 0.05); }
+      else { osc(v, 'sawtooth', 220, 150, t, 0.25, 0.08, { lp: 800, vib: [12, 20] }); }
     },
     savedBlast(v, t) {  // B1 (8 Dec): deep whump + bright crack + airy whoosh outward
       osc(v, 'sine', 160, 45, t, 0.35, 0.5, { atk: 0.003 });

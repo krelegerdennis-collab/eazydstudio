@@ -36,6 +36,19 @@ let settings = { ...DEFAULT_SETTINGS, autoLevel: 0 };
 const view = createView(canvas, { config: CONFIG, obstacles: [], seed: 1 });
 const input = createInput(canvas);
 const audio = createAudio();
+// 8 Dec dash elements: popup + sound when you step into a field; a one-time hint explains your own field
+const ZONE_CUE = {
+  good: ['MOSS MANTLE', 'ICE GLIDE', 'EMBER GLOW', 'TAILWIND', 'NECTAR'],
+  bad: ['SPORED!', 'FROZEN!', 'BURNING!', 'VORTEX!', 'POLLEN!'],
+  hint: ['less damage for your team; enemies shoot wild', 'your team runs faster; enemies slow down', 'your team shoots faster; enemies burn',
+    'your team dashes again sooner; enemies get pulled in', 'your team heals; enemies shoot slower'],
+};
+let zoneHintShown = false;
+view.onZoneEnter = (race, good, p) => {
+  view.popup((good ? ZONE_CUE.good : ZONE_CUE.bad)[race] || '', p, CONFIG.teamColors[race] || '#ffffff', 0.9);
+  audio.play('zoneIn', { good });
+  if (good && !zoneHintShown) { zoneHintShown = true; hud.hint('Your dash leaves a field!', 'Shift: ' + (ZONE_CUE.hint[race] || '') + '.'); }
+};
 const weapon = createWeaponClient(CONFIG);   // v4: client estimate of spread + trigger (crosshair, recoil, instant flash)
 canvas.addEventListener('pointerdown', () => audio.unlock());
 let net = null, myId = null, roster = new Map(), inGame = false, phase = 'lobby';
@@ -361,6 +374,8 @@ function sounds(ev, snap) {
     case 'bounty': if (ev.id === myId) audio.play('rescued'); break;   // A2: swarm bounty (+HP)
     case 'ufoArrive': audio.play('lastStand'); break;                                 // A1
     case 'savedBlast': audio.play('savedBlast', spatial(posOf(snap, ev.id))); break;  // B1
+    case 'zone': audio.play('zone', { race: ev.team, ...spatial(posOf(snap, ev.id)) }); break;   // 8 Dec dash elements
+    case 'gust': audio.play('gust', spatial(posOf(snap, ev.id))); break;
     case 'abduct': audio.play(ev.id === myId ? 'converted' : 'rescued', ev.id === myId ? undefined : spatial(posOf(snap, ev.id))); break;
     default: break;
   }

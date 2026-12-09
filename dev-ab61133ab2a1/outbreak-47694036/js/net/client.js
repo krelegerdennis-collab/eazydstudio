@@ -49,7 +49,7 @@
 // ===============================================================================
 import { CONFIG } from '../config.js';
 import { dot, tangent, tangentLen, anyTangent, moveAlongTo, geoDist } from '../sphere.js';
-import { speedMult, objectsNear, padUnder, objFlat, terrainOf } from '../sim.js';
+import { speedMult, objectsNear, padUnder, objFlat, terrainOf, inZone, elSpeedMult } from '../sim.js';
 import {
   PROTOCOL_VERSION, SnapDecoder, encodeInput, quantizeCmd, encodeText, decodeText, jumpH, configHash,
 } from './protocol.js';
@@ -122,10 +122,18 @@ function movePlayer(world, pl, dir, dist) {
 }
 
 /** One tick of the local player, mirroring sim.step section 1 for a single player. */
-function predictStep(world, pl, c, phase, teamCount) {
+function predictStep(world, pl, c, phase, teamCount, zones = null) {
   const cfg = world.cfg;
   const dt = 1 / cfg.tickRate;
   if (phase !== 'play') return;
+  const DE = cfg.dashElement;
+  if (DE && DE.enabled && pl.zd) {   // 8 Dec dash elements: same order as sim updateZones (buff + frost only; the rest is not movement)
+    pl.zb = Math.max(0, (pl.zb || 0) - dt); pl.zd[1] = Math.max(0, pl.zd[1] - dt);
+    if (pl.alive && zones) for (const z of zones) {
+      if (!inZone(z, pl.p, cfg)) continue;
+      if (z.team === pl.team) pl.zb = DE.linger; else if (z.team === 1 && !pl.invuln) pl.zd[1] = DE.linger;
+    }
+  }
   pl.dashCd = Math.max(0, pl.dashCd - dt);
   pl.jumpCd = Math.max(0, pl.jumpCd - dt);
   if (pl.jumpT > 0) {
@@ -146,7 +154,7 @@ function predictStep(world, pl, c, phase, teamCount) {
   if (cfg.dash.enabled && c && c.dash === true && pl.dashCd <= 0 && pl.dashT <= 0) {
     const src = moveLen > 0 ? _dir : pl.face;
     pl.dashDir[0] = src[0]; pl.dashDir[1] = src[1]; pl.dashDir[2] = src[2];
-    pl.dashT = cfg.dash.duration; pl.dashCd = cfg.dash.cooldown;
+    pl.dashT = cfg.dash.duration; pl.dashCd = cfg.dash.cooldown * (DE && DE.enabled && pl.team === 3 && pl.zb > 0 ? DE.dashCdMult : 1);
   }
   const ter = terrainOf(world.view), tsp = ter && !(pl.jumpT > 0) ? ter.speed(pl.p[0], pl.p[1], pl.p[2]) : 1;   // 6 Dec: same as sim.step
   if (pl.dashT > 0) {
@@ -156,7 +164,7 @@ function predictStep(world, pl, c, phase, teamCount) {
     pl.dashT = Math.max(0, pl.dashT - dt);
   } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
     const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
-    const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg) * (padJ ? cfg.pads.speedMult : 1);
+    const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg) * (padJ ? cfg.pads.speedMult : 1) * elSpeedMult(pl, cfg);
     movePlayer(world, pl, moveLen > 0 ? _dir : pl.face, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
   }
   if (cfg.pads && pl.jumpT <= 0 && padUnder(world.view, pl.p)) {   // v7 jump pad (same rule as sim.step)
@@ -272,7 +280,7 @@ export function createClient(opts = {}) {
     api.objects = world.objects;
     decoder.reset();
     buf.length = 0; pending.length = 0; hist.clear(); clockOffset = null;
-    api.local = null;
+    api.local = null; zones.length = 0;
     cb('onWelcome')(m);
   }
 
@@ -290,12 +298,32 @@ export function createClient(opts = {}) {
       for (const [o, hp] of snap.obj) if (objs[o]) objs[o].hp = hp;
       cb('onObjects')(snap.obj, snap);
     }
+    trackZones(snap);
     reconcile(snap);
     updateBw(t);
     cb('onSnapshot')(snap, t);
     const onEv = cb('onEvent');
     for (const ev of snap.events) onEv(ev, snap);
   }
+
+  // 8 Dec dash elements: fields known from 'zone' events (for prediction); dropped when the maker changes race or on expiry.
+  const zones = [];
+  function trackZones(snap) {
+    const DE = cfg.dashElement;
+    if (!DE || !DE.enabled) return;
+    for (const ev of snap.events) {
+      if (ev.type === 'zone') {
+        for (let i = zones.length - 1; i >= 0; i--) if (zones[i].owner === ev.id) zones.splice(i, 1);
+        zones.push({ owner: ev.id, team: ev.team, a: ev.a, b: ev.b, tick: snap.tick });
+      } else if ((ev.type === 'converted' && ev.from !== ev.to) || (ev.type === 'abduct' && ev.from !== ev.to)) {
+        const id = ev.type === 'converted' ? ev.target : ev.id;
+        for (let i = zones.length - 1; i >= 0; i--) if (zones[i].owner === id) zones.splice(i, 1);
+      }
+    }
+    const lifeT = DE.life * cfg.tickRate;
+    for (let i = zones.length - 1; i >= 0; i--) if (snap.tick - zones[i].tick >= lifeT) zones.splice(i, 1);
+  }
+  api.zones = zones;
 
   function reconcile(snap) {
     const row = snap.players.find((r) => r[0] === api.id);
@@ -320,10 +348,11 @@ export function createClient(opts = {}) {
       dashT: own.dashT, dashCd: own.dashCd, jumpT: own.jumpT, jumpCd: own.jumpCd, jumpK: own.jumpK || 0,
       dashDir: own.dashT > 0 ? own.dashDir.slice() : l.dashDir,
       pitch: l.pitch !== undefined ? l.pitch : (row[13] || 0),
+      zb: own.zb || 0, zd: [0, own.zd1 || 0, 0, 0, 0], invuln: !!(row[9] & 2),   // v4 dash elements
     };
     if (!pl.alive) pl.face = [row[6], row[7], row[8]];
     const tc = snap.teamCounts[pl.team] || 0;
-    for (const c of pending) { predictStep(world, pl, c, snap.phase, tc); hist.set(c.seq, pl.p.slice()); }
+    for (const c of pending) { predictStep(world, pl, c, snap.phase, tc, zones); hist.set(c.seq, pl.p.slice()); }
     pl.h = jumpH(pl.jumpT, cfg, pl.jumpK === 1);
     api.local = pl;
   }
@@ -339,7 +368,7 @@ export function createClient(opts = {}) {
     transport.send(encodeInput(full));
     const q = quantizeCmd(full); // exactly what the server will see
     if (api.local && world && api.latest) {
-      predictStep(world, api.local, q, api.latest.phase, api.latest.teamCounts[api.local.team] || 0);
+      predictStep(world, api.local, q, api.latest.phase, api.latest.teamCounts[api.local.team] || 0, zones);
       const pm = cfg.weapon.pitchMax || 0;
       api.local.pitch = Math.max(-pm, Math.min(pm, q.pitch || 0));
       api.local.h = jumpH(api.local.jumpT, cfg, api.local.jumpK === 1);

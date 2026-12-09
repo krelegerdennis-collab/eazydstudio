@@ -24,7 +24,7 @@
 //   {t:'x', why:'reason'}                                                       error (then close)
 // Server -> client (binary)
 //   snap: u8 'S' | OWN block (recipient only, patched per client): u32 lastSeq, u16 dashT, u16 dashCd,
-//         u16 jumpT, u16 jumpCd (all x10000 s), i8x3 dashDir | u8 flags(1 full) | u32 tick | u32 playTick | u8 phase
+//         u16 jumpT, u16 jumpCd (all x10000 s), i8x3 dashDir, u8 jumpK, u8 zb, u8 zd1 (v4, 1/30 s) | u8 flags(1 full) | u32 tick | u32 playTick | u8 phase
 //         | u8 winner(255 null) | u8 countdown*10 | u8 nTeams | u8 teamCounts[nTeams]
 //         | u8 nPlayers | rows: u8 id, u8 team, u8 hp, i16x3 p, i8x3 face, u8 flags, i8 pitch/pitchMax*127 (~0.005 rad steps),
 //           [u16 infectT ms if infected], [u8 jumpT ticks if airborne]
@@ -41,19 +41,20 @@
 // lossless); a 'full' snap resets the decoder (sent after (re)connect).
 import { CONFIG } from '../config.js';
 
-export const PROTOCOL_VERSION = 3; // v3 (0.8): own block +1 byte jumpK, player flag 32 = pad jump (height from cfg.pads)
+export const PROTOCOL_VERSION = 4; // v4 (8 Dec): dash elements: own block +2 bytes (field buff / frost ticks), events zone (14) + gust (15)
+// v3 (0.8): own block +1 byte jumpK, player flag 32 = pad jump (height from cfg.pads)
 // v2 // v2 (0.7): hs sent *250 (max 131 u/s; Frost is 75 u/s), was *500 (max 65.5)
 export const T_INPUT = 0x49; // 'I'
 export const T_SNAP = 0x53;  // 'S'
 const PHASES = ['countdown', 'play', 'ended'];
 const PHASE_CODE = { countdown: 0, play: 1, ended: 2 };
 export const SNAP_OWN_OFFSET = 1; // server patches the recipient's own block here
-const OWN_BYTES = 16;
+const OWN_BYTES = 18;
 const MAG_RESEND = 0.002; // rad of aim-magnet steering after which a shot is sent again (0.7)
 
 // Event type codes
 const EV = { shot: 1, hit: 2, ko: 3, cocoonHit: 4, rescued: 5, converted: 6, win: 7, jump: 8, objHit: 9, objDestroyed: 10,
-  lastStand: 11, splash: 13 };
+  lastStand: 11, splash: 13, zone: 14, gust: 15 };
 const EV_RESCUED_AUTO = 12; // rescued {by:null, auto:true}
 const EV_JSON = 255;        // any other / future event: u16 length + UTF-8 JSON (never lost)
 const _te = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
@@ -262,6 +263,9 @@ export class SnapEncoder {
         case 9: w.u16(e.o & 0xffff); w.u16(hp16(e.hp)); w.u8(id8(e.by)); break;
         case 10: w.u16(e.o & 0xffff); w.u8(id8(e.by)); break;
         case 13: w.u16(e.id & 0xffff); w.u8(id8(e.by)); break;
+        case 14: w.u8(id8(e.id)); w.u8(u8(e.team));
+          w.i16(q16(e.a[0])); w.i16(q16(e.a[1])); w.i16(q16(e.a[2])); w.i16(q16(e.b[0])); w.i16(q16(e.b[1])); w.i16(q16(e.b[2])); break;
+        case 15: w.u8(id8(e.id)); w.u8(id8(e.by)); break;
         case 11: w.u8(id8(e.id)); w.u16(Math.max(0, Math.min(65535, Math.round((e.t || 0) * 1000)))); break;
         case EV_RESCUED_AUTO: w.u8(id8(e.target)); break;
         case EV_JSON: {
@@ -309,7 +313,9 @@ export function patchOwn(buf, pl) {
   v.setUint16(o, t16(pl.jumpCd), true); o += 2;
   const d = pl.dashDir || [0, 0, 0];
   v.setInt8(o, q8(d[0])); v.setInt8(o + 1, q8(d[1])); v.setInt8(o + 2, q8(d[2])); o += 3;
-  v.setUint8(o, pl.jumpK === 1 ? 1 : 0);   // v3
+  v.setUint8(o, pl.jumpK === 1 ? 1 : 0); o += 1;   // v3
+  const tk = (x) => Math.max(0, Math.min(255, Math.ceil((x || 0) * 30 - 1e-6)));   // v4: field timers in 1/30 s
+  v.setUint8(o, tk(pl.zb)); v.setUint8(o + 1, tk(pl.zd ? pl.zd[1] : 0));
   return out;
 }
 
@@ -338,8 +344,9 @@ export class SnapDecoder {
       const lastSeq = v.getUint32(o, true); o += 4;
       const own = { lastSeq, dashT: v.getUint16(o, true) / 1e4, dashCd: v.getUint16(o + 2, true) / 1e4,
         jumpT: v.getUint16(o + 4, true) / 1e4, jumpCd: v.getUint16(o + 6, true) / 1e4,
-        dashDir: [v.getInt8(o + 8) / 127, v.getInt8(o + 9) / 127, v.getInt8(o + 10) / 127], jumpK: v.getUint8(o + 11) === 1 ? 1 : 0 };
-      o += 12;
+        dashDir: [v.getInt8(o + 8) / 127, v.getInt8(o + 9) / 127, v.getInt8(o + 10) / 127], jumpK: v.getUint8(o + 11) === 1 ? 1 : 0,
+        zb: v.getUint8(o + 12) / 30, zd1: v.getUint8(o + 13) / 30 };   // v4 dash elements
+      o += 14;
       const full = !!(v.getUint8(o) & 1); o += 1;
       const tick = v.getUint32(o, true); o += 4;
       const playTick = v.getUint32(o, true); o += 4;
@@ -389,6 +396,12 @@ export class SnapDecoder {
           case 8: events.push({ type: 'jump', id: unId8(v.getUint8(o)) }); o += 1; break;
           case 9: events.push({ type: 'objHit', o: v.getUint16(o, true), hp: v.getUint16(o + 2, true), by: unId8(v.getUint8(o + 4)) }); o += 5; break;
           case 13: events.push({ type: 'splash', id: v.getUint16(o, true), by: unId8(v.getUint8(o + 2)) }); o += 3; break;
+          case 14: {
+            const q = (k) => v.getInt16(o + k, true) / 32767;
+            events.push({ type: 'zone', id: unId8(v.getUint8(o)), team: v.getUint8(o + 1), a: nrm([q(2), q(4), q(6)]), b: nrm([q(8), q(10), q(12)]) });
+            o += 14; break;
+          }
+          case 15: events.push({ type: 'gust', id: unId8(v.getUint8(o)), by: unId8(v.getUint8(o + 1)) }); o += 2; break;
           case 11: events.push({ type: 'lastStand', id: unId8(v.getUint8(o)), t: v.getUint16(o + 1, true) / 1000 }); o += 3; break;
           case EV_RESCUED_AUTO: events.push({ type: 'rescued', target: unId8(v.getUint8(o)), by: null, auto: true }); o += 1; break;
           case EV_JSON: {
