@@ -2081,7 +2081,7 @@ function renderShop() {
     else if (!T && lvl < Q.lv) { txt = `This is no work for a beginner. Come back when you are level ${Q.lv}.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>Requires level ${Q.lv}</span></div>`; }
     else if (!T && tqOpen() >= TQ_MAX) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>You already carry ${TQ_MAX} tasks. Finish one first.</span></div>`; }
     else if (!T) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}: slay ${Q.need} ${KINDS[Q.kind].plural}<br><span>${rew}</span></div><button class="wide" data-tq="accept">Accept</button>`; }
-    else if (T.s === 'active') { txt = `${Q.need - T.have} more to go. Be careful out there.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}: ${KINDS[Q.kind].plural} ${T.have} / ${Q.need}</div>`; }
+    else if (T.s === 'active') { const need = T.need || Q.need; txt = `${Math.max(0, need - T.have)} more to go. Be careful out there.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}: ${KINDS[Q.kind].plural} ${T.have} / ${need}</div>`; }
     else if (T.s === 'done') { txt = Q.done || 'You did it. Thank you.'; body = `<div class="qbox done"><b>TASK COMPLETE</b> ${Q.t}<br><span>${rew}</span></div><button class="wide" data-tq="turnin">Collect reward</button>`; }
     else txt = 'You have my thanks, and the forest\'s. Safe roads to you.';
   } else if (n.id === 'trijntje') {
