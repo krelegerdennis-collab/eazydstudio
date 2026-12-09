@@ -20,7 +20,7 @@ export const MODELS = {
 const VAK = { head: 'hoofd', chest: 'borst', legs: 'benen', hands: 'handen', feet: 'voeten', weapon: 'wapen', offhand: 'tweedehand' };
 const HELD = { weapon: 'hand_R_socket', offhand: 'hand_L_socket' };
 const CODE_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand']; // RU.gearCode order
-const HAIR_SHOWS = new Set(['kings-crown', 'greenwood-hood', 'moonwhisper-hood']); // head items that only ring the head (crown, circlet) keep the hair; a hood or helm hides it
+const HAIR_SHOWS = new Set(['kings-crown', 'greenwood-hood', 'moonwhisper-hood', 'emperors-hood']); // head items that only ring the head (crown, circlet) keep the hair; a hood or helm hides it
 const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68]; // tier 2 and 3 shown on tier-1 pieces until their own models exist
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

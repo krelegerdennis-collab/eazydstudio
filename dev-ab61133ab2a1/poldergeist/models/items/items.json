@@ -90,7 +90,7 @@
    "name": "Iron Spear",
    "slot": "weapon",
    "icon": "iron_spear",
-   "status": "none",
+   "status": "icon",
    "model": false
   },
   {
@@ -390,8 +390,42 @@
    "name": "Hunting Knives",
    "slot": "weapon",
    "icon": "hunting_knives",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.45,
+   "grip": 0.17,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "kings-crown",
@@ -1454,16 +1488,84 @@
    "name": "Moonwhisper Lantern",
    "slot": "offhand",
    "icon": "cs_herb2_offhand",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.4,
+   "grip": 0.85,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "emperors-hood",
    "name": "Emperor's Tiara",
    "slot": "head",
    "icon": "cs_herb3_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.047,
+   "grip": 0.5,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "emperors-robe",
@@ -1502,24 +1604,126 @@
    "name": "Emperor's Staff",
    "slot": "weapon",
    "icon": "cs_herb3_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.7,
+   "grip": 0.29,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "emperors-lantern",
    "name": "Emperor's Lantern",
    "slot": "offhand",
    "icon": "cs_herb3_offhand",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.4,
+   "grip": 0.85,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "hunters-cowl",
    "name": "Hunter's Cowl",
    "slot": "head",
    "icon": "cs_poach1_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.322,
+   "grip": 0.5,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "hunters-tunic",
@@ -1600,8 +1804,42 @@
    "name": "Stalker's Cowl",
    "slot": "head",
    "icon": "cs_poach2_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.317,
+   "grip": 0.5,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "stalkers-tunic",
@@ -1640,16 +1878,84 @@
    "name": "Stalker's Knives",
    "slot": "weapon",
    "icon": "cs_poach2_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.45,
+   "grip": 0.18,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "master-hunters-cowl",
    "name": "Master Hunter's Cowl",
    "slot": "head",
    "icon": "cs_poach3_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.331,
+   "grip": 0.5,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "master-hunters-tunic",
@@ -1688,8 +1994,42 @@
    "name": "Master Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach3_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.45,
+   "grip": 0.2,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    },
+    "back": {
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "pos": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "ember-charm",
