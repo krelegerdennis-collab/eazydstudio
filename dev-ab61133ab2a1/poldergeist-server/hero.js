@@ -22,17 +22,29 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
     if (it.em !== undefined || it.rar === 5) return null; // ember gear is only ever bought on the server (a hero it keeps is never cleaned here): never imported
     const CS = RU.CLASS_SETS.find(S => S.id === it.set); // a class-set piece is rebuilt from the rules
-    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, 3, 0));
+    if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, int(it.id, 1, 1e9, 1), int(it.up, 0, RU.FORGE_MAX, 0));
     const stats = {};
     for (const k of Object.keys(it.stats || {})) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.stats[k]) && it.stats[k] > 0) stats[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.stats[k]));
     const o = { id: int(it.id, 1, 1e9, 1), name: RU.renameItem({ name: String(it.name || 'Item') }).name.slice(0, 60), slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, RU.MAXLV, 1), stats };
     if (RU.SETS.some(S => S.id === it.set)) o.set = it.set;
+    // a Forge step (1-15): the stats come again from the stats before the Forge (bs), never from the imported stats
+    const up = int(it.up, 0, RU.FORGE_MAX, 0), bs = {};
+    if (up && it.bs && typeof it.bs === 'object') for (const k of Object.keys(it.bs)) if (RU.STAT_KEYS.includes(k) && Number.isFinite(it.bs[k]) && it.bs[k] > 0) bs[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(it.bs[k]));
+    if (up && Object.keys(bs).length) { const u = RU.upgradeItem({ ...o, stats: bs }, up); for (const k in u.stats) u.stats[k] = Math.min(400, u.stats[k]); return u; }
     return o;
+  }
+  // the chest holds exactly stashN slots (an old save: 24); an item past the end moves to a free slot, never lost
+  function fitStash(h) {
+    const n = RU.stashSize(h.stashN), old = Array.isArray(h.stash) ? h.stash : [], st = Array.from({ length: n }, (_, i) => old[i] || null);
+    for (const it of old.slice(n)) if (it) { const f = st.indexOf(null); if (f >= 0) st[f] = it; else st.push(it); }
+    let m = n; while (m < st.length) m += RU.STASH_ADD; while (st.length < m) st.push(null); /* more items than slots: enough room for all, in whole steps */
+    h.stash = st; h.stashN = m;
   }
   const cleanList = (a, n) => Array.from({ length: n }, (_, i) => Array.isArray(a) ? cleanItem(a[i]) : null);
   function cleanHero(d) {
     const lvl = int(d.lvl, 1, RU.MAXLV, 1), h = fresh(d.name, d.cls);
-    Object.assign(h, { lvl, xp: int(d.xp, 0, RU.xpNeed(lvl) - 1), gold: int(d.gold, 0, 1e7), kills: int(d.kills, 0, 1e7), tut: int(d.tut, 0, 99, 9), bag: cleanList(d.bag, RU.BAG_N), stash: cleanList(d.stash, RU.STASH_N), gear: {} });
+    Object.assign(h, { lvl, xp: int(d.xp, 0, RU.xpNeed(lvl) - 1), gold: int(d.gold, 0, 1e7), kills: int(d.kills, 0, 1e7), tut: int(d.tut, 0, 99, 9), bag: cleanList(d.bag, RU.BAG_N), stashN: RU.stashSize(d.stashN), gear: {} });
+    h.stash = Array.isArray(d.stash) ? d.stash.slice(0, RU.stashSize(1e9)).map(cleanItem) : []; fitStash(h); // every imported chest item stays (up to the biggest chest)
     for (const s of RU.SLOT_KEYS) { const it = cleanItem(d.gear && d.gear[s]); if (!it || it.slot !== s) continue; if (!RU.wearBlock(it, h.cls, lvl)) h.gear[s] = it; else { const f = h.bag.indexOf(null); if (f >= 0) h.bag[f] = it; } }
     for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = int(d.pots && d.pots[k], 0, 99);
     let spent = 0; for (const k of RU.TALENT_IDS) { const r = int(d.tal && d.tal[k], 0, 5); if (r) { h.tal[k] = r; spent += r; } } if (spent > lvl - 1) h.tal = {};
@@ -41,8 +53,10 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const s = d.story || {};
     h.story = { i: int(s.i, 0, RU.STORY.length), state: ['none', 'active', 'done'].includes(s.state) ? s.state : 'none', have: int(s.have, 0, 50) };
     for (const k of RU.SKILL_IDS) { const v = int(d.sk && d.sk[k], 0, RU.SKILL_XP_MAX); if (v) h.sk[k] = v; }
-    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0)
+    for (const k of RU.MAT_IDS) { const v = int(d.mats && d.mats[k], 0, RU.MAT_MAX); if (v && k !== 'ember' && k !== 'ward') h.mats[k] = v; } // embers only come from kills the server saw (h.embers stays 0), Wardstones from the Reeve
     h.buffs = cleanBuffs(d.buffs);
+    h.dmgv = d.dmgv === 1 ? 1 : 0; RU.migrateHero(h); // a save from before rules 18: its damage stats drop to the new curve, once
+    h.forgev = d.forgev === 1 ? 1 : 0; RU.forgeMigrate(h); // a save from before the Forge: class-set +1/+2/+3 become +2/+3/+5, once
     // tasks from people in the wild: a moved hero keeps only the ones already paid (so they can't be paid twice)
     for (const [k, T] of Object.entries(d.tq && typeof d.tq === 'object' ? d.tq : {})) if (/^-?\d{1,2}_-?\d{1,2}:\d+$/.test(k) && T && T.s === 'paid' && Object.keys(h.tq).length < 200) h.tq[k] = { s: 'paid', have: 0, kind: KINDS.includes(T.kind) ? T.kind : 'nekker', need: 0 };
     keep(h, d);
@@ -60,9 +74,9 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   }
   function fresh(name, cls) {
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
-    return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stash: Array(RU.STASH_N).fill(null),
+    return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stashN: RU.STASH_N, stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
   }
 
   // ---- saving
@@ -124,42 +138,126 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let h;
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
-      else if (file && file.srv) { h = file; for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
+      else if (file && file.srv) { h = file; fitStash(h); RU.forgeMigrate(h); for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
-      h.srv = 1;
+      h.srv = 1; h.xp = Math.max(0, Math.min(Number.isFinite(h.xp) ? h.xp : 0, RU.xpNeed(h.lvl) - 1)); // never more XP than the level holds (the curve can change)
       if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), nodes: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
       write(H);
     }
-    const old = sessions.get(id); if (old && old !== H) old.ids.delete(id);
+    const old = sessions.get(id); if (old && old !== H) { old.ids.delete(id); const T = trades.get(id); if (T) trEnd(T, 'They changed hero.'); } // another hero on this connection: an open trade ends
     sessions.set(id, H); H.ids.add(id); H.seen = clock();
     // a developer's key (DEV_KEYS on the server, never in the game): this hero gets the test tools while it plays with it
     const dev = typeof o.dev === 'string' && devKeys.has(o.dev); if (dev && !H.dev) console.log('dev tools on for', H.h.name); H.dev = dev;
     send(id, heroMsg(H));
   }
-  function bye(id) { const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
-  function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
+  function bye(id) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); trAsks.delete(id); for (const [k, q] of trAsks) if (q.to === id) trAsks.delete(k); const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
+  function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
+
+  // ---- trading: two heroes the server keeps, both in Millbrook and within TRADE.R m, each put up to TRADE.N bag items and gold.
+  // Both lock, then both accept; then the server swaps everything at once (both still have it, both have room), or nothing.
+  // A change to an offer unlocks both sides. Every swap goes in DATA/trades.log (a short hash of each code, names, items, gold).
+  //   from a player (act 'tr'): v ask {to} · yes {to} · no {to} · set {is: bag indexes, g} · lock · ok · x (stop)
+  //   to a player: tr {s: 'ask', from, name} · tr {s: 'open', ...} the state of the trade · tr {s: 'end', why} · tr {s: 'done'}
+  const TR = RU.TRADE, trades = new Map(), trAsks = new Map(); // player id -> trade (both ids point at the same one) · asker id -> { to, t }
+  const inTownP = P => !!P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40;
+  const tag = code => require('crypto').createHash('sha256').update(code).digest('hex').slice(0, 12);
+  // what travels to another player's screen: no <>& in any text, no " in the name (the icon glyph may be a ", the game escapes it)
+  const safeItem = it => it && typeof it === 'object' ? JSON.parse(JSON.stringify(it), (k, v) => typeof v === 'string' ? v.replace(k === 'name' ? /[<>&"]/g : /[<>&]/g, '') : v) : null;
+  function trWhyNot(a, b) {
+    const A = players.get(a), B = players.get(b), Ha = sessions.get(a), Hb = sessions.get(b);
+    if (!A || !B || a === b) return 'They are not here.';
+    if (!Ha || !Hb) return 'Trading needs both heroes kept by the realm.';
+    if (Ha === Hb) return 'That is your own hero.';
+    if (!inTownP(A) || !inTownP(B)) return 'Trade in Millbrook, both of you.';
+    if (hyp(A.x - B.x, A.z - B.z) > TR.R) return 'Walk closer to trade.';
+    return null;
+  }
+  function trView(T, id) {
+    const side = k => { const S = T.o[k]; return { it: S.ref.map(safeItem), g: S.g, lock: !!T.lock[k], ok: !!T.ok[k] }; }; // the offered items themselves, never what a slot holds now
+    const other = id === T.a ? T.b : T.a;
+    return { t: 'tr', s: 'open', with: other, name: sessions.get(other).h.name, me: { ...side(id), is: T.o[id].is }, them: side(other) };
+  }
+  const trPush = T => { if (!sessions.has(T.a) || !sessions.has(T.b)) return trEnd(T, 'They left.'); send(T.a, trView(T, T.a)); send(T.b, trView(T, T.b)); };
+  function trEnd(T, why, s = 'end') { if (T.over) return; T.over = true; trades.delete(T.a); trades.delete(T.b); for (const k of [T.a, T.b]) send(k, { t: 'tr', s, why }); }
+  function trCommit(T) {
+    const no = trWhyNot(T.a, T.b); if (no) return trEnd(T, no);
+    const S = [T.a, T.b].map(k => ({ k, H: sessions.get(k), O: T.o[k] }));
+    for (const s of S) {
+      if (s.O.is.some((i, n) => s.H.h.bag[i] !== s.O.ref[n])) return trEnd(T, 'Something in the trade changed. Nothing was traded.');
+      if (s.H.h.gold < s.O.g) return trEnd(T, 'Not enough gold. Nothing was traded.');
+    }
+    for (const [s, r] of [[S[0], S[1]], [S[1], S[0]]]) if (s.H.h.bag.filter(x => !x).length + s.O.is.length < r.O.is.length) return trEnd(T, `${s.H.h.name}'s bag is too full. Nothing was traded.`);
+    const out = S.map(s => s.O.is.map(i => s.H.h.bag[i]));
+    S.forEach((s, n) => { for (const i of s.O.is) s.H.h.bag[i] = null; s.H.h.gold -= s.O.g; });
+    S.forEach((s, n) => { const r = S[1 - n], got = out[1 - n]; s.H.h.gold += r.O.g; for (const it of got) { const f = s.H.h.bag.indexOf(null); s.H.h.bag[f] = { ...safeItem(it), id: s.H.h.itemId++ }; } });
+    for (const s of S) { s.H.dirty = true; write(s.H); s.H.seen = clock(); sendHero(s.H); } // dirty first: a write that fails is tried again by the 10 s saver
+    try { fs.appendFileSync(path.join(DATA, 'trades.log'), JSON.stringify({ t: new Date().toISOString(), a: tag(S[0].H.code), an: S[0].H.h.name, b: tag(S[1].H.code), bn: S[1].H.h.name, ia: out[0], ga: S[0].O.g, ib: out[1], gb: S[1].O.g }) + '\n'); } catch (e) { console.log('trade log failed', e.message); }
+    trEnd(T, null, 'done'); for (const s of S) trTouch(s.H); // another trade of the same hero (a second tab) sees the change and unlocks
+  }
+  // any change to a trading hero (equip, sell, stash, Forge, a purchase…): offered items that left their slot drop out of the offer,
+  // and both sides are unlocked again, so nobody accepts a trade they have not seen since
+  function trTouch(H) {
+    for (const T of new Set(trades.values())) {
+      let hit = false;
+      for (const k of [T.a, T.b]) { if (sessions.get(k) !== H) continue; hit = true; const S = T.o[k], keep = S.is.map((i, n) => H.h.bag[i] === S.ref[n]);
+        T.o[k] = { is: S.is.filter((_, n) => keep[n]), ref: S.ref.filter((_, n) => keep[n]), g: Math.min(S.g, Math.max(0, H.h.gold)) }; }
+      if (hit) { T.lock = Object.create(null); T.ok = Object.create(null); T.t = clock(); trPush(T); }
+    }
+  }
+  function trAct(id, H, o) {
+    const h = H.h, T = trades.get(id), t = clock(), tell = m => send(id, { t: 'herr', m });
+    if (o.v === 'ask' && typeof o.to === 'string') {
+      const q = trAsks.get(id); if (q && t - q.t < 3) return;
+      if (T || trades.has(o.to)) return tell('One of you is already trading.');
+      const no = trWhyNot(id, o.to); if (no) return tell(no);
+      trAsks.set(id, { to: o.to, t }); send(o.to, { t: 'tr', s: 'ask', from: id, name: h.name }); tell(`You offer ${sessions.get(o.to).h.name} a trade.`);
+    } else if (o.v === 'no' && typeof o.to === 'string') { const q = trAsks.get(o.to); if (q && q.to === id) { trAsks.delete(o.to); send(o.to, { t: 'herr', m: `${h.name} does not want to trade.` }); } }
+    else if (o.v === 'yes' && typeof o.to === 'string') {
+      const q = trAsks.get(o.to); if (!q || q.to !== id || t - q.t > TR.ASK) return tell('That offer is no longer open.');
+      trAsks.delete(o.to); if (T || trades.has(o.to)) return tell('One of you is already trading.');
+      const no = trWhyNot(o.to, id); if (no) return tell(no);
+      const N = { a: o.to, b: id, o: Object.assign(Object.create(null), { [o.to]: { is: [], ref: [], g: 0 }, [id]: { is: [], ref: [], g: 0 } }), lock: Object.create(null), ok: Object.create(null), t }; // no prototype: a player id like __proto__ is just a key
+      trades.set(o.to, N); trades.set(id, N); trPush(N);
+    } else if (!T) return;
+    else if (o.v === 'set') {
+      const is = Array.isArray(o.is) ? o.is : [], g = Number.isInteger(o.g) ? o.g : -1;
+      if (is.length > TR.N || new Set(is).size !== is.length || is.some(i => !Number.isInteger(i) || !h.bag[i]) || g < 0 || g > h.gold) return trPush(T);
+      T.o[id] = { is: [...is], ref: is.map(i => h.bag[i]), g }; T.lock = Object.create(null); T.ok = Object.create(null); T.t = t; trPush(T);
+    } else if (o.v === 'lock') { T.lock[id] = true; T.t = t; trPush(T); }
+    else if (o.v === 'ok') { if (!T.lock[T.a] || !T.lock[T.b]) return trPush(T); T.ok[id] = true; T.t = t; if (T.ok[T.a] && T.ok[T.b]) trCommit(T); else trPush(T); }
+    else if (o.v === 'x') trEnd(T, `${h.name} stopped the trade.`);
+  }
+  setInterval(() => { // walked away, left town, gone quiet: the trade ends, nothing changes
+    for (const T of new Set(trades.values())) { const A = players.get(T.a), B = players.get(T.b);
+      if (!A || !B || !sessions.has(T.a) || !sessions.has(T.b)) trEnd(T, 'They left.');
+      else if (!inTownP(A) || !inTownP(B) || hyp(A.x - B.x, A.z - B.z) > TR.R + 2) trEnd(T, 'You walked apart. Nothing was traded.');
+      else if (clock() - T.t > TR.IDLE) trEnd(T, 'The trade timed out. Nothing was traded.'); }
+  }, 1000).unref();
 
   // ---- everything a player can do to their hero
   function act(id, o) {
     const H = sessions.get(id); if (!H) return;
     const h = H.h, P = players.get(id), inTown = P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
     const i = Number.isInteger(o.i) ? o.i : -1, free = () => h.bag.indexOf(null);
+    if (o.a === 'tr') return trAct(id, H, o); // trading: nothing changes until both accept (trCommit)
     switch (o.a) {
       case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
       case 'unequip': { if (!RU.SLOT_KEYS.includes(o.s)) return no(); const it = h.gear[o.s]; if (!it) return no(); const f = free(); if (f < 0) return no('Your bag is full'); h.bag[f] = it; delete h.gear[o.s]; break; }
       case 'sell': { const it = h.bag[i]; if (!it) return no(); h.gold += RU.itemValue(it); h.bag[i] = null; break; }
-      case 'junk': h.bag.forEach((it, k) => { if (it && it.rar === 0) { h.gold += RU.itemValue(it); h.bag[k] = null; } }); break;
+      case 'junk': h.bag.forEach((it, k) => { if (it && it.rar === 0 && !it.up) { h.gold += RU.itemValue(it); h.bag[k] = null; } }); break;
       case 'put': { if (!inTown) return no(); const it = h.bag[i], k = h.stash.indexOf(null); if (!it || k < 0) return no(); h.stash[k] = it; h.bag[i] = null; break; }
+      case 'stashbuy': { const p = RU.STASH_BUY[(h.stashN - RU.STASH_N) / RU.STASH_ADD]; if (!inTown || p === undefined || h.gold < p) return no(p === undefined ? 'The chest is as big as it gets' : inTown ? `You need ${p} gold` : undefined); h.gold -= p; h.stashN += RU.STASH_ADD; h.stash.push(...Array(RU.STASH_ADD).fill(null)); break; }
       case 'take': { if (!inTown) return no(); const it = h.stash[i], f = free(); if (!it || f < 0) return no(); h.bag[f] = it; h.stash[i] = null; break; }
       case 'buy': { const p = RU.POTS.find(p => p.id === o.k); if (!inTown || !p || h.gold < p.price(h.lvl)) return no(); h.gold -= p.price(h.lvl); h.pots[p.id]++; break; }
       case 'shop': if (!inTown) return no(); if (h.lvl !== H.stockLvl || clock() - H.stockT > RU.SHOP_TIME) { H.stock = RU.restockItems(R, h.lvl, () => h.itemId++); H.stockLvl = h.lvl; H.stockT = clock(); } break;
       case 'buyi': { const it = H.stock[i], f = free(); if (!inTown || !it || h.gold < RU.priceOf(it) || f < 0) return no(); h.gold -= RU.priceOf(it); h.bag[f] = it; H.stock[i] = null; break; }
-      case 'buyset': { // a class-set piece from Wubbe, at a fixed price, for your own class and level
-        const S = RU.CLASS_SETS.find(S => S.id === o.k), f = free(), it = S && S.cls === h.cls && RU.classSetPiece(null, S.cls, S.t, o.s, h.itemId);
-        if (!inTown || !it || h.lvl < S.req || h.gold < RU.SET_PRICE[S.t - 1] || f < 0) return no(f < 0 ? 'Your bag is full' : undefined);
-        h.itemId++; h.gold -= RU.SET_PRICE[S.t - 1]; h.bag[f] = it; break;
+      case 'buyset': { // a class-set piece from the class shop you stand by, at its fixed price (more for another class), from the tier's level
+        const S = RU.CLASS_SETS.find(S => S.id === o.k), f = free(), it = S && RU.classSetPiece(null, S.cls, S.t, o.s, h.itemId), C = S && RU.CSET_SHOPS.find(C => C.cls === S.cls), cost = S && RU.setPrice(S.t, S.cls, h.cls);
+        if (!C || !inTown || !RU.csetNear(S.cls, P.x, P.z)) return no(C ? 'Stand by the ' + C.n : undefined);
+        if (!it || h.lvl < S.req || h.gold < cost || f < 0) return no(f < 0 ? 'Your bag is full' : undefined);
+        h.itemId++; h.gold -= cost; h.bag[f] = it; break;
       }
       case 'learn': { const spent = Object.values(h.tal).reduce((a, b) => a + b, 0); if (!RU.TALENT_IDS.includes(o.k) || spent >= h.lvl - 1 || (h.tal[o.k] || 0) >= 5) return no(); h.tal[o.k] = (h.tal[o.k] || 0) + 1; break; }
       case 'drink': if (!['hp1', 'hp2', 'mp'].includes(o.k) || !h.pots[o.k]) return no(); h.pots[o.k]--; break;
@@ -233,19 +331,39 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (--h.mats[o.k] <= 0) delete h.mats[o.k]; if (M.buff) { h.buffs ||= {}; for (const b of M.buff) h.buffs[b] = t + RU.BUFF_T; }
         break;
       }
-      case 'upgrade': { // smith a class-set piece (bag index i, or worn slot s) one step up
-        const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], U = it && it.cs && RU.UPGRADES[it.up || 0];
-        const need = U && RU.upgNeed(U, h.mats || {});
-        if (!inTown || !U || RU.skillLv(h.sk && h.sk.smith) < U.lv || !RU.hasMats(h.mats || {}, need)) return no();
-        RU.takeMats(h.mats, need); const nu = RU.classSetPiece(null, it.cls, it.t, it.slot, it.id, U.up);
-        if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; skillXp(h, 'smith', U.xp); break;
+      case 'upgrade': { // the Forge: smith an item (bag index i, or worn slot s) one step up; the server rolls
+        const it = o.s ? (RU.SLOT_KEYS.includes(o.s) ? h.gear[o.s] : null) : h.bag[i], F = it && RU.forgeNeed(it);
+        if (!inTown) return no('Stand by the blacksmith in Millbrook');
+        if (!F) return no(it ? 'That is at +' + RU.FORGE_MAX + ' already' : undefined);
+        if (RU.skillLv(h.sk && h.sk.smith) < F.lv) return no('You need Smithing level ' + F.lv);
+        h.mats ||= {}; if (!RU.hasMats(h.mats, F.need)) return no('You do not have the ore');
+        if (h.gold < F.gold) return no('You need ' + F.gold + ' gold');
+        const ward = !!o.ward && F.n >= RU.FORGE_BREAK && (h.mats.ward || 0) > 0;
+        RU.takeMats(h.mats, F.need); h.gold -= F.gold; skillXp(h, 'smith', F.xp);
+        const ok = R() < RU.forgeChance(F.n), broke = !ok && F.n >= RU.FORGE_BREAK && !ward;
+        if (ok) { const nu = RU.upgradeItem(it, F.n); if (o.s) h.gear[o.s] = nu; else h.bag[i] = nu; }
+        else if (broke) { if (o.s) delete h.gear[o.s]; else h.bag[i] = null; }
+        else if (ward && F.n >= RU.FORGE_BREAK) { if (--h.mats.ward <= 0) delete h.mats.ward; }
+        send(id, { t: 'forged', n: F.n, ok: ok ? 1 : 0, broke: broke ? 1 : 0, ward: !ok && ward ? 1 : 0, name: it.name, xp: RU.skillGain('smith', h.cls, F.xp) }); break;
       }
-      case 'reeve': case 'buyember': { // the Reeve (world.json: a person with shop 'embers'), never in the Wild Marches; you stand by him
+      case 'salvage': { // the smith takes an item from the bag apart into Forge ore (o.sure: the player said yes, needed for rare and up and forged items)
+        const it = h.bag[i]; if (!inTown) return no('Stand by the blacksmith in Millbrook'); if (!it) return no();
+        if (RU.salvageAsk(it) && !o.sure) return no('Confirm first');
+        const got = RU.salvageGet(it); h.mats ||= {};
+        if (Object.entries(got).some(([m, n]) => (h.mats[m] || 0) + n > RU.MAT_MAX)) return no('Your pouch is full');
+        h.bag[i] = null; addMats(h, got); send(id, { t: 'salvaged', name: it.name, got }); break;
+      }
+      case 'reeve': case 'buyember': case 'buyward': { // the Reeve (world.json: a person with shop 'embers'), never in the Wild Marches; you stand by him
         const a = (P && P.a) || '0_0';
         if (!P || RU.WILD.AREAS.includes(a) || !(people[a] || []).some(N => N.shop === 'embers' && hyp(P.x - N.x, P.z - N.z) <= RU.REEVE_R)) return no('Stand by the Reeve');
         if (o.a === 'reeve') { // hand in every carried ember: they are stored (and safe) from now on
           const n = Math.min((h.mats && h.mats.ember) || 0, RU.EMBER_MAX - (h.embers || 0)); if (n <= 0) return no((h.mats && h.mats.ember) ? 'The Reeve cannot keep more embers' : 'You carry no embers');
           h.embers = (h.embers || 0) + n; if ((h.mats.ember -= n) <= 0) delete h.mats.ember; break;
+        }
+        if (o.a === 'buyward') { // a Wardstone for WARD_COST stored embers, into the materials pouch
+          if ((h.embers || 0) < RU.WARD_COST) return no('Not enough stored embers');
+          h.mats ||= {}; if ((h.mats.ward || 0) >= RU.MAT_MAX) return no();
+          h.embers -= RU.WARD_COST; h.mats.ward = (h.mats.ward || 0) + 1; break;
         }
         const E = RU.EMBER_ITEMS.find(E => E.k === o.k), f = free(); if (!E) return no();
         if (E.cls && E.cls !== h.cls) return no('Another class wears that');
@@ -271,7 +389,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;
     }
-    changed(H);
+    changed(H); if (trades.size) trTouch(H);
   }
 
   const heroOf = id => { const H = sessions.get(id); return H ? H.h : null; }; // the hero a player plays, to check their hits

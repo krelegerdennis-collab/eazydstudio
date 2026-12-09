@@ -1,6 +1,7 @@
 // Wyvern Me Crazy: fast checks that every pull request must pass (run from the repo root: node .github/wyvern/check.mjs)
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 const DEV = 'dev-ab61133ab2a1/poldergeist', PLAY = 'poldergeist/play', SRV = 'dev-ab61133ab2a1/poldergeist-server';
@@ -84,5 +85,335 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   }
 }
 
+// 7. damage balance: the best rolled gear (Man-at-Arms, Might, Spade and Gut 5) kills a normal monster of its level in a Smash or two, never in one plain hit;
+// new items keep at most one damage affix, only on the damage slots; the item migration never raises a stat
+{ const RU = await import(new URL(`../../${DEV}/rules.js`, import.meta.url));
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (const L of [10, 30, 50]) { const best = {};
+    for (let i = 0; i < 3000; i++) for (const rar of [2, 3, 4]) { const it = RU.makeItem(R, rar, L, i), st = it.stats, w = (st.dmg || 0) * 3 + (st.dmgPct || 0) + (st.fire || 0) * .5; if (!best[it.slot] || w > best[it.slot].w) best[it.slot] = { w, it }; }
+    const h = { cls: 'turf', lvl: L, tal: { spade: 5, gut: 5 }, buffs: { might: Infinity }, gear: Object.fromEntries(Object.entries(best).map(([k, v]) => [k, v.it])) };
+    const hit = RU.dmgOf(RU.HIT.melee.hi, RU.hitStats(h, 1e12), L, false, 5) * RU.MELEE_MUL.turf, mon = 40 * (1 + (L - 1) * .32);
+    ok(hit < mon && hit * RU.FIN_MUL < 1.7 * mon, `balance L${L}: best-gear hit ${(hit / mon).toFixed(2)}x, Smash ${(hit * RU.FIN_MUL / mon).toFixed(2)}x a normal monster (under 1x and 1.7x)`); }
+  let bad = 0, rose = 0;
+  for (let i = 0; i < 5000; i++) { const it = RU.makeItem(R, i % 3, 1 + i % 50, i), dk = Object.keys(it.stats).filter(k => RU.DMG_KEYS.includes(k) && !RU.BASES.some(B => B.slot === it.slot && B.imp[k]));
+    if (dk.length > 1 || (dk.length && !RU.DMG_SLOTS.includes(it.slot))) bad++;
+    const old = { ...it, stats: { ...it.stats, dmgPct: 300, fire: 300, dmg: 300 } }, was = { ...old.stats }; RU.migrateItem(old); for (const k in old.stats) if (old.stats[k] > was[k]) rose++; }
+  ok(!bad, `new items: at most one damage affix, only on ${RU.DMG_SLOTS.join('/')}${bad ? ` (${bad} break it)` : ''}`);
+  ok(!rose, `item migration never raises a stat${rose ? ` (${rose} rose)` : ''}`);
+  // ember gear bought before the new curve (percent stats on ilvlScale) lands on what the Reeve sells now
+  let off = 0; for (const E of RU.EMBER_ITEMS) for (const L of [1, 10, 30, 50]) { const now = RU.emberItem(E.k, L, 1), old = { ...now, stats: { ...now.stats } };
+    for (const k of RU.PCT_KEYS) if (E.stats[k]) old.stats[k] = Math.max(1, Math.round(E.stats[k] * RU.ilvlScale(L)));
+    RU.migrateItem(old); for (const k in now.stats) if (old.stats[k] !== now.stats[k]) off++; }
+  ok(!off, `old ember gear migrates to the new ember gear${off ? ` (${off} stats differ)` : ''}`); }
+
+// 8. a player without a server hero (looseHero) never hits harder than a real hero in the reference gear; in a duel the server cuts every hit to
+// DUEL.HIT of the other's duel HP and all hits in any second to DUEL.SEC (the real duel.js, each class at level 50 spamming every hit it has)
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startDuels = createRequire(import.meta.url)(`../../${SRV}/duel.js`);
+  let worse = 0; for (const c of ['turf', 'herb', 'poach']) for (let lv = 1; lv <= 50; lv++) { const L = RU.looseHero(c, lv), B = { cls: c, lvl: lv, tal: { spade: 5, gut: 5, after: 5, kaars: 5 }, buffs: { might: Infinity }, gear: RU.BEST_GEAR(c, lv) };
+    for (const k in RU.HIT) if (RU.hitAllowed(L, k) && RU.hitMax(L, k, 1e12) > RU.hitMax(B, k, 1e12)) worse++; }
+  ok(!worse, `looseHero never above a real hero in the reference gear${worse ? ` (${worse} hits above)` : ''}`);
+  const now0 = Date.now; let T = 1e6; Date.now = () => T * 1000;
+  try { for (const c of ['turf', 'herb', 'poach']) {
+    const H = { A: { cls: c, lvl: 50, tal: { spade: 5, gut: 5, after: 5, kaars: 5 }, buffs: { might: Infinity }, gear: RU.BEST_GEAR(c, 50) }, B: { cls: 'herb', lvl: 50, tal: {}, buffs: {}, gear: {} } }, hits = [];
+    const players = new Map([['A', { a: '0_0', x: 0, z: 0 }], ['B', { a: '0_0', x: 3, z: 0 }]]), S = startDuels({ RU, players, heroes: { heroOf: id => H[id] }, pub: o => { if (o.t === 'ph') hits.push([T, o.d]); } });
+    S.onPresence('A'); S.onPresence('B'); S.onMsg('A', { t: 'dq', to: 'B' }, '0_0'); S.onMsg('B', { t: 'da', to: 'A' }, '0_0'); T += RU.DUEL.GO + .01;
+    for (let i = 0; i < 90; i++) { T += 1 / 30; S.onPresence('A'); S.onPresence('B'); for (const k in RU.HIT) if (RU.hitAllowed(H.A, k)) S.onMsg('A', { t: 'pd', to: 'B', k, d: 1e9 }, '0_0'); }
+    const mx = RU.duelHp(H.B), big = Math.max(0, ...hits.map(h => h[1])), sec = Math.max(0, ...hits.map(h => hits.filter(x => x[0] > h[0] - 1 && x[0] <= h[0]).reduce((n, x) => n + x[1], 0)));
+    ok(hits.length > 0 && big <= mx * RU.DUEL.HIT && sec <= mx * RU.DUEL.SEC, `duel caps (${c} at level 50 on a bare level-50 Alchemist): biggest hit ${big} of ${mx}, worst second ${sec}`); }
+  } finally { Date.now = now0; } }
+
+// 9. bosses: every boss kind has its own life in the rules (BOSS_HP), game and server spawn it with monHp, and both cut a hit on a boss to BOSS_HIT
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), W = JSON.parse(text(`${SRV}/world.json`));
+  const miss = Object.entries(W.kinds).filter(([k, K]) => K.boss && !(RU.BOSS_HP[k] > 0)).map(([k]) => k); ok(!miss.length, `every boss kind has BOSS_HP${miss.length ? ': missing ' + miss.join(', ') : ''}`);
+  ok(/RU\.monHp\(/.test(text(`${DEV}/game3d.js`)) && /RU\.monHp\(/.test(text(`${SRV}/world.js`)), 'game and server spawn monsters with monHp');
+  ok(/RU\.bossHitCap\(/.test(text(`${DEV}/game3d.js`)) && /RU\.bossHitCap\(/.test(text(`${SRV}/world.js`)), 'game and server cut a hit on a boss to bossHitCap'); }
+
+// 10. gold and the class shops: set prices, GOLD_MUL on loot and item values; the real hero.js sells a set piece only by the shop of that class,
+// not above your level, and for CSET_OTHER more to another class; Wubbe and the shop panel no longer use the old price list
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`);
+  ok(RU.SET_PRICE.join() === '150,1500,5000' && RU.GOLD_MUL === .25, `set prices ${RU.SET_PRICE.join('/')}, GOLD_MUL ${RU.GOLD_MUL}`);
+  ok(RU.itemValue({ cs: 1, t: 2 }) === Math.round(1500 / 4 * .25) && RU.itemValue({ rar: 0, stats: { armor: 7 } }) === Math.round(12 * .25), 'itemValue is a quarter (a set piece and a common item)');
+  let g = 0, s = 1; const R = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 10 }, 0)) g += d.gold || 0;
+  let z = 0; for (let i = 0; i < 20000; i++) for (const d of RU.lootRoll(R, { lv: 1 }, 0)) if (d.gold !== undefined && d.gold < 1) z++;
+  ok(!z, `no gold drop below 1 on 20,000 level-1 kills (${z})`);
+  ok(g / 20000 > 3 && g / 20000 < 4.2, `gold per plain level-10 kill: ${(g / 20000).toFixed(2)} (about 14 before GOLD_MUL)`);
+  ok(RU.CSET_SHOPS.map(S => S.cls).sort().join() === 'herb,poach,turf' && RU.CSET_SHOPS.every(S => RU.csetNear(S.cls, ...RU.csetPos(S))), 'one class shop per class, each where csetNear finds it');
+  const tmp = (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); (await import('node:fs')).mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const buy = (cls, lvl, gold, set, at) => { const id = 'p' + Math.random(), tok = 'a'.repeat(20) + Math.floor(Math.random() * 1e9); players.set(id, at); HS.hello(id, { tok, fresh: { name: 'Tester', cls } }, '127.0.0.1');
+    const h = HS.heroOf(id); h.lvl = lvl; h.gold = gold; out.length = 0; HS.act(id, { a: 'buyset', k: set, s: 'head' }); const err = out.find(m => m.t === 'herr');
+    return { paid: gold - h.gold, got: h.bag.some(it => it && it.set === set), err: err && err.m }; };
+  const at = cls => { const [x, z] = RU.csetPos(RU.CSET_SHOPS.find(S => S.cls === cls)); return { a: '0_0', x: x * .9, z: z * .9 }; };
+  for (const S of RU.CSET_SHOPS) { const T1 = RU.CLASS_SETS.find(C => C.cls === S.cls && C.t === 1), r = buy(S.cls, 5, 1000, T1.id, at(S.cls));
+    ok(r.got && r.paid === 150, `${S.n}: a ${S.cls} buys tier 1 for 150 (paid ${r.paid})`); }
+  const T2 = RU.CLASS_SETS.find(C => C.cls === 'turf' && C.t === 2), T1h = RU.CLASS_SETS.find(C => C.cls === 'herb' && C.t === 1);
+  let r = buy('turf', 5, 99999, T2.id, at('turf')); ok(!r.got && r.paid === 0, `tier 2 is refused below level ${T2.req}`);
+  r = buy('turf', 5, 1000, T1h.id, at('herb')); ok(r.got && r.paid === Math.round(150 * RU.CSET_OTHER), `another class pays +25% (paid ${r.paid})`);
+  r = buy('herb', 5, 1000, T1h.id, at('turf')); ok(!r.got && r.paid === 0 && /Alchemist/.test(r.err || ''), `a set is only sold by its own shop (${r.err})`);
+  r = buy('herb', 5, 1000, T1h.id, { a: '0_0', x: 0, z: 0 }); ok(!r.got && r.paid === 0, 'not from the well in the middle of the plaza');
+  r = buy('herb', 5, 1000, T1h.id, { ...at('herb'), a: '0_1' }); ok(!r.got && r.paid === 0, 'not in another area at the same spot');
+  (await import('node:fs')).rmSync(tmp, { recursive: true, force: true });
+  ok(!/SET_PRICE/.test(text(`${DEV}/game3d.js`)) && !/SET_PRICE/.test(text(`${SRV}/hero.js`)), 'game and server price sets with setPrice only'); }
+
+// 11. the XP curve: below level 20 as before; from 20 each level costs 8% more per level above 19. Counted in kills of a monster of your own level
+// (monster XP grows 40% a level), the road to 20 stays the same and the road to 50 about doubles; a saved hero with more XP than its level holds is cut
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const old = l => Math.round(100 * l ** 1.5 + 60), bad = [];
+  for (let l = 1; l < 50; l++) { const want = l < 20 ? old(l) : Math.round((100 * l ** 1.5 + 60) * (1 + (l - 19) * .08)); if (RU.xpNeed(l) !== want) bad.push(l); }
+  ok(!bad.length && RU.xpNeed(30) / old(30) > 1.87 && RU.xpNeed(30) / old(30) < 1.89 && RU.xpNeed(49) / old(49) > 3.39 && RU.xpNeed(49) / old(49) < 3.41, `xpNeed table 1-49${bad.length ? ': wrong at ' + bad.join(', ') : ''} (level 30 x${(RU.xpNeed(30) / old(30)).toFixed(2)}, level 49 x${(RU.xpNeed(49) / old(49)).toFixed(2)})`);
+  const kills = (f, to) => { let s = 0; for (let l = 1; l < to; l++) s += f(l) / (1 + (l - 1) * .4); return s; }, r20 = kills(RU.xpNeed, 20) / kills(old, 20), r30 = kills(RU.xpNeed, 30) / kills(old, 30), r50 = kills(RU.xpNeed, 50) / kills(old, 50);
+  ok(r20 === 1 && r30 > 1.19 && r30 < 1.25 && r50 > 1.99 && r50 < 2.07, `kills to level 20 x${r20.toFixed(2)}, to 30 x${r30.toFixed(2)}, to 50 x${r50.toFixed(2)} (plan: x1.00, about x1.25, about x2.03)`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')), tok = 'b'.repeat(24); fs.mkdirSync(join(tmp, 'saves'));
+  const mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: 0 }), HS = mk();
+  HS.hello('p1', { tok, fresh: { name: 'Tester', cls: 'herb' } }, '127.0.0.1'); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ ...HS.heroOf('p1'), lvl: 30, xp: 10 ** 7 }));
+  const HS2 = mk(); HS2.hello('p2', { tok }, '127.0.0.1'); const h2 = HS2.heroOf('p2');
+  ok(h2 && h2.lvl === 30 && h2.xp === RU.xpNeed(30) - 1, `a saved hero with too much XP loads cut to xpNeed - 1 (level ${h2 && h2.lvl}, XP ${h2 && h2.xp})`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// 12. the Forge: every item +1 to +15 (7% a step), ore per rarity, the chance table, destroyed from +10 unless a Wardstone guards it.
+// The real hero.js rolls: 10,000 attempts per step from +6 land within 2.5% of the table (5 standard deviations: no chance failures); old class-set +1/+2/+3 become +2/+3/+5 once
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  let ore = 0; for (let n = 1; n <= 15; n++) ore += Math.ceil(1.5 * n);
+  const com = RU.makeItem(R, 0, 10, 1), cs1 = RU.classSetPiece(null, 'turf', 1, 'head', 2, 0), emb = RU.upgradeItem(RU.emberItem('ember-charm', 30, 3), 14);
+  ok(ore === 184 && JSON.stringify(RU.forgeNeed(com).need) === '{"peat":2}' && RU.forgeNeed(cs1).lv === 20 && JSON.stringify(RU.forgeNeed(cs1).need) === '{"blackiron":2,"starmetal":1}'
+    && RU.forgeNeed(emb).lv === 30 && JSON.stringify(RU.forgeNeed(emb).need) === '{"starmetal":23,"ember":8}' && RU.forgeNeed(RU.upgradeItem(com, 15)) === null, `Forge costs: ${ore} core ore from +0 to +15, set and ember extras, nothing past +15`);
+  ok([1, 2, 3, 4, 5].every(n => RU.forgeChance(n) === 1) && RU.FORGE_CHANCE.slice(6).join() === '0.85,0.75,0.65,0.55,0.5,0.45,0.4,0.35,0.3,0.25', 'Forge chance table: +1 to +5 always, +6 85% down to +15 25%');
+  const bad = [];
+  for (const it of [com, RU.makeItem(R, 1, 20, 4), RU.makeItem(R, 2, 30, 5), RU.makeItem(R, 3, 40, 6), RU.makeItem(R, 4, 20, 7), RU.emberItem('ember-charm', 30, 8)]) {
+    let u = it; for (let n = 1; n <= 15; n++) u = RU.upgradeItem(u, n);
+    const d = RU.upgradeItem(it, 15); if (JSON.stringify(u.stats) !== JSON.stringify(d.stats) || !/ \+15$/.test(u.name) || / \+\d+ \+/.test(u.name)) bad.push(it.name + ' (steps)');
+    for (const n of [5, 10, 15]) { const x = RU.upgradeItem(it, n); for (const k in it.stats) if (x.stats[k] !== (RU.FLAGS.includes(k) ? 1 : Math.max(1, Math.round(it.stats[k] * (1 + n * .07))))) bad.push(`${it.name} +${n} ${k}`); }
+    if (JSON.stringify(RU.upgradeItem(d, 0).stats) !== JSON.stringify(it.stats)) bad.push(it.name + ' (back to +0)'); }
+  const c15 = RU.upgradeItem(cs1, 15); if (c15.stats.armor !== Math.round(cs1.stats.armor * 2.05) || c15.name !== cs1.name + ' +15') bad.push('class set +15');
+  ok(!bad.length, `stats at +5/+10/+15 are 1.35/1.70/2.05x the stats before the Forge, for every rarity, never stacked${bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''}`);
+  const old = { bag: [RU.classSetPiece(null, 'turf', 1, 'head', 9, 1), RU.classSetPiece(null, 'turf', 1, 'chest', 10, 2)], stash: [], gear: { feet: RU.classSetPiece(null, 'turf', 1, 'feet', 11, 3) } };
+  RU.forgeMigrate(old); const once = old.bag.map(it => it.up).join() + ',' + old.gear.feet.up; RU.forgeMigrate(old);
+  ok(once === '2,3,5' && old.bag.map(it => it.up).join() + ',' + old.gear.feet.up === '2,3,5', `old class-set +1/+2/+3 become ${once}, and only once`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0, people: { '0_0': [{ shop: 'embers', x: 0, z: 5 }] } });
+  HS.hello('f1', { tok: 'c'.repeat(24), fresh: { name: 'Tester', cls: 'turf' } }, '127.0.0.1'); players.set('f1', { a: '0_0', x: 0, z: 5 }); const h = HS.heroOf('f1');
+  h.sk.smith = RU.SKILL_XP_MAX; const base = RU.makeItem(R, 0, 10, 77);
+  const tryAt = (n, ward) => { h.bag[0] = RU.upgradeItem(base, n - 1); h.mats.peat = 999; h.gold = 1e6; if (ward) h.mats.ward = 5; out.length = 0; HS.act('f1', { a: 'upgrade', i: 0, ...(ward ? { ward: 1 } : {}) }); return out.find(m => m.t === 'forged'); };
+  const off = [], brokeEarly = [];
+  for (let n = 6; n <= 15; n++) { let k = 0, br = 0; for (let j = 0; j < 10000; j++) { const r = tryAt(n); if (r.ok) k++; if (r.broke) br++; if (r.broke && (h.bag[0] || r.ok)) brokeEarly.push(n); }
+    if (Math.abs(k / 10000 - RU.forgeChance(n)) > .025) off.push(`+${n} ${(k / 100).toFixed(1)}%`); if (n < 10 && br) brokeEarly.push(n); if (n >= 10 && br !== 10000 - k) brokeEarly.push(n); }
+  ok(!off.length && !brokeEarly.length, `server Forge: 10,000 attempts per step +6 to +15 within 2.5% of the table, destroyed only from +10${off.length ? ': ' + off.join(', ') : ''}${brokeEarly.length ? ' broke at ' + brokeEarly.slice(0, 3).join(',') : ''}`);
+  let wb = 0, wu = 0; for (let j = 0; j < 2000; j++) { const r = tryAt(15, true); if (r.broke || !h.bag[0]) wb++; if (!r.ok) { if (h.mats.ward !== 4 || !r.ward) wu++; } else if (h.mats.ward !== 5) wu++; }
+  ok(!wb && !wu, `with a Wardstone nothing breaks at +15 (${wb}), and the stone is used only when the attempt fails (${wu} wrong)`);
+  const refuse = [], tryNo = (why, prep) => { h.bag[0] = RU.upgradeItem(base, 2); h.mats.peat = 999; h.gold = 1e6; h.sk.smith = RU.SKILL_XP_MAX; players.set('f1', { a: '0_0', x: 0, z: 5 }); prep(); out.length = 0; HS.act('f1', { a: 'upgrade', i: 0 }); if (out.some(m => m.t === 'forged') || h.bag[0].up !== 2) refuse.push(why); };
+  tryNo('out of town', () => players.set('f1', { a: '0_0', x: 60, z: 0 })); tryNo('another area', () => players.set('f1', { a: '1_0', x: 0, z: 5 }));
+  tryNo('no ore', () => { delete h.mats.peat; }); tryNo('no gold', () => { h.gold = 0; h.bag[0] = RU.upgradeItem(RU.makeItem(R, 2, 40, 78), 2); });
+  tryNo('low Smithing', () => { h.sk.smith = 0; h.bag[0] = RU.upgradeItem(RU.makeItem(R, 2, 40, 79), 2); });
+  h.bag[0] = RU.upgradeItem(base, 15); out.length = 0; HS.act('f1', { a: 'upgrade', i: 0 }); if (out.some(m => m.t === 'forged')) refuse.push('past +15');
+  ok(!refuse.length, `the server refuses a Forge attempt out of town, in another area, without ore, gold or Smithing, and past +15${refuse.length ? ': not ' + refuse.join(', ') : ''}`);
+  h.embers = 70; h.mats.ward = 0; delete h.mats.ward; HS.act('f1', { a: 'buyward' }); const w1 = h.mats.ward, e1 = h.embers; HS.act('f1', { a: 'buyward' });
+  ok(w1 === 1 && e1 === 10 && h.mats.ward === 1 && h.embers === 10, `the Reeve sells a Wardstone for ${RU.WARD_COST} stored embers (ward ${w1}, embers left ${e1}), not without them`);
+  const tok = 'd'.repeat(24); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ name: 'Old', cls: 'turf', lvl: 10, xp: 0, gold: 0, kills: 0, bag: [RU.classSetPiece(null, 'turf', 1, 'head', 5, 3)], gear: {}, stash: [], mats: { ward: 9 }, dmgv: 1 }));
+  HS.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HS.heroOf('f2');
+  const coat = RU.emberItem('reeves-coat', 30, 12), coat15 = RU.upgradeItem(coat, 15);
+  ok(coat.stats.pvpDef > 0 && coat15.stats.pvpDef === coat.stats.pvpDef && coat15.stats.armor > coat.stats.armor, `the Forge leaves hero-against-hero stats alone (pvpDef ${coat.stats.pvpDef} at +0 and +15)`);
+  h.bag[0] = RU.upgradeItem(RU.makeItem(R, 0, 10, 80), 3); h.bag[1] = RU.makeItem(R, 0, 10, 81); HS.act('f1', { a: 'junk' });
+  ok(h.bag[0] && h.bag[0].up === 3 && !h.bag[1], 'selling junk keeps a forged common item');
+  ok(h3 && h3.bag[0] && h3.bag[0].up === 5 && !(h3.mats && h3.mats.ward), `an old save loads: its class-set +3 is +${h3 && h3.bag[0] && h3.bag[0].up}, its Wardstones are not taken over`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// 13. Salvage and the Scroll of Return: what each rarity gives back (plus 25% of the core ore in a forged item), and the real hero.js
+// refuses salvage out of town, for an empty slot, for rare and up or forged items without a yes, and when the pouch is full; the scroll costs 10 + 3 x level
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const com = RU.makeItem(R, 0, 10, 1), mag = RU.makeItem(R, 1, 10, 2), rare = RU.makeItem(R, 2, 10, 3), leg = RU.makeItem(R, 3, 10, 4), cs = RU.classSetPiece(null, 'turf', 1, 'head', 5, 0), emb = RU.emberItem('ember-charm', 30, 6);
+  const J = it => JSON.stringify(RU.salvageGet(it));
+  const base = [J(com), J(mag), J(rare), J(leg), J(cs), J(emb)].join(' ');
+  ok(base === '{"peat":1} {"iron":1} {"blackiron":2} {"starmetal":1} {"starmetal":1} {"starmetal":1,"ember":5}', `salvage by rarity: ${base}`);
+  const c10 = J(RU.upgradeItem(com, 10)), c15 = J(RU.upgradeItem(com, 15)), e5 = J(RU.upgradeItem(emb, 5)), c1 = J(RU.upgradeItem(com, 1));
+  ok(c10 === '{"peat":22}' && c15 === '{"peat":47}' && e5 === '{"starmetal":7,"ember":5}' && c1 === '{"peat":1}', `forged items give the base plus 25% of the core ore put in, rounded down (+15 common: 1 + 46): common +1 ${c1}, +10 ${c10}, +15 ${c15}, ember +5 ${e5}`);
+  const ret = RU.POTS.find(p => p.id === 'ret');
+  ok(ret.price(1) === 13 && ret.price(20) === 70 && ret.price(50) === 160, `Scroll of Return: ${ret.price(1)} / ${ret.price(20)} / ${ret.price(50)} gold at level 1 / 20 / 50`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  HS.hello('s1', { tok: 'e'.repeat(24), fresh: { name: 'Salvor', cls: 'turf' } }, '127.0.0.1'); players.set('s1', { a: '0_0', x: 0, z: 5 }); const h = HS.heroOf('s1');
+  const act = (i, sure) => { out.length = 0; HS.act('s1', { a: 'salvage', i, ...(sure ? { sure: 1 } : {}) }); return out.find(m => m.t === 'salvaged'); };
+  const bad = [];
+  h.bag[0] = RU.upgradeItem(com, 10); h.mats = {}; let r = act(0); if (r || !h.bag[0]) bad.push('forged common without a yes'); r = act(0, true); if (!r || h.bag[0] || h.mats.peat !== 22) bad.push('common +10');
+  h.bag[4] = com; r = act(4); if (!r || h.bag[4] || h.mats.peat !== 23) bad.push('plain common needs no yes');
+  if (act(0)) bad.push('empty slot');
+  h.bag[1] = rare; if (act(1) || !h.bag[1]) bad.push('rare without a yes'); r = act(1, true); if (!r || h.bag[1] || h.mats.blackiron !== 2) bad.push('rare with a yes');
+  h.bag[2] = com; players.set('s1', { a: '0_0', x: 60, z: 0 }); if (act(2) || !h.bag[2]) bad.push('out of town'); players.set('s1', { a: '1_0', x: 0, z: 5 }); if (act(2) || !h.bag[2]) bad.push('another area');
+  players.set('s1', { a: '0_0', x: 0, z: 5 }); h.mats.peat = RU.MAT_MAX; if (act(2) || !h.bag[2] || h.mats.peat !== RU.MAT_MAX) bad.push('full pouch');
+  h.mats.peat = 0; h.bag[3] = emb; r = act(3, true); if (!r || h.mats.starmetal !== 1 || h.mats.ember !== 5) bad.push('ember');
+  ok(!bad.length, `server salvage: gives the ore, refuses an empty slot, rare and up or forged without a yes (a plain common needs none), out of town, another area and a full pouch${bad.length ? ': wrong for ' + bad.join(', ') : ''}`);
+  h.gold = 1000; h.lvl = 20; const g0 = h.gold, p0 = h.pots.ret; HS.act('s1', { a: 'buy', k: 'ret' });
+  ok(h.gold === g0 - 70 && h.pots.ret === p0 + 1, `the server sells a Scroll of Return for ${g0 - h.gold} gold at level 20`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// 14. tasks out in the wild: every tile person with a quest is in world.json at the same spot with the same task, asks for a kind the
+// server counts (hero.js KINDS); every area from monster level 30 has at least one, whose monster lives in that area and who stands clear of the camps
+{ const W = JSON.parse(text(`${SRV}/world.json`)), tiles = readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`));
+  const KINDS = JSON.parse(text(`${SRV}/hero.js`).match(/KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"')), bad = [], noQ = [];
+  for (const t of tiles) {
+    const A = (W.areas || {})[t]; if (!A) continue;
+    const Q = (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).npcs || []).filter(n => n.quest), lv = A.camps.filter(c => !c.dun).map(c => c.lv), hi = lv.length && Math.min(...lv) >= 30;
+    for (const n of Q) {
+      const N = (A.npcs || []).find(N => N.id === n.id), q = n.quest, here = A.camps.some(c => c.kinds.includes(q.kind));
+      const near = Math.min(...A.camps.filter(c => !c.dun).map(c => Math.hypot(c.x - n.x, c.z - n.z)));
+      if (!N || !N.quest || Math.hypot(N.x - n.x, N.z - n.z) > .01 || ['kind', 'need', 'lv', 'gold', 'rar'].some(k => N.quest[k] !== q[k])) bad.push(`${t}:${n.id} not in world.json as in the tile`);
+      if (!KINDS.includes(q.kind)) bad.push(`${t}:${n.id} asks for ${q.kind}, which the server does not count`);
+      if (hi && !here) bad.push(`${t}:${n.id} asks for ${q.kind}, which does not live in ${t}`);
+      if (hi && near < 25) bad.push(`${t}:${n.id} stands ${near.toFixed(0)} m from a camp`);
+      if (!(q.need > 0 && q.need <= 50 && q.lv > 0 && q.gold > 0 && q.rar >= 0 && q.rar <= 3 && q.t && q.text && q.done)) bad.push(`${t}:${n.id} has an incomplete task`);
+    }
+    if (hi && !Q.length) noQ.push(t);
+  }
+  ok(!bad.length && !noQ.length, `tasks in the wild: ${tiles.reduce((s, t) => s + (JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)).npcs || []).filter(n => n.quest).length, 0)} quest people match world.json, and ask for a kind the server counts; every area from monster level 30 has one, for a monster of that area, 25 m or more from a camp${bad.length ? ': ' + bad.join('; ') : ''}${noQ.length ? '; no task in ' + noQ.join(', ') : ''}`); }
+
+// 15. trading (the real hero.js): 1,000 random trades between heroes A, B and C (A also in a second tab, A2). Between the locks and
+// the last accept the other side may equip, sell, junk, forge or salvage the offered item, put it in the stash, spend the offered
+// gold, walk apart, leave town, stop, change the offer, drop the connection, or wait for the 1 s timer. After every trade: what each
+// side got is exactly what they were shown, nobody has less than 0 gold, the items and gold over all heroes are what they were just
+// before the last accept (nothing made, nothing lost), and every item id is used once per hero. A trade outside Millbrook, too far
+// apart or into a full bag swaps nothing; names are made safe; trades.log has one line per swap and never a secret code
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const TOK = { A: 'a'.repeat(24), B: 'b'.repeat(24), C: 'c'.repeat(24) };
+  for (const [k, nm, cls] of [['A', 'Anna', 'turf'], ['B', 'Bram', 'brander'], ['C', 'Cor', 'poach']]) HS.hello(k, { tok: TOK[k], fresh: { name: nm, cls } }, '127.0.0.1');
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, ri = n => Math.floor(R() * n), wait = ms => new Promise(r => setTimeout(r, ms));
+  const heroes = ['A', 'B', 'C'].map(k => HS.heroOf(k));
+  for (const h of heroes) { h.gold = 20000; h.mats = { peat: 900, iron: 900, blackiron: 900, starmetal: 900 }; h.sk = { smith: RU.SKILL_XP_MAX }; for (let k = 0; k < 18; k++) h.bag[k] = RU.makeItem(R, ri(4), 10 + ri(20), h.itemId++); }
+  HS.hello('A2', { tok: TOK.A }, '127.0.0.1'); // a second tab of A's hero
+  const at = (x, z, a = '0_0') => ({ a, x, z }), stand = () => { players.set('A', at(0, 5)); players.set('A2', at(1, 5)); players.set('B', at(3, 5)); players.set('C', at(4, 6)); };
+  const clean = it => JSON.parse(JSON.stringify(it), (k, v) => typeof v === 'string' ? v.replace(k === 'name' ? /[<>&"]/g : /[<>&]/g, '') : v);
+  const sig = it => { const { id, ...r } = clean(it); return JSON.stringify(r); };
+  const items = () => heroes.flatMap(h => [...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean)), state = () => [items().map(sig).sort().join('|'), heroes.reduce((n, h) => n + h.gold, 0)].join('#');
+  const act = (id, o) => HS.act(id, { a: 'tr', ...o }), shown = id => { const m = out.filter(([t, o]) => t === 't/u/' + id && o.t === 'tr' && o.s === 'open').pop(); return m ? m[1].them.it.map(sig).sort().join('|') : ''; };
+  const pick = h => { const own = h.bag.map((x, i) => x ? i : -1).filter(i => i >= 0), n = ri(RU.TRADE.N + 2), is = []; while (is.length < n && own.length) is.push(own.splice(ri(own.length), 1)[0]); if (R() < .05) is.push(23); return is; };
+  let done = 0; const bad = [];
+  for (let n = 0; n < 1000 && !bad.length; n++) {
+    stand(); out.length = 0; const pair = R() < .2 ? ['A2', 'C'] : R() < .5 ? ['A', 'B'] : ['B', 'A'], [x, y] = pair, hx = HS.heroOf(x), hy = HS.heroOf(y);
+    const side = R() < .15 && x !== 'A2'; if (side) { act('A2', { v: 'ask', to: 'C' }); act('C', { v: 'yes', to: 'A2' }); act('A2', { v: 'set', is: pick(hx === HS.heroOf('A2') ? hx : HS.heroOf('A2')), g: ri(500) }); act('A2', { v: 'lock' }); act('C', { v: 'lock' }); } // the same hero in a second trade at once
+    act(x, { v: 'ask', to: y }); act(y, { v: R() < .05 ? 'no' : 'yes', to: x });
+    for (let k = 0; k < 1 + ri(3); k++) { act(x, { v: 'set', is: pick(hx), g: ri(R() < .1 ? 99999 : 2000) }); act(y, { v: 'set', is: pick(hy), g: ri(2000) }); }
+    act(x, { v: 'lock' }); act(y, { v: 'lock' }); act(x, { v: 'ok' });
+    const off = (out.filter(([t, o]) => t === 't/u/' + x && o.s === 'open').pop() || [, { me: { is: [] } }])[1].me.is, i0 = off.length ? off[ri(off.length)] : 0, r = R();
+    let touched = false; const snap = () => JSON.stringify([hx.bag.map(t => t && t.id), hx.stash.map(t => t && t.id), Object.values(hx.gear).map(t => t && t.id), hx.gold]);
+    const hact = o => { const s0 = snap(); HS.act(x, o); if (snap() !== s0) touched = true; }; // an action that really changed the hero must stop the swap
+    if (r < .06) hact({ a: 'put', i: i0 });
+    else if (r < .12) hact({ a: 'equip', i: i0 });
+    else if (r < .18) { hact({ a: 'sell', i: i0 }); if (R() < .5) hact({ a: 'take', i: hx.stash.findIndex(Boolean) }); } // sold, and the slot may fill again
+    else if (r < .22) hact({ a: 'junk' });
+    else if (r < .27) hact({ a: 'upgrade', i: i0 });
+    else if (r < .31) hact({ a: 'salvage', i: i0, sure: 1 });
+    else if (r < .36) { for (let k = 0; k < 4000 && hx.gold >= 60; k++) hact({ a: 'buy', k: 'hp1' }); } // spend the gold, offered or not
+    else if (r < .39) { players.set(y, at(30, 5)); await wait(1100); }   // walked apart: the timer ends it
+    else if (r < .41) players.set(y, at(0, 5, '1_0'));                    // left town
+    else if (r < .44) act(y, { v: 'x' });                                 // stopped
+    else if (r < .47) act(x, { v: 'set', is: [], g: 0 });                 // changed the offer after locking
+    else if (r < .50) { HS.bye(y); HS.hello(y, { tok: TOK[y.slice(0, 1)] }, '127.0.0.1'); stand(); } // lost the connection
+    else if (r < .53) players.set(y, at(0, 5 + RU.TRADE.R + 1));          // just out of reach, before the timer runs
+    else if (r < .56) { const pre = shown(y).split('|'); hact({ a: 'equip', i: i0 }); act(x, { v: 'ok' }); const now = shown(y); // bait: show something better in the slot, then swap back
+      if (now && now.split('|').some(q => !pre.includes(q))) bad.push(`trade ${n}: the other side was shown an item that was never offered`); hact({ a: 'equip', i: i0 }); }
+    else if (r < .59) hx.gold = 0;                                        // gold lost outside a trade action (no unlock): the swap must still not pay it
+    else if (r < .62 && off.length) { const pre = shown(y).split('|'); hx.bag[i0] = { ...RU.makeItem(R, 3, 40, hx.itemId++), name: 'Swapped In' }; act(x, { v: 'ok' }); // the slot changed outside a trade action
+      if (shown(y).split('|').some(q => !pre.includes(q))) bad.push(`trade ${n}: the other side was shown an item that was never offered`); }
+    const must = touched || (r >= .36 && r < .53); // the hero changed, the offer changed, or the two may no longer trade
+    const before = state(), sx = shown(x), sy = shown(y), bx = new Set([...hx.bag]), by = new Set([...hy.bag]);
+    out.length = 0; act(y, { v: 'ok' }); if (side) act('C', { v: 'ok' }), act('A2', { v: 'ok' });
+    const ok = out.some(([t, o]) => o.t === 'tr' && o.s === 'done' && (t === 't/u/' + x || t === 't/u/' + y));
+    if (ok && must) bad.push(`trade ${n}: swapped after a change that must stop it (case ${r.toFixed(2)})`);
+    done += out.filter(([t, o]) => o.t === 'tr' && o.s === 'done').length / 2; // each swap tells both sides
+    if (ok) {
+      const gotX = hx.bag.filter(it => it && !bx.has(it)).map(sig).sort().join('|'), gotY = hy.bag.filter(it => it && !by.has(it)).map(sig).sort().join('|');
+      if (!side && (gotX !== sx || gotY !== sy)) bad.push(`trade ${n}: what one side got is not what they were shown`);
+      if (state() !== before) bad.push(`trade ${n}: the items or gold over all heroes changed`);
+    } else if (!side && state() !== before) bad.push(`trade ${n}: no trade, yet the items or gold changed`);
+    { const v = out.filter(([t, o]) => t === 't/u/' + y && o.t === 'tr' && o.s === 'open').pop(); if (v && !ok && must && v[1].me.lock && v[1].them.lock && r >= .36) bad.push(`trade ${n}: still locked on both sides after a change`); }
+    if (heroes.some(h => h.gold < 0)) bad.push(`trade ${n}: a hero has less than 0 gold`);
+    for (const h of heroes) { const l = [...h.bag, ...h.stash, ...Object.values(h.gear)].filter(Boolean).map(it => it.id); if (l.length !== new Set(l).size) { bad.push(`trade ${n}: an item id twice in one hero`); break; } }
+    for (const k of ['A', 'A2', 'B', 'C']) act(k, { v: 'x' });
+    if (R() < .3) { stand(); HS.act(x, { a: 'take', i: hx.stash.findIndex(Boolean) }); }
+    for (const h of heroes) { h.gold = Math.max(h.gold, 3000); if (h.bag.filter(Boolean).length < 6) for (let k = 0; k < 4; k++) { const f = h.bag.indexOf(null); if (f >= 0) h.bag[f] = RU.makeItem(R, ri(4), 15, h.itemId++); } }
+  }
+  // the plain cases: out of town, too far, full bag; and a name that must arrive safe
+  const [A, B] = heroes, tryOnce = (setup, label) => { stand(); setup(); out.length = 0; const ga = A.gold; act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [A.bag.findIndex(Boolean)], g: 10 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); act('B', { v: 'ok' }); const ok = out.some(([t, o]) => o.s === 'done'); act('A', { v: 'x' }); if (ok || A.gold !== ga) bad.push(label); };
+  tryOnce(() => { players.set('A', at(0, 5, '1_0')); }, 'traded outside Millbrook');
+  tryOnce(() => { players.set('B', at(0, 5 + RU.TRADE.R + 1)); }, 'traded too far apart');
+  const keepB = [...B.bag]; tryOnce(() => { for (let k = 0; k < RU.BAG_N; k++) B.bag[k] ||= RU.makeItem(R, 0, 5, B.itemId++); }, 'traded into a full bag'); B.bag.splice(0, RU.BAG_N, ...keepB);
+  { stand(); const k = A.bag.findIndex(Boolean); A.bag[k] = { ...A.bag[k], name: 'Bad <img src=x onerror=alert(1)>', g: '"' }; out.length = 0; const nB = B.bag.filter(Boolean).length; act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [k], g: 0 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); act('B', { v: 'ok' }); done++;
+    const got = B.bag.filter(Boolean); if (got.length !== nB + 1 || got.some(it => /[<>]/.test(it.name))) bad.push('an unsafe name reached the other hero');
+    if (out.some(([t, o]) => t === 't/u/B' && o.t === 'tr' && o.s === 'open' && o.them.it.some(it => it && /[<>]/.test(it.name)))) bad.push('an unsafe name reached the other trade window'); if (!got.some(it => it.g === '"')) bad.push('the icon glyph " was lost'); }
+  const log = fs.existsSync(join(tmp, 'trades.log')) ? fs.readFileSync(join(tmp, 'trades.log'), 'utf8').trim().split('\n') : [];
+  if (log.length !== done) bad.push(`trades.log has ${log.length} lines for ${done} trades`);
+  if (log.some(l => Object.values(TOK).some(t => l.includes(t)))) bad.push('trades.log holds a secret code');
+  ok(!bad.length && done > 250, `trading: ${done} of 1,000 random trades went through (with equip, sell, junk, Forge, salvage, stash, spending, walking apart, a dropped connection and a second tab in between); each side got exactly what it was shown, nobody below 0 gold, nothing made or lost, no id twice, nothing swapped out of town, too far apart or into a full bag, safe names, one log line per trade without the codes${bad.length ? ': ' + bad.slice(0, 3).join('; ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+// 16. a bigger Storage Chest (the real hero.js): 24 more slots up to 4 times for STASH_BUY gold, only in Millbrook; too little
+// gold or a fifth step is refused and costs nothing; an old save (no stashN) keeps 24 slots; items in slot 25 and up are still
+// there after the server writes the hero and loads it again; a save with a wrong stashN or too many items loses no item
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const players = new Map(), mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const HS = mk(), tok = 'd'.repeat(24), bad = []; let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  HS.hello('D', { tok, fresh: { name: 'Dirk', cls: 'turf' } }, '127.0.0.1'); const h = HS.heroOf('D');
+  if (h.stashN !== RU.STASH_N || h.stash.length !== RU.STASH_N) bad.push('a new hero does not start with 24 slots');
+  players.set('D', { a: '0_0', x: 0, z: 5 }); h.gold = 4999; HS.act('D', { a: 'stashbuy' });
+  if (h.stashN !== 24 || h.gold !== 4999) bad.push('bought room with too little gold');
+  players.set('D', { a: '1_0', x: 0, z: 5 }); h.gold = 99999; HS.act('D', { a: 'stashbuy' });
+  if (h.stashN !== 24 || h.gold !== 99999) bad.push('bought room outside Millbrook');
+  players.set('D', { a: '0_0', x: 0, z: 5 }); h.gold = 75000; const paid = [];
+  for (let k = 0; k < 5; k++) { const g0 = h.gold; HS.act('D', { a: 'stashbuy' }); paid.push(g0 - h.gold); }
+  if (paid.join() !== [...RU.STASH_BUY, 0].join() || h.stashN !== 120 || h.stash.length !== 120) bad.push(`the four steps cost ${paid.join('/')} and give ${h.stashN} slots`);
+  for (const k of [0, 24, 47, 100, 119]) h.stash[k] = RU.makeItem(R, 2, 20, h.itemId++);
+  const ids = h.stash.map(it => it && it.id); h.dirty = true; HS.flushAll(); HS.bye('D');
+  const H2 = mk(); H2.hello('E', { tok }, '127.0.0.1'); const h2 = H2.heroOf('E');
+  if (!h2 || h2.stashN !== 120 || h2.stash.map(it => it && it.id).join() !== ids.join()) bad.push('items in slot 25 and up are gone after the server loads the hero again');
+  // an old save (from before this rule): no stashN, 24 slots, its first item
+  const old = JSON.parse(fs.readFileSync(join(tmp, 'saves', fs.readdirSync(join(tmp, 'saves'))[0]), 'utf8')); delete old.stashN; old.stash = old.stash.slice(0, 24);
+  const tok2 = 'e'.repeat(24); H2.hello('F', { tok: tok2, fresh: { name: 'Fem', cls: 'turf' } }, '127.0.0.1'); H2.flushAll(); H2.bye('F');
+  const f2 = fs.readdirSync(join(tmp, 'saves')).find(n => !fs.readFileSync(join(tmp, 'saves', n), 'utf8').includes('"Dirk"'));
+  fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem' }));
+  const H3 = mk(); H3.hello('F', { tok: tok2 }, '127.0.0.1'); const h3 = H3.heroOf('F');
+  if (!h3 || h3.stashN !== 24 || h3.stash.length !== 24 || !h3.stash[0] || h3.stash[0].id !== old.stash[0].id) bad.push('an old save does not keep 24 slots and its items');
+  // a bad save: stashN says 24 but 30 slots hold items; and stashN 9999: no item is lost, no free room is made up
+  const many = Array.from({ length: 30 }, () => RU.makeItem(R, 1, 10, 1)).map((it, i) => ({ ...it, id: 500 + i }));
+  fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem', stashN: 24, stash: many }));
+  const H4 = mk(); H4.hello('G', { tok: tok2 }, '127.0.0.1'); const h4 = H4.heroOf('G');
+  if (!h4 || h4.stash.filter(Boolean).length !== 30 || h4.stashN !== h4.stash.length || h4.stashN !== 48) bad.push(`a save with too many chest items: ${h4 && h4.stash.filter(Boolean).length} items in ${h4 && h4.stashN} slots`);
+  fs.writeFileSync(join(tmp, 'saves', f2), JSON.stringify({ ...old, name: 'Fem', stashN: 9999 }));
+  const H5 = mk(); H5.hello('K', { tok: tok2 }, '127.0.0.1'); const h5 = H5.heroOf('K');
+  if (!h5 || h5.stashN !== 120 || h5.stash.length !== 120) bad.push('a save with stashN 9999 is not capped at 120');
+  // the one-time import of a hero from a save in the browser: an item in chest slot 31 of a 48-slot chest stays; 30 items with stashN 24 all stay
+  { const HI = startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: Date.now() + 3600e3 });
+    const st = Array(48).fill(null); st[30] = { ...RU.makeItem(R, 2, 10, 1), id: 77 }; HI.hello('I1', { tok: 'f'.repeat(24), save: { name: 'Imp', cls: 'turf', lvl: 5, stashN: 48, stash: st } }, '127.0.0.1');
+    const hi = HI.heroOf('I1'); if (!hi || hi.stashN !== 48 || !hi.stash[30]) bad.push('an imported chest item in slot 31 was lost');
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...RU.makeItem(R, 1, 10, 1), id: 300 + i })); HI.hello('I2', { tok: 'g'.repeat(24), save: { name: 'Imp', cls: 'turf', lvl: 5, stashN: 24, stash: many } }, '127.0.0.1');
+    const hj = HI.heroOf('I2'); if (!hj || hj.stash.filter(Boolean).length !== 30 || hj.stashN !== 48 || hj.stash.length !== 48) bad.push('an import with more chest items than slots lost items or did not get whole steps'); }
+  if (RU.stashSize(undefined) !== 24 || RU.stashSize(48) !== 48 || RU.stashSize(50) !== 48 || RU.stashSize(-5) !== 24 || RU.stashSize('x') !== 24) bad.push('stashSize');
+  ok(!bad.length, `a bigger chest: 4 steps of ${RU.STASH_ADD} slots for ${RU.STASH_BUY.join('/')} gold (24 -> 120), refused with too little gold, outside Millbrook or past 120; an old save keeps 24; items in slot 25+ survive a reload; a bad save loses no item${bad.length ? ': ' + bad.join('; ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+// 17. trading edge cases (the real hero.js): a player whose id is __proto__ never counts as locked without locking; a swap of
+// hero A unlocks a second trade A has open in another tab
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const bad = []; let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, act = (id, o) => HS.act(id, { a: 'tr', ...o });
+  for (const [id, k, nm] of [['__proto__', 'p', 'Pim'], ['B', 'b', 'Bas'], ['A', 'a', 'Ada'], ['C', 'c', 'Cas']]) { HS.hello(id, { tok: k.repeat(24), fresh: { name: nm, cls: 'turf' } }, '127.0.0.1'); const h = HS.heroOf(id); h.gold = 1000; h.bag[0] = RU.makeItem(R, 1, 10, h.itemId++); players.set(id, { a: '0_0', x: 0, z: 5 }); }
+  HS.hello('A2', { tok: 'a'.repeat(24) }, '127.0.0.1'); players.set('A2', { a: '0_0', x: 0, z: 5 });
+  const P = HS.heroOf('__proto__'), B = HS.heroOf('B'); act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('__proto__', { v: 'set', is: [0], g: 0 });
+  act('B', { v: 'lock' }); act('__proto__', { v: 'ok' }); act('B', { v: 'ok' });
+  if (!P.bag[0] || B.bag.filter(Boolean).length !== 1) bad.push('a player with id __proto__ traded without locking');
+  act('B', { v: 'x' }); out.length = 0; // the same without any offer change (a change makes new lock maps)
+  act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('B', { v: 'lock' }); act('__proto__', { v: 'ok' }); act('B', { v: 'ok' });
+  if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished while that side never locked'); act('B', { v: 'x' });
+  out.length = 0; act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('__proto__', { v: 'lock' }); act('B', { v: 'lock' }); act('B', { v: 'ok' }); // both locked, only B accepts
+  if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished while that side never accepted'); act('B', { v: 'x' });
+  out.length = 0; act('__proto__', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: '__proto__' }); act('__proto__', { v: 'lock' }); act('B', { v: 'lock' }); HS.act('__proto__', { a: 'buy', k: 'hp1' }); act('B', { v: 'lock' }); act('B', { v: 'ok' }); act('__proto__', { v: 'ok' }); // a hero change (trTouch) unlocks both; only B locks again
+  if (out.some(([t, o]) => o.t === 'tr' && o.s === 'done')) bad.push('a trade with __proto__ finished after a change unlocked it'); act('B', { v: 'x' });
+  act('A2', { v: 'ask', to: 'C' }); act('C', { v: 'yes', to: 'A2' }); act('A2', { v: 'lock' }); act('C', { v: 'lock' });
+  act('A', { v: 'ask', to: 'B' }); act('B', { v: 'yes', to: 'A' }); act('A', { v: 'set', is: [0], g: 10 }); act('A', { v: 'lock' }); act('B', { v: 'lock' }); act('A', { v: 'ok' }); out.length = 0; act('B', { v: 'ok' });
+  const done = out.some(([t, o]) => t === 't/u/B' && o.s === 'done'), v = out.filter(([t, o]) => t === 't/u/C' && o.t === 'tr' && o.s === 'open').pop();
+  if (!done) bad.push('the plain trade A-B did not go through'); if (!v || v[1].me.lock || v[1].them.lock) bad.push('a swap of A left the other trade of A (second tab) locked');
+  ok(!bad.length, `trading edge cases: an id __proto__ never counts as locked, a swap unlocks another trade of the same hero${bad.length ? ': ' + bad.join('; ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

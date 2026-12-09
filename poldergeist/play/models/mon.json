@@ -30,13 +30,13 @@
     }
   },
   "wyvern": {
-    "stride": 1.383,
+    "stride": 1.345,
     "Attack": {
       "hit": 0.5
     },
     "v": {
-      "hi": "b9047594",
-      "lo": "c2d83f7e"
+      "hi": "f50a9aa0",
+      "lo": "72ceb809"
     }
   },
   "morvrax": {
@@ -53,6 +53,17 @@
     "v": {
       "hi": "ce1a2f6b",
       "lo": "9963563d"
+    }
+  },
+  "kinds": {
+    "wyvernlord": {
+      "model": "wyvern",
+      "size": 2.2,
+      "tint": "#a890c8",
+      "glow": 0.3,
+      "glowCol": "#c070ff",
+      "wings": 1.25,
+      "tempo": 0.8
     }
   }
 }

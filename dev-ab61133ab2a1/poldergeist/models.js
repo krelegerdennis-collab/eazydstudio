@@ -20,6 +20,7 @@ export const MODELS = {
 const VAK = { head: 'hoofd', chest: 'borst', legs: 'benen', hands: 'handen', feet: 'voeten', weapon: 'wapen', offhand: 'tweedehand' };
 const HELD = { weapon: 'hand_R_socket', offhand: 'hand_L_socket' };
 const CODE_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand']; // RU.gearCode order
+const HAIR_SHOWS = new Set(['kings-crown', 'greenwood-hood', 'moonwhisper-hood', 'emperors-hood']); // head items that only ring the head (crown, circlet) keep the hair; a hood or helm hides it
 const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68]; // tier 2 and 3 shown on tier-1 pieces until their own models exist
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -94,29 +95,39 @@ export function itemKey(it) {
 // a held piece knows the group that turns it (userData.hold); not enumerable, so a copy of the hero (clone: userData through JSON) does not loop
 const setHold = (m, hold) => Object.defineProperty(m.userData, 'hold', { value: hold, configurable: true, writable: true });
 const D2R = Math.PI / 180;
-function itemPiece(R, key) {
-  const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
-  const meta = IT.list && IT.list.find(x => x.key === key), sock = R.hold === 'hand' && R.b[HELD[meta ? meta.slot : 'weapon']];
-  if (!meta || !sock) return null;
-  const G = IT.glb.get(key);
-  if (!G) { // load once; the hero shows its usual weapon until the model is here, then everyone is dressed again
-    if (!IT.want.has(key)) { IT.want.add(key); // on a phone, an item with lo: true in items.json has a lighter items/<key>.lo.glb
-      const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
-      loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
-        .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
-    return null;
-  }
+const itemMeta = key => (key && IT.list && IT.list.find(x => x.key === key)) || null;
+// an item's model once it is loaded, else null (the load starts once; when it is here everyone is dressed again)
+function itemGlb(key, meta) {
+  const G = IT.glb.get(key); if (G || !meta) return G || null;
+  if (!IT.want.has(key)) { IT.want.add(key); // on a phone, an item with lo: true in items.json has a lighter items/<key>.lo.glb
+    const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
+    loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
+      .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+  return null;
+}
+// the item model standing on its grip point at its own length: centred in x and z, the grip (0-1 from the bottom) at the origin
+function itemModel(R, G, meta) {
   const src = G.scene.clone(true);
   src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
   src.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(src), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   const inner = new THREE.Group(); inner.add(src); inner.position.set(-c.x, -(box.min.y + (+meta.grip || 0) * sz.y), -c.z);
-  const H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0], st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1);
-  const wrap = new THREE.Group(); wrap.add(inner);
-  wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
+  const st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1), wrap = new THREE.Group(); wrap.add(inner);
+  wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); return wrap;
+}
+// a weapon or off-hand item rides its hand socket, a head item the head bone; hold.hand turns and moves it around the grip
+// (in the hero's own frame: the hand pieces are turned each frame by point(), a head item keeps the head's rest frame and turns with the head)
+function itemPiece(R, key) {
+  const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
+  const meta = itemMeta(key), head = meta && meta.slot === 'head', sock = meta && (head ? R.b.J_Bip_C_Head : R.hold === 'hand' && R.b[HELD[meta.slot]]);
+  if (!meta || !sock) return null;
+  const G = itemGlb(key, meta); if (!G) return null; // the hero shows its usual piece until the model is here
+  const wrap = itemModel(R, G, meta), H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0];
+  wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
   const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); setHold(wrap, hold);
+  if (head && R.rest.J_Bip_C_Head) hold.quaternion.copy(R.rest.J_Bip_C_Head.Rwi);
   wrap.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
-  wrap.userData.tier = 0;
+  wrap.userData.tier = 0; wrap.userData.item = key;
   return R.pieces[k] = wrap;
 }
 
@@ -406,11 +417,13 @@ function knifeGlb(t) {
   return KG.g.get(t);
 }
 const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
-function knifePiece(R, s, t) {
-  const G = knifeGlb(t), key = 'knife' + s + t + (G ? 'g' : ''); if (R.pieces[key]) return R.pieces[key];
+// ik: a knife item (Hunter's Knives...): its model in both hands, at its own length, until it is here the knife of the tier
+function knifePiece(R, s, t, ik) {
+  const IM = itemMeta(ik), IG = IM && itemGlb(ik, IM), G = IG ? null : knifeGlb(t), key = 'knife' + s + (IG ? ':' + ik : t + (G ? 'g' : '')); if (R.pieces[key]) return R.pieces[key];
   const sock = R.b[HELD[s === 'R' ? 'weapon' : 'offhand']]; if (!sock) return null;
   const m = new THREE.Group();
-  if (G) { // the 3D knife: its grip node on the socket, the point along +Y like the plain one
+  if (IG) m.add(itemModel(R, IG, IM)); // point along +Y and the grip at the origin, like the knife of the tier
+  else if (G) { // the 3D knife: its grip node on the socket, the point along +Y like the plain one
     const src = G.scene.clone(true); src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
     src.updateMatrixWorld(true); const gn = src.getObjectByName('grip'), gp = gn ? gn.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, .0476, 0);
     src.position.sub(gp); m.add(src);
@@ -418,7 +431,7 @@ function knifePiece(R, s, t) {
     const mat = c => { const L = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(R.glow * .6) }); L.userData.base = L.emissive.clone(); return L; }, steel = mat(t > 2 ? 0xe8e0b8 : 0xc8ccd0), wood = mat(0x3a2a1c);
     m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
   }
-  R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
+  R.root.updateMatrixWorld(true); m.scale.setScalar((IG ? 1 : 1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
   const hold = new THREE.Group(); hold.add(m); sock.add(hold); setHold(m, hold); m.userData.tier = t;
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
   return R.pieces[key] = m;
@@ -445,26 +458,32 @@ function piece(R, slot, t) {
 }
 
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
-// wkey: the item model key of the weapon (itemKey); with a loaded model it replaces the class weapon in the hand
+// wkey: the item model keys (itemKey) { w: weapon, o: off-hand, h: head }, or only the weapon's as a string. A loaded weapon or off-hand model
+// replaces the class piece in the hand; a loaded head model replaces the set's helm too (until it is loaded the set's helm shows)
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
   const R = h.rig; if (!R) return;
-  const key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
-  R.dressed = [h, code, wkey, bare]; if (R.code === key) return; R.code = key; // dressed again once the item list or the model is here
+  const K = wkey && typeof wkey === 'object' ? wkey : { w: wkey }, has = k => k && IT.glb.has(k) ? 1 : 0;
+  const inSlot = (k, s) => { const m = itemMeta(k); return k && (!IT.list || (m && m.slot === s)) ? k : ''; }; /* a key from another player only counts for its own slot */
+  const kw = inSlot(K.w, 'weapon'), ko = inSlot(K.o, 'offhand'), kh = inSlot(K.h, 'head');
+  const key = (code || '') + '|' + (bare ? '-' : kw) + '|' + ko + '|' + kh + '|' + has(kw) + has(ko) + has(kh) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
+  R.dressed = [h, code, K, bare]; if (R.code === key) return; R.code = key; // dressed again once the item list or a model is here
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
-    const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon') || ((slot === 'weapon' || slot === 'offhand') && bare)) return; // fists: no off-hand either (a shield or lantern would sit in front of the face)
+    const t = +(code || '')[i] || 0, ik = slot === 'offhand' ? ko : slot === 'head' ? kh : '';
+    if (!VAK[slot] || (!t && slot !== 'weapon' && !ik) || ((slot === 'weapon' || slot === 'offhand') && bare)) return; // fists: no off-hand either (a shield or lantern would sit in front of the face)
     if (D.M.knives && (slot === 'weapon' || slot === 'offhand')) { if (slot === 'offhand') return; const kt = Math.max(1, Math.min(3, t)); // a knife in each hand (the off-hand slot holds no model)
-      R.weapon = knifePiece(R, 'R', kt); R.offhand = knifePiece(R, 'L', kt); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
-    const m = (slot === 'weapon' && wkey && itemPiece(R, wkey)) || piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
-    const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff; // a lower tier standing in (still loading) is tinted
+      const kk = /knife|knives/.test(kw) ? kw : ''; R.weapon = knifePiece(R, 'R', kt, kk); R.offhand = knifePiece(R, 'L', kt, kk); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
+    const m = (slot === 'weapon' && kw && itemPiece(R, kw)) || (ik && itemPiece(R, ik)) || (t || slot === 'weapon' ? piece(R, slot, Math.max(1, t)) : null); if (!m) return; m.visible = true;
+    const u = m.userData.tier, col = u === t || !t || m.userData.item ? 0xffffff : TINT[t] || 0xffffff; // a lower tier standing in (still loading) is tinted, an item model never
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
-    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
+    const hides = m.userData.item ? (slot === 'head' && !HAIR_SHOWS.has(m.userData.item) ? ['haar'] : []) : [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || []);
+    for (const hide of hides) if (R.parts[hide]) R.parts[hide].visible = false;
     if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
   });
-  R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern'); // a lantern in the hand replaces the one at the belt (the light still follows the belt)
+  R.lan.visible = !(R.offhand && ((STYLE[R.c] || {}).left === 'lantern' || /lantern|torch/.test(R.offhand.userData.item || ''))); // a lantern or torch in the hand replaces the one at the belt (the light still follows the belt)
 }
 
 // two-bone reach: turn the upper and lower arm so the hand lands on a target (world space), a few CCD passes
@@ -727,7 +746,11 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
 export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
 const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-export const monKey = kind => MONS[kind] || null;
+// mon.json "kinds": a kind that wears another kind's model, changed (the world builder's variant list, e.g. the Wyvern Lord as a big dark wyvern):
+// { model: file, size: x its model, tint: '#rrggbb' over the texture, glow: 0-1 self-light, glowCol: '#rrggbb', wings: x wing length, tempo: x idle speed }
+let MKIND = {}, MKASK = null;
+export const monKinds = () => MKASK ??= monMeta().then(J => (MKIND = J && J.kinds && typeof J.kinds === 'object' ? J.kinds : {}));
+export const monKey = kind => MONS[kind] || (MKIND[kind] && MKIND[kind].model) || null;
 export const monReady = f => !!MG.get(f);
 export function loadMon(f) {
   if (MG.has(f)) return Promise.resolve(MG.get(f)); MG.set(f, null);
@@ -738,12 +761,17 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
-export function makeMon(f, unit = 1, glow = .15, size = 1) { // size: a kind shown bigger than its model (Morvrax, the 4x test)
+export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null) { // size: a kind shown bigger than its model (Morvrax, the 4x test); kind: its variant in mon.json
+  const V = (kind && !MONS[kind] && MKIND[kind]) || {};
+  size *= +V.size > 0 ? +V.size : 1; if (V.glow !== undefined) glow = +V.glow || 0;
   unit /= size;
   const D = MG.get(f); if (!D) return null;
   const root = skClone(D.G.scene), g = new THREE.Group(), body = new THREE.Group(); body.scale.setScalar(1 / unit); body.add(root); g.add(body); g.scale.setScalar(unit * size); // shown at its own size: the game keeps scaling g by the kind's base (elites, squash, the fall)
-  const mats = [];
-  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  const mats = [], tint = V.tint ? new THREE.Color(V.tint) : null, gc = V.glowCol ? new THREE.Color(V.glowCol) : null;
+  root.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, glow);
+    if (tint) o.material.color.copy(tint); if (gc) o.material.emissive.multiply(gc); // the texture's self-light in the variant's colour
+    o.material.userData.base = o.material.emissive.clone(); mats.push(o.material); o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; } });
+  if (+V.wings > 0) root.traverse(o => { if (o.isBone && /^Wing_[LR]$/.test(o.name)) o.scale.setScalar(+V.wings); }); // longer wings (the clips turn bones, they never scale them)
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root), sz = box.getSize(new THREE.Vector3()), top = box.max.y;
   // clicking: an invisible capsule around the body (raycasting a skinned mesh is slow and misses moving limbs)
@@ -752,6 +780,7 @@ export function makeMon(f, unit = 1, glow = .15, size = 1) { // size: a kind sho
   const mixer = new THREE.AnimationMixer(root), A = {};
   for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
   for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
+  if (A.Idle && +V.tempo > 0) A.Idle.timeScale = +V.tempo; // a slower (or livelier) variant breathes at its own pace; walk and blows keep their timing
   for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
   const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
   return { g, mats, mon, top: top / unit, phase: 0 };

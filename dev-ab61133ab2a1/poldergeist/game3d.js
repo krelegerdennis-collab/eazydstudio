@@ -378,6 +378,7 @@ function placeHouse(g, x, z, L, D) {
 MUTE = !!ATILE;
 const polar = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
 const SHOPS = { aaltje: -41, wubbe: 93, jelte: -127, trijntje: 28, kist: -27 }; // angles (deg) around the plaza, between the roads
+for (const S of RU.CSET_SHOPS) SHOPS[S.id] = S.a; // the class shops (rules.js: the server knows where they stand)
 const LAMPS = [];
 {
   // the three shops face the plaza
@@ -411,6 +412,13 @@ const LAMPS = [];
   bb.add(box(.12, 2.2, .12, wood, -.9, 1.1, 0), box(.12, 2.2, .12, wood, .9, 1.1, 0), box(2, 1.1, .08, lam(0x4a3828), 0, 1.6, 0));
   for (let k = 0; k < 5; k++) bb.add(box(.36, .44, .02, glowM(0x8a8676), -.7 + k * .35, 1.55 + (k % 2) * .18, .06));
   bb.position.set(bx - 1.8, heightAt(bx, bz), bz + .6); bb.rotation.y = Math.atan2(-bx, -bz); bake(bb); addBlocker({ x: bx - 1.8, z: bz + .6, r: 1 });
+  // the class shops: a stall under a banner in the class colour
+  for (const S of RU.CSET_SHOPS) {
+    const [cx, cz] = polar(S.a, 12.6), st = new THREE.Group(), cl = lam({ turf: 0x8a2a22, herb: 0x4a3a5a, poach: 0x3a4a2a }[S.cls]);
+    st.add(box(2.2, .08, .9, lam(0x4a3420), 0, .9, 0), box(.1, .9, .1, wood, -1, .45, -.35), box(.1, .9, .1, wood, 1, .45, .35), box(.1, .9, .1, wood, -1, .45, .35), box(.1, .9, .1, wood, 1, .45, -.35),
+      box(.12, 2.7, .12, wood, -1.15, 1.35, -.45), box(.12, 2.7, .12, wood, 1.15, 1.35, -.45), box(2.5, .1, .1, wood, 0, 2.65, -.45), box(2.1, 1.1, .04, cl, 0, 2.02, -.47), box(.5, .5, .05, glowM(0xe8c060), 0, 2.05, -.44));
+    st.position.set(cx, heightAt(cx, cz), cz); st.rotation.y = Math.atan2(-cx, -cz); bake(st); addBlocker({ x: cx, z: cz, r: 1.1 });
+  }
   // lantern posts around the plaza
   for (const a of [-84, 0, 62, 140, -160]) {
     const [x, z] = polar(a, 9.5); if (pathD(x, z) < 2) continue;
@@ -978,7 +986,7 @@ try { m3dMode = localStorage.getItem('pg.m3d') || 'auto'; m3dOn = m3dMode !== 's
 const heroMesh = c => (m3dOn && MD.isReady(c) && MD.makeRig(c, .35)) || humanoid(CLASSES[c].look);
 function buildHero(c) {
   cls = CLASSES[c] ? c : 'turf';
-  const old = player.h; if (old) { scene.remove(old.g); MD.disposeRig(old); }
+  const old = player.h; if (old) { scene.remove(old.g); glowDispose(old); MD.disposeRig(old); }
   player.h = heroMesh(cls); scene.add(player.h.g);
   player.h.g.position.set(player.x, heightAt(player.x, player.z), player.z); if (old) player.h.g.rotation.y = old.g.rotation.y;
   if (m3dOn && MD.hasModel(cls) && !MD.isReady(cls)) MD.loadClass(cls).then(D => { if (D && m3dOn && !player.h.rig) { buildHero(cls); applyLook(); } upgradePeers(); });
@@ -987,7 +995,7 @@ function buildHero(c) {
 function upgradePeers() {
   for (const P of NET.peers.values()) {
     const want = m3dOn && MD.isReady(P.c); if (want === !!P.h.rig) continue;
-    const old = P.h; scene.remove(old.g); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
+    const old = P.h; scene.remove(old.g); glowDispose(old); MD.disposeRig(old); P.h = heroMesh(P.c); P.h.g.position.copy(old.g.position); P.h.g.rotation.copy(old.g.rotation); scene.add(P.h.g);
     if (P.gc) dress(P.h, P.c, P.gc, P.wk, P.bare);
   }
 }
@@ -1008,6 +1016,10 @@ const NPCS = [
   { id: 'kist', name: 'Storage Chest', role: 'Storage', chest: true },
   { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
+{ const LK = { turf: { skin: 0xc0987a, coat: 0x5a5048, coat2: 0x3e3830, shoulder: 0x8a8478, sleeve: 0x5a5048, legs: 0x3a3228, cape: 0x8a2a22, glow: .3, scale: 1.45 },
+    herb: { skin: 0xd0aa90, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, legs: 0x2a2a20, staff: true, glow: .3, scale: 1.3 },
+    poach: { skin: 0xb89070, coat: 0x3a4a2a, coat2: 0x2e3a22, hood: 0x2a2a1e, legs: 0x2a2418, boots: 0x1e1610, cape: 0x3a4a2a, glow: .3, scale: 1.35 } };
+  for (const S of RU.CSET_SHOPS) NPCS.push({ id: S.id, name: S.who, role: S.n, shop: 'cset', cls: S.cls, look: LK[S.cls] }); }
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 // people who live out in the wild come with their map tile; some of them have a task for you
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
@@ -1115,7 +1127,7 @@ const NODES = [];
   for (let k = 0; k < 4000 && NODES.length < 66 && !ATILE; k++) {
     const a = S2() * 6.28, r = 34 + S2() * (EDGE - 40), x = Math.cos(a) * r, z = Math.sin(a) * r, tier = r < 74 ? 0 : r < 122 ? 1 : 2;
     if (!okSpot(x, z, 1.2) || NODES.some(N => Math.hypot(N.x - x, N.z - z) < 9)) continue;
-    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [4, 2, 0][tier]) continue; // Millbrook: level 1 spots and a few of level 10
+    const type = TIERS[tier][Math.floor(S2() * 3)]; if (NODES.filter(N => N.type === type).length >= [4, 2, 0][tier]) continue; // Millbrook: tier-1 spots and a few of tier 2
     NODES.push({ i: NODES.length, type, T: RU.NODE_TYPES[type], x, z, node: true, u: RU.NODE_TYPES[type].uses, back: 0 });
   }
   // the nearest open water from a bank: direction a (0 = +z) and how far; null when there is none close by
@@ -1144,7 +1156,7 @@ const NODES = [];
   };
   LOOK.dig.push([0x2a2430, 0xffe27a]); LOOK.forage.push([0x24304a, 0x9ad8ff]);
   for (const N of NODES) {
-    const g = new THREE.Group(), tier = N.T.lv >= 25 ? 3 : N.T.lv >= 20 ? 2 : N.T.lv >= 10 ? 1 : 0, [c0, c1] = N.T.fire ? [0x5a5a58, 0xff9a3a] : LOOK[N.T.sk][tier], glow = tier >= 2 ? c1 : 0;
+    const g = new THREE.Group(), tier = Object.values(RU.NODE_TYPES).filter(T => T.sk === N.T.sk && T.lv < N.T.lv).length, /* its look: its rank among the spots of its skill (not its level) */ [c0, c1] = N.T.fire ? [0x5a5a58, 0xff9a3a] : LOOK[N.T.sk][tier], glow = tier >= 2 ? c1 : 0;
     if (N.T.fire) { // a ring of stones, crossed logs and a flame (it flickers in nodeTick)
       for (let i = 0; i < 8; i++) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(.2, 0), M(c0)); st.position.set(Math.cos(i * .785) * .75, .1, Math.sin(i * .785) * .75); g.add(st); }
       for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 1.1, 5), M(0x4a3020)); l.rotation.set(Math.PI / 2, 0, i * 1.05); l.position.y = .15; g.add(l); }
@@ -1317,22 +1329,60 @@ function craft(k) {
   if (C.gold) { gold += C.gold; log(`You forge ${C.name.toLowerCase()} and earn ${C.gold} gold.`, 'loot'); SFX.clank(); SFX.coin(); }
   gainSkill(C.sk, RU.skillGain(C.sk, cls, C.xp)); renderShop(); renderInv(); save();
 }
-const upgItems = () => [...Object.entries(gear).filter(([, it]) => it && it.cs).map(([s, it]) => ({ it, s })), ...bag.map((it, i) => ({ it, i })).filter(o => o.it && o.it.cs)];
+const upgItems = () => [...Object.entries(gear).filter(([, it]) => it).map(([s, it]) => ({ it, s })), ...bag.map((it, i) => ({ it, i })).filter(o => o.it)];
+// the Forge: online the server rolls and answers with 'forged' (forgeWait until then); offline the game rolls
+let forgeWait = 0, useWard = false;
 function upgrade(key) {
-  const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, U = o.it && o.it.cs && RU.UPGRADES[o.it.up || 0]; if (!U) return;
-  const need = RU.upgNeed(U, mats); if (skLv('smith') < U.lv) return toast(`You need Smithing level ${U.lv}`); if (!RU.hasMats(mats, need)) return toast('You do not have the materials');
-  RU.takeMats(mats, need); const nu = RU.classSetPiece(null, o.it.cls, o.it.t, o.it.slot, o.it.id, U.up);
-  if (o.s) gear[o.s] = nu; else bag[o.i] = nu; srvAct(o.s ? { a: 'upgrade', s: o.s } : { a: 'upgrade', i: o.i });
-  log(`You forge ${nu.name}.`, 'loot'); toast(`${nu.name}!`); SFX.clank(); SFX.loot(4); gainSkill('smith', RU.skillGain('smith', cls, U.xp)); recalc(); renderShop(); renderInv(); save();
+  if (forgeWait > performance.now()) return;
+  const o = key[0] === 's' ? { s: key.slice(1), it: gear[key.slice(1)] } : { i: +key.slice(1), it: bag[+key.slice(1)] }, F = o.it && RU.forgeNeed(o.it); if (!F) return;
+  if (skLv('smith') < F.lv) return toast(`You need Smithing level ${F.lv}`); if (!RU.hasMats(mats, F.need)) return toast('You do not have the ore'); if (gold < F.gold) return toast(`You need ${F.gold} gold`);
+  const ward = useWard && F.n >= RU.FORGE_BREAK && (mats.ward || 0) > 0;
+  if (heroMode()) { forgeWait = performance.now() + 6000; srvAct({ a: 'upgrade', ...(o.s ? { s: o.s } : { i: o.i }), ...(ward ? { ward: 1 } : {}) }); SFX.clank(); renderShop(); setTimeout(() => { if (forgeWait && forgeWait <= performance.now()) { forgeWait = 0; renderShop(); } }, 6100); return; }
+  RU.takeMats(mats, F.need); gold -= F.gold;
+  const ok = Math.random() < RU.forgeChance(F.n), broke = !ok && F.n >= RU.FORGE_BREAK && !ward;
+  if (ok) { const nu = RU.upgradeItem(o.it, F.n); if (o.s) gear[o.s] = nu; else bag[o.i] = nu; }
+  else if (broke) { if (o.s) delete gear[o.s]; else bag[o.i] = null; }
+  else if (ward) { if (--mats.ward <= 0) delete mats.ward; }
+  forged(F.n, ok, broke, !ok && ward, o.it.name, RU.skillGain('smith', cls, F.xp));
+}
+// Salvage: an item from the bag back into Forge ore; rare and up and forged items ask first (a second click on that same item:
+// salvSure remembers the item, not the slot, and is forgotten when the smith's window closes); online the server does it
+let salvSure = null;
+const salvKey = it => it.id ?? it.name;
+function salvage(i) {
+  const it = bag[i]; if (!it) return; const got = RU.salvageGet(it);
+  if (RU.salvageAsk(it) && salvSure !== salvKey(it)) { salvSure = salvKey(it); renderShop(); return; }
+  salvSure = null;
+  if (Object.entries(got).some(([m, n]) => (mats[m] || 0) + n > RU.MAT_MAX)) return toast('Your pouch is full');
+  if (heroMode()) { srvAct({ a: 'salvage', i, sure: 1 }); SFX.clank(); return; }
+  bag[i] = null; for (const m in got) mats[m] = (mats[m] || 0) + got[m]; salvaged(it.name, got);
+}
+function salvaged(name, got) {
+  const nm = String(name || 'the item'), txt = Object.entries(got).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ');
+  log(`The smith takes ${nm} apart: ${txt}.`, 'loot'); toast(`Salvaged: ${txt}`); SFX.clank(); renderShop(); renderInv(); save();
+}
+// the outcome of a Forge attempt (from the server, or rolled offline); online the items come with the next hero message
+function forged(n, ok, broke, ward, name, xp) {
+  forgeWait = 0; const nm = String(name || 'the item').replace(/ \+\d+$/, '');
+  if (ok) { log(`You forge ${nm} +${n}.`, 'loot'); toast(`${nm} +${n}!`); SFX.clank(); SFX.loot(n >= 10 ? 4 : 3); }
+  else if (broke) { log(`The forge fails: ${nm} breaks apart.`, 'sys'); toast(`${nm} is destroyed`); SFX.clank(); }
+  else if (ward) { log(`The forge fails, but the Wardstone keeps ${nm} whole. The stone is used up.`, 'sys'); toast('The Wardstone saved it'); SFX.clank(); }
+  else { log(`The forge fails: ${nm} stays as it was. The ore and gold are gone.`, 'sys'); toast('The forge fails'); SFX.clank(); }
+  if (xp > 0) gainSkill('smith', xp); recalc(); renderShop(); renderInv(); applyLook(); save();
 }
 const enemies = [];
+// the blocky body of a kind (before its 3D model is here, or with models off)
+function blockyMesh(kind) {
+  const K = KINDS[kind], ghost = kind === 'ghost' || kind === 'witte';
+  return ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.5 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
+}
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
   const mk = monOn() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
-  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size) : ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.6 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
+  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size, kind) : blockyMesh(kind);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
-  const hm = (1 + (lv - 1) * .32) * (K.boss ? 1.5 : 1), dm = 1 + (lv - 1) * .16;
-  const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: Math.round(K.hp * hm), maxHp: Math.round(K.hp * hm), dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
+  const hp0 = RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
+  const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: hp0, maxHp: hp0, dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
     speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!(K.boss && camp && camp.boss), ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : '');
   e.label.innerHTML = `<span class="nm">${e.name}</span> <span class="lv">${lv}</span><div class="hb"><i></i></div>`; $('#labels').appendChild(e.label);
@@ -1342,12 +1392,14 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
 // the start menu shows the world with blocky monsters: their 3D bodies (downloads, skinning, first shader builds) wait until you play
 const inMenu = () => document.body.classList.contains('menu'), monOn = () => m3dOn && !inMenu() && !SOFT_GL;
 const MON_FAR = 90; // m: past this a 3D monster is hidden; the camera never sees that far (about 40 m ahead on a phone, 72 m to a corner on the widest screen)
+let kindsSeen = false;
 function upgradeMonsters() {
+  if (monOn() && !kindsSeen) MD.monKinds().then(K => { if (Object.keys(K).length && !kindsSeen) { kindsSeen = true; upgradeMonsters(); } }); // kinds that wear another kind's model (mon.json)
   for (const e of enemies) {
     if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = monOn(), want = !!(mk && on && MD.monReady(mk));
     if (mk && on && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
     if (want === !!e.h.mon) continue;
-    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size) : humanoid(K.look); if (!h) continue;
+    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size, e.kind) : blockyMesh(e.kind); if (!h) continue;
     h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
     scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
   }
@@ -1634,7 +1686,7 @@ const TALENTS = [
   { id: 'wild', t: 1, n: 'Wildfire', d: r => `Blaze and Colourburst set monsters burning for ${r} extra second${r > 1 ? 's' : ''}` },
   { id: 'fleet', t: 2, n: 'Quickstep', d: r => `+${r * 4}% movement speed, dodge recovers ${r * 8}% faster` },
   { id: 'eye', t: 2, n: 'Marksman\'s Eye', d: r => `+${r * 2}% critical chance` },
-  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 15}% damage` },
+  { id: 'gut', t: 2, n: 'Mortal Wound', d: r => `Critical hits deal +${r * 10}% damage` },
   { id: 'pierce', t: 2, n: 'Piercing Shot', d: r => `Projectiles pass through ${r} more target${r > 1 ? 's' : ''}` },
 ];
 const tal = {};
@@ -1668,16 +1720,17 @@ function recalc() {
   player.maxHp = C.hp[0] + (lvl - 1) * C.hp[1] + stats.hp; player.maxMp = C.mp[0] + (lvl - 1) * C.mp[1] + stats.mp;
   player.hp = Math.max(1, Math.round(player.maxHp * hpFrac)); player.mp = player.maxMp * mpFrac;
 }
-const lvlMul = () => 1 + (lvl - 1) * .05;
+const lvlMul = () => RU.lvlMul(lvl);
 const dmgRoll = (lo, hi, fire) => RU.dmgOf(ri(lo, hi), stats, lvl, fire, rank('spade')); // the same sum the server checks hits with (rules.js)
-const hitRoll = k => { const H = RU.HIT[k]; return dmgRoll(H.lo, H.hi, H.fire); };
+const hitRoll = k => { const H = RU.HIT[k]; return Math.max(1, Math.round(dmgRoll(H.lo, H.hi, H.fire) * RU.hitCo(k))); }; // co: rules.js HIT
 const reduce = d => Math.max(1, Math.round(d * 100 / (100 + stats.armor * 2.5)));
 const better = it => { if (!it || RU.wearBlock(it, cls, lvl)) return false; const cur = gear[it.slot]; return !cur || score(it) > score(cur); };
 const score = it => Object.entries(it.stats).reduce((a, [k, v]) => a + v * ({ dmg: 3, dmgPct: 1.2, fire: .8, hp: .6, mp: .4, armor: 1, crit: 2.5, speed: 1.5, regen: 4, leech: 5, gold: .3, pvpDef: .5, pvpDmg: .5 }[k] ?? 30), 0);
 
 function tipHTML(it, cmp, price) {
   const st = Object.entries(it.stats).map(([k, v]) => `<div class="st">${STAT_TXT[k](v)}</div>`).join('');
-  return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}">${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div></div></div>${st}` +
+  const gt = glowTier(it), L = GLOW[gt];
+  return `<div class="thd">${itemIconHTML(it, 'tic')}<div><div class="tn" style="color:${RARITY[it.rar].css}${gt ? `;text-shadow:0 0 6px ${L.css}` : ''}">${gt ? '✦ ' : ''}${it.name}</div><div class="tt">${RARITY[it.rar].n} ${SLOTS[it.slot]} · item level ${it.ilvl}</div>${it.up ? `<div class="tt" style="color:${gt ? L.css : '#a8a898'}">${gt ? L.n + ' · ' : ''}forged +${it.up} (+${Math.round(it.up * RU.UPGRADE_STEP * 100)}% stats)</div>` : ''}</div></div>${st}` +
     (it.set ? (S1 => `<div class="tset"><div>${S1.n} (${setCount(S1.id)}/${S1.pieces.length})</div>${S1.pieces.map(P => `<div class="${Object.values(gear).some(g => g && g.name === P.n) ? 'on' : ''}">· ${P.n}</div>`).join('')}${Object.entries(S1.bonus).map(([t, b]) => `<div class="${setCount(S1.id) >= +t ? 'on' : ''}">(${t}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</div>`).join('')}</div>`)(RU.setById(it.set)) : '') +
     (it.req || it.cls ? `<div class="tt" style="color:${RU.wearBlock(it, cls, lvl) ? '#ff6a5a' : '#a8a898'}">${it.cls ? CLASSES[it.cls].n + ' only' : ''}${it.cls && it.req ? ' · ' : ''}${it.req ? 'requires level ' + it.req : ''}</div>` : '') +
     (price ? `<div class="tv">Costs ${typeof price === 'string' ? price : price + ' gold'}</div>` : `<div class="tv">Sells for ${itemValue(it)} gold</div>`) + (cmp ? `<div class="tc">Equipped: <span style="color:${RARITY[cmp.rar].css}">${cmp.name}</span></div>` : '');
@@ -1685,7 +1738,8 @@ function tipHTML(it, cmp, price) {
 function slotHTML(it, where, i) {
   if (!it) return `<div class="is empty" data-w="${where}" data-i="${i}">${where === 'gear' ? `<span class="sl">${SLOTS[i]}</span>` : ''}</div>`;
   const up = where !== 'gear' && better(it) ? '<b class="up">▲</b>' : '';
-  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}">${itemIconHTML(it)}${up}</div>`;
+  const gt = glowTier(it), fu = it.up ? `<b style="position:absolute;left:2px;bottom:0;font-size:9px;font-weight:bold;color:${gt ? GLOW[gt].css : '#b8b8a8'}${gt ? `;text-shadow:0 0 4px ${GLOW[gt].css}` : ''}">${gt ? '✦' : ''}+${it.up}</b>` : '';
+  return `<div class="is r${it.rar}" data-w="${where}" data-i="${i}"${gt ? ` style="box-shadow:inset 0 0 ${4 + gt * 2}px ${GLOW[gt].css}"` : ''}>${itemIconHTML(it)}${up}${fu}</div>`;
 }
 function renderInv() {
   const el = $('#inv'); if (!el) return;
@@ -1698,7 +1752,7 @@ function renderInv() {
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
-    cls === 'poach' ? ['Throwing Knife', `${Math.round((14 + stats.dmg) * mm)}–${Math.round((20 + stats.dmg) * mm)}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100))}`],
+    cls === 'poach' ? ['Throwing Knife', `${Math.round((14 + stats.dmg) * mm * RU.hitCo('arrow'))}–${Math.round((20 + stats.dmg) * mm * RU.hitCo('arrow'))}`] : ['Colourburst', `${Math.round((16 + stats.dmg) * mm * (1 + stats.fire / 100) * RU.hitCo('bolt'))}–${Math.round((23 + stats.dmg) * mm * (1 + stats.fire / 100) * RU.hitCo('bolt'))}`],
     ['Armour', `${stats.armor} (−${Math.round(100 - 10000 / (100 + stats.armor * 2.5))}% dmg)`], ['Critical', `${15 + stats.crit}%`], ['Speed', `+${stats.speed}%`],
     ['Regen', `${2 + stats.regen}/s`], ['Life steal', `${stats.leech}%`], ['Gold', gold],
   ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
@@ -1711,10 +1765,10 @@ function equip(i) {
 }
 function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); if (s === 'weapon') toast('No weapon: you fight with your fists'); }
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
-function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0) { g += itemValue(it); bag[i] = null; n++; } }); gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
+function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
-  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
@@ -1725,10 +1779,140 @@ function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display
 // the attack button without a weapon: a small fist (four knuckles, a thumb), drawn in the button's text colour
 const FIST_SVG = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6.2a1.6 1.6 0 0 1 3.2 0V8 6a1.6 1.6 0 0 1 3.2 0v2-1.6a1.6 1.6 0 0 1 3.2 0V8.5 7.4a1.6 1.6 0 0 1 3.2 0v4.4c0 3.3-2.4 5.7-5.6 5.7H9.6C6.5 17.5 4 15.2 4 12.2z"/><path d="M4 11.2h4.6a1.5 1.5 0 0 0 0-3H4"/></svg>'; // no weapon: you fight with your fists (about a third of a weapon swing)
 function applyLook() {
-  dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon), !gear.weapon);
+  dress(player.h, cls, RU.gearCode(gear), { w: MD.itemKey(gear.weapon), o: MD.itemKey(gear.offhand), h: MD.itemKey(gear.head) }, !gear.weapon);
   const sw = $('#hotbar [data-a="swing"] .ic'); if (sw && sw.dataset.bare !== String(!gear.weapon)) { sw.dataset.bare = !gear.weapon; sw.innerHTML = gear.weapon ? '/' : FIST_SVG; sw.parentElement.title = gear.weapon ? 'Attack' : 'Punch (no weapon)'; }
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
+}
+
+// ---------- the Forge's glow: an item from +5 shows how far it was forged, on the item itself (weapon, off-hand, visible armour) ----------
+// tier 1-5 from GLOW_AT; col: the glow colour, k: how strong, pulse: how fast it breathes (0: steady), fx: 0 none, 1 sparks, 2 rising cinders, 3 circling star points
+const GLOW_AT = [5, 7, 10, 13, 15];
+const GLOW = [null,
+  { n: 'Hammered', css: '#c8d6e4', col: 0x8ea2b8, k: .03, sh: .35, pulse: 0, fx: 0, halo: 0 },
+  { n: 'Tempered', css: '#6aa8ff', col: 0x2f72ff, k: .1, sh: .7, pulse: .9, fx: 0, halo: 0 },
+  { n: 'Gilded', css: '#ffc844', col: 0xffae22, k: .14, sh: 1, pulse: 1.6, fx: 1, halo: 0 },
+  { n: 'Emberforged', css: '#ff6e4a', col: 0xff4016, k: .18, sh: 1.25, pulse: 1.2, fx: 2, halo: .32 },
+  { n: 'Starforged', css: '#f2f6ff', col: 0xe6eeff, k: .75, sh: 2.4, pulse: .7, fx: 3, halo: .75 }];
+// a glowing material gets a small shader addition: uGlow, a steady (or breathing) coloured light, and uSheen, flowing light:
+// bright threads that drift and bend over the whole item, worked out from the item's own shape (its model space, scaled by uInv,
+// offset by uPhase so every item flows on its own), plus a rim that lights up where you look along the surface. uT is shared.
+const GLOW_T = { value: 0 }, NL = String.fromCharCode(10);
+const GLSL_GLOW = ['uniform vec3 uGlow;', 'uniform vec3 uSheen;', 'uniform float uT;', 'uniform float uPhase;', 'uniform float uInv;', 'varying vec3 vFgPos;'].join(NL);
+const GLSL_SHEEN = ['#include <emissivemap_fragment>', '{', '  vec3 vd = normalize(vViewPosition);', '  float rim = pow(1.0 - abs(dot(normal, vd)), 2.5);',
+  '  vec3 q = vFgPos * uInv * 3.2 + uPhase;', '  float t = uT + uPhase;',
+  '  float w = sin(q.x * 1.3 + t * 1.1) + sin(q.y * 1.7 - t * 0.9 + q.z) + sin((q.x + q.z) * 1.1 + t * 1.3);',
+  '  float f1 = pow(1.0 - abs(sin(w * 1.2 + q.y * 0.8 - t * 1.6)), 7.0);',
+  '  float f2 = pow(1.0 - abs(sin(w * 0.9 - q.x * 1.1 + t * 1.2)), 9.0);',
+  '  totalEmissiveRadiance += uGlow + uSheen * ((f1 + f2 * 0.7) * 0.8 + rim * 0.4);', '}'].join(NL);
+function glowShader(mat, mesh, phase) {
+  const g = mesh.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+  const U = mat.userData.glowU = { value: new THREE.Color(0, 0, 0) }, S = mat.userData.sheenU = { value: new THREE.Color(0, 0, 0) }, P = { value: phase }, I = { value: 1 / Math.max(.01, g.boundingSphere.radius) };
+  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { uGlow: U, uSheen: S, uT: GLOW_T, uPhase: P, uInv: I });
+    sh.vertexShader = 'varying vec3 vFgPos;' + NL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'vFgPos = position;');
+    sh.fragmentShader = GLSL_GLOW + NL + sh.fragmentShader.replace('#include <emissivemap_fragment>', GLSL_SHEEN); };
+  mat.customProgramCacheKey = () => 'forgeGlow4'; mat.needsUpdate = true;
+}
+// from +13 a glowing item also gets a shell: the same shape, grown a small fixed step outward from its own middle (so hard edges stay closed), drawn from the inside in additive light, so the item shines past its own edge
+const FG_SHELL = new WeakMap();
+function glowShell(o) {
+  if (FG_SHELL.has(o)) return FG_SHELL.get(o);
+  const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+  const push = { value: .03 }, cen = { value: g.boundingSphere.center.clone() };
+  const m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide });
+  m.onBeforeCompile = sh => { sh.uniforms.uPush = push; sh.uniforms.uCen = cen; sh.vertexShader = 'uniform float uPush;' + NL + 'uniform vec3 uCen;' + NL + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NL + 'transformed += normalize(transformed - uCen + vec3(0.0001)) * uPush;'); };
+  m.customProgramCacheKey = () => 'forgeShell3';
+  const s = o.isSkinnedMesh ? new THREE.SkinnedMesh(g, m) : new THREE.Mesh(g, m); if (o.isSkinnedMesh) s.bind(o.skeleton, o.bindMatrix); /* armour follows the same bones */
+  s.fgPush = push; s.userData.fg = 1; s.raycast = () => {}; s.frustumCulled = false; s.layers.mask = o.layers.mask; s.renderOrder = 2; o.add(s); FG_SHELL.set(o, s); return s;
+}
+const glowTier = it => { const u = (it && it.up) || 0; let t = 0; for (const a of GLOW_AT) if (u >= a) t++; return t; };
+// online, every hero sends its glow as u: one tier digit (0-5) per GLOW_SLOTS slot, left out when nothing glows; the others rebuild
+// a stand-in gear list from it (each slot an item at the lowest + of its tier), so the same forgeTick draws them
+const glowCode = G => { const c = GLOW_SLOTS.map(s => glowTier(G[s])).join(''); return /[1-5]/.test(c) ? c : undefined; };
+const glowGear = c => { const G = {}; GLOW_SLOTS.forEach((s, i) => { const t = +c[i]; if (t) G[s] = { up: GLOW_AT[t - 1] }; }); return G; };
+const GLOW_NONE = {}, glowW = new THREE.Color(0xffffff), GLOW_SLOTS = ['weapon', 'offhand', 'head', 'chest', 'legs', 'hands', 'feet'], GLOW_N = 18, glowV = [new THREE.Vector3(), new THREE.Vector3()];
+// the mesh that shows this slot on a 3D hero (armour only shows for class-set pieces)
+// which item a slot's model shows: a Poacher holds two knives from the weapon slot, so the left one (the off-hand model) shows the weapon
+const glowKnife = R => { if (!R.offhand) return false; for (const k in R.pieces) if (R.pieces[k] === R.offhand) return k.startsWith('knife'); return false; };
+const glowItem = (G, R, s) => G[s === 'offhand' && glowKnife(R) ? 'weapon' : s];
+const glowMesh = (R, s) => { if (s === 'weapon') return R.weapon; if (s === 'offhand') return R.offhand; for (const k in R.pieces) if (R.pieces[k].visible && k.startsWith(s) && /^\D+\d$/.test(k)) return R.pieces[k]; return null; };
+// every frame for a hero (h) wearing gear G: the glowing materials breathe, the brightest item gives off its particles (none on the lowest quality)
+function forgeTick(h, G, dt) {
+  const R = h && h.rig, F = h && (h.fg ||= { mats: new Map(), shells: new Map(), t: 0, em: {} });
+  if (!F) return; F.t += dt; GLOW_T.value = now; // one clock for every glowing hero, so nobody's sheen jumps when another hero comes or goes
+  let any = 0; if (R) for (const s of GLOW_SLOTS) if (glowTier(glowItem(G, R, s))) { any = 1; break; }
+  if (!any && !F.live) return; F.live = any;
+  const fxOn = qLevel < 3 && !h.far; // shells, particles and starlight: not on the lowest quality, not on heroes far away (over 30 m)
+  const want = new Map(), src = {}, shells = new Map();
+  if (R) GLOW_SLOTS.forEach((s, si) => { const t = glowTier(glowItem(G, R, s)); if (!t) return; const m = glowMesh(R, s); if (!m || !m.visible) return;
+    let k = 0; m.traverse(o => { if (o.isMesh && o.material && o.material.emissive && o.material.userData.base) { if (!o.material.userData.glowU) glowShader(o.material, o, si * 1.9 + k++ * .7); want.set(o.material, t);
+      if (GLOW[t].halo && fxOn) shells.set(glowShell(o), t); } });
+    src[s] = { m, t }; });
+  // every item on its own: its own colour, breathing and sheen (the sheen's phase differs per item)
+  for (const [mat] of F.mats) if (!want.has(mat)) { mat.userData.glowU.value.setRGB(0, 0, 0); mat.userData.sheenU.value.setRGB(0, 0, 0); F.mats.delete(mat); }
+  for (const [mat, t] of want) { const L = GLOW[t], p = L.pulse ? .6 + .4 * Math.sin(F.t * L.pulse * 3.2) : 1;
+    mat.userData.glowU.value.setHex(L.col).multiplyScalar(L.k * p); mat.userData.sheenU.value.setHex(L.col).lerp(glowW, .45).multiplyScalar(L.sh); F.mats.set(mat, t); }
+  // the shells from +13 breathe with their item; a shell no longer wanted is hidden
+  for (const [s] of F.shells) if (!shells.has(s)) { s.visible = false; F.shells.delete(s); }
+  for (const [s, t] of shells) { const L = GLOW[t]; s.visible = true; s.material.color.setHex(L.col); s.material.opacity = L.halo * (.7 + .3 * Math.sin(F.t * L.pulse * 3.2)); s.fgPush.value = t >= 5 ? .055 : .03; F.shells.set(s, t); }
+  // particles: each item from +10 gives off its own (none on the lowest quality or far away); a hero that stops glowing frees them
+  for (const s of GLOW_SLOTS) { const S = src[s], fx = S && fxOn ? GLOW[S.t].fx : 0, E = F.em[s];
+    if (!fx || !h.g.visible) { if (E) { E.pts.visible = false; for (const s of E.halos) s.visible = false; } continue; }
+    glowEmit(h, F, s, S.m, fx, GLOW[S.t].col, dt); }
+  if (!any) glowFreeEm(F);
+}
+// where an item is now, in the world (up to two points): a skinned armour piece is carried by its bones, so take the bone (or two,
+// for gloves and boots: one per hand or foot) that mainly carries most of its vertices, and move the middle of just those vertices
+// the way the skinning does (bind matrix, that bone, back); a weapon is a plain mesh on a hand. Returns how many points it filled.
+const glowMx = new THREE.Matrix4(), FG_BONE = new WeakMap();
+function glowAt(m, out) {
+  let o = null; m.traverse(x => { if (!o && x.isSkinnedMesh && x.geometry.attributes.skinIndex) o = x; });
+  if (!o) { m.getWorldPosition(out[0]); return 1; }
+  let B = FG_BONE.get(o);
+  if (!B) { const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ps = g.attributes.position, nb = o.skeleton.bones.length, cnt = new Uint32Array(nb), sum = new Float32Array(nb * 3);
+    for (let i = 0; i < si.count; i++) { let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } }
+      cnt[bi]++; sum[bi * 3] += ps.getX(i); sum[bi * 3 + 1] += ps.getY(i); sum[bi * 3 + 2] += ps.getZ(i); }
+    const order = [...cnt.keys()].sort((x, y) => cnt[y] - cnt[x]).filter((k, j) => cnt[k] && (j === 0 || (j === 1 && cnt[k] >= cnt[order0(cnt)] * .4)));
+    B = order.map(k => ({ bi: k, c: new THREE.Vector3(sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]).divideScalar(cnt[k]) })); FG_BONE.set(o, B); }
+  B.forEach((A, j) => { glowMx.multiplyMatrices(o.skeleton.bones[A.bi].matrixWorld, o.skeleton.boneInverses[A.bi]);
+    out[j].copy(A.c).applyMatrix4(o.bindMatrix).applyMatrix4(glowMx).applyMatrix4(o.bindMatrixInverse).applyMatrix4(o.matrixWorld); });
+  return B.length;
+}
+const order0 = cnt => { let t = 0; for (let k = 1; k < cnt.length; k++) if (cnt[k] > cnt[t]) t = k; return t; };
+// the glow's own particles and light spots (they live in the scene) go when the hero's model goes (shells are meshes in the rig and go with it)
+function glowFreeEm(F) { for (const k in F.em) { const E = F.em[k]; scene.remove(E.pts); E.pts.geometry.dispose(); E.pts.material.dispose(); for (const s of E.halos) { scene.remove(s); s.material.dispose(); } } F.em = {}; }
+function glowDispose(h) { const F = h && h.fg; if (!F) return; glowFreeEm(F); h.fg = null; }
+// a soft round spot of light (white in the middle, fading out), drawn once
+let glowDotT = null;
+function glowDot() { if (glowDotT) return glowDotT; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.55)'); g.addColorStop(.6, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return glowDotT = new THREE.CanvasTexture(c); }
+// one item's particles (fx 1 sparks, 2 rising cinders, 3 circling star points) around the item's point(s), in the world itself
+// (so cinders keep rising straight up while the hero rolls), and at +15 a soft spot of starlight on each point
+function glowEmit(h, F, s, mesh, fx, col, dt) {
+  let E = F.em[s];
+  if (!E) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GLOW_N * 3), 3));
+    E = F.em[s] = { pts: new THREE.Points(geo, new THREE.PointsMaterial({ size: .09, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })), life: new Float32Array(GLOW_N), vel: new Float32Array(GLOW_N * 3), fx: 0, halos: [], ph: Object.keys(F.em).length * 1.3 };
+    E.pts.frustumCulled = false; E.pts.layers.mask = h.g.layers.mask; scene.add(E.pts); }
+  if (E.fx !== fx) { E.fx = fx; E.life.fill(0); E.pts.material.color.setHex(col); E.pts.material.size = fx === 3 ? .12 : .09; }
+  E.pts.visible = true; const n = glowAt(mesh, glowV);
+  for (let j = 0; j < 2; j++) { let S = E.halos[j]; const on = fx === 3 && j < n;
+    if (on && !S) { S = E.halos[j] = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowDot(), color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); S.layers.mask = h.g.layers.mask; scene.add(S); }
+    if (!S) continue; S.visible = on; if (!on) continue;
+    S.position.copy(glowV[j]); const hs = (n > 1 ? 1.1 : 1.5) + .2 * Math.sin(F.t * 2.2 + E.ph + j); S.scale.set(hs, hs, 1); S.material.opacity = .55 + .15 * Math.sin(F.t * 3.1 + E.ph + j); }
+  const P = E.pts.geometry.attributes.position, a = P.array, T = F.t + E.ph;
+  for (let i = 0; i < GLOW_N; i++) {
+    const j = i * 3, V = glowV[i % n];
+    if (fx === 3) { const ang = T * 1.6 + i / GLOW_N * Math.PI * 2, r = .32 + .06 * Math.sin(T * 2 + i); a[j] = V.x + Math.cos(ang) * r; a[j + 1] = V.y + .15 * Math.sin(ang * 2 + i) + (i % 3 - 1) * .12; a[j + 2] = V.z + Math.sin(ang) * r; continue; }
+    if ((E.life[i] -= dt) <= 0) { // a new spark or cinder at the item
+      E.life[i] = fx === 1 ? .35 + Math.random() * .35 : .8 + Math.random() * .7;
+      a[j] = V.x + (Math.random() - .5) * .3; a[j + 1] = V.y + (Math.random() - .5) * .3; a[j + 2] = V.z + (Math.random() - .5) * .3;
+      E.vel[j] = (Math.random() - .5) * (fx === 1 ? 1.6 : .25); E.vel[j + 1] = fx === 1 ? Math.random() * 1.2 : .5 + Math.random() * .5; E.vel[j + 2] = (Math.random() - .5) * (fx === 1 ? 1.6 : .25);
+    }
+    if (fx === 1) E.vel[j + 1] -= 4 * dt; // sparks fall back; cinders keep rising
+    a[j] += E.vel[j] * dt; a[j + 1] += E.vel[j + 1] * dt; a[j + 2] += E.vel[j + 2] * dt;
+  }
+  P.needsUpdate = true; E.pts.material.opacity = fx === 3 ? .8 + .2 * Math.sin(T * 5) : .9;
 }
 
 // ---------- potions & scrolls ----------
@@ -1832,11 +2016,12 @@ function openNpc(n) {
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
-  if (n.id === 'wubbe') { renderShop.tier = 0; if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
+  if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
+  if (n.shop === 'cset') renderShop.tier = 0;
   if (shopOpen && innerWidth > 760) toggleInv(true);
   SFX.talk(); renderShop();
 }
-function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
+function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; salvSure = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
 function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; if (keep !== 'dev' && $('#devp')) $('#devp').style.display = 'none'; }
 function craftHTML(skId) {
   const L = skLv(skId);
@@ -1844,10 +2029,21 @@ function craftHTML(skId) {
     return `<div class="row">${C.pot ? potIconHTML(P) : C.mat ? matIconHTML(C.mat) : iconHTML('smith', '⚒', '#d0743a')}<div class="nm">${P ? (C.n > 1 ? C.n + ' × ' : '') + P.n : C.name}<small>${lock ? `<span style="color:#ff6a5a">needs ${RU.SKILLS[skId].n} level ${C.lv}</span>` : needHTML(C.need)} · +${C.xp} XP${C.gold ? ` · ${C.gold} gold` : ''}</small></div><button data-craft="${C.id}" ${lock || !RU.hasMats(mats, C.need) ? 'disabled' : ''}>${skId === 'brew' ? 'Brew' : 'Forge'}</button></div>`; }).join('');
 }
 function upgradeHTML() {
-  const L = skLv('smith'), list = upgItems();
-  return '<div class="sec">UPGRADE YOUR SET PIECES</div>' + (list.length ? list.map(o => { const U = RU.UPGRADES[o.it.up || 0];
-    if (!U) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name}<small>fully upgraded</small></div></div>`;
-    const lock = L < U.lv; return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${RARITY[4].css}">${o.it.name} → +${U.up}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${U.lv}</span>` : needHTML(RU.upgNeed(U, mats))}${U.alt ? ` <span class="dim2">(or ${Object.entries(U.alt).map(([m, n]) => n + ' ' + RU.MATS[m].n).join(', ')})</span>` : ''} · +${Math.round(RU.UPGRADE_STEP * 100)}% stats${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${lock || !RU.hasMats(mats, RU.upgNeed(U, mats)) ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring a class-set piece (green) to upgrade it to +1, +2 and +3.</div>');
+  const L = skLv('smith'), list = upgItems(), wait = forgeWait > performance.now(), wards = mats.ward || 0;
+  return `<div class="sec">THE FORGE · +1 TO +${RU.FORGE_MAX}</div><div class="dim2">Each step: +${Math.round(RU.UPGRADE_STEP * 100)}% stats. From +6 an attempt can fail (ore and gold are gone); from +${RU.FORGE_BREAK} a failed attempt destroys the item.</div>` +
+    `<button class="wide" data-ward="1" ${wards ? '' : 'disabled'}>${useWard && wards ? '&#9745;' : '&#9744;'} Use Wardstone from +${RU.FORGE_BREAK} (you have ${wards})</button>` +
+    (wait ? '<div class="qbox"><b>Forging…</b></div>' : '') +
+    (list.length ? list.map(o => { const F = RU.forgeNeed(o.it), c = RARITY[RU.forgeRar(o.it)].css;
+      if (!F) return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name}<small>at +${RU.FORGE_MAX}: as far as the Forge goes</small></div></div>`;
+      const lock = L < F.lv, ch = Math.round(RU.forgeChance(F.n) * 100), risk = F.n >= RU.FORGE_BREAK && !(useWard && wards);
+      return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name} → +${F.n}<small>${lock ? `<span style="color:#ff6a5a">needs Smithing level ${F.lv}</span>` : needHTML(F.need)}${F.gold ? ` · <span style="color:${gold >= F.gold ? '#e8c060' : '#ff6a5a'}">${F.gold} gold</span>` : ''} · ${ch}%${ch < 100 ? (risk ? ' · <span style="color:#ff6a5a">fails: item destroyed</span>' : F.n >= RU.FORGE_BREAK ? ' · fails: Wardstone used' : ' · fails: ore and gold lost') : ''}${o.s ? ' · worn' : ''}</small></div><button data-upg="${o.s ? 's' + o.s : 'i' + o.i}" ${wait || lock || !RU.hasMats(mats, F.need) || gold < F.gold ? 'disabled' : ''}>Forge</button></div>`; }).join('') : '<div class="dim2">Bring an item to smith it.</div>') + salvageHTML();
+}
+// the smith's Salvage list: every item in the bag, what it gives back; rare and up need a second click
+function salvageHTML() {
+  const list = bag.map((it, i) => ({ it, i })).filter(o => o.it);
+  return `<div class="sec">SALVAGE · ITEMS BACK INTO ORE</div><div class="dim2">The item is gone for good. A forged item also gives back ${Math.round(RU.SALVAGE_BACK * 100)}% of the ore put into it.</div>` +
+    (list.length ? list.map(o => { const got = RU.salvageGet(o.it), c = RARITY[RU.forgeRar(o.it)].css, sure = salvSure !== null && salvSure === salvKey(o.it);
+      return `<div class="row">${itemIconHTML(o.it)}<div class="nm" style="color:${c}">${o.it.name}<small>${Object.entries(got).map(([m, n]) => `<span style="color:${RU.MATS[m].css}">${n} ${RU.MATS[m].n}</span>`).join(', ')}${sure ? ' · <span style="color:#ff6a5a">click again to salvage</span>' : ''}</small></div><button data-salv="${o.i}">${sure ? 'Sure?' : 'Salvage'}</button></div>`; }).join('') : '<div class="dim2">Your bag is empty.</div>');
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
@@ -1857,14 +2053,19 @@ function renderShop() {
     txt = 'Draughts brewed from marigold and moonwort, dearie. Drink one when the beasts get too close.';
     body = POTS.map(p => `<div class="row">${potIconHTML(p)}<div class="nm">${p.n}<small>${p.d} · you carry ${pots[p.id]}</small></div><b class="pr">${p.price()}g</b><button data-buy="${p.id}" ${gold < p.price() ? 'disabled' : ''}>Buy</button></div>`).join('') + craftHTML('brew');
   } else if (n.id === 'wubbe') {
-    txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here.';
-    const tiers = RU.CLASS_SETS.filter(S => S.cls === cls), top = tiers.filter(S => S.req <= lvl).length || 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.SET_PRICE[tv - 1];
-    const setBody = `<div class="sec">${CLASSES[cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
-      S.pieces.map(P => { const has = Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lvl < S.req ? 'disabled' : ''}>${lvl < S.req ? 'Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
-    body = setBody + craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+    txt = 'Spades, shields and kettle hats, forged on this very anvil. Sell me your finds while you are here. Sets? The class shops on the plaza sell those.';
+    body = craftHTML('smith') + upgradeHTML() + '<div class="sec">FROM THE ANVIL</div>' + (stock.map((it, i) => it ? `<div class="row" data-stock="${i}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${it.name}${better(it) ? ' <i class="up">▲</i>' : ''}<small>${RARITY[it.rar].n} ${SLOTS[it.slot]} · ilvl ${it.ilvl}</small></div><b class="pr">${priceOf(it)}g</b><button data-buyi="${i}" ${gold < priceOf(it) ? 'disabled' : ''}>Buy</button></div>` : '').join('') || '<div class="row">Sold out. Come back later.</div>');
+  } else if (n.shop === 'cset') {
+    const mine = n.cls === cls, tiers = RU.CLASS_SETS.filter(S => S.cls === n.cls), top = mine ? tiers.filter(S => S.req <= lvl).length || 1 : 1, tv = renderShop.tier = Math.min(renderShop.tier || top, 3), S = tiers[tv - 1], price = RU.setPrice(tv, n.cls, cls), lock = lvl < S.req;
+    txt = mine ? `Every ${CLASSES[n.cls].n.toLowerCase()} in the realm comes here for a proper set. Pick your tier.` : `These are made for ${/^[AEIOU]/.test(CLASSES[n.cls].n) ? 'an' : 'a'} ${CLASSES[n.cls].n.toLowerCase()}. I will sell to you, but it costs a quarter more.`;
+    body = `<div class="sec">${CLASSES[n.cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece${mine ? '' : ` (+${Math.round((RU.CSET_OTHER - 1) * 100)}%: not your class, you cannot wear these yourself)`} · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
+      S.pieces.map(P => { const has = mine && Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>${lock ? `<span style="color:#ff6a5a">needs level ${S.req}</span> · ` : ''}Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lock ? 'disabled' : ''}>${lock ? '&#128274; Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
-    body = `<div class="stash">${stash.map((it, i) => slotHTML(it, 'stash', i)).join('')}</div><div class="dim2">Click an item in the chest to take it; click an item in your bag to put it in.</div>`;
+    const N = RU.STASH_ADD, tabs = stash.length / N, tv = stashTab = Math.min(stashTab, tabs - 1), next = RU.STASH_BUY[(stash.length - RU.STASH_N) / N], T = TOUCH() ? 'Tap' : 'Click';
+    body = (tabs > 1 ? `<div class="sec">CHEST ${Array.from({ length: tabs }, (_, k) => `<button class="stab${k === tv ? ' on' : ''}" data-stab="${k}">${k + 1}</button>`).join('')} <span class="dim2">${stash.filter(Boolean).length}/${stash.length}</span></div>` : '')
+      + `<div class="stash">${stash.slice(tv * N, tv * N + N).map((it, i) => slotHTML(it, 'stash', tv * N + i)).join('')}</div><div class="dim2">${T} an item in the chest to take it; ${T.toLowerCase()} an item in your bag to put it in.</div>`
+      + (next ? `<button class="wide" data-stashbuy="1"${gold < next ? ' disabled' : ''}>Room for ${N} more · ${next} gold</button>` : '');
   } else if (n.shop === 'embers') {
     // the Reeve: hand in the embers you carry (he keeps them), buy ember gear with stored embers. Only for a hero the realm keeps.
     const carry = mats.ember || 0, on = heroMode();
@@ -1872,7 +2073,8 @@ function renderShop() {
     body = `<div class="qbox"><b>EMBERS</b> Carried <b>${carry}</b> · Stored <b>${embers}</b><br><span>Monsters in the Wild Marches drop them: the wilder, the more.</span></div><button class="wide" data-reeve="in" ${on && carry ? '' : 'disabled'}>${carry ? `Hand in ${carry} ember${carry > 1 ? 's' : ''}` : 'Hand in'}</button>` +
       `<div class="sec">FOR STORED EMBERS</div>` + RU.EMBER_ITEMS.filter(E => !E.cls || E.cls === cls).map(E => { const it = RU.emberItem(E.k, lvl, 0), ok = embers >= E.cost;
         return `<div class="row" data-emb="${E.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[5].css}">${E.n}<small>${SLOTS[E.slot]} · ${Object.entries(it.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr" style="color:${ok ? '#6ad04a' : '#e8c060'}">${Math.min(embers, E.cost)} / ${E.cost}</b><button data-buyem="${E.k}" ${on && ok ? '' : 'disabled'}>Buy</button></div>`; }).join('') +
-      `<div class="dim2">Ember gear grows with your level: it is made for the level you buy it at.</div>`;
+      `<div class="dim2">Ember gear grows with your level: it is made for the level you buy it at.</div>` +
+      `<div class="sec">FOR THE FORGE</div><div class="row">${matIconHTML('ward')}<div class="nm" style="color:${RU.MATS.ward.css}">Wardstone<small>keeps an item whole when a Forge attempt from +${RU.FORGE_BREAK} fails · you have ${mats.ward || 0}</small></div><b class="pr" style="color:${embers >= RU.WARD_COST ? '#6ad04a' : '#e8c060'}">${Math.min(embers, RU.WARD_COST)} / ${RU.WARD_COST}</b><button data-buyward="1" ${on && embers >= RU.WARD_COST ? '' : 'disabled'}>Buy</button></div>`;
   } else if (n.tid !== undefined) {
     const Q = n.quest, T = Q && tq[tqKey(n)], rew = Q && `Reward: ${Q.gold} gold · ${RARITY[clamp(Q.rar | 0, 0, 3)].n.toLowerCase()} item · XP`;
     if (!Q) txt = 'Safe roads to you, traveller.';
@@ -1907,8 +2109,14 @@ function renderShop() {
   }
   $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
 }
-const stash = Array(24).fill(null);
-function stashPut(i) { const it = bag[i]; if (!it) return; const k = stash.indexOf(null); if (k < 0) { toast('The chest is full'); return; } stash[k] = it; bag[i] = null; srvAct({ a: 'put', i }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
+const stash = Array(RU.STASH_N).fill(null); let stashTab = 0;
+const stashFit = n => { const o = stash.length; if (n < o) return; stash.length = n; for (let i = o; i < n; i++) stash[i] = null; }; // the chest only grows
+function stashBuy() {
+  const p = RU.STASH_BUY[(stash.length - RU.STASH_N) / RU.STASH_ADD]; if (p === undefined) return;
+  if (gold < p) return toast(`You need ${p - gold} more gold`);
+  gold -= p; stashFit(stash.length + RU.STASH_ADD); stashTab = stash.length / RU.STASH_ADD - 1; srvAct({ a: 'stashbuy' }); SFX.coin(); log(`The chest grows to ${stash.length} slots for ${p} gold.`, 'loot'); renderShop(); renderInv(); save();
+}
+function stashPut(i) { const it = bag[i]; if (!it) return; const k = stash.indexOf(null); if (k < 0) { toast(stash.length < RU.STASH_N + RU.STASH_ADD * RU.STASH_BUY.length ? 'The chest is full: buy more room' : 'The chest is full'); return; } stash[k] = it; bag[i] = null; srvAct({ a: 'put', i }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
 function stashTake(k) { const it = stash[k]; if (!it) return; const i = bag.indexOf(null); if (i < 0) { toast('Your bag is full'); return; } bag[i] = it; stash[k] = null; srvAct({ a: 'take', i: k }); SFX.clank(); hideTip(); renderShop(); renderInv(); save(); }
 function buy(id) {
   const p = POTS.find(p => p.id === id); if (!p || gold < p.price()) return;
@@ -1921,7 +2129,7 @@ function buyItem(i) {
 }
 const setPiece = key => { const [sid, slot] = String(key).split(':'), S = RU.CLASS_SETS.find(S => S.id === sid); return S ? RU.classSetPiece(null, S.cls, S.t, slot, 0) : null; };
 function buySet(key) {
-  const it = setPiece(key); if (!it || it.cls !== cls) return; const price = RU.SET_PRICE[it.t - 1];
+  const it = setPiece(key), n = talkTo; if (!it || !n || n.shop !== 'cset' || n.cls !== it.cls) return; const price = RU.setPrice(it.t, it.cls, cls);
   if (lvl < it.req) { toast(`You need level ${it.req}`); return; } if (gold < price) return;
   const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; }
   it.id = itemId++; gold -= price; bag[fi] = it; srvAct({ a: 'buyset', k: it.set, s: it.slot }); SFX.coin(); log(`You buy ${it.name}.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
@@ -1938,6 +2146,11 @@ function buyEmber(k) {
   if (embers < E.cost) return toast(`You need ${E.cost - embers} more stored embers`);
   const fi = bag.indexOf(null); if (fi < 0) return toast('Your bag is full');
   const it = RU.emberItem(k, lvl, itemId++); embers -= E.cost; bag[fi] = it; srvAct({ a: 'buyember', k }); SFX.coin(); log(`You buy ${it.name} for ${E.cost} embers.`, 'loot'); hideTip(); renderShop(); renderInv(); save();
+}
+function buyWard() {
+  if (!heroMode()) return toast('The Reeve only deals with heroes the realm keeps');
+  if (embers < RU.WARD_COST) return toast(`You need ${RU.WARD_COST - embers} more stored embers`);
+  embers -= RU.WARD_COST; mats.ward = (mats.ward || 0) + 1; srvAct({ a: 'buyward' }); SFX.coin(); log(`You buy a Wardstone for ${RU.WARD_COST} embers.`, 'loot'); renderShop(); renderSkl(); save();
 }
 function questAct(a) {
   srvAct({ a: 'q', v: a });
@@ -1971,7 +2184,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, stashN: stash.length, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, forgev: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -2012,9 +2225,11 @@ function load() {
   try { const d = JSON.parse(localStorage.getItem('pg.save2')); if (!d) return false;
     player.name = cleanName(d.name) || 'Wat'; cls = CLASSES[d.cls] ? d.cls : 'turf';
     if (d.fresh) return false;
-    if (d.story) Object.assign(story, d.story); setTq(d.tq); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
-    lvl = d.lvl; xp = d.xp; gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
+    if (d.story) Object.assign(story, d.story); setTq(d.tq); stashFit(RU.stashSize(d.stashN)); if (Array.isArray(d.stash)) d.stash.forEach((it, i) => { if (i < stash.length) stash[i] = RU.renameItem(it); }); tut = d.tut ?? 9;
+    lvl = d.lvl; xp = Math.max(0, Math.min(+d.xp || 0, RU.xpNeed(d.lvl) - 1)); gold = d.gold; kills = d.kills; itemId = d.itemId || 1; d.bag.forEach((it, i) => bag[i] = RU.renameItem(it)); for (const k in d.gear || {}) gear[k] = RU.renameItem(d.gear[k]); Object.assign(pots, d.pots); Object.assign(tal, d.tal); Object.assign(quest, d.quest); setBuffs(d.buffs); setNums(sk, d.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, d.mats, RU.MAT_IDS, RU.MAT_MAX); embers = clamp(d.embers | 0, 0, RU.EMBER_MAX);
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
+    if (d.dmgv !== 1) { const H = { bag, stash, gear }; RU.migrateHero(H); } // a save from before rules 18: damage stats drop to the new curve, once (the next save says dmgv: 1)
+    if (d.forgev !== 1) RU.forgeMigrate({ bag, stash, gear }); // a save from before the Forge: class-set +1/+2/+3 become +2/+3/+5, once (the next save says forgev: 1)
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
     return true;
@@ -2269,6 +2484,7 @@ function hurtEnemy(e, d, kb, src, brk) {
   if (brk && e.wuTimer) { clearTimeout(e.wuTimer); e.wuTimer = null; e.atkT = now - .4; wuEnd(e); if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'ix', c: e.camp.i, j: e.camp.members.indexOf(e) }); } // we run this camp: tell the others
   const crit = isCrit(); if (crit) d = Math.round(d * RU.critMul(rank('gut')));
   d = Math.max(1, Math.round(d * RU.dmgOutMul(e.lv - lvl))); // a monster far above you takes less (rules.js)
+  if (e.boss) d = Math.min(d, RU.bossHitCap(e.maxHp)); // and a boss at most BOSS_HIT of its life (the server cuts it there too)
   aggro(e); lastHit = e; lastHitT = now;
   hitstop = Math.max(hitstop, crit ? .09 : .045); shake = Math.max(shake, crit ? .35 : .15);
   combo++; comboT = 2.2; if (combo >= 3) { const c = $('#combo'); c.textContent = combo + ' HIT'; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
@@ -2390,7 +2606,7 @@ function blink(ux, uz) {
 const shades = [];
 function shade() {
   const g = MD.cloneRig(player.h.g), mat = new THREE.MeshBasicMaterial({ color: 0x141824, transparent: true, opacity: .5, depthWrite: false });
-  g.traverse(o => { if (o.isMesh) { if (o.material.visible === false) { o.visible = false; return; } /* the hidden click capsule stays hidden */ o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
+  g.traverse(o => { if (o.userData.fg) { o.visible = false; return; } /* no Forge glow on the shade */ if (o.isMesh) { if (o.material.visible === false) { o.visible = false; return; } /* the hidden click capsule stays hidden */ o.material = mat; o.castShadow = false; } else if (o.isLight) o.visible = false; });
   scene.add(g); shades.push({ g, mat, t: 0 });
 }
 function shadeTick(dt) {
@@ -2599,7 +2815,7 @@ addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Tab' || (a && !/^(Key|Digit)/.test(KEY[a]))) e.preventDefault();
   keys.add(keyNorm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Escape') { toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
+  if (e.code === 'Escape') { if (TRD.st) { srvAct({ a: 'tr', v: 'x' }); tradeClose(); } toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
   if ((e.ctrlKey || e.metaKey) && !/^(Control|Meta)/.test(keyNorm(e.code))) return; // Ctrl+R reloads, it does not drink
   const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge, food: eat,
     talk: () => { const n = nearNpc(3.6); if (n) openNpc(n); }, mute: muteToggle, inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), help: () => toggleHelp(), map: () => toggleMap(), set: () => toggleSet() };
@@ -2650,7 +2866,7 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
   kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}), ...(K.fire ? { fire: K.fire } : {}) }])),
-  npcs: NPCS.filter(n => n.quest || n.shop).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
+  npcs: NPCS.filter(n => n.tid !== undefined && (n.quest || n.shop)).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
 // ---- the server keeps your hero: it checks every change and sends the hero back
@@ -2670,12 +2886,12 @@ async function heroHello() {
 function applyHero(h, st, srvNow) {
   lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX);
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
-  for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null;
+  stash.length = h.stash.length; for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null; // the server's chest, also when it is smaller than ours (a purchase it refused or never got)
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
   Object.assign(pots, h.pots); for (const k in tal) delete tal[k]; Object.assign(tal, h.tal);
   Object.assign(quest, h.quest); Object.assign(story, h.story); setTq(h.tq); setNums(sk, h.sk, RU.SKILL_IDS, RU.SKILL_XP_MAX); setNums(mats, h.mats, RU.MAT_IDS, RU.MAT_MAX); setBuffs(h.buffs, srvNow); renderSkl();
   if (Array.isArray(st)) stock = st;
-  renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook();
+  renderShop.asked = 0; recalc(); renderInv(); renderPots(); renderQuest(); renderTal(); renderShop(); applyLook(); if (TRD.st) renderTrade();
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
 }
 const serverDrops = ds => { if (Array.isArray(ds)) for (const d of ds) if (num(d.x, 3000) && num(d.z, 3000) && Number.isInteger(d.d)) spawnDrop(d.x, d.z, d.rar, d.gold, d.it || undefined, d.d); };
@@ -2686,7 +2902,10 @@ function heroMsg(o) {
   else if (o.t === 'gift') serverDrops(o.ds);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
   else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
-  else if (o.t === 'herr') { DU.out = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
+  else if (o.t === 'salvaged' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) salvaged(typeof o.name === 'string' ? o.name.slice(0, 60) : '', o.got);
+  else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
+  else if (o.t === 'tr') tradeMsg(o);
+  else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
@@ -2753,12 +2972,92 @@ function partyAsk(P, pid) {
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes') { NET.pid = pid; netPub({ t: 'join', pid }); log(`You join ${P.nm}'s party. Kills nearby count for everyone.`, 'party'); NET.sendT = 0; } };
   SFX.talk(); log(`${P.nm} invites you to a party.`, 'party');
 }
+// ---- trading: with a wanderer next to you in Millbrook, both heroes kept by the realm. Each side offers up to RU.TRADE.N bag items
+// and gold, both lock, both accept; the server swaps everything at once (hero.js trCommit). A change to an offer unlocks both sides.
+const TRD = { st: null, ask: null, tap: null, tapT: 0 }; // st: the trade as the server last sent it · ask: an open offer to you {from, name, t}
+const trEsc = v => String(v ?? '').replace(/[<>&"]/g, '').slice(0, 60);
+const trItem = it => it && typeof it === 'object' && RU.SLOT_KEYS.includes(it.slot) ? { ...it, name: trEsc(it.name), g: String(it.g ?? '?').replace(/[<>&]/g, '').slice(0, 2) } : null;
+const tradeClose = () => { TRD.st = null; renderTrade(); }; // also without the server: after a lost connection it has no trade left to end
+const tradeBtn = () => heroMode() ? '<button data-pa="trade">Trade</button>' : '';
+function tradeAsk(P) {
+  if (!heroMode()) return log('Trading needs your hero kept by the realm.', 'sys');
+  if (TRD.st) return log('You are already trading.', 'sys');
+  if (AREA !== '0_0' || Math.hypot(player.x, player.z) >= 40) return log('Trade in Millbrook.', 'sys');
+  if (Math.hypot(P.x - player.x, P.z - player.z) > RU.TRADE.R) return log(`Walk closer to ${P.nm} to trade.`, 'sys');
+  srvAct({ a: 'tr', v: 'ask', to: P.id });
+}
+function tradeAskUI(from, nm) {
+  const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'trade';
+  el.innerHTML = `<div>${nm} wants to trade with you.</div><button data-pa="yes">Trade</button><button data-pa="no">No thanks</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; TRD.ask = null;
+    srvAct({ a: 'tr', v: b.dataset.pa === 'yes' ? 'yes' : 'no', to: from }); };
+}
+function tradeMsg(o) {
+  if (o.s === 'ask' && typeof o.from === 'string') { const nm = trEsc(o.name).slice(0, 14) || 'A wanderer'; TRD.ask = { from: o.from, name: nm, t: now }; tradeAskUI(o.from, nm); SFX.talk(); log(`${nm} wants to trade with you.`, 'party'); }
+  else if (o.s === 'open' && o.me && o.them && Array.isArray(o.me.it) && Array.isArray(o.them.it) && Array.isArray(o.me.is)) {
+    if (!TRD.st) log(`Trading with ${trEsc(o.name).slice(0, 14)}. Pick items from your bag, lock, then accept.`, 'sys');
+    TRD.st = { name: trEsc(o.name).slice(0, 14), me: { is: o.me.is.filter(i => Number.isInteger(i) && i >= 0 && i < BAG_N), it: o.me.it.slice(0, RU.TRADE.N).map(trItem), g: o.me.g | 0, lock: !!o.me.lock, ok: !!o.me.ok },
+      them: { it: o.them.it.slice(0, RU.TRADE.N).map(trItem), g: Math.max(0, o.them.g | 0), lock: !!o.them.lock, ok: !!o.them.ok } };
+    renderTrade();
+  } else if (o.s === 'end' || o.s === 'done') {
+    const was = TRD.st; TRD.st = null; renderTrade();
+    if (o.s === 'done') { log(`Trade with ${was ? was.name : 'them'} done.`, 'loot'); toast('Trade done'); SFX.loot(2); }
+    else if (typeof o.why === 'string') { log(trEsc(o.why).slice(0, 120), 'sys'); toast(trEsc(o.why).slice(0, 120)); }
+  }
+}
+function renderTrade() {
+  const el = $('#trd'); if (!el) return; const S = TRD.st;
+  if (!S) { if (el.style.display !== 'none') hideTip(); el.style.display = 'none'; return; }
+  const gIn = el.querySelector('input'), typing = gIn && document.activeElement === gIn ? gIn.value : null; // keep what you are typing
+  el.style.display = 'block'; const N = RU.TRADE.N, mine = new Set(S.me.is);
+  const row = (list, w) => Array.from({ length: N }, (_, i) => slotHTML(list[i] || null, w, i)).join('');
+  const st = x => x.ok ? '<span class="ok">✓ accepted</span>' : x.lock ? '<span class="lk">locked</span>' : '<span class="dim2">choosing</span>';
+  const both = S.me.lock && S.them.lock;
+  const act = S.me.ok ? `<div class="dim2">Waiting for ${S.name} to accept…</div>` : !S.me.lock ? '<button data-tr="lock">Lock my offer</button>' : both ? '<button data-tr="ok" class="go">Accept the trade</button>' : `<div class="dim2">Waiting for ${S.name} to lock…</div>`;
+  el.innerHTML = `<div class="ih"><b>TRADE · ${S.name}</b><button data-tr="x" title="Stop trading">✕</button></div>
+<div class="trh">${S.name} offers ${st(S.them)}</div><div class="trg">${row(S.them.it, 'trt')}</div><div class="trgd">${S.them.g} gold</div>
+<div class="trh">You offer ${st(S.me)}</div><div class="trg">${row(S.me.it, 'trm')}</div>
+<div class="trgd">Gold <input type="number" min="0" max="${gold}" step="1" value="${typing ?? S.me.g}" inputmode="numeric"><button data-tr="g">Set</button> <span class="dim2">you have ${gold}</span></div>
+<div class="trh">Your bag <span class="dim2">· ${TOUCH() ? 'tap' : 'click'} an item to offer it, again to take it back</span></div>
+<div class="trg trb">${bag.map((it, i) => slotHTML(it, 'trb', i).replace('class="is', `class="is${mine.has(i) ? ' sel' : ''}`)).join('')}</div>
+<div class="trbt">${act}</div><div class="dim2">Any change to an offer unlocks both sides. Nothing moves until you both accept.</div>`;
+  if (typing !== null) { const I = el.querySelector('input'); I.focus(); I.setSelectionRange?.(I.value.length, I.value.length); }
+}
+const trOf = el => { const S = TRD.st, i = +el.dataset.i; if (!S) return null; return el.dataset.w === 'trb' ? bag[i] : el.dataset.w === 'trm' ? S.me.it[i] : el.dataset.w === 'trt' ? S.them.it[i] : null; };
+function tradeSet(is, g) { const S = TRD.st; if (!S) return; srvAct({ a: 'tr', v: 'set', is, g: clamp(Math.floor(g) || 0, 0, gold) }); }
+{ const el = $('#trd');
+  if (el) {
+    el.addEventListener('click', ev => { // on a full click only: a swipe to scroll the panel never changes the offer
+      ev.stopPropagation(); const S = TRD.st; if (!S) return;
+      const b = ev.target.closest('button'), c = ev.target.closest('.is[data-w]');
+      if (b && b.dataset.tr === 'x') { srvAct({ a: 'tr', v: 'x' }); tradeClose(); }
+      else if (b && b.dataset.tr === 'lock') srvAct({ a: 'tr', v: 'lock' });
+      else if (b && b.dataset.tr === 'ok') srvAct({ a: 'tr', v: 'ok' });
+      else if (b && b.dataset.tr === 'g') tradeSet(S.me.is, +el.querySelector('input').value);
+      else if (c && trOf(c)) {
+        const i = +c.dataset.i, key = c.dataset.w + i;
+        if (ev.pointerType === 'touch' && c.dataset.w !== 'trt' && (TRD.tap !== key || performance.now() - TRD.tapT > 1500)) { TRD.tap = key; TRD.tapT = performance.now(); return showTip(trOf(c), ev.clientX, ev.clientY, c.dataset.w); } // touch: the first tap shows the item, the second acts
+        TRD.tap = null;
+        if (c.dataset.w === 'trt') return showTip(trOf(c), ev.clientX, ev.clientY, 'trt');
+        if (c.dataset.w === 'trm') tradeSet(S.me.is.filter((_, k) => k !== i), S.me.g);
+        else if (mine(i)) tradeSet(S.me.is.filter(k => k !== i), S.me.g);
+        else if (S.me.is.length < RU.TRADE.N) tradeSet([...S.me.is, i], S.me.g); else toast(`At most ${RU.TRADE.N} items`);
+      }
+      function mine(i) { return S.me.is.includes(i); }
+    });
+    el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    el.addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const c = ev.target.closest('.is[data-w]'), it = c && trOf(c); if (it) showTip(it, ev.clientX, ev.clientY, c.dataset.w); else hideTip(); });
+    el.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
+    el.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { tradeSet(TRD.st ? TRD.st.me.is : [], +ev.target.value); ev.target.blur(); }
+      if (ev.key === 'Escape') { ev.target.blur && ev.target.blur(); srvAct({ a: 'tr', v: 'x' }); tradeClose(); } });
+  } }
 function peerMenu(P) {
   if (DU.inv && DU.inv.id === P.id && now - DU.inv.t < 30) return duelAskUI(P); // they challenged you: answer that first
+  if (TRD.ask && TRD.ask.from === P.id && now - TRD.ask.t < RU.TRADE.ASK) return tradeAskUI(P.id, TRD.ask.name); // they offered a trade: answer that first
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'menu';
   const inP = NET.pid && P.pid === NET.pid;
-  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}${duelBtn(P)}<button data-pa="no">Close</button>`;
-  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); else if (b.dataset.pa === 'duel') duelAsk(P); };
+  el.innerHTML = `<div><b>${P.nm}</b> · ${P.role}</div>${inP ? '<div class="dim">In your party</div>' : '<button data-pa="inv">Invite to party</button>'}${duelBtn(P)}${tradeBtn()}<button data-pa="no">Close</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'inv') invite(P); else if (b.dataset.pa === 'duel') duelAsk(P); else if (b.dataset.pa === 'trade') tradeAsk(P); };
 }
 function invite(P) { if (!NET.up) return log('You are playing offline.', 'sys'); if (!NET.pid) NET.pid = NET.id; netPub({ t: 'inv', to: P.id, pid: NET.pid }); NET.sendT = 0; log(`You invite ${P.nm} to your party.`, 'party'); }
 // ---- duels: challenge a wanderer (Lv within RU.DUEL.LV) by clicking them. The server keeps a duel HP pool for both of you and
@@ -2936,8 +3235,8 @@ function netStart() {
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
-      c.on('close', () => { if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
+      c.on('connect', () => { if (TRD.st) tradeClose(); TRD.ask = null; NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
+      c.on('close', () => { if (TRD.st) tradeClose(); if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
     } catch (e) { log('Could not connect; playing offline.', 'sys'); }
@@ -2967,12 +3266,13 @@ function netMsg(t, raw) {
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
   P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a) P.h.punchL = d.a === 2; if (d.a && (d.q === undefined || d.q !== P.q)) { P.atk = now; P.q = d.q; P.akD = fin(d.k, 1) ? Math.min(.8, Math.max(.2, d.k)) : .4; P.h.style = typeof d.y === 'string' && Object.hasOwn(MD.STYLE, d.y) ? d.y : null; } P.atk = P.atk || -9; P.dead = !!d.d; // a: 1 = attack (right fist), 2 = left fist; older clients only check that a is set
-  P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : ''; P.bare = d.b === 1; // b: no weapon (fists); older clients never send it
+  const ik = v => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) ? v : ''; P.wk = { w: ik(d.w), o: ik(d.o), h: ik(d.hk) }; P.bare = d.b === 1; // the item model keys (o: off-hand, hk: head; k is the attack length); b: no weapon (fists); older clients never send them
   if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk, P.bare); }
+  const u = typeof d.u === 'string' && /^[0-5]{7}$/.test(d.u) ? d.u : ''; if (u !== (P.uc || '')) { P.uc = u; P.ug = u ? glowGear(u) : null; } // u: the Forge glow per slot (older clients never send it)
   const nm = cleanName(d.n) || 'Wanderer', dv = d.dv === 1 && srvWorld(), role = `${dv ? 'DEV · ' : ''}Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`; P.label.classList.toggle('dev', dv); // only our own server (it runs the world) lets just developers send dv
   if (P.nm !== nm) { P.nm = nm; P.label.querySelector('.pn').textContent = nm; } if (P.role !== role) { P.role = role; P.label.querySelector('.role').textContent = role; }
 }
-function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; if (DU.foe && DU.foe.id === id) duelEnd(null, 'left'); scene.remove(P.h.g); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
+function dropPeer(id) { const P = NET.peers.get(id); if (!P) return; if (DU.foe && DU.foe.id === id) duelEnd(null, 'left'); scene.remove(P.h.g); glowDispose(P.h); MD.disposeRig(P.h); P.label.remove(); NET.peers.delete(id); log(`${P.nm || 'A wanderer'} has left.`, 'sys'); onlineTab(); }
 function netTick(dt) {
   for (const P of NET.peers.values()) {
     if (now - P.seen > 9) { dropPeer(P.id); continue; }
@@ -2981,7 +3281,7 @@ function netTick(dt) {
     const sp = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3), g = P.h.g;
     g.position.set(P.x, Math.max(heightAt(P.x, P.z), inDun(P.x) ? 0 : WL - .35), P.z); g.rotation.y = lerpAngle(g.rotation.y, P.tf, Math.min(1, dt * 10));
     g.rotation.z = P.dead ? Math.PI / 2 : 0;
-    const pd = P.akD || .4, ak = now - P.atk < pd ? (now - P.atk) / pd : 0; if (!ak && P.h.style) P.h.style = null; P.h.far = Math.hypot(P.x - player.x, P.z - player.z) > 30; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak);
+    const pd = P.akD || .4, ak = now - P.atk < pd ? (now - P.atk) / pd : 0; if (!ak && P.h.style) P.h.style = null; P.h.far = Math.hypot(P.x - player.x, P.z - player.z) > 30; animate(P.h, P.m ? Math.max(sp, 3) : 0, dt, ak); forgeTick(P.h, P.ug || GLOW_NONE, dt);
     const pr = project(P.x, 3.4, P.z), dd = Math.hypot(P.x - player.x, P.z - player.z);
     P.label.style.left = pr.x + 'px'; P.label.style.top = pr.y + 'px'; P.label.style.display = pr.vis && dd < 45 ? '' : 'none';
     P.bub.style.display = now < P.bubT ? '' : 'none'; P.label.lastChild.firstChild.style.width = P.hp * 100 + '%';
@@ -2990,7 +3290,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - Math.max(player.swingT, player.shotT || -9) < .4, atkOn = now - Math.max(player.swingT, player.shotT || -9) < .5; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, dv: NET.dev ? 1 : undefined, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1,
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, dv: NET.dev ? 1 : undefined, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), u: glowCode(gear), w: MD.itemKey(gear.weapon) || undefined, o: MD.itemKey(gear.offhand) || undefined, hk: MD.itemKey(gear.head) || undefined, b: gear.weapon ? undefined : 1,
       y: atkOn && player.h.style || undefined, k: atkOn ? +((player.swingT >= (player.shotT || -9) ? player.swingDur : player.shotDur) || .3).toFixed(2) : undefined, q: atkOn ? (player.atkN || 0) % 100 : undefined })); // y/k/q: blow or cast pose, its length, attack number
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
@@ -3326,7 +3626,7 @@ function update(dt) {
   player.h.work = !!work;
   player.h.air = !!player.leap; // in the air: the feet do not plant
   player.h.dead = player.dead; player.h.push = player.roll > 0 && cls === 'turf';
-  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0);
+  animate(player.h, spd, dt, ak >= 0 && ak < 1 ? ak : channel && !bare() ? .5 : 0); forgeTick(player.h, gear, dt);
   if (sk >= 0 && sk < B.hit && !player.swingHit && !player.dead && !lungeBlocked()) { const v = B.step / (B.dur * B.hit) * dt; player.x += Math.sin(player.face) * v; player.z += Math.cos(player.face) * v; } // the lunge, spread over the wind-up
   if (sk > B.hit && !player.swingHit && !player.dead) {
     player.swingHit = true;
@@ -3458,7 +3758,7 @@ function update(dt) {
       if (b.m) { b.m.position.set(b.x, b.y, b.z); b.m.rotation.x = b.t * 28; } // end over end
       emit(b.x, b.y, b.z, { n: 1, color: [.9, .88, .75], size: 7, life: .1, speed: .1 });
       let hit = b.t > .85 || wall;
-      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? dmgRoll(10, 14) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Throwing Knife'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
+      for (const e of enemies) { if (e.dead || e.rise < 1 || (b.hits && b.hits.includes(e))) continue; if (Math.hypot(e.x - b.x, e.z - b.z) < e.r + .35) { hurtEnemy(e, b.weak ? Math.max(1, Math.round(dmgRoll(10, 14) * RU.hitCo('arrow'))) : hitRoll('arrow'), { x: b.vx * .04, z: b.vz * .04 }, 'Throwing Knife'); (b.hits ??= []).push(e); if (b.hits.length > rank('pierce')) hit = true; break; } }
       if (hit) { emit(b.x, b.y, b.z, { n: 14, color: [.9, .85, .7], size: 10, life: .3, speed: 2.5 }); if (b.m) scene.remove(b.m); bolts.splice(i, 1); }
       continue;
     }
@@ -3615,16 +3915,17 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
     if (row && !b && ev.pointerType === 'touch') { const it = stock[+row.dataset.stock]; if (it) showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); }
-    const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[it.t - 1]); }
+    const srow = ev.target.closest('[data-setp]'); if (srow && !b && ev.pointerType === 'touch') { const it = setPiece(srow.dataset.setp); if (it) showTip(it, ev.clientX, ev.clientY, 'shop', RU.setPrice(it.t, it.cls, cls)); }
     const erow = ev.target.closest('[data-emb]'); if (erow && !b && ev.pointerType === 'touch') emberTip(erow.dataset.emb, ev);
     if (!b) return;
-    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem);
+    if (b.dataset.a === 'close') closeNpc(); else if (b.dataset.a === 'sell') toggleInv(true); else if (b.dataset.buy) buy(b.dataset.buy); else if (b.dataset.buyi) buyItem(+b.dataset.buyi); else if (b.dataset.buyset) buySet(b.dataset.buyset); else if (b.dataset.tier) { renderShop.tier = +b.dataset.tier; renderShop(); } else if (b.dataset.stab) { stashTab = +b.dataset.stab; renderShop(); } else if (b.dataset.craft) craft(b.dataset.craft); else if (b.dataset.upg) upgrade(b.dataset.upg); else if (b.dataset.ward) { useWard = !useWard; renderShop(); } else if (b.dataset.q) questAct(b.dataset.q); else if (b.dataset.s) storyAct(b.dataset.s); else if (b.dataset.tq) tqAct(b.dataset.tq); else if (b.dataset.reeve) reeveIn(); else if (b.dataset.buyem) buyEmber(b.dataset.buyem); else if (b.dataset.buyward) buyWard();
   });
-  npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.SET_PRICE[sp.t - 1]); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
+  npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
   $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
@@ -3656,4 +3957,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

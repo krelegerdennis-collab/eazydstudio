@@ -19,7 +19,7 @@ One small Node process for the game:
   17 December 2026) an existing hero moves over once, as the game has it; after that, old cloud saves still
   move over from the server's copy and everyone else starts fresh.
 - **Class sets** (rules v2): 3 sets per class (level 1 / 10 / 20; the Stroper's have 6 pieces, the others 7). The server only lets a hero
-  wear pieces of their own class and level, sells them at Wubbe (`buyset`) and drops them (3%, elites 20%, bosses 50%).
+  wear pieces of their own class and level, sells them only at the class shop of that class on Millbrook's plaza (`buyset`, rules v23) and drops them (3%, elites 20%, bosses 50%).
 - **Skills** (rules v4): Digging, Foraging and Trapping at gathering spots (`nodes` in world.json), Smithing and Brewing in town.
   `gather` checks that you stand by the spot, have the level, waited the work time and that the spot is not used up (per hero);
   the server rolls what you get and answers `got`. `craft` and `upgrade` (class-set pieces +1..+3) take materials from the pouch.

@@ -2,9 +2,13 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 17;
+export const RULES_V = 29;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
-export const xpNeed = lvl => Math.round(100 * Math.pow(lvl, 1.5) + 60);
+// the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
+export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
+export const stashSize = n => { const k = Math.round((Number(n) - STASH_N) / STASH_ADD); return STASH_N + STASH_ADD * (Number.isFinite(k) ? Math.max(0, Math.min(STASH_BUY.length, k)) : 0); };
+// experience for the next level: from level 20 on each level costs 8% more per level above 19 (level 30 +88%, level 49 +240%)
+export const xpNeed = lvl => Math.round((100 * Math.pow(lvl, 1.5) + 60) * (lvl < 20 ? 1 : 1 + (lvl - 19) * .08));
 export const ri = (R, a, b) => a + Math.floor(R() * (b - a + 1));
 
 export const BASES = [
@@ -22,9 +26,9 @@ export const BASES = [
   { n: 'Moonstone Ring', slot: 'ring', g: 'o', imp: { crit: [2, 4] } },
 ];
 export const AFFIX = [
-  { k: 'dmg', pre: 'Fierce', min: 3, max: 9 },
-  { k: 'dmgPct', pre: 'Vicious', min: 8, max: 25 },
-  { k: 'fire', pre: 'Inferno', min: 8, max: 25 },
+  { k: 'dmg', pre: 'Fierce', min: 2, max: 5 },
+  { k: 'dmgPct', pre: 'Vicious', min: 4, max: 12 },
+  { k: 'fire', pre: 'Inferno', min: 4, max: 12 },
   { k: 'hp', pre: 'Brawny', min: 10, max: 35 },
   { k: 'mp', pre: 'Mystic', min: 8, max: 25 },
   { k: 'armor', pre: 'Plated', min: 4, max: 14 },
@@ -54,7 +58,17 @@ export const SETS = [
 export const SET_TIERS = [{ req: 1, m: 1 }, { req: 10, m: 2 }, { req: 20, m: 3 }];
 // hard limits on what gear and talents can add: total critical chance and extra movement speed, in %
 export const CRIT_CAP = 60, SPEED_CAP = 50;
-export const SET_PRICE = [40, 350, 1200];
+export const SET_PRICE = [150, 1500, 5000];
+// GOLD_MUL: all gold from monsters (lootRoll) and what items are worth (itemValue, so also shop prices) is scaled by it
+export const GOLD_MUL = .25;
+// the class shops on Millbrook's plaza: each sells all 3 set tiers of its own class. a: angle (deg) around the well, at CSET_D m;
+// you buy standing within CSET_R m of the shopkeeper (his panel closes at 7 m, 1 m slack for the position the server knows); a set for another class costs CSET_OTHER times the price
+export const CSET_SHOPS = [{ cls: 'turf', id: 'cs_turf', n: 'Man-at-Arms Hall', who: 'Captain Aldric', a: 113 }, { cls: 'herb', id: 'cs_herb', n: 'Alchemist\'s Workshop', who: 'Mistress Elowen', a: -65 }, { cls: 'poach', id: 'cs_poach', n: 'Poacher\'s Lodge', who: 'Old Rook', a: 165 }];
+export const CSET_D = 10.6, CSET_R = 8, CSET_OTHER = 1.25;
+export const csetPos = S => [Math.cos(S.a * Math.PI / 180) * CSET_D, Math.sin(S.a * Math.PI / 180) * CSET_D];
+export const csetNear = (cls, x, z) => { const S = CSET_SHOPS.find(S => S.cls === cls), [sx, sz] = S ? csetPos(S) : [0, 0]; return !!S && Math.hypot(x - sx, z - sz) <= CSET_R; };
+// what one piece of a tier-t set made for class setCls costs a hero of class heroCls
+export const setPrice = (t, setCls, heroCls) => Math.round(SET_PRICE[t - 1] * (setCls === heroCls ? 1 : CSET_OTHER));
 export const CSET_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand'];
 const CS = {
   turf: { names: ['Squire\'s Gear', 'Knight\'s Plate', 'Champion\'s Gear'], pre: ['Squire\'s', 'Knight\'s', 'Champion\'s'],
@@ -63,7 +77,7 @@ const CS = {
     base: { head: { armor: 4, hp: 6 }, chest: { armor: 8, hp: 12 }, legs: { armor: 6, hp: 8 }, hands: { armor: 3, dmg: 1 }, feet: { armor: 3, speed: 2 }, weapon: { dmg: 5 }, offhand: { armor: 6 } },
     bonus: { 2: { hp: 15 }, 4: { armor: 10 }, 6: { dmgPct: 10 } } },
   herb: { names: ['Greenwood Garb', 'Moonwhisper Vestments', 'Emperor\'s Raiment'], pre: ['Greenwood', 'Moonwhisper', 'Emperor\'s'],
-    noun: { head: 'Hood', chest: 'Robe', legs: 'Skirt', hands: 'Gloves', feet: 'Sandals', weapon: 'Staff', offhand: 'Lantern' },
+    noun: { head: 'Tiara', chest: 'Robe', legs: 'Skirt', hands: 'Gloves', feet: 'Sandals', weapon: 'Staff', offhand: 'Lantern' },
     g: { weapon: '|', offhand: 'ò' },
     base: { head: { armor: 2, mp: 8 }, chest: { armor: 4, mp: 10, fire: 4 }, legs: { armor: 3, mp: 6 }, hands: { fire: 4 }, feet: { armor: 2, speed: 3 }, weapon: { dmg: 3, fire: 8 }, offhand: { fire: 6, mp: 5 } },
     bonus: { 2: { mp: 15 }, 4: { fire: 10 }, 6: { regen: 2 } } },
@@ -86,11 +100,11 @@ export const ALL_SETS = [...SETS, ...CLASS_SETS];
 export const setById = id => ALL_SETS.find(S => S.id === id);
 // one class-set piece. R = null gives the exact shop version; with R a drop rolls 90-110% stats.
 // slot = null: a random piece of that set
-// up: smithing upgrade 0-3, each +12% stats and ' +n' in the name
+// up: Forge step 0-15 (FORGE_MAX), each UPGRADE_STEP more stats and ' +n' in the name
 export function classSetPiece(R, cls, t, slot, id, up = 0) {
   const S = CLASS_SETS.find(S => S.cls === cls && S.t === t), P = S && (slot ? S.pieces.find(P => P.slot === slot) : R && S.pieces[Math.floor(R() * S.pieces.length)]);
   if (!P) return null;
-  up = Math.max(0, Math.min(3, up | 0));
+  up = Math.max(0, Math.min(FORGE_MAX, up | 0));
   const stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * (R ? .9 + R() * .2 : 1) * (1 + up * UPGRADE_STEP)));
   const it = { id, name: P.n + (up ? ' +' + up : ''), slot: P.slot, g: P.g, rar: 4, ilvl: S.req, stats, set: S.id, cs: 1, t, cls, req: S.req };
   if (up) it.up = up;
@@ -103,16 +117,25 @@ export const wearBlock = (it, cls, lvl) => it.cls && it.cls !== cls ? 'class' : 
 // what others see of your gear: the class-set tier (0 = none) of head, chest, legs, hands, feet, weapon, offhand
 export const gearCode = gear => CSET_SLOTS.map(s => gear[s] && gear[s].cs ? gear[s].t : 0).join('');
 export const ilvlScale = ilvl => .55 + ilvl * .075;
+// percent stats (more damage, more fire damage) grow softer with item level than flat stats: they multiply with everything else
+export const PCT_KEYS = ['dmgPct', 'fire'];
+export const pctScale = ilvl => .7 + ilvl * .026;
+const scaleOf = (k, ilvl, flat) => PCT_KEYS.includes(k) ? pctScale(ilvl) : flat;
+// damage affixes: at most one per item, only on these slots; flat damage rolled as an affix grows on the soft scale too
+export const DMG_KEYS = ['dmg', 'dmgPct', 'fire'], DMG_SLOTS = ['weapon', 'offhand', 'amulet', 'ring'];
+const affixOk = (a, slot, taken) => !(DMG_KEYS.includes(a.k) && (taken || !DMG_SLOTS.includes(slot)));
+const affixScale = (k, ilvl, flat) => k === 'dmg' ? pctScale(ilvl) : scaleOf(k, ilvl, flat);
 // one item of rarity rar (0 common, 1 magic, 2 rare, 3 legendary, 4 set) at item level ilvl, with this id
 // (rarity 5, ember, is never rolled: ember gear is only sold by the Reeve, see emberItem)
 export function makeItem(R, rar, ilvl, id) {
   const sc = ilvlScale(ilvl);
-  if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * Math.max(.7, sc))); return { id, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
-  if (rar === 3) { const L = LEGENDARIES[Math.floor(R() * LEGENDARIES.length)], stats = {}; for (const k in L.stats) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(L.stats[k] * Math.max(.7, sc))); return { id, name: L.n, slot: L.slot, g: L.g, rar, ilvl, stats }; }
+  if (rar === 4) { const S1 = SETS[Math.floor(R() * SETS.length)], P = S1.pieces[Math.floor(R() * S1.pieces.length)], stats = {}; for (const k in P.stats) stats[k] = Math.max(1, Math.round(P.stats[k] * scaleOf(k, ilvl, Math.max(.7, sc)))); return { id, name: P.n, slot: P.slot, g: P.g, rar, ilvl, stats, set: S1.id }; }
+  if (rar === 3) { const L = LEGENDARIES[Math.floor(R() * LEGENDARIES.length)], stats = {}; for (const k in L.stats) stats[k] = FLAGS.includes(k) ? 1 : Math.max(1, Math.round(L.stats[k] * scaleOf(k, ilvl, Math.max(.7, sc)))); return { id, name: L.n, slot: L.slot, g: L.g, rar, ilvl, stats }; }
   const B = BASES[Math.floor(R() * BASES.length)], stats = {};
-  for (const k in B.imp) stats[k] = Math.max(1, Math.round(ri(R, ...B.imp[k]) * sc));
-  const n = rar === 0 ? 0 : rar === 1 ? ri(R, 1, 2) : ri(R, 3, 4), pool = AFFIX.slice().sort(() => R() - .5).slice(0, n);
-  for (const a of pool) stats[a.k] = (stats[a.k] || 0) + Math.max(1, Math.round(ri(R, a.min, a.max) * sc));
+  for (const k in B.imp) stats[k] = Math.max(1, Math.round(ri(R, ...B.imp[k]) * scaleOf(k, ilvl, sc)));
+  const n = rar === 0 ? 0 : rar === 1 ? ri(R, 1, 2) : ri(R, 3, 4), pool = [];
+  for (const a of AFFIX.slice().sort(() => R() - .5)) if (pool.length < n && affixOk(a, B.slot, pool.some(q => DMG_KEYS.includes(q.k)))) pool.push(a);
+  for (const a of pool) stats[a.k] = (stats[a.k] || 0) + Math.max(1, Math.round(ri(R, a.min, a.max) * affixScale(a.k, ilvl, sc)));
   let name = B.n;
   if (rar === 1) name = `${pool[0].pre} ${B.n}${pool[1] ? ' ' + SUFFIX[pool[1].k] : ''}`;
   if (rar === 2) { const A = ['Majestic', 'Ancient', 'Forgotten', 'Dark', 'Legendary', 'Noble', 'Mighty', 'Heroic'], Z = ['Strike', 'Blade', 'Fury', 'Wrath', 'Doom', 'Bane', 'Reckoning', 'Vengeance']; name = `${A[ri(R, 0, 7)]} ${Z[ri(R, 0, 7)]} ${B.n}`; }
@@ -128,7 +151,32 @@ export function renameItem(it) {
   if (typeof it.name === 'string') it.name = it.name.replace(LEGACY_RE, (m, a, o) => a + LEGACY_NAMES[o]);
   return it;
 }
-export const itemValue = it => it.cs ? Math.round(SET_PRICE[it.t - 1] / 4 * (1 + (it.up || 0) * .5)) : it.em ? emberValue(it.em) : Math.round((5 + Object.entries(it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]);
+// the damage curve of rules 18: items made before it keep their other flat stats; percent stats and rolled flat damage drop to the new scale (never rise).
+// Run once per hero (h.dmgv = 1 after); a class-set piece is rebuilt from the rules and needs nothing.
+export function migrateItem(it) {
+  if (!it || typeof it !== 'object' || it.cs || !it.stats) return it;
+  const il = Math.max(1, Math.min(MAXLV, Math.round(it.ilvl) || 1)), sc = ilvlScale(il), ps = pctScale(il), S = it.stats;
+  if (it.em) { const E = emberItem(it.em, il, it.id); if (E) for (const k of PCT_KEYS) if (Number.isFinite(S[k]) && Number.isFinite(E.stats[k])) S[k] = E.stats[k]; return it; } // ember gear: its percent stats become what the Reeve sells now
+  if (it.rar >= 3) { const f = Math.min(1, ps / Math.max(.7, sc)); for (const k of PCT_KEYS) if (Number.isFinite(S[k]) && S[k] > 0) S[k] = Math.max(1, Math.round(S[k] * f)); return it; }
+  const OLD_MAX = { dmg: 9, dmgPct: 25, fire: 25 }; // the old affix ranges, all on ilvlScale
+  for (const k of DMG_KEYS) {
+    const v = S[k]; if (!Number.isFinite(v) || v <= 0) continue;
+    // the part above the best base roll of its slot was an affix: it drops to the new range and scale, and is gone off the damage slots
+    const top = Math.max(0, ...BASES.filter(B => B.slot === it.slot && B.imp[k]).map(B => Math.round(B.imp[k][1] * sc))), base = Math.min(v, top), aff = v - base;
+    const nb = base > 0 ? (PCT_KEYS.includes(k) ? Math.max(1, Math.round(base * Math.min(1, ps / sc))) : base) : 0;
+    const na = aff > 0 && DMG_SLOTS.includes(it.slot) ? Math.max(1, Math.min(aff, Math.round(aff * AFFIX.find(a => a.k === k).max / OLD_MAX[k] * ps / sc))) : 0;
+    if (nb + na > 0) S[k] = nb + na; else delete S[k];
+  }
+  return it;
+}
+// true when it changed the hero (its bag, stash and gear); a hero already on the new curve is left alone
+export function migrateHero(h) {
+  if (!h || h.dmgv >= 1) return false;
+  for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) migrateItem(it);
+  h.dmgv = 1; return true;
+}
+// a Forge step makes an item worth 10% more (an item past the Forge counts its stats before it, bs)
+export const itemValue = it => Math.max(1, Math.round((it.cs ? SET_PRICE[it.t - 1] / 4 : it.em ? emberValue(it.em) : (5 + Object.entries(it.bs || it.stats).reduce((a, [k, v]) => a + (FLAGS.includes(k) ? 20 : v), 0)) * [1, 2.5, 5, 12, 10][it.rar]) * (1 + (it.up || 0) * .1) * GOLD_MUL));
 export const priceOf = it => itemValue(it) * 3;
 // what a slain monster drops: a list of { gold }, { rar, ilvl } and { cset } (the caller makes the items).
 // m: { lv, elite (true/false), boss, big, king, hero (the hero's level: class-set drops are never above the tier they can wear) }; goldPct: the hero's gold find
@@ -145,9 +193,9 @@ function dropOne(R, m, mul) {
   return mul > 1 ? { rar: 1, ilvl: m.lv } : null;
 }
 export function lootRoll(R, m, goldPct) {
-  const out = [], gf = 1 + goldPct / 100, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
-  if (m.elite) out.push({ gold: Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf) });
-  if (R() < .65 || big || king) out.push({ gold: Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf) });
+  const out = [], gf = (1 + goldPct / 100) * GOLD_MUL, king = m.boss, big = m.big && !king, push = d => { if (d) out.push(d); };
+  if (m.elite) out.push({ gold: Math.max(1, Math.floor((40 + R() * 40) * (1 + m.lv * .25) * gf)) });
+  if (R() < .65 || big || king) out.push({ gold: Math.max(1, Math.floor(((king ? 300 : big ? 30 : 3) + R() * (king ? 200 : big ? 30 : 7)) * (1 + m.lv * .25) * gf)) });
   if (king) {
     // a boss: one sure item that is legendary 1 in 3 (the Wyvern King: 1 in 2), else rare; a set piece 1 in 10; and two x4 rolls
     out.push({ rar: R() < (m.king ? 1 / 2 : 1 / 3) ? 3 : 2, ilvl: m.lv });
@@ -163,7 +211,7 @@ export const POTS = [
   { id: 'hp1', n: 'Minor Healing Draught', g: '!', css: '#ff6a5a', d: 'Restores 35% of your life', price: lvl => 8 + lvl * 2 },
   { id: 'hp2', n: 'Healing Draught', g: '!', css: '#ff3a4a', d: 'Restores 75% of your life', price: lvl => 25 + lvl * 5 },
   { id: 'mp', n: 'Mana Draught', g: '!', css: '#5a8aff', d: 'Restores 60% of your mana', price: lvl => 10 + lvl * 2 },
-  { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Millbrook and back', price: () => 30 },
+  { id: 'ret', n: 'Scroll of Return', g: '§', css: '#9fd0ff', d: 'Opens a portal home to Millbrook and back', price: lvl => 10 + 3 * lvl }, // 13 gold at level 1, 70 at 20, 160 at 50
 ];
 export const CLASS_START = { turf: { name: 'Gravedigger', g: '/', stats: { dmg: 2 } }, herb: { name: 'Oak Staff', g: '|', stats: { dmg: 1, fire: 8 } }, poach: { name: 'Hunting Knives', g: '}', stats: { dmg: 2, crit: 2 } } };
 export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'well', 'wild', 'fleet', 'eye', 'gut', 'pierce'];
@@ -200,12 +248,12 @@ export const SKILLS = {
   dig: { n: 'Digging', g: '⛏', cls: 'turf', d: 'Cut peat and dig bog iron from the banks and bogs.' },
   forage: { n: 'Foraging', g: '✿', cls: 'herb', d: 'Pick herbs from the patches in the wild.' },
   trap: { n: 'Trapping', g: '◗', cls: 'poach', d: 'Set snares on the runs and trails of beasts.' },
-  smith: { n: 'Smithing', g: '⚒', d: 'Forge goods and upgrade class-set pieces at the blacksmith.' },
+  smith: { n: 'Smithing', g: '⚒', d: 'Forge goods, and smith any item up to +15 at the blacksmith.' },
   brew: { n: 'Brewing', g: '⚗', d: 'Brew draughts from herbs at the healer.' },
   fish: { n: 'Fishing', g: '≈', d: 'Fish the meres, ditches and pools.' },
   cook: { n: 'Cooking', g: '♨', d: 'Cook your catch at a fire. Cooked fish heals you slowly, even in a fight.' },
 };
-export const SKILL_IDS = Object.keys(SKILLS), SKILL_MAX = 30, CLASS_SKILL_BONUS = .2, UPGRADE_STEP = .12;
+export const SKILL_IDS = Object.keys(SKILLS), SKILL_MAX = 30, CLASS_SKILL_BONUS = .2, UPGRADE_STEP = .07;
 export const skillNeed = L => Math.round(30 * Math.pow(L, 1.5) + 20); // XP from level L to L+1
 export function skillLv(xp) { let L = 1; xp = xp || 0; while (L < SKILL_MAX && xp >= skillNeed(L)) { xp -= skillNeed(L); L++; } return L; }
 export const skillXpAt = L => { let t = 0; for (let k = 1; k < L; k++) t += skillNeed(k); return t; }; // total XP to reach level L
@@ -219,6 +267,7 @@ export const MATS = {
   starmetal: { n: 'Starmetal', g: '◆', css: '#ffe27a' }, moonpetal: { n: 'Moonpetal', g: '✿', css: '#9ad8ff' }, drakehide: { n: 'Drake Hide', g: '◗', css: '#ff5a7a' },
   // dropped by monsters in the Wild Marches (WILD below); the Reeve stores them
   ember: { n: 'Brimstone Ember', g: '✦', css: '#ff7a3a' },
+  ward: { n: 'Wardstone', g: '⬢', css: '#9ad0ff' }, // the Reeve sells it (WARD_COST stored embers); it keeps an item whole when a Forge attempt from +10 fails
   roach: { n: 'Raw Roach', g: '≈', css: '#b0c0c8' }, pike: { n: 'Raw Pike', g: '≈', css: '#8ab07a' }, eel: { n: 'Raw Eel', g: '≈', css: '#7a8aa0' }, sturgeon: { n: 'Raw Sturgeon', g: '≈', css: '#c8b0e0' },
   // cooked fish: eat it (pouch or the food button) to heal a share of your life over a few seconds
   c_roach: { n: 'Cooked Roach', g: '♨', css: '#e0b070', food: { hp: .2, t: 8 } }, c_pike: { n: 'Cooked Pike', g: '♨', css: '#e8a050', food: { hp: .35, t: 10 } },
@@ -232,8 +281,8 @@ export const BUFF_IDS = Object.keys(BUFFS), BUFF_T = 300, EAT_CD = 2;
 export const MAT_IDS = Object.keys(MATS), MAT_MAX = 999;
 // gathering spots. get: [mat, min, max] always, [mat, chance] sometimes. uses: harvests before it must regrow (back, seconds); t: seconds of work
 export const NODE_TYPES = {
-  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 3, back: 120, get: [['peat', 1, 2], ['iron', .25]] },
-  iron: { n: 'Iron Bog', sk: 'dig', lv: 10, xp: 25, t: 3, uses: 2, back: 150, get: [['iron', 1, 2], ['peat', .5]] },
+  peat: { n: 'Peat Bank', sk: 'dig', lv: 1, xp: 10, t: 2.5, uses: 3, back: 120, get: [['peat', 1, 2], ['iron', .35]] },
+  iron: { n: 'Iron Bog', sk: 'dig', lv: 5, xp: 25, t: 3, uses: 2, back: 150, get: [['iron', 1, 2], ['peat', .5]] },
   deep: { n: 'Deep Seam', sk: 'dig', lv: 20, xp: 50, t: 3.5, uses: 2, back: 180, get: [['blackiron', 1, 1], ['iron', .3]] },
   herb1: { n: 'Marigold Patch', sk: 'forage', lv: 1, xp: 10, t: 2, uses: 3, back: 120, get: [['marigold', 1, 2]] },
   herb2: { n: 'Silverleaf Patch', sk: 'forage', lv: 10, xp: 25, t: 2.5, uses: 2, back: 150, get: [['silverleaf', 1, 1], ['marigold', .4]] },
@@ -264,7 +313,7 @@ export const RECIPES = [
   { id: 'hp2', sk: 'brew', lv: 10, xp: 120, need: { silverleaf: 2, marigold: 1 }, pot: 'hp2', n: 1 },
   { id: 'hp2x', sk: 'brew', lv: 20, xp: 180, need: { nightshade: 1, silverleaf: 1 }, pot: 'hp2', n: 3 },
   { id: 'shoes', sk: 'smith', lv: 1, xp: 30, need: { peat: 2, iron: 1 }, gold: 12, name: 'Horseshoes for the stable' },
-  { id: 'tools', sk: 'smith', lv: 10, xp: 100, need: { peat: 2, iron: 3 }, gold: 45, name: 'Tools for the farmers' },
+  { id: 'tools', sk: 'smith', lv: 5, xp: 100, need: { peat: 2, iron: 3 }, gold: 45, name: 'Tools for the farmers' },
   { id: 'blades', sk: 'smith', lv: 20, xp: 200, need: { peat: 3, blackiron: 2 }, gold: 120, name: 'Blades for the guard' },
   { id: 'crown', sk: 'smith', lv: 25, xp: 320, need: { peat: 3, starmetal: 2, blackiron: 1 }, gold: 300, name: 'A starmetal circlet for the reeve' },
   // draughts that make you stronger: they need something from every gathering skill
@@ -280,21 +329,68 @@ export const RECIPES = [
 ];
 export const burnChance = (L, lv) => Math.max(0, Math.min(45, 45 - (L - lv) * 4.5)) / 100;
 export const COOK_MAX = 10; // fish per click at the fire
-// smithing a class-set piece to +1, +2, +3
-export const UPGRADES = [
-  { up: 1, lv: 5, xp: 80, need: { peat: 3, iron: 3, hide: 3 } },
-  { up: 2, lv: 15, xp: 250, need: { peat: 6, iron: 6, pelt: 4 } },
-  { up: 3, lv: 25, xp: 600, need: { peat: 8, blackiron: 5, scale: 4 }, alt: { peat: 4, starmetal: 2, drakehide: 2 } },
-];
-// the materials an upgrade will use: the usual list, or the starmetal one when you have that and not the usual
-export const upgNeed = (U, mats) => U.alt && !hasMats(mats, U.need) && hasMats(mats, U.alt) ? U.alt : U.need;
+// ---- the Forge: every item can be smithed from +1 to +15 at the blacksmith (UPGRADE_STEP more stats a step).
+// FORGE[rarity]: the core ore, the extra ore (set: 1 starmetal per 3 steps, ember: 1 Brimstone Ember per 2), the Smithing level
+// from +1, +6 and +11, and the XP factor. Rarity 4 is a world or class set, 5 is ember gear.
+export const FORGE_MAX = 15;
+export const FORGE = {
+  0: { ore: 'peat', lv: [1, 8, 13], xp: 1 },
+  1: { ore: 'iron', lv: [5, 12, 17], xp: 1.5 },
+  2: { ore: 'blackiron', lv: [15, 20, 25], xp: 2.5 },
+  3: { ore: 'starmetal', lv: [25, 28, 30], xp: 4 },
+  4: { ore: 'blackiron', extra: 'starmetal', per: 3, lv: [20, 25, 28], xp: 3 },
+  5: { ore: 'starmetal', extra: 'ember', per: 2, lv: [28, 30, 30], xp: 4.5 },
+};
+// the chance that an attempt at +n works: +1 to +5 always; from +10 a failed attempt destroys the item (unless a Wardstone guards it)
+export const FORGE_CHANCE = [1, 1, 1, 1, 1, 1, .85, .75, .65, .55, .5, .45, .4, .35, .3, .25];
+export const forgeChance = n => FORGE_CHANCE[n] ?? 0;
+// FORGE_KEEP: stats the Forge leaves as they are (ember gear's hero-against-hero percents)
+export const FORGE_KEEP = ['pvpDef', 'pvpDmg'];
+export const FORGE_BREAK = 10, WARD_COST = 60; // WARD_COST: stored embers for one Wardstone at the Reeve
+export const forgeRar = it => it.em ? 5 : it.cs ? 4 : Math.max(0, Math.min(4, it.rar | 0));
+// what the next step (+n) of this item costs: { n, lv, need, gold, xp }, or null at +15
+export function forgeNeed(it) {
+  const n = (it.up || 0) + 1, F = FORGE[forgeRar(it)]; if (!F || n > FORGE_MAX) return null;
+  const need = { [F.ore]: Math.ceil(1.5 * n) }; if (F.extra) need[F.extra] = (need[F.extra] || 0) + Math.ceil(n / F.per);
+  return { n, lv: F.lv[n >= 11 ? 2 : n >= 6 ? 1 : 0], need, gold: Math.round(n * .1 * itemValue(it)), xp: Math.round(20 * n * F.xp) };
+}
+// Salvage at the smith: an item from the bag goes back into Forge ore, by forgeRar (0 common .. 3 legendary, 4 class set, 5 ember);
+// a forged item also gives back SALVAGE_BACK of the core ore put into it (rounded down). Rare and up (SALVAGE_SURE) and every
+// forged item need a yes first (salvageAsk).
+export const SALVAGE = [{ peat: 1 }, { iron: 1 }, { blackiron: 2 }, { starmetal: 1 }, { starmetal: 1 }, { starmetal: 1, ember: 5 }];
+export const SALVAGE_BACK = .25, SALVAGE_SURE = 2;
+export const salvageAsk = it => forgeRar(it) >= SALVAGE_SURE || (it.up | 0) > 0;
+export function salvageGet(it) {
+  const r = forgeRar(it), got = { ...SALVAGE[r] }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
+  let put = 0; for (let n = 1; n <= up; n++) put += Math.ceil(1.5 * n);
+  const back = Math.floor(put * SALVAGE_BACK); if (back) got[ore] = (got[ore] || 0) + back;
+  return got;
+}
+// the item at +n (0-15): a class-set piece is rebuilt from the rules; any other item keeps its stats before the Forge in bs
+export function upgradeItem(it, n) {
+  n = Math.max(0, Math.min(FORGE_MAX, n | 0));
+  if (it.cs) return classSetPiece(null, it.cls, it.t, it.slot, it.id, n);
+  const bs = it.bs || { ...it.stats }, stats = {};
+  for (const k in bs) stats[k] = FLAGS.includes(k) ? 1 : FORGE_KEEP.includes(k) ? bs[k] : Math.max(1, Math.round(bs[k] * (1 + n * UPGRADE_STEP)));
+  const o = { ...it, name: String(it.name).replace(/ \+\d+$/, '') + (n ? ' +' + n : ''), stats, bs };
+  if (n) o.up = n; else { delete o.up; delete o.bs; }
+  return o;
+}
+// class-set pieces smithed before the Forge (+1, +2, +3 at 12% a step) become +2, +3 and +5; once per hero (forgev = 1 after)
+export const FORGE_OLD = [0, 2, 3, 5];
+export function forgeMigrate(h) {
+  if (!h || h.forgev >= 1) return false;
+  for (const L of [h.bag, h.stash]) if (Array.isArray(L)) L.forEach((it, i) => { if (it && it.cs && it.up) L[i] = upgradeItem(it, FORGE_OLD[Math.min(3, it.up)] ?? it.up); });
+  for (const s in h.gear || {}) { const it = h.gear[s]; if (it && it.cs && it.up) h.gear[s] = upgradeItem(it, FORGE_OLD[Math.min(3, it.up)] ?? it.up); }
+  h.forgev = 1; return true;
+}
 export const hasMats = (mats, need) => Object.entries(need).every(([m, n]) => (mats[m] || 0) >= n);
 export const takeMats = (mats, need) => { for (const [m, n] of Object.entries(need)) if ((mats[m] -= n) <= 0) delete mats[m]; };
 
 // ---- hits: the game rolls them, the server checks each one against the most that hit could do
 // lo, hi: the base roll; fire: fire damage (fire stat) or not (Thorne's Spade talent); mul: the most the roll is multiplied by;
 // crit: it can crit; flat: a fixed amount instead of a roll; n: hits on one monster per second at most; r: reach from the hero (m);
-// cls: only that class has it; item: only with that item flag (gear or set bonus)
+// cls: only that class has it; item: only with that item flag (gear or set bonus); co: the whole hit times this (for skills that land many times a second)
 export const MELEE_MUL = { turf: 1.1, herb: .75, poach: .85 };
 export const FIN_MUL = 1.6;  // the heaviest blow of the combo (Smash)
 export const REND_MUL = 1.25, BLEED = .3; // Rend: a lighter third blow, then each bleed tick is this much of it (before a crit)
@@ -302,13 +398,13 @@ export const HIT = {
   melee: { lo: 12, hi: 19, mul: 'melee', crit: 1, n: 4, r: 4 }, fist: { lo: 4, hi: 7, crit: 1, n: 4, r: 4 },
   leap: { lo: 20, hi: 28, crit: 1, n: 2, r: 8, cls: 'turf' }, after: { lo: 20, hi: 31, mul: 'after', crit: 1, n: 2, r: 8, cls: 'turf' },
   sweep: { lo: 22, hi: 31, crit: 1, n: 2, r: 8, cls: 'turf' }, quake: { lo: 16, hi: 22, crit: 1, n: 4, r: 9, cls: 'turf' },
-  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9, cls: 'herb' }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30, cls: 'herb' },
-  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30, cls: 'herb' }, gnova: { lo: 10, hi: 16, crit: 1, n: 8, r: 30, item: 'nova' },
-  arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach' }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach' },
+  nova: { lo: 20, hi: 28, fire: 1, crit: 1, n: 2, r: 9, cls: 'herb' }, bolt: { lo: 16, hi: 23, fire: 1, crit: 1, n: 5, r: 30, cls: 'herb', co: .5 },
+  wisp: { lo: 7, hi: 10, fire: 1, crit: 1, n: 4, r: 30, cls: 'herb', co: .6 }, gnova: { lo: 10, hi: 16, crit: 1, n: 8, r: 30, item: 'nova' },
+  arrow: { lo: 14, hi: 20, crit: 1, n: 14, r: 40, cls: 'poach', co: .35 }, trap: { lo: 30, hi: 40, crit: 1, n: 2, r: 40, cls: 'poach' }, rain: { lo: 8, hi: 12, crit: 1, n: 15, r: 30, cls: 'poach', co: .3 },
   thorns: { flat: 12, crit: 1, n: 3, r: 6, item: 'thorns' }, bleed: { lo: 12, hi: 19, mul: 'bleed', n: 3, r: 40, cls: 'turf' }, burn: { flat: 4, n: 3, r: 40, cls: 'herb' },
 };
-export const lvlMul = lvl => 1 + (lvl - 1) * .05;
-export const critMul = gut => 1.8 + gut * .15;
+export const lvlMul = lvl => 1 + (lvl - 1) * .03;
+export const critMul = gut => 1.5 + gut * .1;
 // one roll of damage: the same sum in the game and on the server
 export const dmgOf = (base, st, lvl, fire, spade) => Math.round((base + st.dmg) * (1 + st.dmgPct / 100) * lvlMul(lvl) * (fire ? 1 + st.fire / 100 : 1 + spade * .06));
 // the stats a hero hits with: gear, set bonuses, draughts still working (t: seconds since 1970), the Candlelight talent
@@ -325,17 +421,39 @@ const hasFlag = (h, f) => { const gear = Object.values(h.gear || {}).filter(Bool
 export const hitAllowed = (h, k) => { const H = HIT[k]; return !!H && (!H.cls || H.cls === h.cls) && (!H.item || hasFlag(h, H.item)); };
 // a player the server holds no hero for (the server copy is off, or not there yet): checked as a well-geared hero of the class and level it reports
 // (world.js keeps that class for the session and lets that level rise one step at a time); no item flags: Ghost Nova and Thorns need a server hero
-export const looseHero = (cls, lvl) => { const s = ilvlScale(lvl), r = Math.min(5, lvl - 1); // gear of its level, strong in damage; any one talent could be full
-  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear: { x: { stats: { dmg: Math.round(20 * s), dmgPct: Math.round(60 * s), fire: Math.round(60 * s) } } } }; }; // such damage never pays out loot either (world.js kill)
+// the reference gear of the balance (the DPS bot uses it too): per slot the strongest of 3,000 fixed rolls of each of rarity 2-4 at item level lvl,
+// weighed for that class (the Alchemist also counts fire). Rolled once per class and level, then kept.
+const BEST = new Map();
+export function BEST_GEAR(cls, lvl) {
+  cls = Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf'; lvl = Math.max(1, Math.min(MAXLV, Math.round(lvl) || 1));
+  const key = cls + lvl; if (BEST.has(key)) return BEST.get(key);
+  let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, best = {};
+  for (let i = 0; i < 3000; i++) for (const rar of [2, 3, 4]) { const it = makeItem(R, rar, lvl, i + 1), st = it.stats, w = (st.dmg || 0) * 3 + (st.dmgPct || 0) + (cls === 'herb' ? st.fire || 0 : 0); if (!best[it.slot] || w > best[it.slot].w) best[it.slot] = { w, it }; }
+  const gear = Object.fromEntries(Object.entries(best).map(([k, v]) => [k, v.it])); BEST.set(key, gear); return gear;
+}
+// a player the server holds no hero for (the server copy is off, or not there yet): checked as a hero of the class and level it reports
+// (world.js keeps that class for the session and lets that level rise one step at a time) in the reference gear, Might on, the damage talents full;
+// no item flags: Ghost Nova and Thorns need a server hero. Such damage never pays out loot either (world.js kill).
+export const looseHero = (cls, lvl) => { const r = Math.min(5, lvl - 1), G = BEST_GEAR(cls, lvl), gear = {};
+  for (const k in G) { const st = { ...G[k].stats }; for (const f of FLAGS) delete st[f]; gear[k] = { ...G[k], stats: st }; }
+  return { cls: Object.hasOwn(MELEE_MUL, cls) ? cls : 'turf', lvl, tal: { spade: r, gut: r, after: r, kaars: r }, buffs: { might: Infinity }, gear }; };
 // the most one hit of kind k can do for this hero on a monster of level mlv (a draught that ran out in the last 5 s still counts: the clocks differ a little; 5% slack for gear or a talent the game has a moment before the server)
+export const hitCo = k => HIT[k] && HIT[k].co || 1;
 export function hitMax(h, k, t, mlv) {
   const H = HIT[k]; if (!H) return 0;
   const tal = h.tal || {}, lvl = h.lvl || 1, st = hitStats(h, t - 5);
   const mul = H.mul === 'melee' ? (MELEE_MUL[h.cls] || 1) * FIN_MUL : H.mul === 'after' ? (tal.after || 0) * .2 : H.mul === 'bleed' ? (MELEE_MUL[h.cls] || 1) * REND_MUL * BLEED : 1;
-  const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul;
+  const base = H.flat !== undefined ? H.flat : dmgOf(H.hi, st, lvl, H.fire, tal.spade || 0) * mul * hitCo(k);
   const gap = Number.isFinite(mlv) ? dmgOutMul(mlv - lvl) : 1; // a monster far above you takes less
   return Math.ceil(base * (H.crit ? critMul(tal.gut || 0) : 1) * gap * 1.05) + 2;
 }
+
+// ---- bosses: their life (times the level growth) is set per boss, so a solo fight in the reference gear at the boss's level lasts
+// about 75 s at level 50 and proportionally less below; one hit takes at most BOSS_HIT of a boss's life. A boss kind in an ordinary camp
+// (the Black Boar among other monsters) keeps x1.5.
+export const BOSS_HP = { turfgraver: 5.2, king: 5.3, klok: 6.2, barrowking: 15, basiliskqueen: 29.6, wyvernlord: 30.5, morvrax: 7.8 }, BOSS_HIT = .04;
+export const monHp = (hp, kind, kBoss, inBossCamp, lv) => Math.round(hp * (1 + (lv - 1) * .32) * (kBoss ? inBossCamp && BOSS_HP[kind] || 1.5 : 1));
+export const bossHitCap = maxHp => Math.max(1, Math.ceil(maxHp * BOSS_HIT));
 
 // ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
 // till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
@@ -349,11 +467,15 @@ export const dmgInMul = gap => 1 + gapOf(gap) * .1;
 // Your own HP is not touched: whoever drops to 1 duel HP loses, nobody dies and nobody loses anything.
 // MUL: a hit on a hero does half; CRIT: a crit on a hero is x1.4; LV: at most this many levels apart; R: challenge range (m);
 // GO: the countdown (s); T: the longest duel (s), then it is a draw; FAR: the duel ring across (whoever leaves it loses);
-// DPS: all your hits together do at most this many times your biggest hit per second; ASK: one challenge to the same hero per ASK s;
+// DPS: all your hits together do at most this many times your biggest hit per second; HIT, SEC: one hit at most HIT, all hits in a second at most SEC
+// of the other hero's duel HP (a hit over it is cut down); ASK: one challenge to the same hero per ASK s;
 // NO: after a "No thanks" that hero can't challenge you again for NO s; OPEN: a challenge can be accepted for OPEN s
-export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, ASK: 15, NO: 60, OPEN: 30 };
+export const DUEL = { MUL: .5, CRIT: 1.4, LV: 5, R: 15, GO: 3, T: 120, FAR: 40, DPS: 1.75, HIT: .15, SEC: .2, ASK: 15, NO: 60, OPEN: 30 };
 // the Tourney Field's fixed duel rings (area -> [x, z] centres, DUEL.FAR across): a duel that starts with both heroes
 // inside one is fought in that ring. They must match the tile's marks with duel: true (check.mjs checks that).
+// Trading between two heroes the server keeps, both in Millbrook: N bag items and gold each, within R m of each other; ASK s to answer
+// an offer, IDLE s without a change ends it
+export const TRADE = { N: 6, R: 8, ASK: 30, IDLE: 60 };
 export const DUEL_RINGS = { '1_-2': [[36, -22], [84, -22], [36, 22], [84, 22]] };
 // the arena ring both heroes stand in (1 m inside its edge), or null
 export const duelRingAt = (ar, A, B) => (DUEL_RINGS[ar] || []).find(([x, z]) => [A, B].every(P => Math.hypot(P.x - x, P.z - z) <= DUEL.FAR / 2 - 1)) || null;
@@ -400,7 +522,7 @@ export const PVP_KEYS = ['pvpDef', 'pvpDmg'];
 export function emberItem(k, ilvl, id) {
   const E = EMBER_ITEMS.find(E => E.k === k); if (!E) return null;
   ilvl = Math.max(1, Math.min(MAXLV, Math.round(ilvl) || 1));
-  const sc = ilvlScale(ilvl), stats = {}; for (const s in E.stats) stats[s] = Math.max(1, Math.round(E.stats[s] * sc));
+  const sc = ilvlScale(ilvl), stats = {}; for (const s in E.stats) stats[s] = Math.max(1, Math.round(E.stats[s] * scaleOf(s, ilvl, sc)));
   const it = { id, name: E.n, slot: E.slot, g: E.g, rar: 5, ilvl, stats: { ...stats, ...E.pvp }, em: E.k };
   if (E.cls) it.cls = E.cls;
   return it;
