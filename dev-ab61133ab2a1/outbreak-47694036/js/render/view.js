@@ -448,7 +448,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   // real own projectiles are drawn ahead by the input delay (ownLead ~ 1 ping) so they take over where the
   // ghost is. A ghost is removed when the server's own projectile arrives (FIFO), at the ground, at its lifetime,
   // or after ping + 250 ms (shot refused). GHOST.on = false restores the old behaviour.
-  const GHOST = { on: false, maxLead: 400, extra: 250 };
+  const GHOST = { on: true, maxLead: 400, extra: 250 };
   const ghosts = [];
   let ownLead = 0, pingMs = 0;
   const shotsInSnap = new Map();       // v5: owner -> 'shot' events in the snapshot being pushed (1 flash per volley)            // true once main.js calls localShot: server 'shot' events of the local player skip the flash
