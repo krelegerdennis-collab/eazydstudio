@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 28;
+export const RULES_V = 29;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -77,7 +77,7 @@ const CS = {
     base: { head: { armor: 4, hp: 6 }, chest: { armor: 8, hp: 12 }, legs: { armor: 6, hp: 8 }, hands: { armor: 3, dmg: 1 }, feet: { armor: 3, speed: 2 }, weapon: { dmg: 5 }, offhand: { armor: 6 } },
     bonus: { 2: { hp: 15 }, 4: { armor: 10 }, 6: { dmgPct: 10 } } },
   herb: { names: ['Greenwood Garb', 'Moonwhisper Vestments', 'Emperor\'s Raiment'], pre: ['Greenwood', 'Moonwhisper', 'Emperor\'s'],
-    noun: { head: 'Hood', chest: 'Robe', legs: 'Skirt', hands: 'Gloves', feet: 'Sandals', weapon: 'Staff', offhand: 'Lantern' },
+    noun: { head: 'Tiara', chest: 'Robe', legs: 'Skirt', hands: 'Gloves', feet: 'Sandals', weapon: 'Staff', offhand: 'Lantern' },
     g: { weapon: '|', offhand: 'ò' },
     base: { head: { armor: 2, mp: 8 }, chest: { armor: 4, mp: 10, fire: 4 }, legs: { armor: 3, mp: 6 }, hands: { fire: 4 }, feet: { armor: 2, speed: 3 }, weapon: { dmg: 3, fire: 8 }, offhand: { fire: 6, mp: 5 } },
     bonus: { 2: { mp: 15 }, 4: { fire: 10 }, 6: { regen: 2 } } },

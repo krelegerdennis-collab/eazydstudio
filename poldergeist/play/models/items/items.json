@@ -1177,7 +1177,7 @@
   },
   {
    "key": "greenwood-hood",
-   "name": "Greenwood Hood",
+   "name": "Greenwood Tiara",
    "slot": "head",
    "icon": "cs_herb1_head",
    "status": "model",
@@ -1335,7 +1335,7 @@
   },
   {
    "key": "moonwhisper-hood",
-   "name": "Moonwhisper Hood",
+   "name": "Moonwhisper Tiara",
    "slot": "head",
    "icon": "cs_herb2_head",
    "status": "model",
@@ -1459,7 +1459,7 @@
   },
   {
    "key": "emperors-hood",
-   "name": "Emperor's Hood",
+   "name": "Emperor's Tiara",
    "slot": "head",
    "icon": "cs_herb3_head",
    "status": "icon",
