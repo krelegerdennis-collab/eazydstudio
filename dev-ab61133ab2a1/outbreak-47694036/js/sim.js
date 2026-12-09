@@ -67,6 +67,7 @@ import {
 import { createRng, rngNext, rngRange } from './rng.js';
 import { regionCenters, regionOf } from './regions.js';
 import { terrainFor, SURF } from './terrain.js';
+import { jumpArc, arcHeight, arcDuration, holdOn } from './jumparc.js';
 
 export const FLAG_INFECTED = 1, FLAG_INVULN = 2, FLAG_DASH = 4, FLAG_NOINFECT = 8, FLAG_AIR = 16;
 export const FLAG_PAD = 32, FLAG_SHIELD = 64, FLAG_RAPID = 128; // v7 (0.8): pad jump, shield / rapid power-up
@@ -104,18 +105,15 @@ export function speedMult(n, cfg = CONFIG) {
 
 /** Height above the surface (u) of a player, parabola over the jump duration. 0 when grounded. */
 export function jumpHeight(pl, cfg = CONFIG) {
-  return jumpHeightAtT(pl.jumpT, pl.jumpK === 1, cfg);
+  return pl.jumpT > 0 ? jumpHeightAtT(pl.jumpT, pl.jumpK === 1, cfg, pl.jumpRel || 0) : 0;
 }
 /** v7: height for jumpT seconds since takeoff; pad = launched by a jump pad (cfg.pads duration/peak). */
-export function jumpHeightAtT(jumpT, pad, cfg = CONFIG) {
-  const J = pad && cfg.pads ? cfg.pads : cfg.jump;
-  if (!J || !(jumpT > 0) || !(J.duration > 0)) return 0;
-  const u = Math.min(1, jumpT / J.duration);
-  return 4 * J.peakHeight * u * (1 - u);
+export function jumpHeightAtT(jumpT, pad, cfg = CONFIG, rel = 0) {
+  return arcHeight(jumpT, cfg, pad, rel);   // 9 Dec F1/F2/F3: one arc for sim, client, protocol and bots (js/jumparc.js)
 }
 /** v7: duration (s) of the current jump of pl (normal jump or pad launch). */
 export function jumpDur(pl, cfg = CONFIG) {
-  return pl.jumpK === 1 && cfg.pads ? cfg.pads.duration : (cfg.jump ? cfg.jump.duration : 0);
+  return cfg.jump ? arcDuration(cfg, pl.jumpK === 1, pl.jumpRel || 0) : 0;
 }
 /** v7: object spec (config.objects[kind]) of object o, or {} */
 export function objSpec(o, cfg = CONFIG) { return (cfg.objects && cfg.objects[o.kind]) || {}; }
@@ -133,6 +131,15 @@ export function terrainOf(state) {
 export function groundOf(state, p) { const t = terrainOf(state); return t ? t.ground(p[0], p[1], p[2]) : 0; }
 /** Ground under object index i (cached in the spatial index). */
 export function objGround(state, i) { return getIndex(state).objG[i]; }
+/**
+ * 9 Dec (measuring only: not hashed, not in snapshots): counts a bullet that passes UNDER an airborne
+ * player and would have hit him standing on the ground. Once per bullet and player.
+ */
+function jumpDodged(state, pl, pr, feet, hb, cfg) {
+  if (!(pl.jumpT > 0) || pr.h >= feet - hb || pr.dj === pl.id) return;
+  const g = groundOf(state, pl.p);
+  if (pr.h >= g - hb && pr.h <= g + cfg.player.height + hb) { pr.dj = pl.id; state.jumpDodges = (state.jumpDodges || 0) + 1; }
+}
 /** Absolute feet height of a player: ground + jump height. */
 export function feetOf(state, pl, cfg = cfgOf(state)) { return groundOf(state, pl.p) + jumpHeight(pl, cfg); }
 
@@ -787,6 +794,7 @@ export function createMatch({ seed = 1, players = [], config } = {}) {
     jumpT: 0,
     jumpK: 0,              // v7: 1 = the current jump is a jump-pad launch
     jumpCd: 0,
+    jumpRel: 0,            // 9 Dec F3: s after takeoff at which the jump button was released (0 = still held)
     shieldT: 0,            // v7 power-ups (s left)
     rapidT: 0,
     dashDir: [1, 0, 0],
@@ -1046,7 +1054,7 @@ function savedBlast(state, q, byId) {
       if (!tangent(pl.p, q.p, _sb)) anyTangent(pl.p, _sb);
       pl.dashDir[0] = -_sb[0]; pl.dashDir[1] = -_sb[1]; pl.dashDir[2] = -_sb[2];
       pl.dashT = SB.push / cfg.dash.speed; pl.dashEl = 0;
-      if (SB.hop && cfg.jump && pl.jumpT <= 0) { pl.jumpT = 1 / cfg.tickRate; pl.jumpK = 0; }
+      if (SB.hop && cfg.jump && pl.jumpT <= 0) { pl.jumpT = 1 / cfg.tickRate; pl.jumpK = 0; pl.jumpRel = 0; }
     }
     if (SB.damage > 0) applyHit(state, pl, src, SB.damage);
   }
@@ -1127,7 +1135,7 @@ function updateZones(state, cfg, dt) {
         const sg = E.pull ? 1 : -1, dist = E.pull ? Math.min(E.push, geoDist(pl.p, mid, cfg.planet.radius)) : E.push;
         pl.dashDir[0] = sg * _zt[0]; pl.dashDir[1] = sg * _zt[1]; pl.dashDir[2] = sg * _zt[2];
         pl.dashT = dist / cfg.dash.speed; pl.dashEl = 0;
-        if (cfg.jump && pl.jumpT <= 0) { pl.jumpT = dt; pl.jumpK = 0; }
+        if (cfg.jump && pl.jumpT <= 0) { pl.jumpT = dt; pl.jumpK = 0; pl.jumpRel = 0; }
         emit(state, { type: 'gust', id: pl.id, by: z.owner });
       }
     }
@@ -1166,7 +1174,7 @@ function knockOut(state, target, byId) {
   target.killerId = byId;
   target.cocoonHits = 0; target.cocoonDmg = 0;
   target.dashT = 0; target.dashEl = 0;
-  target.jumpT = 0;
+  target.jumpT = 0; target.jumpRel = 0;
   // v2.1 early-calm rule: a KO in the first balance.graceTime s of play never converts (auto-rescue).
   target.graceKO = state.time < ((cfg.balance && cfg.balance.graceTime) || 0) - 1e-9;
   const killer = findPlayer(state, byId);
@@ -1386,6 +1394,7 @@ function advanceProjectile(state, pr, secs, k) {
               splash(state, pr, wp, pl.id, null);
               return false;
             }
+            jumpDodged(state, pl, pr, feet, hb, cfg);
           }
         } else if (pl.team === pr.team && dot(pr.p, pl.p) > k.cosCocoon && pr.h < groundOf(state, pl.p) + k.cocoonH) {
           cocoonHit(state, pl, pr);
@@ -1406,6 +1415,7 @@ function advanceProjectile(state, pr, secs, k) {
             splash(state, pr, wp, pl.id, null);
             return false;
           }
+          jumpDodged(state, pl, pr, feet, hb, cfg);
         }
       } else if (pl.team === pr.team && dot(pr.p, pl.p) > k.cosCocoon && pr.h < groundOf(state, pl.p) + k.cocoonH) {
         cocoonHit(state, pl, pr);
@@ -1622,7 +1632,7 @@ function updateUfo(state, cfg) {
       pl.hp = maxHpFor((state.teamCounts[to] || 0) + 1, cfg);
       pl.invulnT = Math.max(pl.invulnT, U.invuln || 0);
       pl.noInfectT = Math.max(pl.noInfectT, cfg.infection.minInfectionGap || 0);
-      pl.dashT = 0; pl.jumpT = 0; pl.jumpK = 0; pl.burstLeft = 0; pl.burstT = 0; pl.spread = 0;
+      pl.dashT = 0; pl.jumpT = 0; pl.jumpK = 0; pl.jumpRel = 0; pl.burstLeft = 0; pl.burstT = 0; pl.spread = 0;
       if (from !== to) dropZones(state, pl);   // 8 Dec dash elements
       countTeams(state);
       if (state.teamCounts[to] > 0) out[to] = null;   // a wiped-out race is back in the game
@@ -1727,7 +1737,7 @@ export function step(state, cmds) {
     pl.jumpCd = Math.max(0, pl.jumpCd - dt);
     if (pl.jumpT > 0) {
       pl.jumpT += dt;
-      if (!cfg.jump || pl.jumpT >= jumpDur(pl, cfg) - 1e-9) { pl.jumpT = 0; pl.jumpK = 0; } // landed
+      if (!cfg.jump || pl.jumpT >= jumpDur(pl, cfg) - 1e-9) { pl.jumpT = 0; pl.jumpK = 0; pl.jumpRel = 0; } // landed
     }
     if (pl.shieldT > 0) pl.shieldT = Math.max(0, pl.shieldT - dt);
     if (pl.rapidT > 0) pl.rapidT = Math.max(0, pl.rapidT - dt);
@@ -1752,9 +1762,13 @@ export function step(state, cmds) {
       if (moveLen > 1e-6) tangent(pl.p, c.move, _dir); else moveLen = 0;
     }
     if (cfg.jump && cfg.jump.enabled && c && c.jump === true && pl.jumpT <= 0 && pl.jumpCd <= 0) {
-      pl.jumpT = dt; pl.jumpK = 0;
+      pl.jumpT = dt; pl.jumpK = 0; pl.jumpRel = 0;
       pl.jumpCd = cfg.jump.cooldown;
       emit(state, { type: 'jump', id: pl.id });
+    } else if (pl.jumpT > 0 && pl.jumpK !== 1 && !(pl.jumpRel > 0) && c && c.jump !== true && holdOn(cfg)) {
+      // 9 Dec F3: button released -> the rise is cut short (js/jumparc.js). A tick WITHOUT a cmd (network
+      // jitter) is not a release, or a held jump would be cut at random.
+      pl.jumpRel = pl.jumpT;
     }
     if (cfg.dash.enabled && c && c.dash === true && pl.dashCd <= 0 && pl.dashT <= 0) {
       const src = moveLen > 0 ? _dir : pl.face;
@@ -1786,7 +1800,7 @@ export function step(state, cmds) {
     if (pl.burnT > 0) pl.burnT -= dt;
     // v7: standing on a jump pad -> launch (next tick flies)
     if (cfg.pads && pl.jumpT <= 0 && padUnder(state, pl.p)) {
-      pl.jumpT = dt; pl.jumpK = 1; pl.jumpCd = cfg.jump ? cfg.jump.cooldown : 0;
+      pl.jumpT = dt; pl.jumpK = 1; pl.jumpRel = 0; pl.jumpCd = cfg.jump ? cfg.jump.cooldown : 0;
       emit(state, { type: 'jump', id: pl.id, pad: true });
     }
     // v4 spread: base + moving + airborne; jumps up at once, recovers at spreadRecover rad/s.
@@ -1928,6 +1942,7 @@ export function hashState(state) {
     u(pl.kills); u(pl.infections); u(pl.rescues); u(pl.lastSeq);
     f(pl.aimDist || 0); f(pl.spread || 0); u(pl.burstLeft || 0); f(pl.burstT || 0);
     u(pl.jumpK || 0); f(pl.shieldT || 0); f(pl.rapidT || 0);
+    if (pl.jumpRel > 0) f(pl.jumpRel);   // 9 Dec F3 (only when set: older hashes stay the same)
     u(pl.dashEl || 0); if (pl.dashFrom) v(pl.dashFrom); f(pl.zb || 0); if (pl.zd) for (const x of pl.zd) f(x);   // 8 Dec
   }
   if (state.zones) { u(state.zones.length); for (const z of state.zones) { s(z.owner); u(z.team); v(z.a); v(z.b); f(z.t); u(z.hit.length); for (const id of z.hit) s(id); } }

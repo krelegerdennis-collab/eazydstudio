@@ -350,9 +350,19 @@ export const CONFIG = deepFreeze({
   // ---- Jump (BESLISSING Dennis 5 dec: jump on, Space) ----
   jump: {
     enabled: true,         // jumping allowed
-    duration: 0.55,        // s from takeoff to landing (parabola)
-    peakHeight: 1.3,       // u above the surface at the top of the jump
-    cooldown: 0.9,         // s from takeoff until the next jump is allowed
+    // 9 Dec F1 (Dennis: "iets minder gravity"): ONE planet gravity. The air time of a jump and of a jump pad
+    // follows from it (js/jumparc.js): duration = sqrt(8 * peakHeight / gravity) -> 0.68 s here, pad 1.29 s.
+    // gravity 0 = the old fixed parabola (duration + peakHeight below, pads.duration).
+    gravity: 24,           // u/s^2 (was ~34 for the jump and ~24 for the pad)
+    duration: 0.55,        // s from takeoff to landing; ONLY used when gravity is 0
+    peakHeight: 1.4,       // u above the surface at the top of the jump (was 1.3); with hold on: see hold.maxHeight
+    cooldown: 1.0,         // s from takeoff until the next jump is allowed (was 0.9; the jump is longer now)
+    // 9 Dec F2: hang at the top. Rise at gravity * riseMult (fast), stand still for `time` s, fall at
+    // gravity * fallMult (slower). Also applies to jump pads.
+    hang: { enabled: true, time: 0.1, riseMult: 1.25, fallMult: 0.85 },
+    // 9 Dec F3: hold the button = higher. A tap gives minHeight, holding until the top gives maxHeight;
+    // letting go in between lands in between. Off = always peakHeight.
+    hold: { enabled: true, minHeight: 0.9, maxHeight: 1.6 },
     airborneDodgeHeight: 0.6, // u; above this height projectiles pass under the player
     canShootInAir: true,   // firing allowed while airborne
     sameMoveSpeed: true,   // walk speed unchanged in the air (obstacles still block)

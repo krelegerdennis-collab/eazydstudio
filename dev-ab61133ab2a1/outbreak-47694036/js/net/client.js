@@ -54,6 +54,7 @@ import {
   PROTOCOL_VERSION, SnapDecoder, encodeInput, quantizeCmd, encodeText, decodeText, jumpH, configHash,
 } from './protocol.js';
 import { createWebSocketTransport } from './transport.js';
+import { arcDuration, holdOn } from '../jumparc.js';
 
 const TOKEN_KEY = 'outbreak.tok';
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -138,8 +139,8 @@ function predictStep(world, pl, c, phase, teamCount, zones = null) {
   pl.jumpCd = Math.max(0, pl.jumpCd - dt);
   if (pl.jumpT > 0) {
     pl.jumpT += dt;
-    const dur = pl.jumpK === 1 && cfg.pads ? cfg.pads.duration : (cfg.jump ? cfg.jump.duration : 0);
-    if (!cfg.jump || pl.jumpT >= dur - 1e-9) { pl.jumpT = 0; pl.jumpK = 0; }
+    const dur = cfg.jump ? arcDuration(cfg, pl.jumpK === 1, pl.jumpRel || 0) : 0;   // 9 Dec F1/F2/F3: same arc as sim.step
+    if (!cfg.jump || pl.jumpT >= dur - 1e-9) { pl.jumpT = 0; pl.jumpK = 0; pl.jumpRel = 0; }
   }
   if (!pl.alive) { pl.dashT = 0; return; }
   if (c && c.aim) tangent(pl.p, c.aim, pl.face);
@@ -149,7 +150,9 @@ function predictStep(world, pl, c, phase, teamCount, zones = null) {
     if (moveLen > 1e-6) tangent(pl.p, c.move, _dir); else moveLen = 0;
   }
   if (cfg.jump && cfg.jump.enabled && c && c.jump === true && pl.jumpT <= 0 && pl.jumpCd <= 0) {
-    pl.jumpT = dt; pl.jumpK = 0; pl.jumpCd = cfg.jump.cooldown;
+    pl.jumpT = dt; pl.jumpK = 0; pl.jumpRel = 0; pl.jumpCd = cfg.jump.cooldown;
+  } else if (pl.jumpT > 0 && pl.jumpK !== 1 && !(pl.jumpRel > 0) && c && c.jump !== true && holdOn(cfg)) {
+    pl.jumpRel = pl.jumpT;   // 9 Dec F3: released -> lower jump (same rule as sim.step)
   }
   if (cfg.dash.enabled && c && c.dash === true && pl.dashCd <= 0 && pl.dashT <= 0) {
     const src = moveLen > 0 ? _dir : pl.face;
@@ -168,7 +171,7 @@ function predictStep(world, pl, c, phase, teamCount, zones = null) {
     movePlayer(world, pl, moveLen > 0 ? _dir : pl.face, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
   }
   if (cfg.pads && pl.jumpT <= 0 && padUnder(world.view, pl.p)) {   // v7 jump pad (same rule as sim.step)
-    pl.jumpT = dt; pl.jumpK = 1; pl.jumpCd = cfg.jump ? cfg.jump.cooldown : 0;
+    pl.jumpT = dt; pl.jumpK = 1; pl.jumpRel = 0; pl.jumpCd = cfg.jump ? cfg.jump.cooldown : 0;
   }
 }
 
@@ -345,7 +348,7 @@ export function createClient(opts = {}) {
     const l = api.local || { face: [row[6], row[7], row[8]], dashDir: [0, 0, 0] };
     const pl = {
       p: sp, face: l.face, team: row[1], hp: row[2], alive: !(row[9] & 1),
-      dashT: own.dashT, dashCd: own.dashCd, jumpT: own.jumpT, jumpCd: own.jumpCd, jumpK: own.jumpK || 0,
+      dashT: own.dashT, dashCd: own.dashCd, jumpT: own.jumpT, jumpCd: own.jumpCd, jumpK: own.jumpK || 0, jumpRel: own.jumpRel || 0,
       dashDir: own.dashT > 0 ? own.dashDir.slice() : l.dashDir,
       pitch: l.pitch !== undefined ? l.pitch : (row[13] || 0),
       zb: own.zb || 0, zd: [0, own.zd1 || 0, 0, 0, 0], invuln: !!(row[9] & 2),   // v4 dash elements
@@ -353,7 +356,7 @@ export function createClient(opts = {}) {
     if (!pl.alive) pl.face = [row[6], row[7], row[8]];
     const tc = snap.teamCounts[pl.team] || 0;
     for (const c of pending) { predictStep(world, pl, c, snap.phase, tc, zones); hist.set(c.seq, pl.p.slice()); }
-    pl.h = jumpH(pl.jumpT, cfg, pl.jumpK === 1);
+    pl.h = jumpH(pl.jumpT, cfg, pl.jumpK === 1, pl.jumpRel || 0);
     api.local = pl;
   }
 
@@ -371,7 +374,7 @@ export function createClient(opts = {}) {
       predictStep(world, api.local, q, api.latest.phase, api.latest.teamCounts[api.local.team] || 0, zones);
       const pm = cfg.weapon.pitchMax || 0;
       api.local.pitch = Math.max(-pm, Math.min(pm, q.pitch || 0));
-      api.local.h = jumpH(api.local.jumpT, cfg, api.local.jumpK === 1);
+      api.local.h = jumpH(api.local.jumpT, cfg, api.local.jumpK === 1, api.local.jumpRel || 0);
       hist.set(seq, api.local.p.slice());
       if (hist.size > 300) hist.delete(hist.keys().next().value);
     }

@@ -43,8 +43,10 @@
 // [id, team, px,py,pz, dx,dy,dz, h, vh, hs], plus obj:[[o, hp]]. The stream is stateful: OK because WebSocket is TCP (ordered,
 // lossless); a 'full' snap resets the decoder (sent after (re)connect).
 import { CONFIG } from '../config.js';
+import { arcHeight, holdOn } from '../jumparc.js';
 
-export const PROTOCOL_VERSION = 5; // v5 (9 Dec): face as u8 angle, projectile dir as u16 angle, no pitch byte for infected players
+export const PROTOCOL_VERSION = 6; // v6 (9 Dec): jump arc F1/F2/F3: own block +1 byte jumpRel (ticks), airborne player rows +1 byte
+//   release tick when cfg.jump.hold is on (not for pad jumps). Before that: v5 (9 Dec): face as u8 angle, projectile dir as u16 angle, no pitch byte for infected players
 // v4 (8 Dec): dash elements: own block +2 bytes (field buff / frost ticks), events zone (14) + gust (15)
 // v3 (0.8): own block +1 byte jumpK, player flag 32 = pad jump (height from cfg.pads)
 // v2 // v2 (0.7): hs sent *250 (max 131 u/s; Frost is 75 u/s), was *500 (max 65.5)
@@ -53,7 +55,7 @@ export const T_SNAP = 0x53;  // 'S'
 const PHASES = ['countdown', 'play', 'ended'];
 const PHASE_CODE = { countdown: 0, play: 1, ended: 2 };
 export const SNAP_OWN_OFFSET = 1; // server patches the recipient's own block here
-const OWN_BYTES = 18;
+const OWN_BYTES = 19;
 const MAG_RESEND = 0.002; // rad of aim-magnet steering after which a shot is sent again (0.7)
 
 // Event type codes
@@ -239,6 +241,7 @@ export class SnapEncoder {
       if (!(f & 1)) w.i8(qPitch(pl.pitch, cfg));
       if (f & 1) w.u16(Math.max(0, Math.min(65535, Math.round(pl.infectT * 1000))));
       if (f & 16) w.u8(u8(pl.jumpT * cfg.tickRate));
+      if ((f & 16) && !(f & 32) && holdOn(cfg)) w.u8(u8((pl.jumpRel || 0) * cfg.tickRate));   // v6
     }
     const np = Math.min(255, newProj.length);
     w.u8(np);
@@ -340,6 +343,7 @@ export function patchOwn(buf, pl) {
   v.setUint8(o, pl.jumpK === 1 ? 1 : 0); o += 1;   // v3
   const tk = (x) => Math.max(0, Math.min(255, Math.ceil((x || 0) * 30 - 1e-6)));   // v4: field timers in 1/30 s
   v.setUint8(o, tk(pl.zb)); v.setUint8(o + 1, tk(pl.zd ? pl.zd[1] : 0));
+  v.setUint8(o + 2, Math.max(0, Math.min(255, Math.round((pl.jumpRel || 0) * 30))));   // v6: jump release tick (0 = held)
   return out;
 }
 
@@ -369,8 +373,9 @@ export class SnapDecoder {
       const own = { lastSeq, dashT: v.getUint16(o, true) / 1e4, dashCd: v.getUint16(o + 2, true) / 1e4,
         jumpT: v.getUint16(o + 4, true) / 1e4, jumpCd: v.getUint16(o + 6, true) / 1e4,
         dashDir: [v.getInt8(o + 8) / 127, v.getInt8(o + 9) / 127, v.getInt8(o + 10) / 127], jumpK: v.getUint8(o + 11) === 1 ? 1 : 0,
-        zb: v.getUint8(o + 12) / 30, zd1: v.getUint8(o + 13) / 30 };   // v4 dash elements
-      o += 14;
+        zb: v.getUint8(o + 12) / 30, zd1: v.getUint8(o + 13) / 30,   // v4 dash elements
+        jumpRel: v.getUint8(o + 14) / 30 };   // v6
+      o += 15;
       const full = !!(v.getUint8(o) & 1); o += 1;
       const tick = v.getUint32(o, true); o += 4;
       const playTick = v.getUint32(o, true); o += 4;
@@ -393,7 +398,12 @@ export class SnapDecoder {
         let infectT = 0;
         if (flags & 1) { infectT = v.getUint16(o, true) / 1000; o += 2; }
         let h = 0;
-        if (flags & 16) { h = jumpH(v.getUint8(o) / this.cfg.tickRate, this.cfg, (flags & 32) !== 0); o += 1; }
+        if (flags & 16) {
+          const jt = v.getUint8(o) / this.cfg.tickRate; o += 1;
+          let rel = 0;
+          if (!(flags & 32) && holdOn(this.cfg)) { rel = v.getUint8(o) / this.cfg.tickRate; o += 1; }   // v6
+          h = jumpH(jt, this.cfg, (flags & 32) !== 0, rel);
+        }
         players.push([id, team, hp, r4(px), r4(py), r4(pz), r4(fx), r4(fy), r4(fz), flags, r4(infectT), id === myId ? lastSeq : 0, h, pitch]);
       }
       if (full) this.proj.clear();
@@ -481,11 +491,8 @@ export class SnapDecoder {
 }
 
 /** Jump height for jumpT seconds since takeoff (same parabola as sim.jumpHeight). */
-export function jumpH(jumpT, cfg = CONFIG, pad = false) {
-  const J = pad && cfg.pads ? cfg.pads : cfg.jump;   // v3: pad launch uses cfg.pads duration/peak
-  if (!J || !(jumpT > 0) || !(J.duration > 0)) return 0;
-  const u = Math.min(1, jumpT / J.duration);
-  return Math.round(4 * J.peakHeight * u * (1 - u) * 1e3) / 1e3;
+export function jumpH(jumpT, cfg = CONFIG, pad = false, rel = 0) {
+  return Math.round(arcHeight(jumpT, cfg, pad, rel) * 1e3) / 1e3;   // v6: one arc for everyone (js/jumparc.js)
 }
 
 // ------------------------------------------------------------------ names

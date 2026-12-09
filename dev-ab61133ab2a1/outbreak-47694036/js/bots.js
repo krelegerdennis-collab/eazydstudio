@@ -29,6 +29,7 @@ import { CONFIG } from './config.js';
 import { dot, tangent, anyTangent, moveAlongTo } from './sphere.js';
 import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround, swarmTeam, inZone } from './sim.js';
 import { SURF } from './terrain.js';
+import { jumpArc, arcHeight, holdOn } from './jumparc.js';
 
 /** 6 Dec terrain: what firstBlock returns when a hill (or the water surface) is in the line of fire. */
 const HILL = { hp: Infinity, h: Infinity, terrain: true };
@@ -217,12 +218,8 @@ function prefFor(W, B, cfg) {
 
 /** Predicted jump height of player pl after `dt` more seconds (parabola; 0 when grounded/landed). */
 function jumpHeightAt(pl, cfg, dt) {
-  const J = pl.jumpK === 1 && cfg.pads ? cfg.pads : cfg.jump;   // v7: pad launch
-  if (!J || !(pl.jumpT > 0) || !(J.duration > 0)) return 0;
-  const tt = pl.jumpT + dt;
-  if (tt >= J.duration) return 0;
-  const u = tt / J.duration;
-  return 4 * J.peakHeight * u * (1 - u);
+  if (!(pl.jumpT > 0)) return 0;
+  return arcHeight(pl.jumpT + dt, cfg, pl.jumpK === 1, pl.jumpRel || 0);   // 9 Dec: the shared arc (js/jumparc.js)
 }
 
 // ---------------------------------------------------------------- bot
@@ -493,6 +490,12 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
     };
     const J = cfg.jump;
     const canJump = !!J && J.enabled !== false && !(me.jumpT > 0) && !(me.jumpCd > 0);
+    // 9 Dec F3: a bot picks a short hop or a long (held) jump. Long = keep the button down until the top.
+    const hold = holdOn(cfg), arcFull = J ? jumpArc(cfg, false, 0) : null, arcTap = hold ? jumpArc(cfg, false, 2 * dt) : arcFull;
+    if (m.jumpLong) {
+      if (hold && me.jumpT > 0 && me.jumpK !== 1 && me.jumpT < arcFull.tUp) jump = true;
+      else m.jumpLong = false;
+    }
 
     if (tg) {
       const d = geo(p, tg.p, R);
@@ -565,8 +568,9 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
           const blk2 = firstBlock(state, p, aimD, d, myH, slope2, R, WG.projectileRadius);
           if (!blk2) blk = null;
           else { pitch = keepP; aimDist = keepD; }
-          if (blk2 && canJump && !blk.terrain && groundOf(state, blk.p) + blk.h < myH + J.peakHeight && rnd() < B.overCoverJump * dt * 4) {
+          if (blk2 && canJump && !blk.terrain && groundOf(state, blk.p) + blk.h < myH + arcFull.peak && rnd() < B.overCoverJump * dt * 4) {
             jump = true; // jump to shoot over it
+            m.jumpLong = hold && groundOf(state, blk.p) + blk.h >= myH + arcTap.peak;   // F3: a hop is enough for low cover
           }
         }
         if (blk && !inCover) for (let k = 0; k < 3; k++) mv[k] += side[k] * m.strafeSign * 0.8 + u[k] * 0.3;
@@ -709,12 +713,12 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
         const hb = (pr.h ?? P.muzzleHeight) + vh * tta; // bullet height on arrival
         if (hb < myFeet - 0.05 || hb > myFeet + P.height + 0.05) continue; // misses anyway
         // Jump window: feet above hb+margin. parabola 4*peak*u*(1-u); +1 tick for takeoff.
-        let tLow = Infinity, tHigh = -Infinity;
-        if (canJump && J.duration > 0 && J.peakHeight > hb + 0.15) {
-          const hr = Math.min(0.999, Math.max(0, hb + 0.15) / J.peakHeight);
-          const u0 = (1 - Math.sqrt(1 - hr)) / 2;
-          tLow = u0 * J.duration + dt;
-          tHigh = (1 - u0) * J.duration;
+        let tLow = Infinity, tHigh = -Infinity, tapOk = false;
+        if (canJump) {
+          const wF = arcFull.window(hb + 0.15);   // 9 Dec: from the shared arc (legacy parabola or gravity model)
+          if (wF) { tLow = wF[0] + dt; tHigh = wF[1]; }
+          const wT = hold ? arcTap.window(hb + 0.15) : null;   // F3: is a short hop enough?
+          tapOk = !!wT && tta >= wT[0] + dt && tta <= wT[1];
         }
         const jumpPossible = tLow < tHigh;
         if (jumpPossible && tta > Math.min(tHigh, tLow + 0.12)) continue; // too early to decide
@@ -722,7 +726,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
         if (!jumpOk && !canDash) continue;
         m.dodgedProj = pr.id;
         if (rnd() >= (L.dodgeChance ?? B.dodge)) break;
-        if (jumpOk && (!canDash || rnd() < 0.6)) { jump = true; break; }
+        if (jumpOk && (!canDash || rnd() < 0.6)) { jump = true; m.jumpLong = hold && !tapOk; break; }
         if (canDash) {
           const sgn = crossD >= 0 ? 1 : -1;
           for (let k = 0; k < 3; k++) mv[k] = tmp[k] * sgn;
