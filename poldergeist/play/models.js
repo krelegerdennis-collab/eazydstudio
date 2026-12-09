@@ -20,7 +20,7 @@ export const MODELS = {
 const VAK = { head: 'hoofd', chest: 'borst', legs: 'benen', hands: 'handen', feet: 'voeten', weapon: 'wapen', offhand: 'tweedehand' };
 const HELD = { weapon: 'hand_R_socket', offhand: 'hand_L_socket' };
 const CODE_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand']; // RU.gearCode order
-const HAIR_SHOWS = new Set(['kings-crown', 'greenwood-hood', 'moonwhisper-hood']); // head items that only ring the head (crown, circlet) keep the hair; a hood or helm hides it
+const HAIR_SHOWS = new Set(['kings-crown', 'greenwood-hood', 'moonwhisper-hood', 'emperors-hood']); // head items that only ring the head (crown, circlet) keep the hair; a hood or helm hides it
 const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68]; // tier 2 and 3 shown on tier-1 pieces until their own models exist
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -459,7 +459,7 @@ function piece(R, slot, t) {
 
 // code: RU.gearCode (tier per visible slot). The weapon always shows: no set weapon = the tier-1 model, untinted.
 // wkey: the item model keys (itemKey) { w: weapon, o: off-hand, h: head }, or only the weapon's as a string. A loaded weapon or off-hand model
-// replaces the class piece in the hand; a head model shows when the head is no class-set piece (a set's helm fits the body better)
+// replaces the class piece in the hand; a loaded head model replaces the set's helm too (until it is loaded the set's helm shows)
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
   const R = h.rig; if (!R) return;
   const K = wkey && typeof wkey === 'object' ? wkey : { w: wkey }, has = k => k && IT.glb.has(k) ? 1 : 0;
@@ -472,7 +472,7 @@ export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
-    const t = +(code || '')[i] || 0, ik = slot === 'offhand' ? ko : slot === 'head' && !t ? kh : '';
+    const t = +(code || '')[i] || 0, ik = slot === 'offhand' ? ko : slot === 'head' ? kh : '';
     if (!VAK[slot] || (!t && slot !== 'weapon' && !ik) || ((slot === 'weapon' || slot === 'offhand') && bare)) return; // fists: no off-hand either (a shield or lantern would sit in front of the face)
     if (D.M.knives && (slot === 'weapon' || slot === 'offhand')) { if (slot === 'offhand') return; const kt = Math.max(1, Math.min(3, t)); // a knife in each hand (the off-hand slot holds no model)
       const kk = /knife|knives/.test(kw) ? kw : ''; R.weapon = knifePiece(R, 'R', kt, kk); R.offhand = knifePiece(R, 'L', kt, kk); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
