@@ -228,6 +228,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const fx = createFx(config);
   scene.add(fx.group);
   const zones = createZones(config, fx, scene, config.teamColors);   // 8 Dec dash elements
+  const zoneP = [0, 0, 1];
   let onZoneEnter = null;            // (race, good) callback when the local player steps into a field
   const zoneSeen = new Set();        // fields the local player already got the cue for
   // 7 Dec first person (Dennis: "first person mode proberen maar dan wil ik ook het wapen zien")
@@ -1114,6 +1115,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         if (isLocal && v.landAir) { dipY = Math.min(dipY, -Math.min(0.45, 0.06 + v.landAir * 0.22)); if (fovHold < 0) fovHold = 0; v.landAir = 0; }
         place(v.root, v.p[0], v.p[1], v.p[2], v.f[0], v.f[1], v.f[2], lift);
         v.root.visible = true;
+        if (!infected && zones.count) { const pl = Math.hypot(v.p[0], v.p[1], v.p[2]) || 1; zoneP[0] = v.p[0] / pl; zoneP[1] = v.p[1] / pl; zoneP[2] = v.p[2] / pl; zones.ring(zoneP, d[P_TEAM]); }   // 9 Dec: buff/debuff ring
         // c3: enemy silhouette in race colour, growing with camera distance
         if (ENEMY_OUTLINE.on && !isLocal && localTeam >= 0 && d[P_TEAM] !== localTeam && !infected) {
           const dc = camera.position.distanceTo(v.root.position);
@@ -1485,7 +1487,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     setFpsCap(n) { fpsCap = Math.max(0, n | 0); },
     /** blok C: effect detail 0.25..1 (particle counts; Auto/Low quality). */
     setFxDetail(k) {
-      fx.setDetail(k); atmos.setDetail(k);
+      fx.setDetail(k); atmos.setDetail(k); zones.setDetail(k);
       post.bloom = k > 0.6;                 // Low quality: no glow
       sun.castShadow = k > 0.9;             // shadows only on the top step (Auto drops them first when the fps is low)
     },
