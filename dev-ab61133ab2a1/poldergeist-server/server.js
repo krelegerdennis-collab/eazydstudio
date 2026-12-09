@@ -9,6 +9,8 @@ const PORT = +process.env.PORT || 8080, DATA = process.env.DATA_DIR || path.join
 // who may use the save API: exact origins, plus any subdomain of the suffixes, plus localhost
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://eazydstudio.com,https://www.eazydstudio.com,https://claude.ai').split(',').map(s => s.trim()).filter(Boolean);
 const SUFFIXES = (process.env.ALLOWED_SUFFIXES || '.eazydstudio.com,.claude.ai,.claudeusercontent.com,.claude.site').split(',').map(s => s.trim()).filter(Boolean);
+// developers' keys (a Fly secret, comma-separated, never in the repo): a hero played with one gets the test tools (hero.js 'dev')
+const DEV_KEYS = new Set((process.env.DEV_KEYS || '').split(',').map(s => s.trim()).filter(s => /^[A-Za-z0-9_-]{16,64}$/.test(s)));
 const MAX_SAVES = +process.env.MAX_SAVES || 5000, NEW_PER_DAY = +process.env.NEW_SAVES_PER_IP_DAY || 20, WRITES_PER_MIN = +process.env.WRITES_PER_IP_MIN || 30;
 function originOk(o) {
   if (!o) return true; // not a browser page (curl, health checks)
@@ -44,12 +46,15 @@ aedes.authorizePublish = (client, packet, cb) => {
   if (!kind || packet.payload.length > LIMIT[kind] || packet.retain) return cb(new Error('no'));
   const now = Date.now(), r = client.rate ??= { chat: 0, n: 0, t: now };
   if (now - r.t > 1000) { r.t = now; r.n = 0; }
-  if (++r.n > 60) return cb(new Error('flood'));
+  if (++r.n > 120) return cb(new Error('flood')); // area attacks on a pack send one hit per monster
   if (kind === 'chat') { if (now - r.chat < 1000) return cb(new Error('slow')); r.chat = now; }
   if (WORLD) {
     // players speak only for themselves; monster news (snapshots, hits, slams, shots) comes from the server
     const me = meOf(client);
     if (kind === 'p' && t.slice(TOP.length + 2) !== me) return cb(new Error('not you'));
+    // the DEV mark over a name: only a hero played with a developer's key may show it
+    // (read as JSON, not searched as text: an escaped name like "dv" is the same key)
+    if (kind === 'p' && packet.payload.length && !(WORLD.heroes && WORLD.heroes.isDev(me))) { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || typeof o !== 'object' || Array.isArray(o)) packet.topic = TOP + 'void'; else if (Object.hasOwn(o, 'dv')) { delete o.dv; packet.payload = Buffer.from(JSON.stringify(o)); } }
     // a refused message is quietly dropped (sent to a topic nobody can read): refusing it would cut the player's connection
     if (kind === 'm' || kind === 'srv') { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || o.id !== me || (kind === 'm' && SERVER_ONLY.has(o.t))) packet.topic = TOP + 'void'; }
   } else if (kind === 'srv') return cb(new Error('no'));
@@ -60,7 +65,7 @@ aedes.on('client', () => online++); aedes.on('clientDisconnect', () => online--)
 
 // ---- the shared world: the server runs the monsters (WORLD=off turns it off; players then share monsters among themselves)
 // and keeps every online hero: XP, gold, loot and items only change on the server (hero.js, rules.mjs)
-const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w']);
+const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w', 'dI', 'ds', 'ph', 'de']); // de/ds/dI/ph: duel news (duel.js)
 const IMPORT_UNTIL = Date.parse(process.env.IMPORT_UNTIL || '2026-12-17T23:59:59Z'); // until then, existing heroes move over as they are
 const allowNew = ip => saveCount < MAX_SAVES && allowWrite(ip, true) && ++saveCount > 0;
 let WORLD = null;
@@ -104,7 +109,7 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({ server, path: '/mqtt', maxPayload: 65536 });
 wss.on('connection', (ws, req) => { const s = createWebSocketStream(ws); s.on('error', () => {}); aedes.handle(s, req); });
-(process.env.WORLD === 'off' ? Promise.resolve() : import('./rules.mjs').then(RU => { WORLD = require('./world')(aedes, TOP, { RU, DATA, allowNew, importUntil: IMPORT_UNTIL }); }))
-  .then(() => server.listen(PORT, () => console.log(`POLDERGEIST server on :${PORT} (ws /mqtt, saves in ${DATA}${WORLD ? ', world ' + WORLD.v + ', rules ' + WORLD.rv : ''})`)));
+(process.env.WORLD === 'off' ? Promise.resolve() : import('./rules.mjs').then(RU => { WORLD = require('./world')(aedes, TOP, { RU, DATA, allowNew, importUntil: IMPORT_UNTIL, devKeys: DEV_KEYS }); }))
+  .then(() => server.listen(PORT, () => console.log(`POLDERGEIST server on :${PORT} (ws /mqtt, saves in ${DATA}${WORLD ? ', world ' + WORLD.v + ', rules ' + WORLD.rv : ''}, ${DEV_KEYS.size} dev keys)`)));
 // fly stops the machine with a signal on every deploy: write the heroes first
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { if (WORLD && WORLD.heroes) WORLD.heroes.flushAll(); process.exit(0); });

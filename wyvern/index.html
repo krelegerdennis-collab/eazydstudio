@@ -26,6 +26,7 @@
   #mm{position:fixed;right:8px;top:8px;padding:3px;pointer-events:none}
   #mm canvas{display:block;width:150px;height:110px;border:1px solid #333;pointer-events:auto;cursor:crosshair;touch-action:none}
   #mm .mmi{display:flex;justify-content:space-between;font-size:9px;color:#aaa;margin-top:2px}
+  #wildb{position:absolute;left:7px;top:7px;display:none;font:bold 10px var(--mono);letter-spacing:.06em;color:#ffcf7a;background:rgba(70,14,8,.88);border:1px solid #c0502a;padding:1px 5px;pointer-events:none}
   #stats{position:fixed;right:170px;top:10px;color:#7f9f7f;font-size:10px;pointer-events:none;display:none}body.fps #stats{display:block}
   /* labels */
   #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -61,10 +62,16 @@
   .lbl.mebub{transform:translate(-50%,-100%);background:rgba(0,0,0,.75);border:1px solid #8a7430;color:#fff;padding:2px 6px;max-width:220px;white-space:normal}
   .lbl.peer .hb i{background:#4ac04a}
   .slot.nomana{animation:nomana .5s}@keyframes nomana{0%,60%{box-shadow:inset 0 0 0 2px #e04a3a;background:#2a0a08}100%{box-shadow:none}}
-  body.menu #party,body.menu #mm,body.menu #chat,body.menu #hotbar,body.menu #menu,body.menu #quest,body.menu #labels,body.menu #stats,body.menu #joy{visibility:hidden}
+  body.menu #party,body.menu #duel,body.menu #mm,body.menu #chat,body.menu #hotbar,body.menu #menu,body.menu #quest,body.menu #labels,body.menu #stats,body.menu #joy{visibility:hidden}
   #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#ffcf7a;font:bold 18px var(--mono);letter-spacing:.3em;z-index:30;background:#000}
   #boot small{color:#6a6658;font-size:10px;letter-spacing:.1em;font-weight:normal;animation:blink 1.2s steps(2) infinite}@keyframes blink{50%{opacity:.3}}
   #pinv{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);display:none;z-index:9;padding:10px 12px;min-width:220px;text-align:center;line-height:1.6}
+  #duel{position:fixed;left:50%;top:8px;transform:translateX(-50%);display:none;z-index:6;padding:5px 8px;width:300px;max-width:calc(100% - 140px);font:11px var(--mono);pointer-events:auto}
+  @media (max-width:700px),(pointer:coarse){#duel{top:118px;width:280px;max-width:calc(100% - 16px)}#duel .dt button{min-height:30px;padding:4px 12px;font-size:11px}body.duel #toast{top:196px}}
+  #duel .dt{display:flex;justify-content:space-between;align-items:center;color:#ffcf7a;letter-spacing:.08em;margin-bottom:3px}
+  #duel .dt button{background:#151515;border:1px solid var(--line);color:#ddd;font:10px var(--mono);padding:2px 6px;cursor:pointer}
+  #duel .db{position:relative;height:13px;background:#2a0a08;margin-top:2px}#duel .db i{position:absolute;left:0;top:0;bottom:0;background:#c04a3a}#duel .dme i{background:#4ac04a}
+  #duel .db b{position:relative;padding-left:4px;font-weight:normal;color:#fff;text-shadow:0 0 3px #000;font-size:10px;line-height:13px;white-space:nowrap;overflow:hidden}
   #pinv b{color:#9fe0ff;font-weight:normal}#pinv .dim{color:#8fe08f}
   #pinv button{display:block;width:100%;margin-top:6px;background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);padding:5px;cursor:pointer}
   #pinv button:first-of-type{color:#ffe7a8;border-color:#8a7430}
@@ -85,7 +92,7 @@
   .lbl.elite{color:#d08aff}.lbl.elite .nm{font-weight:bold}.lbl.elite .hb{width:56px}.lbl.elite .hb i{background:#a04ae0}
   .is.r4{border-color:#2a8a2a;box-shadow:inset 0 0 8px rgba(90,224,90,.25)}
   #npc .stash{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin:4px 0}#npc .stash .is{width:auto;height:36px}#npc .dim2{color:#7a766a;font-size:9px;margin-top:4px}
-  #npc .sec{color:#8a8678;letter-spacing:.12em;margin:8px 0 3px;border-bottom:1px solid #2a2a2a;font-size:10px}#npc button.tier{padding:0 6px;margin-left:4px;font-size:9px;min-width:0}#npc button.tier.on{color:#5ae05a;border-color:#5ae05a}
+  #npc .sec{color:#8a8678;letter-spacing:.12em;margin:8px 0 3px;border-bottom:1px solid #2a2a2a;font-size:10px}#npc button.tier{padding:0 6px;margin-left:4px;font-size:9px;min-width:0}#npc button.tier.on{color:#5ae05a;border-color:#5ae05a}#npc button.stab{padding:3px 0;margin-left:4px;font-size:11px;min-width:30px}#npc button.stab.on{color:#5ae05a;border-color:#5ae05a}@media (pointer:coarse){#npc button.stab{min-width:44px;min-height:36px;font-size:13px}}
   #tip .tset{margin-top:5px;color:#4a7a4a;font-size:10px}#tip .tset div:first-child{color:#5ae05a}#tip .tset .on{color:#9fe89f}
   #tal .mine{color:#ffd84a;letter-spacing:0}
   #joy{display:none;position:fixed;left:22px;bottom:118px;width:112px;height:112px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);touch-action:none;z-index:4}
@@ -164,6 +171,15 @@
   #prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);padding:4px 10px;font-size:12px;color:#ffe7a8;display:none;pointer-events:none}
   #cast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);width:200px;height:8px;border:1px solid #7ab8ff;display:none;pointer-events:none}#cast i{display:block;height:100%;background:#7ab8ff}
   .slot .n{position:absolute;right:2px;bottom:0;font-size:9px;color:#ddd}
+  #trd{position:fixed;left:8px;top:112px;width:330px;max-height:calc(100% - 200px);overflow:auto;display:none;z-index:7;padding:8px 10px 10px;font-size:11px}
+  #trd .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.08em}
+  #trd .ih button{background:none;border:1px solid var(--line);color:#bbb;width:22px;height:20px;cursor:pointer;font:11px var(--mono)}
+  #trd .trh{margin-top:8px;color:#e8dcc0}#trd .trh .ok{color:#8fe08f}#trd .trh .lk{color:#ffcf7a}#trd .dim2{color:#7a766a;font-size:9px}
+  #trd .trg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:4px 0}#trd .trg .is{width:auto;height:40px}#trd .trg .is .ico{width:min(32px,100%)}
+  #trd .is.sel{outline:2px solid #ffcf7a;outline-offset:-2px;opacity:.55}
+  #trd .trgd{display:flex;gap:6px;align-items:center;color:#ffd77a}#trd input{width:90px;background:#111;border:1px solid var(--line);color:#eee;font:11px var(--mono);padding:3px 4px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+  #trd button{background:#151515;border:1px solid var(--line);color:#ddd;font:11px var(--mono);padding:4px 8px;cursor:pointer;touch-action:manipulation}
+  #trd .trbt{margin:8px 0 4px}#trd .trbt button{width:100%;min-height:30px;color:#ffe7a8;border-color:#8a7430}#trd .trbt button.go{background:#1c2a12;color:#c8f0a0;border-color:#5a8a30}
   #npc{position:fixed;left:8px;top:112px;width:330px;max-height:calc(100% - 270px);overflow:auto;display:none;z-index:6;padding:8px 10px 10px;font-size:11px}
   #npc .ih,#tal .ih{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:4px;color:#ffe7a8;letter-spacing:.04em}
   #npc .ih span{color:#a89870;font-size:10px}
@@ -205,12 +221,13 @@
   #taltrees{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
   #tal .sec{color:#8a8678;letter-spacing:.1em;margin-bottom:4px}
   .talent{position:relative;border:1px solid #2e2e2e;padding:5px 32px 5px 6px;margin-bottom:5px;background:#0a0a0a}.talent.has{border-color:#6a5a2a}
+  .fin{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fin .sec{width:100%}#tal .fin button{flex:1 1 180px;min-height:40px;text-align:left;border:1px solid #2e2e2e;background:#0a0a0a;color:#8a8678;padding:6px 10px}.fin button b{color:#e8dcc0;margin-right:4px}#tal .fin button.on{border:2px solid #ffd84a;background:#1d1808;color:#e8dcc0}
   .talent .tn{color:#e8dcc0}.talent .tn span{color:#ffd84a;margin-left:4px}.talent .td{color:#8a8678;margin-top:2px}
   .talent button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;padding:0!important}
   #talbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
-  #wmap{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
-  #wmap canvas{width:min(92vw,92vh);height:min(92vw,92vh);border:1px solid #555;image-rendering:pixelated}
-  #wmap .wh{position:absolute;top:8px;left:50%;transform:translateX(-50%);color:#aaa;font-size:10px}
+  #wmap{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.7);z-index:8}
+  #wmap canvas{width:min(92vw,86vh);height:min(92vw,86vh);border:1px solid #555;image-rendering:pixelated}
+  #wmap .wh{margin-top:6px;max-width:92vw;text-align:center;color:#aaa;font-size:10px}
   /* ---- touch screens (phones and tablets): an action cluster, a folding menu ---- */
   @media (pointer:coarse){
     #hotbar{left:auto;right:8px;bottom:8px;transform:none;padding:3px}
@@ -233,9 +250,10 @@
   }
   /* ---- small screens: panels fill the screen ---- */
   @media (max-width:760px),(pointer:coarse) and (max-height:500px) and (orientation:landscape){
-    #inv,#npc,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0;background:#060606}
-    #inv .ih,#npc .ih,#tal .ih,#skl .ih,#help .ih,#set .ih{position:sticky;top:-8px;background:#060606;z-index:1;padding-top:4px}
-    #inv .ih button,#npc .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
+    #inv,#npc,#trd,#tal,#skl,#help,#set{left:0;right:0;top:0;bottom:0;width:auto;max-width:none;max-height:none;transform:none;overflow:auto;touch-action:pan-y;padding:8px 12px calc(16px + env(safe-area-inset-bottom));z-index:9;border:0;background:#060606}
+    #inv .ih,#npc .ih,#trd .ih,#tal .ih,#skl .ih,#help .ih,#set .ih{position:sticky;top:-8px;background:#060606;z-index:1;padding-top:4px}
+    #inv .ih button,#npc .ih button,#trd .ih button,#tal .ih button,#skl .ih button,#help .ih button,#set .ih button{min-width:42px;height:36px;font-size:17px}
+    #trd .trg .is{height:46px}#trd input{height:32px;font-size:14px}#trd .trgd button{min-height:32px}
     #stats{display:none!important}#zone{font-size:17px}
     #mm canvas{width:96px;height:72px}#mm .mmi span:last-child{display:none}
     #quest{top:106px;width:104px;font-size:9px}#quest .qw{display:none}
@@ -278,7 +296,7 @@
 <div id="boot">WYVERN ME CRAZY<small>Pages to turn, monsters to slay…</small></div>
 <div id="party"></div>
 <div id="stats"></div>
-<div id="mm" class="box"><canvas width="300" height="220" title="Click to walk there"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
+<div id="mm" class="box"><b id="wildb"></b><canvas width="300" height="220" title="Click to walk there"></canvas><div class="mmi"><span id="coords">Millbrook</span><span>M: map</span></div></div>
 <div id="quest" class="box"></div>
 <div id="buffs"></div>
 <div id="zone"></div>
@@ -299,7 +317,7 @@
 <div id="help" class="box"><div class="ih"><b>HELP</b><span><a class="wiki" href="/wyvern-me-crazy/wiki/" target="_blank" rel="noopener">📖 Open the wiki</a> <button data-a="close">✕</button></span></div><div id="helplist"></div></div>
 <div id="skl" class="box"><div class="ih"><b>SKILLS</b><button data-a="close">✕</button></div><div id="skllist"></div></div>
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
-<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click to close</div></div>
+<div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click the map to walk there · click outside to close</div></div>
 <div id="chat" class="box">
   <div class="tabs"><b class="on">General</b><b id="onl">Offline</b></div>
   <div id="log"></div>
@@ -307,6 +325,8 @@
 </div>
 <div id="joy"><i></i></div>
 <div id="pinv" class="box"></div>
+<div id="trd" class="box"></div>
+<div id="duel" class="box"><div class="dt"><span>⚔ DUEL</span><button id="dquit">Give up</button></div><div class="db dme"><i></i><b></b></div><div class="db dfo"><i></i><b></b></div></div>
 <div id="set" class="box"></div>
 <div id="tut" class="box"></div>
 <div id="start">

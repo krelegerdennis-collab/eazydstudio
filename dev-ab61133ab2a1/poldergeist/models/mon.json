@@ -1,0 +1,69 @@
+{
+  "wildman": {
+    "stride": 1.253,
+    "Attack": {
+      "hit": 0.5
+    },
+    "v": {
+      "hi": "e6a28b9a",
+      "lo": "056e9416"
+    }
+  },
+  "giant": {
+    "stride": 1.624,
+    "Attack": {
+      "hit": 0.5625
+    },
+    "v": {
+      "hi": "5017f6ff",
+      "lo": "59d1af6c"
+    }
+  },
+  "barghest": {
+    "stride": 0.811,
+    "Attack": {
+      "hit": 0.5
+    },
+    "v": {
+      "hi": "8fe6762b",
+      "lo": "97058ed9"
+    }
+  },
+  "wyvern": {
+    "stride": 1.345,
+    "Attack": {
+      "hit": 0.5
+    },
+    "v": {
+      "hi": "f50a9aa0",
+      "lo": "72ceb809"
+    }
+  },
+  "morvrax": {
+    "stride": 1.306,
+    "Attack": {
+      "hit": 0.55
+    },
+    "Stomp": {
+      "hit": 0.625
+    },
+    "Breath": {
+      "hit": 0.4286
+    },
+    "v": {
+      "hi": "ce1a2f6b",
+      "lo": "9963563d"
+    }
+  },
+  "kinds": {
+    "wyvernlord": {
+      "model": "wyvern",
+      "size": 2.2,
+      "tint": "#a890c8",
+      "glow": 0.3,
+      "glowCol": "#c070ff",
+      "wings": 1.25,
+      "tempo": 0.8
+    }
+  }
+}

@@ -40,22 +40,57 @@
       0.0
      ]
     }
-   }
+   },
+   "lo": true
   },
   {
    "key": "woodcutters-axe",
    "name": "Woodcutter's Axe",
    "slot": "weapon",
    "icon": "woodcutters_axe",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.9,
+   "grip": 0.15,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      57.3,
+      -87.6,
+      -7.8
+     ],
+     "pos": [
+      -0.01,
+      -0.005,
+      0.021
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
-   "key": "iron-flail",
-   "name": "Iron Flail",
+   "key": "iron-spear",
+   "name": "Iron Spear",
    "slot": "weapon",
-   "icon": "iron_flail",
-   "status": "icon",
+   "icon": "iron_spear",
+   "status": "none",
    "model": false
   },
   {
@@ -63,32 +98,168 @@
    "name": "Lantern",
    "slot": "offhand",
    "icon": "lantern",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.4,
+   "grip": 0.85,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.019,
+      -0.023,
+      0.03
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "kite-shield",
    "name": "Kite Shield",
    "slot": "offhand",
    "icon": "kite_shield",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.7,
+   "grip": 0.5,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      -7.1,
+      73.0,
+      -16.8
+     ],
+     "pos": [
+      0.036,
+      -0.053,
+      0.086
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "woolen-hood",
    "name": "Woolen Hood",
    "slot": "head",
    "icon": "woolen_hood",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.348,
+   "grip": 0.5,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.054,
+      0.0
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "iron-kettle-hat",
    "name": "Iron Kettle Hat",
    "slot": "head",
    "icon": "iron_kettle_hat",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.259,
+   "grip": 0.5,
+   "stretch": [
+    1.275,
+    1.586,
+    1.418
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.049,
+      0.0
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "leather-tunic",
@@ -135,8 +306,42 @@
    "name": "Gravedigger",
    "slot": "weapon",
    "icon": "gravedigger",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.15,
+   "grip": 0.11,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      7.1,
+      30.4,
+      -12.7
+     ],
+     "pos": [
+      -0.023,
+      0.003,
+      0.086
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "oak-staff",
@@ -177,13 +382,14 @@
       0.0
      ]
     }
-   }
+   },
+   "lo": true
   },
   {
-   "key": "crossbow",
-   "name": "Crossbow",
+   "key": "hunting-knives",
+   "name": "Hunting Knives",
    "slot": "weapon",
-   "icon": "crossbow",
+   "icon": "hunting_knives",
    "status": "icon",
    "model": false
   },
@@ -192,16 +398,84 @@
    "name": "King's Crown",
    "slot": "head",
    "icon": "kings_crown",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.314,
+   "grip": 0.5,
+   "stretch": [
+    0.678,
+    0.724,
+    0.696
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.007,
+      0.242,
+      0.004
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "lantern-of-light",
    "name": "Lantern of Light",
    "slot": "offhand",
    "icon": "lantern_of_light",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.4,
+   "grip": 0.85,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "white-ladys-mantle",
@@ -216,24 +490,126 @@
    "name": "Hero's Sword",
    "slot": "weapon",
    "icon": "heros_sword",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.1,
+   "grip": 0.17,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      53.4,
+      -108.1,
+      0.0
+     ],
+     "pos": [
+      -0.02,
+      -0.021,
+      0.053
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "thornes-axe",
    "name": "Thorne's Axe",
    "slot": "weapon",
    "icon": "thornes_axe",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.9,
+   "grip": 0.17,
+   "stretch": [
+    0.805,
+    1.201,
+    0.85
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      57.3,
+      -87.6,
+      -7.8
+     ],
+     "pos": [
+      -0.01,
+      -0.005,
+      0.021
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "thornes-cowl",
    "name": "Thorne's Cowl",
    "slot": "head",
    "icon": "thornes_cowl",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.32,
+   "grip": 0.5,
+   "stretch": [
+    1.139,
+    1.156,
+    1.127
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.056,
+      -0.014
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "thornes-greaves",
@@ -256,8 +632,42 @@
    "name": "Maiden's Torch",
    "slot": "offhand",
    "icon": "maidens_torch",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.6,
+   "grip": 0.05,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      12.2,
+      -144.6,
+      16.9
+     ],
+     "pos": [
+      -0.014,
+      -0.043,
+      0.076
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "maidens-brooch",
@@ -296,8 +706,42 @@
    "name": "Squire's Helm",
    "slot": "head",
    "icon": "cs_turf1_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.263,
+   "grip": 0.5,
+   "stretch": [
+    1.08,
+    1.253,
+    1.076
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.06,
+      -0.008
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "squires-cuirass",
@@ -336,24 +780,126 @@
    "name": "Squire's Axe",
    "slot": "weapon",
    "icon": "cs_turf1_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.9,
+   "grip": 0.19,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      57.3,
+      -87.6,
+      -7.8
+     ],
+     "pos": [
+      -0.01,
+      -0.006,
+      0.019
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "squires-buckler",
    "name": "Squire's Buckler",
    "slot": "offhand",
    "icon": "cs_turf1_offhand",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.7,
+   "grip": 0.44,
+   "stretch": [
+    1.0,
+    1.0,
+    0.2
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      -6.9,
+      73.2,
+      -0.9
+     ],
+     "pos": [
+      0.046,
+      -0.043,
+      0.078
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "knights-helm",
    "name": "Knight's Helm",
    "slot": "head",
    "icon": "cs_turf2_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.269,
+   "grip": 0.5,
+   "stretch": [
+    1.15,
+    1.478,
+    1.078
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.06,
+      -0.008
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "knights-cuirass",
@@ -392,24 +938,126 @@
    "name": "Knight's Battle-Axe",
    "slot": "weapon",
    "icon": "cs_turf2_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.013,
+   "grip": 0.26,
+   "stretch": [
+    0.564,
+    1.244,
+    0.555
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      19.2,
+      70.0,
+      -14.0
+     ],
+     "pos": [
+      0.027,
+      0.094,
+      0.048
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "knights-buckler",
    "name": "Knight's Buckler",
    "slot": "offhand",
    "icon": "cs_turf2_offhand",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.7,
+   "grip": 0.5,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      -7.1,
+      73.0,
+      -16.8
+     ],
+     "pos": [
+      0.036,
+      -0.053,
+      0.086
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "champions-helm",
    "name": "Champion's Helm",
    "slot": "head",
    "icon": "cs_turf3_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.278,
+   "grip": 0.5,
+   "stretch": [
+    1.2,
+    1.236,
+    1.047
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.076,
+      -0.008
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "champions-cuirass",
@@ -448,24 +1096,126 @@
    "name": "Champion's Claymore",
    "slot": "weapon",
    "icon": "cs_turf3_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.3,
+   "grip": 0.18,
+   "stretch": [
+    0.503,
+    1.0,
+    0.725
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      53.4,
+      -108.1,
+      0.0
+     ],
+     "pos": [
+      -0.02,
+      -0.021,
+      0.053
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "champions-buckler",
    "name": "Champion's Buckler",
    "slot": "offhand",
    "icon": "cs_turf3_offhand",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.7,
+   "grip": 0.5,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      -7.1,
+      73.0,
+      -16.8
+     ],
+     "pos": [
+      0.036,
+      -0.053,
+      0.086
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "greenwood-hood",
-   "name": "Greenwood Hood",
+   "name": "Greenwood Tiara",
    "slot": "head",
    "icon": "cs_herb1_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.215,
+   "grip": 0.5,
+   "stretch": [
+    0.844,
+    0.942,
+    0.837
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      71.4,
+      -170.9,
+      176.9
+     ],
+     "pos": [
+      0.013,
+      0.185,
+      0.018
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "greenwood-robe",
@@ -504,24 +1254,126 @@
    "name": "Greenwood Staff",
    "slot": "weapon",
    "icon": "cs_herb1_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.7,
+   "grip": 0.23,
+   "stretch": [
+    0.2,
+    0.799,
+    0.2
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      45.5,
+      136.5,
+      -12.1
+     ],
+     "pos": [
+      -0.011,
+      -0.016,
+      0.021
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "greenwood-lantern",
    "name": "Greenwood Lantern",
    "slot": "offhand",
    "icon": "cs_herb1_offhand",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.4,
+   "grip": 0.85,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.033,
+      -0.053,
+      0.017
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "moonwhisper-hood",
-   "name": "Moonwhisper Hood",
+   "name": "Moonwhisper Tiara",
    "slot": "head",
    "icon": "cs_herb2_head",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.1,
+   "grip": 0.5,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      -0.005,
+      0.183,
+      0.017
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "moonwhisper-robe",
@@ -560,8 +1412,42 @@
    "name": "Moonwhisper Staff",
    "slot": "weapon",
    "icon": "cs_herb2_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 1.501,
+   "grip": 0.23,
+   "stretch": [
+    0.246,
+    0.877,
+    0.298
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      47.3,
+      104.0,
+      -14.7
+     ],
+     "pos": [
+      -0.012,
+      -0.021,
+      0.02
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "moonwhisper-lantern",
@@ -573,7 +1459,7 @@
   },
   {
    "key": "emperors-hood",
-   "name": "Emperor's Hood",
+   "name": "Emperor's Tiara",
    "slot": "head",
    "icon": "cs_herb3_head",
    "status": "icon",
@@ -668,12 +1554,46 @@
    "model": false
   },
   {
-   "key": "hunters-crossbow",
-   "name": "Hunter's Crossbow",
+   "key": "hunters-knives",
+   "name": "Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach1_weapon",
-   "status": "icon",
-   "model": false
+   "status": "model",
+   "model": true,
+   "len": 0.45,
+   "grip": 0.18,
+   "stretch": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      -56.2,
+      -108.1,
+      0.0
+     ],
+     "pos": [
+      -0.072,
+      -0.203,
+      0.163
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   },
   {
    "key": "stalkers-cowl",
@@ -716,8 +1636,8 @@
    "model": false
   },
   {
-   "key": "stalkers-crossbow",
-   "name": "Stalker's Crossbow",
+   "key": "stalkers-knives",
+   "name": "Stalker's Knives",
    "slot": "weapon",
    "icon": "cs_poach2_weapon",
    "status": "icon",
@@ -764,12 +1684,196 @@
    "model": false
   },
   {
-   "key": "master-hunters-crossbow",
-   "name": "Master Hunter's Crossbow",
+   "key": "master-hunters-knives",
+   "name": "Master Hunter's Knives",
    "slot": "weapon",
    "icon": "cs_poach3_weapon",
    "status": "icon",
    "model": false
+  },
+  {
+   "key": "ember-charm",
+   "name": "Ember Charm",
+   "slot": "ring",
+   "icon": "ember_charm",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "brimstone-lantern",
+   "name": "Brimstone Lantern",
+   "slot": "offhand",
+   "icon": "brimstone_lantern",
+   "status": "model",
+   "model": true,
+   "len": 0.4,
+   "grip": 0.85,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.019,
+      -0.023,
+      0.03
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
+  },
+  {
+   "key": "reeves-coat",
+   "name": "Reeve's Coat",
+   "slot": "chest",
+   "icon": "reeves_coat",
+   "status": "icon",
+   "model": false
+  },
+  {
+   "key": "cinder-axe",
+   "name": "Cinder Axe",
+   "slot": "weapon",
+   "icon": "cinder_axe",
+   "status": "model",
+   "model": true,
+   "len": 0.9,
+   "grip": 0.15,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      57.3,
+      -87.6,
+      -7.8
+     ],
+     "pos": [
+      -0.01,
+      -0.005,
+      0.021
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
+  },
+  {
+   "key": "cinder-staff",
+   "name": "Cinder Staff",
+   "slot": "weapon",
+   "icon": "cinder_staff",
+   "status": "model",
+   "model": true,
+   "len": 1.6,
+   "grip": 0.25,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      18.7,
+      85.1,
+      -0.1
+     ],
+     "pos": [
+      -0.019,
+      -0.074,
+      0.121
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
+  },
+  {
+   "key": "cinder-knife",
+   "name": "Cinder Knife",
+   "slot": "weapon",
+   "icon": "cinder_knife",
+   "status": "model",
+   "model": true,
+   "len": 0.45,
+   "grip": 0.15,
+   "stretch": [
+    1,
+    1,
+    1
+   ],
+   "hold": {
+    "hand": {
+     "rot": [
+      53.4,
+      -108.1,
+      0.0
+     ],
+     "pos": [
+      -0.02,
+      -0.021,
+      0.053
+     ]
+    },
+    "back": {
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "pos": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "lo": true
   }
  ]
 }
