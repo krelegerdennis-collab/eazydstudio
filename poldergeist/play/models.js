@@ -462,7 +462,9 @@ function piece(R, slot, t) {
 // replaces the class piece in the hand; a head model shows when the head is no class-set piece (a set's helm fits the body better)
 export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty hands (fists)
   const R = h.rig; if (!R) return;
-  const K = wkey && typeof wkey === 'object' ? wkey : { w: wkey }, kw = K.w || '', ko = K.o || '', kh = K.h || '', has = k => k && IT.glb.has(k) ? 1 : 0;
+  const K = wkey && typeof wkey === 'object' ? wkey : { w: wkey }, has = k => k && IT.glb.has(k) ? 1 : 0;
+  const inSlot = (k, s) => { const m = itemMeta(k); return k && (!IT.list || (m && m.slot === s)) ? k : ''; }; /* a key from another player only counts for its own slot */
+  const kw = inSlot(K.w, 'weapon'), ko = inSlot(K.o, 'offhand'), kh = inSlot(K.h, 'head');
   const key = (code || '') + '|' + (bare ? '-' : kw) + '|' + ko + '|' + kh + '|' + has(kw) + has(ko) + has(kh) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
   R.dressed = [h, code, K, bare]; if (R.code === key) return; R.code = key; // dressed again once the item list or a model is here
   const D = ready[R.c];
@@ -481,7 +483,7 @@ export function dressRig(h, code, wkey, bare) { // bare: no weapon at all, empty
     for (const hide of hides) if (R.parts[hide]) R.parts[hide].visible = false;
     if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
   });
-  R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern'); // a lantern in the hand replaces the one at the belt (the light still follows the belt)
+  R.lan.visible = !(R.offhand && ((STYLE[R.c] || {}).left === 'lantern' || /lantern|torch/.test(R.offhand.userData.item || ''))); // a lantern or torch in the hand replaces the one at the belt (the light still follows the belt)
 }
 
 // two-bone reach: turn the upper and lower arm so the hand lands on a target (world space), a few CCD passes
