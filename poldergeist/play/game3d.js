@@ -1779,7 +1779,7 @@ function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display
 // the attack button without a weapon: a small fist (four knuckles, a thumb), drawn in the button's text colour
 const FIST_SVG = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6.2a1.6 1.6 0 0 1 3.2 0V8 6a1.6 1.6 0 0 1 3.2 0v2-1.6a1.6 1.6 0 0 1 3.2 0V8.5 7.4a1.6 1.6 0 0 1 3.2 0v4.4c0 3.3-2.4 5.7-5.6 5.7H9.6C6.5 17.5 4 15.2 4 12.2z"/><path d="M4 11.2h4.6a1.5 1.5 0 0 0 0-3H4"/></svg>'; // no weapon: you fight with your fists (about a third of a weapon swing)
 function applyLook() {
-  dress(player.h, cls, RU.gearCode(gear), MD.itemKey(gear.weapon), !gear.weapon);
+  dress(player.h, cls, RU.gearCode(gear), { w: MD.itemKey(gear.weapon), o: MD.itemKey(gear.offhand), h: MD.itemKey(gear.head) }, !gear.weapon);
   const sw = $('#hotbar [data-a="swing"] .ic'); if (sw && sw.dataset.bare !== String(!gear.weapon)) { sw.dataset.bare = !gear.weapon; sw.innerHTML = gear.weapon ? '/' : FIST_SVG; sw.parentElement.title = gear.weapon ? 'Attack' : 'Punch (no weapon)'; }
   const capeCol = gear.chest && gear.chest.rar === 3 ? 0xd8e0e8 : gear.weapon && gear.weapon.rar >= 2 ? 0x8a6a1a : CLASSES[cls].cape;
   if (player.h.cape) { player.h.cape.material.color.set(capeCol); player.h.cape.material.userData.base.copy(new THREE.Color(capeCol).multiplyScalar(.35)); player.h.cape.material.emissive.copy(player.h.cape.material.userData.base); }
@@ -3266,7 +3266,7 @@ function netMsg(t, raw) {
     log(`${cleanName(d.n) || 'A wanderer'} is in the realm.`, 'sys'); onlineTab();
   }
   P.tx = d.x; P.tz = d.z; P.tf = fin(d.f, 100) ? d.f : 0; P.m = !!d.m; P.seen = now; P.lv = fin(d.l, 100) ? d.l | 0 : 1; P.pid = typeof d.p === 'string' && d.p.length < 20 ? d.p : null; P.label.classList.toggle('party', !!NET.pid && P.pid === NET.pid); P.hp = fin(d.h, 2) ? d.h : 1; if (d.a) P.h.punchL = d.a === 2; if (d.a && (d.q === undefined || d.q !== P.q)) { P.atk = now; P.q = d.q; P.akD = fin(d.k, 1) ? Math.min(.8, Math.max(.2, d.k)) : .4; P.h.style = typeof d.y === 'string' && Object.hasOwn(MD.STYLE, d.y) ? d.y : null; } P.atk = P.atk || -9; P.dead = !!d.d; // a: 1 = attack (right fist), 2 = left fist; older clients only check that a is set
-  P.wk = typeof d.w === 'string' && /^[a-z0-9-]{1,40}$/.test(d.w) ? d.w : ''; P.bare = d.b === 1; // b: no weapon (fists); older clients never send it
+  const ik = v => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) ? v : ''; P.wk = { w: ik(d.w), o: ik(d.o), h: ik(d.hk) }; P.bare = d.b === 1; // the item model keys (o: off-hand, hk: head; k is the attack length); b: no weapon (fists); older clients never send them
   if (typeof d.g === 'string' && /^[0-3]{7}$/.test(d.g)) { P.gc = d.g; dress(P.h, c, d.g, P.wk, P.bare); }
   const u = typeof d.u === 'string' && /^[0-5]{7}$/.test(d.u) ? d.u : ''; if (u !== (P.uc || '')) { P.uc = u; P.ug = u ? glowGear(u) : null; } // u: the Forge glow per slot (older clients never send it)
   const nm = cleanName(d.n) || 'Wanderer', dv = d.dv === 1 && srvWorld(), role = `${dv ? 'DEV · ' : ''}Lv ${fin(d.l, 100) ? d.l | 0 : 1} ${CLASSES[c].n}`; P.label.classList.toggle('dev', dv); // only our own server (it runs the world) lets just developers send dv
@@ -3290,7 +3290,7 @@ function netTick(dt) {
   NET.sendT -= dt;
   if (NET.sendT <= 0) {
     const moving = player.moving || now - Math.max(player.swingT, player.shotT || -9) < .4, atkOn = now - Math.max(player.swingT, player.shotT || -9) < .5; NET.sendT = moving ? .2 : 1.5;
-    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, dv: NET.dev ? 1 : undefined, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), u: glowCode(gear), w: MD.itemKey(gear.weapon) || undefined, b: gear.weapon ? undefined : 1,
+    NET.c.publish(TOP + 'p/' + NET.id, JSON.stringify({ n: player.name, dv: NET.dev ? 1 : undefined, c: cls, l: lvl, x: +player.x.toFixed(2), z: +player.z.toFixed(2), ar: AREA === '0_0' ? undefined : AREA, f: +player.face.toFixed(2), m: player.moving ? 1 : 0, a: now - (bare() ? player.punchT || -9 : Math.max(player.swingT, player.shotT || -9)) < .3 ? (bare() && player.h.punchL ? 2 : 1) : 0, h: +(player.hp / player.maxHp).toFixed(2), d: player.dead ? 1 : 0, p: NET.pid || undefined, g: RU.gearCode(gear), u: glowCode(gear), w: MD.itemKey(gear.weapon) || undefined, o: MD.itemKey(gear.offhand) || undefined, hk: MD.itemKey(gear.head) || undefined, b: gear.weapon ? undefined : 1,
       y: atkOn && player.h.style || undefined, k: atkOn ? +((player.swingT >= (player.shotT || -9) ? player.swingDur : player.shotDur) || .3).toFixed(2) : undefined, q: atkOn ? (player.atkN || 0) % 100 : undefined })); // y/k/q: blow or cast pose, its length, attack number
   }
   NET.snapT = (NET.snapT || 0) - dt; if (NET.snapT <= 0) { NET.snapT = .2; netSnap();
