@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 29;
+export const RULES_V = 30;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -356,12 +356,14 @@ export function forgeNeed(it) {
 }
 // Salvage at the smith: an item from the bag goes back into Forge ore, by forgeRar (0 common .. 3 legendary, 4 class set, 5 ember);
 // a forged item also gives back SALVAGE_BACK of the core ore put into it (rounded down). Rare and up (SALVAGE_SURE) and every
-// forged item need a yes first (salvageAsk).
+// forged item need a yes first (salvageAsk). A tier-1 class-set piece (bought for SET_PRICE[0]) gives SALVAGE_SET1 instead,
+// so Starmetal stays behind Digging and not behind a cheap shop buy.
 export const SALVAGE = [{ peat: 1 }, { iron: 1 }, { blackiron: 2 }, { starmetal: 1 }, { starmetal: 1 }, { starmetal: 1, ember: 5 }];
+export const SALVAGE_SET1 = { blackiron: 2 };
 export const SALVAGE_BACK = .25, SALVAGE_SURE = 2;
 export const salvageAsk = it => forgeRar(it) >= SALVAGE_SURE || (it.up | 0) > 0;
 export function salvageGet(it) {
-  const r = forgeRar(it), got = { ...SALVAGE[r] }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
+  const r = forgeRar(it), got = { ...(it.cs && it.t === 1 ? SALVAGE_SET1 : SALVAGE[r]) }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
   let put = 0; for (let n = 1; n <= up; n++) put += Math.ceil(1.5 * n);
   const back = Math.floor(put * SALVAGE_BACK); if (back) got[ore] = (got[ore] || 0) + back;
   return got;
