@@ -26,9 +26,12 @@
 //   snap: u8 'S' | OWN block (recipient only, patched per client): u32 lastSeq, u16 dashT, u16 dashCd,
 //         u16 jumpT, u16 jumpCd (all x10000 s), i8x3 dashDir, u8 jumpK, u8 zb, u8 zd1 (v4, 1/30 s) | u8 flags(1 full) | u32 tick | u32 playTick | u8 phase
 //         | u8 winner(255 null) | u8 countdown*10 | u8 nTeams | u8 teamCounts[nTeams]
-//         | u8 nPlayers | rows: u8 id, u8 team, u8 hp, i16x3 p, i8x3 face, u8 flags, i8 pitch/pitchMax*127 (~0.005 rad steps),
-//           [u16 infectT ms if infected], [u8 jumpT ticks if airborne]
-//         | u8 nNewProj | rows: u16 id, u8 team, u8 ageTicks, i16x3 p, i16x3 dir, i16 h*500, i16 vh*500, i16 hs*250
+//         | u8 nPlayers | rows: u8 id, u8 team, u8 hp, i16x3 p, u8 face angle (v5, 256 steps in the tangent frame of p), u8 flags,
+//           [i8 pitch/pitchMax*127 (~0.005 rad steps) unless infected (v5)], [u16 infectT ms if infected], [u8 jumpT ticks if airborne]
+//         | u8 nNewProj | rows: u16 id, u8 team, u8 ageTicks, i16x3 p, u16 dir angle (v5, tangent frame of p), i16 h*500, i16 vh*500, i16 hs*250
+//   v5 tangent frame (tanFrame): p = the DECODED unit position (q16, normalised), ref = |p.y| < 0.9 ? Y : X,
+//   east = norm(ref x p), north = p x east; angle = atan2(v.north, v.east). Encoder and decoder build it from the same
+//   quantised p, so both pick the same ref axis. Saves 2 B per player row and 4 B per new projectile (~1.5 KB/s, 9 Dec).
 //         | u8 nGoneProj | u16 ids
 //         | u8 nEvents | events (u8 type + fields, see EV)
 //         | u16 nObj | rows: u16 objectId, u16 hp   (objects whose hp changed since the previous snap;
@@ -41,7 +44,8 @@
 // lossless); a 'full' snap resets the decoder (sent after (re)connect).
 import { CONFIG } from '../config.js';
 
-export const PROTOCOL_VERSION = 4; // v4 (8 Dec): dash elements: own block +2 bytes (field buff / frost ticks), events zone (14) + gust (15)
+export const PROTOCOL_VERSION = 5; // v5 (9 Dec): face as u8 angle, projectile dir as u16 angle, no pitch byte for infected players
+// v4 (8 Dec): dash elements: own block +2 bytes (field buff / frost ticks), events zone (14) + gust (15)
 // v3 (0.8): own block +1 byte jumpK, player flag 32 = pad jump (height from cfg.pads)
 // v2 // v2 (0.7): hs sent *250 (max 131 u/s; Frost is 75 u/s), was *500 (max 65.5)
 export const T_INPUT = 0x49; // 'I'
@@ -230,9 +234,9 @@ export class SnapEncoder {
       const f = playerFlags(pl);
       w.u8(id8(pl.id)); w.u8(u8(pl.team)); w.u8(u8(pl.hp));
       w.i16(q16(pl.p[0])); w.i16(q16(pl.p[1])); w.i16(q16(pl.p[2]));
-      w.i8(q8(pl.face[0])); w.i8(q8(pl.face[1])); w.i8(q8(pl.face[2]));
+      w.u8(encAngle(qUnit(pl.p), pl.face, 256));
       w.u8(f);
-      w.i8(qPitch(pl.pitch, cfg));
+      if (!(f & 1)) w.i8(qPitch(pl.pitch, cfg));
       if (f & 1) w.u16(Math.max(0, Math.min(65535, Math.round(pl.infectT * 1000))));
       if (f & 16) w.u8(u8(pl.jumpT * cfg.tickRate));
     }
@@ -242,7 +246,7 @@ export class SnapEncoder {
       const pr = newProj[i];
       w.u16(pr.id & 0xffff); w.u8(u8(pr.team)); w.u8(u8(pr.t * cfg.tickRate));
       w.i16(q16(pr.p[0])); w.i16(q16(pr.p[1])); w.i16(q16(pr.p[2]));
-      w.i16(q16(pr.dir[0])); w.i16(q16(pr.dir[1])); w.i16(q16(pr.dir[2]));
+      w.u16(encAngle(qUnit(pr.p), pr.dir, 65536));
       w.i16(q500(pr.h)); w.i16(q500(pr.vh)); w.i16(q250(pr.hs));
     }
     const ng = Math.min(255, gone.length);
@@ -294,6 +298,26 @@ export class SnapEncoder {
 
 const qPitch = (x, cfg) => { const m = cfg.weapon.pitchMax || 0; return m > 0 ? q8((Number.isFinite(x) ? x : 0) / m) : 0; };
 const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; a[0] /= l; a[1] /= l; a[2] /= l; return a; };
+// v5: unit position exactly as the decoder sees it (q16, then normalised), so encoder and decoder share the tangent frame.
+const qUnit = (p) => nrm([q16(p[0]) / 32767, q16(p[1]) / 32767, q16(p[2]) / 32767]);
+function tanFrame(p) {
+  const rx = Math.abs(p[1]) < 0.9 ? 0 : 1, ry = 1 - rx;       // ref = Y, or X near the poles of Y
+  const e = nrm([ry * p[2], -rx * p[2], rx * p[1] - ry * p[0]]); // ref x p
+  const n = [p[1] * e[2] - p[2] * e[1], p[2] * e[0] - p[0] * e[2], p[0] * e[1] - p[1] * e[0]];   // p x e
+  return [e, n];
+}
+const TAU = Math.PI * 2;
+/** Angle of tangent vector v at decoded unit position pq, as an integer 0..steps-1. */
+function encAngle(pq, v, steps) {
+  const [e, n] = tanFrame(pq);
+  const a = Math.atan2(v[0] * n[0] + v[1] * n[1] + v[2] * n[2], v[0] * e[0] + v[1] * e[1] + v[2] * e[2]);
+  return ((Math.round(a / TAU * steps) % steps) + steps) % steps;
+}
+function decAngle(pq, k, steps) {
+  const [e, n] = tanFrame(pq); const a = k / steps * TAU, c = Math.cos(a), s = Math.sin(a);
+  return nrm([c * e[0] + s * n[0], c * e[1] + s * n[1], c * e[2] + s * n[2]]);
+}
+export { tanFrame, encAngle, decAngle, qUnit };
 const q250 = (x) => Math.max(-32767, Math.min(32767, Math.round((Number.isFinite(x) ? x : 0) * 250)));
 const q500 = (x) => Math.max(-32767, Math.min(32767, Math.round((Number.isFinite(x) ? x : 0) * 500)));
 const q1k = (x) => Math.max(-32767, Math.min(32767, Math.round((Number.isFinite(x) ? x : 0) * 1000)));
@@ -362,10 +386,10 @@ export class SnapDecoder {
         const id = v.getUint8(o), team = v.getUint8(o + 1), hp = v.getUint8(o + 2);
         let px = v.getInt16(o + 3, true) / 32767, py = v.getInt16(o + 5, true) / 32767, pz = v.getInt16(o + 7, true) / 32767;
         const pn = Math.hypot(px, py, pz) || 1; px /= pn; py /= pn; pz /= pn;
-        let fx = v.getInt8(o + 9) / 127, fy = v.getInt8(o + 10) / 127, fz = v.getInt8(o + 11) / 127;
-        const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
-        const flags = v.getUint8(o + 12);
-        const pitch = Math.round(v.getInt8(o + 13) / 127 * (this.cfg.weapon.pitchMax || 0) * 1000) / 1000; o += 14;
+        const [fx, fy, fz] = decAngle([px, py, pz], v.getUint8(o + 9), 256);
+        const flags = v.getUint8(o + 10); o += 11;
+        let pitch = 0;
+        if (!(flags & 1)) { pitch = Math.round(v.getInt8(o) / 127 * (this.cfg.weapon.pitchMax || 0) * 1000) / 1000; o += 1; }
         let infectT = 0;
         if (flags & 1) { infectT = v.getUint16(o, true) / 1000; o += 2; }
         let h = 0;
@@ -377,10 +401,10 @@ export class SnapDecoder {
       for (let i = 0; i < nN; i++) {
         const id = v.getUint16(o, true), team = v.getUint8(o + 2), age = v.getUint8(o + 3);
         const p = [v.getInt16(o + 4, true) / 32767, v.getInt16(o + 6, true) / 32767, v.getInt16(o + 8, true) / 32767];
-        const d = [v.getInt16(o + 10, true) / 32767, v.getInt16(o + 12, true) / 32767, v.getInt16(o + 14, true) / 32767];
-        nrm(p); nrm(d);
-        const h0 = v.getInt16(o + 16, true) / 500, vh = v.getInt16(o + 18, true) / 500, hs = v.getInt16(o + 20, true) / 250;
-        o += 22;
+        nrm(p);
+        const d = decAngle(p, v.getUint16(o + 10, true), 65536);
+        const h0 = v.getInt16(o + 12, true) / 500, vh = v.getInt16(o + 14, true) / 500, hs = v.getInt16(o + 16, true) / 250;
+        o += 18;
         this.proj.set(id, { id, team, p0: p, d0: d, h0, vh, hs, tick0: tick, age0: age });
       }
       const nG = v.getUint8(o); o += 1;
