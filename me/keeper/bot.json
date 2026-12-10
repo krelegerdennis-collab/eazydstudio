@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-09T22:23:53Z",
+ "updated_utc": "2026-12-10T02:20:52Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 373.11,
- "value_at_last_round_usd": 364.55,
+ "value_usd": 377.97,
+ "value_at_last_round_usd": 351.14,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -143,6 +143,10 @@
   [
    "2026-12-09T20:00:00Z",
    364.55
+  ],
+  [
+   "2026-12-10T00:00:00Z",
+   351.14
   ]
  ],
  "save_only": [
@@ -151,7 +155,7 @@
    1000.0
   ],
   [
-   "2026-12-09T22:23:53Z",
+   "2026-12-10T02:20:52Z",
    1000.0
   ]
  ],
@@ -163,26 +167,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-08T12:00:00Z",
    "entry_usd": 0.0103841072680001,
-   "price_usd": 0.015512361786416297,
-   "pnl_pct": 49.39
+   "price_usd": 0.0156658775888394,
+   "pnl_pct": 50.86
   },
   {
-   "coin": "ORBIO",
+   "coin": "microduck",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-09T16:00:00Z",
-   "entry_usd": 0.014898996435798798,
-   "price_usd": 0.0138592489717584,
-   "pnl_pct": -6.98
-  },
-  {
-   "coin": "CATGPT",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-09T16:00:00Z",
-   "entry_usd": 0.00017682692929620698,
-   "price_usd": 0.00011946902286639098,
-   "pnl_pct": -32.44
+   "since_utc": "2026-12-10T00:00:00Z",
+   "entry_usd": 0.003922920180173779,
+   "price_usd": 0.00409340989613329,
+   "pnl_pct": 4.35
   },
   {
    "coin": "AI",
@@ -190,29 +185,98 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-09T20:00:00Z",
    "entry_usd": 0.018638835307517598,
-   "price_usd": 0.019316866598325398,
-   "pnl_pct": 3.64
+   "price_usd": 0.0191955609218347,
+   "pnl_pct": 2.99
   },
   {
-   "coin": "GLDSTN",
-   "bucket": "uniswap",
+   "coin": "NASTY",
+   "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-09T20:00:00Z",
-   "entry_usd": 0.006383227897051179,
-   "price_usd": 0.006425806641783129,
-   "pnl_pct": 0.67
+   "since_utc": "2026-12-10T00:00:00Z",
+   "entry_usd": 0.00145978208783463,
+   "price_usd": 0.0014040716729393698,
+   "pnl_pct": -3.82
   },
   {
-   "coin": "TIBBIR",
+   "coin": "CASHCAT",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-09T20:00:00Z",
-   "entry_usd": 0.11844505721996,
-   "price_usd": 0.11823095807541,
-   "pnl_pct": -0.18
+   "since_utc": "2026-12-10T00:00:00Z",
+   "entry_usd": 0.05542815201636799,
+   "price_usd": 0.05183172694923839,
+   "pnl_pct": -6.49
+  },
+  {
+   "coin": "HOOD",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-10T00:00:00Z",
+   "entry_usd": 73.46841395143379,
+   "price_usd": 71.96315812155488,
+   "pnl_pct": -2.05
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "TIBBIR",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.12406251701107297,
+   "pnl_pct": -3.31
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "GLDSTN",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.006425346605582689,
+   "pnl_pct": -7.08
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "CATGPT",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.00013727719647277798,
+   "pnl_pct": -28.34
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "ORBIO",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.014209962977236899,
+   "pnl_pct": -11.96
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "HOOD",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 73.46841395143379
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "CASHCAT",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.05542815201636799
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00145978208783463
+  },
+  {
+   "time_utc": "2026-12-10T00:00:00Z",
+   "coin": "microduck",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.003922920180173779
+  },
   {
    "time_utc": "2026-12-09T20:00:00Z",
    "coin": "MOW",
@@ -277,7 +341,7 @@
   {
    "time_utc": "2026-12-09T16:00:00Z",
    "coin": "ASTEROID",
-   "bucket": null,
+   "bucket": "long",
    "side": "sell",
    "price_usd": 0.000325932705051646,
    "pnl_pct": -8.51
@@ -307,7 +371,7 @@
   {
    "time_utc": "2026-12-09T16:00:00Z",
    "coin": "CATGPT",
-   "bucket": "long",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.00017682692929620698
   },
@@ -341,65 +405,6 @@
    "side": "sell",
    "price_usd": 0.0038009994356008998,
    "pnl_pct": 33.79
-  },
-  {
-   "time_utc": "2026-12-09T08:00:00Z",
-   "coin": "FA",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0020452619447812997
-  },
-  {
-   "time_utc": "2026-12-09T08:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0013461023565586499
-  },
-  {
-   "time_utc": "2026-12-09T08:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0035599341082778796
-  },
-  {
-   "time_utc": "2026-12-09T04:00:00Z",
-   "coin": "WOOF",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 2.31634417337287e-07,
-   "pnl_pct": -6.41
-  },
-  {
-   "time_utc": "2026-12-09T04:00:00Z",
-   "coin": "FA",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.00200740594681023,
-   "pnl_pct": -0.9
-  },
-  {
-   "time_utc": "2026-12-09T04:00:00Z",
-   "coin": "MI",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000293859890909766,
-   "pnl_pct": -26.29
-  },
-  {
-   "time_utc": "2026-12-09T04:00:00Z",
-   "coin": "GLDSTN",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0062678076219253
-  },
-  {
-   "time_utc": "2026-12-09T04:00:00Z",
-   "coin": "SHRUB",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0072381881898807695
   }
  ],
  "rule": {
@@ -436,23 +441,23 @@
    "name": "Pons",
    "held": [
     "BUN",
-    "ORBIO"
+    "microduck"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "CATGPT",
-    "AI"
+    "AI",
+    "NASTY"
    ],
    "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "GLDSTN",
-    "TIBBIR"
+    "CASHCAT",
+    "HOOD"
    ],
    "cash_pct": 0.0
   }
