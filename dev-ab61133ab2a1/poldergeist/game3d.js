@@ -2473,6 +2473,7 @@ const SFX = (() => {
     orb() { if (ok('orb', 35)) tone('sine', 880 + Math.random() * 300, 1500, .09, .06); },
     loot(rar) { const base = [520, 660, 780, 990, 1170][Math.min(Math.max(rar | 0, 0), 4)]; [0, .07, .14, .21].slice(0, rar + 2).forEach((d, i) => tone('triangle', base * [1, 1.25, 1.5, 2][i], base * [1, 1.25, 1.5, 2][i], .25, .1, d)); },
     pickup() { tone('square', 660, 990, .08, .05); tone('square', 990, 1320, .08, .04, .06); },
+    roar() { if (!ok('roar', 20000)) return; noise('bandpass', 520, 170, 2.2, 1.7, .11); tone('sawtooth', 150, 62, 1.6, .045); tone('square', 96, 52, 1.3, .025, .1); noise('lowpass', 300, 80, .6, 1.2, .06, .35); },
     dodge() { noise('highpass', 3000, 900, .8, .2, .2); },
     level() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .35, .12, i * .09)); },
     rise() { if (ok('ri', 300)) noise('lowpass', 200, 700, 1, .7, .12); },
@@ -3915,6 +3916,46 @@ function autoQuality() {
   if (qLevel === 2) { reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); }
   if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; if (m3dMode === 'auto' && m3dOn) { m3dOn = false; buildHero(cls); applyLook(); upgradePeers(); upgradeMonsters(); } }
 }
+// the living sky: 1-3 Fen Wyverns of the land's colour fly over the open land, their shadows sweeping the ground, now and then a roar far off
+// only a picture: no server, no hitbox, nothing to click; not in the crypts, not on the lowest quality, not without 3D monsters
+// the camera hangs 19 m over the hero and looks steeply down, so a wyvern circling high would never be seen: each one sweeps low over you
+// (5-7.5 m up, 9-11 m/s, on a gentle curve) and then wheels away out of sight for 12-35 s before it comes back from another side
+const SKY = { list: [], n: 1 + [...AREA].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7) % 3, roarT: 25 + Math.random() * 30, on: false };
+const SKY_SHADOW = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.6, 'rgba(0,0,0,.25)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+function skyMake(i) {
+  const K = KINDS.fenwyvern, h = MD.makeMon('fenwyvern', K.base, undefined, 1, 'fenwyvern', broodLook('fenwyvern')); if (!h) return null;
+  h.g.rotation.order = 'YXZ'; h.g.scale.setScalar(K.base * 1.3); h.g.traverse(o => { o.castShadow = false; }); h.g.visible = false; scene.add(h.g);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: SKY_SHADOW, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.renderOrder = 1; sh.visible = false; scene.add(sh);
+  return { h, sh, t: 0, dur: 0, wait: 3 + i * 9 + Math.random() * 6, p0: null, p1: null, c: null, H: 7 };
+}
+// a new pass: in from 45 m away, over a point just in front of the hero, out 45 m on the other side, bending a little
+function skyPass(s) {
+  const a = Math.random() * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a), mx = player.x + (Math.random() - .5) * 8, mz = player.z + 1 + Math.random() * 4, bend = (Math.random() - .5) * 24;
+  s.p0 = [mx - ux * 45, mz - uz * 45]; s.p1 = [mx + ux * 45, mz + uz * 45]; s.c = [mx - uz * bend, mz + ux * bend];
+  s.H = 5 + Math.random() * 2.5; s.t = 0; s.dur = 90 / (9 + Math.random() * 2);
+}
+function sky(dt) {
+  const on = monOn() && qLevel < 3 && !inDun(player.x) && !envDun;
+  if (on && !SKY.list.length) { if (!MD.monReady('fenwyvern')) MD.loadMon('fenwyvern'); else for (let i = 0; i < SKY.n; i++) { const s = skyMake(i); if (s) SKY.list.push(s); } }
+  if (on !== SKY.on) { SKY.on = on; if (!on) for (const s of SKY.list) { s.h.g.visible = s.sh.visible = false; s.dur = 0; s.wait = 5 + Math.random() * 10; } }
+  if (!on || !SKY.list.length) return;
+  for (const s of SKY.list) {
+    if (!s.dur) { s.wait -= dt; if (s.wait > 0) continue; skyPass(s); s.h.g.visible = s.sh.visible = true; }
+    s.t += dt; const u = s.t / s.dur;
+    if (u >= 1) { s.dur = 0; s.wait = 12 + Math.random() * 23; s.h.g.visible = s.sh.visible = false; continue; }
+    const q = 1 - u, x = q * q * s.p0[0] + 2 * q * u * s.c[0] + u * u * s.p1[0], z = q * q * s.p0[1] + 2 * q * u * s.c[1] + u * u * s.p1[1];
+    const tx = q * (s.c[0] - s.p0[0]) + u * (s.p1[0] - s.c[0]), tz = q * (s.c[1] - s.p0[1]) + u * (s.p1[1] - s.c[1]);
+    const turn = (s.p0[0] - 2 * s.c[0] + s.p1[0]) * tz - (s.p0[1] - 2 * s.c[1] + s.p1[1]) * tx, gy = Math.max(heightAt(x, z), WL);
+    s.h.g.position.set(x, gy + s.H + Math.sin(u * Math.PI) * -1.5, z); s.h.g.rotation.y = Math.atan2(tx, tz); s.h.g.rotation.z = clamp(turn * -.0004, -.4, .4); s.h.g.rotation.x = .06;
+    MD.animateFly(s.h, dt);
+    const span = 5 * s.h.g.scale.x / KINDS.fenwyvern.base; s.sh.position.set(x, gy + .06, z); s.sh.scale.set(span, span * .7, 1); s.sh.rotation.z = -s.h.g.rotation.y;
+  }
+  SKY.roarT -= dt; if (SKY.roarT <= 0) { SKY.roarT = 60 + Math.random() * 60; SFX.roar(); }
+}
 function frame() {
   const t = performance.now(), raw = Math.min(.05, (t - last) / 1000); last = t;
   let dt = raw;
@@ -3923,6 +3964,7 @@ function frame() {
   now += dt;
   frames++; if (t - fpsT > 500) { fps = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; autoQuality(); }
   update(dt);
+  sky(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn && !envDun) renderReflection();
   renderer.setRenderTarget(null); renderer.render(scene, camera);
@@ -3999,4 +4041,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { SKY, get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
