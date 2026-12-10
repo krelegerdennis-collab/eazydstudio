@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 30;
+export const RULES_V = 31;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -218,7 +218,7 @@ export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'w
 export const SHOP_N = 9, SHOP_TIME = 240;
 export const restockItems = (R, lvl, nextId) => Array.from({ length: SHOP_N }, (_, i) => makeItem(R, i < 3 ? 0 : i < 7 ? 1 : 2, Math.max(1, lvl), nextId()));
 export function bountyOffer(R, lvl) {
-  const pool = lvl < 4 ? ['drowned'] : lvl < 7 ? ['drowned', 'ghost', 'ghost', ...(lvl >= 5 ? ['witte'] : [])] : ['ghost', 'giant', 'drowned', 'witte', 'veenlijk'];
+  const pool = lvl < 4 ? ['wyrmling'] : lvl < 7 ? ['wyrmling', 'wyrmling', 'wyrmling', ...(lvl >= 5 ? ['witte'] : [])] : ['wyrmling', 'giant', 'fenwyvern', 'witte', 'veenlijk'];
   const kind = pool[Math.floor(R() * pool.length)], need = ri(R, 10, 15);
   return { kind, need, gold: 20 + lvl * 8 + need * 2, xp: Math.round(xpNeed(lvl) * .25) };
 }

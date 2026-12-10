@@ -1079,6 +1079,9 @@ const KINDS = {
   morvrax: { name: 'Morvrax', hp: 1600, dmg: [160, 192], speed: 1.5, r: 6, xp: 330, aggro: 28, plural: 'Morvraxes', base: 12, size: 4, big: true, boss: true,
     cone: { every: 9, wind: 1.2, deg: 50, r: 40, dmg: .7, col: 0xff6020, n: 'brimstone breath' }, fire: { every: 12, n: 5, r: 9.6, wind: 1, dur: 6, dmg: .2, col: 0xff5010 },
     look: { skin: 0x6a3a2a, coat: 0x3a1e16, coat2: 0x2a1610, hood: 0x2a1610, shoulder: 0x7a4a30, legs: 0x2a1610, boots: 0x1e100c, cape: 0x5a1a0a, hunch: true, glow: .5, scale: 12 } },
+  // the wyvern brood (3D models from the world builder): the Wyrmling took the Wildmen's and Mirewights' places (between the two in strength), the Fen Wyvern most Barghests' (as strong)
+  wyrmling: { name: 'Wyrmling', hp: 30, dmg: [4, 6], speed: 2, r: .45, xp: 22, aggro: 10, plural: 'Wyrmlings', base: 1, look: { skin: 0x6a9a5a, coat: 0x3a5a34, coat2: 0x2e4a2a, hood: 0x3a5a34, legs: 0x2e4a2a, boots: 0x22361e, hunch: true, glow: .2 } },
+  fenwyvern: { name: 'Fen Wyvern', hp: 64, dmg: [7, 11], speed: 1.3, r: .7, xp: 32, aggro: 8, plural: 'Fen Wyverns', base: 1.4, look: { skin: 0x4a7a4a, coat: 0x2a4a2e, coat2: 0x223a26, hood: 0x2a4a2e, legs: 0x223a26, boots: 0x182a1a, hunch: true, glow: .15, scale: 1.4 } },
   poacher: { name: 'Outlaw Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Outlaw Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
@@ -1097,8 +1100,9 @@ for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   else { const u = S(); kinds = u < .3 ? ['giant', 'ghost', 'ghost'] : u < .5 ? ['giant', 'giant'] : u < .68 ? ['veenlijk', 'veenlijk', 'veenlijk'] : u < .84 ? ['giant', 'witte', 'witte'] : ['giant', 'drowned', 'drowned', 'ghost']; }
   CAMPS.push({ x, z, lv: clamp(lv, Z.lv[0], Z.lv[1]), kinds, active: false, respawn: 0, members: [] });
 }
-// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart) and 3 Mirewight camps in Fenwood (bounties ask for them), then the rest at least 48 m from every camp kept
+// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart) and 3 Mirewight camps in Fenwood (Wyrmlings once the brood takes them over below; bounties ask for those), then the rest at least 48 m from every camp kept
 { const keep = [], far = (c, d) => keep.every(k => Math.hypot(k.x - c.x, k.z - c.z) >= d); for (const c of CAMPS) if (c.lv <= 4 && keep.length < 6 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (c.kinds.every(k => k === 'ghost') && keep.filter(k => k.kinds.every(x => x === 'ghost')).length < 3 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (keep.length < 17 && !keep.includes(c) && far(c, 48)) keep.push(c); for (const c of keep) if (c.kinds.length > 2) c.kinds.pop(); CAMPS.length = 0; CAMPS.push(...keep); }
+for (const c of CAMPS) c.kinds = c.kinds.map(k => k === 'drowned' || k === 'ghost' ? 'wyrmling' : k); // the wyvern brood holds Millbrook's open land (the crypts keep their dead)
 CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 10, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
 DUN2.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j, DUN2);
@@ -1376,10 +1380,13 @@ function blockyMesh(kind) {
   const K = KINDS[kind], ghost = kind === 'ghost' || kind === 'witte';
   return ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.5 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
 }
+// the wyvern brood takes the colour of its land: fen-green (its own) in Millbrook and the marshes, stone-grey in the Iron Hills, fire-red in the Wild Marches
+const BROOD = RU.WILD.AREAS.includes(AREA) ? { tint: '#d88a5a', glow: .35, glowCol: '#ff7030' } : ATILE && /Iron Hills/.test(ATILE.name || '') ? { tint: '#a8a49a' } : null;
+const broodLook = kind => kind === 'wyrmling' || kind === 'fenwyvern' ? BROOD : null;
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
   const mk = monOn() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
-  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size, kind) : blockyMesh(kind);
+  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size, kind, broodLook(kind)) : blockyMesh(kind);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hp0 = RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: hp0, maxHp: hp0, dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
@@ -1399,7 +1406,7 @@ function upgradeMonsters() {
     if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = monOn(), want = !!(mk && on && MD.monReady(mk));
     if (mk && on && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
     if (want === !!e.h.mon) continue;
-    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size, e.kind) : blockyMesh(e.kind); if (!h) continue;
+    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size, e.kind, broodLook(e.kind)) : blockyMesh(e.kind); if (!h) continue;
     h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
     scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
   }
@@ -1981,7 +1988,7 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
 const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };

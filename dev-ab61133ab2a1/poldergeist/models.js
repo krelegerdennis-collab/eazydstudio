@@ -743,7 +743,7 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
 // in metres at game size, with clips Idle, Walk, Attack, Death and maybe Hit (and a boss's own, as Breath and Stomp).
 // models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands }, v: { hi, lo } file hashes } (one request for all).
 // The game keeps its own monster logic; a model only replaces the blocky body. Until it is here (or if it fails) the blocky one stays.
-export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax', wyrmling: 'wyrmling', fenwyvern: 'fenwyvern' };
 const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 // mon.json "kinds": a kind that wears another kind's model, changed (the world builder's variant list, e.g. the Wyvern Lord as a big dark wyvern):
@@ -761,8 +761,8 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
-export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null) { // size: a kind shown bigger than its model (Morvrax, the 4x test); kind: its variant in mon.json
-  const V = (kind && !MONS[kind] && MKIND[kind]) || {};
+export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null, look = null) { // size: a kind shown bigger than its model (Morvrax, the 4x test); kind: its variant in mon.json
+  const V = { ...((kind && !MONS[kind] && MKIND[kind]) || {}), ...(look || {}) }; // look: the colour of the land it lives in (tint, glow, glowCol)
   size *= +V.size > 0 ? +V.size : 1; if (V.glow !== undefined) glow = +V.glow || 0;
   unit /= size;
   const D = MG.get(f); if (!D) return null;

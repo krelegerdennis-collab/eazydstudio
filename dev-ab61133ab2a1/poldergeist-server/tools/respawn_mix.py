@@ -1,0 +1,68 @@
+"""Turns the camps on the map tiles into the wyvern brood: Wildmen and Mirewights become Wyrmlings, Barghests become Fen Wyverns.
+
+It changes poldergeist/tiles/<id>/tile.json and the same file under poldergeist/play/ (the two must be the same before and after).
+Places, levels and camp sizes stay the same. A tile whose villager asks for Wildmen, Mirewights or Barghests keeps the half of
+those camps nearest to the villager (marked old: <that kind>), so the task can still be done; the rest of such a camp turns too. Boss camps are never touched.
+Millbrook's own camps are turned in game3d.js. Running it again changes nothing. Afterwards run tools/world-dump.js and redeploy.
+
+    python tools/respawn_mix.py [--dry]
+"""
+import json, math, os, re, sys
+
+MIX = {'drowned': 'wyrmling', 'ghost': 'wyrmling', 'veenlijk': 'fenwyvern'}
+SITE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
+DIRS = [d for d in (os.path.join(SITE, 'dev-ab61133ab2a1', 'poldergeist', 'tiles'), os.path.join(SITE, 'poldergeist', 'play', 'tiles')) if os.path.isdir(d)]
+dump = lambda T: json.dumps(T, separators=(',', ':'), ensure_ascii=False)  # the way the tiles are published
+
+
+def mix(T):
+    """Returns True if the tile changed."""
+    camps, dirty = T.get('camps') or [], False
+    for n in T.get('npcs') or []:
+        q = n.get('quest') or {}
+        if q.get('kind') not in MIX:
+            continue
+        has = [c for c in camps if not c.get('boss') and q['kind'] in c['kinds']]
+        if any(c.get('old') == q['kind'] for c in has):
+            continue  # this tile already kept its half
+        has.sort(key=lambda c: math.hypot(c['x'] - n['x'], c['z'] - n['z']))
+        for c in has[:math.ceil(len(has) / 2)]:
+            if not c.get('old'):
+                c['old'], dirty = q['kind'], True
+    for c in camps:
+        if c.get('boss'):
+            continue
+        ks = [k if k == c.get('old') else MIX.get(k, k) for k in c['kinds']]
+        if ks != c['kinds']:
+            c['kinds'], dirty = ks, True
+    return dirty
+
+
+def main():
+    dry, count, changed = '--dry' in sys.argv, {}, 0
+    ids = sorted(d for d in os.listdir(DIRS[0]) if re.fullmatch(r'-?\d{1,2}_-?\d{1,2}', d) and os.path.isfile(os.path.join(DIRS[0], d, 'tile.json')))
+    for id_ in ids:
+        src = open(os.path.join(DIRS[0], id_, 'tile.json'), encoding='utf-8').read()
+        for d in DIRS[1:]:
+            if open(os.path.join(d, id_, 'tile.json'), encoding='utf-8').read() != src:
+                sys.exit(f'tile {id_}: the two copies differ')
+        T = json.loads(src)
+        assert dump(T) == src, f'tile {id_} would change in more than its camps'
+        if mix(T):
+            T['rev'] = T.get('rev', 0) + 1
+            changed += 1
+            if not dry:
+                for d in DIRS:
+                    with open(os.path.join(d, id_, 'tile.json'), 'w', encoding='utf-8', newline='') as f:
+                        f.write(dump(T))
+            print(id_, 'rev', T['rev'], ' '.join(('*' if c.get('old') else '') + '+'.join(c['kinds']) for c in T.get('camps') or []))
+        for c in T.get('camps') or []:
+            for k in c['kinds']:
+                count[k] = count.get(k, 0) + 1
+    n = sum(count.values())
+    wy = sum(count.get(k, 0) for k in ('wyrmling', 'fenwyvern', 'wyvern'))
+    print('(dry run) ' if dry else '', 'tiles changed', changed, '| monsters on the tiles', n, '| wyvern brood', wy, f'{100 * wy / n:.1f}%')
+
+
+if __name__ == '__main__':
+    main()

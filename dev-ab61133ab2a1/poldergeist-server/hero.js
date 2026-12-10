@@ -16,7 +16,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
 
   // ---- checking what a game sends us (old saves, imports)
   const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-À-ſ]/g, '').trim().slice(0, 14);
-  const CLS = Object.keys(RU.CLASS_START), KINDS = ['drowned', 'ghost', 'witte', 'veenlijk', 'giant', 'turfgraver', 'nekker', 'klok', 'king', 'poacher', 'hart', 'barrowking', 'basiliskqueen', 'wyvernlord'];
+  const CLS = Object.keys(RU.CLASS_START), KINDS = ['drowned', 'ghost', 'witte', 'veenlijk', 'giant', 'turfgraver', 'nekker', 'klok', 'king', 'poacher', 'hart', 'barrowking', 'basiliskqueen', 'wyvernlord', 'wyrmling', 'fenwyvern'];
   const int = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
   function cleanItem(it) {
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;

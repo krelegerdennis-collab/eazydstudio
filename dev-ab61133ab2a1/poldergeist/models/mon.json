@@ -65,5 +65,25 @@
       "wings": 1.25,
       "tempo": 0.8
     }
+  },
+  "wyrmling": {
+    "stride": 0.546,
+    "Attack": {
+      "hit": 0.5
+    },
+    "v": {
+      "hi": "c997e1f3",
+      "lo": "6a6762a9"
+    }
+  },
+  "fenwyvern": {
+    "stride": 1.404,
+    "Attack": {
+      "hit": 0.5
+    },
+    "v": {
+      "hi": "b18d0844",
+      "lo": "73b96488"
+    }
   }
 }
