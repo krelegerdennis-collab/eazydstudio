@@ -20,6 +20,7 @@ export const MODELS = {
 const VAK = { head: 'head', chest: 'chest', legs: 'legs', hands: 'hands', feet: 'feet', weapon: 'weapon', offhand: 'offhand' };
 const HELD = { weapon: 'hand_R_socket', offhand: 'hand_L_socket' };
 const CODE_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand'];
+const HAIR_SHOWS = new Set(['kings-crown', 'greenwood-hood', 'moonwhisper-hood', 'emperors-hood']);
 const TINT = [0xffffff, 0xffffff, 0xa8bccf, 0x5a5a68];
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -94,29 +95,39 @@ export function itemKey(it) {
 
 const setHold = (m, hold) => Object.defineProperty(m.userData, 'hold', { value: hold, configurable: true, writable: true });
 const D2R = Math.PI / 180;
-function itemPiece(R, key) {
-  const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
-  const meta = IT.list && IT.list.find(x => x.key === key), sock = R.hold === 'hand' && R.b[HELD[meta ? meta.slot : 'weapon']];
-  if (!meta || !sock) return null;
-  const G = IT.glb.get(key);
-  if (!G) {
-    if (!IT.want.has(key)) { IT.want.add(key);
-      const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
-      loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
-        .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
-    return null;
-  }
+const itemMeta = key => (key && IT.list && IT.list.find(x => x.key === key)) || null;
+
+function itemGlb(key, meta) {
+  const G = IT.glb.get(key); if (G || !meta) return G || null;
+  if (!IT.want.has(key)) { IT.want.add(key);
+    const url = lo => base + 'items/' + key + (lo ? '.lo' : '') + '.glb?v=' + meta.ver, lo = TIER.t === 'lo' && meta.lo === true;
+    loader.loadAsync(url(lo)).catch(e => { if (!lo) throw e; return loader.loadAsync(url(false)); })
+      .then(g => { IT.glb.set(key, g); if (onTier) onTier(); }, e => console.warn('item model', key, e.message)); }
+  return null;
+}
+
+function itemModel(R, G, meta) {
   const src = G.scene.clone(true);
   src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
   src.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(src), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   const inner = new THREE.Group(); inner.add(src); inner.position.set(-c.x, -(box.min.y + (+meta.grip || 0) * sz.y), -c.z);
-  const H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0], st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1);
-  const wrap = new THREE.Group(); wrap.add(inner);
-  wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
+  const st = meta.stretch || [1, 1, 1], s = meta.len / (sz.y || 1), wrap = new THREE.Group(); wrap.add(inner);
+  wrap.scale.set(s * (+st[0] || 1), s * (+st[1] || 1), s * (+st[2] || 1)); return wrap;
+}
+
+
+function itemPiece(R, key) {
+  const k = 'item:' + key; if (R.pieces[k]) return R.pieces[k];
+  const meta = itemMeta(key), head = meta && meta.slot === 'head', sock = meta && (head ? R.b.J_Bip_C_Head : R.hold === 'hand' && R.b[HELD[meta.slot]]);
+  if (!meta || !sock) return null;
+  const G = itemGlb(key, meta); if (!G) return null;
+  const wrap = itemModel(R, G, meta), H = (meta.hold && meta.hold.hand) || {}, r = H.rot || [0, 0, 0], p = H.pos || [0, 0, 0];
+  wrap.rotation.set(+r[0] * D2R || 0, +r[1] * D2R || 0, +r[2] * D2R || 0, 'ZXY'); wrap.position.set(+p[0] || 0, +p[1] || 0, +p[2] || 0);
   const hold = new THREE.Group(); hold.add(wrap); sock.add(hold); setHold(wrap, hold);
+  if (head && R.rest.J_Bip_C_Head) hold.quaternion.copy(R.rest.J_Bip_C_Head.Rwi);
   wrap.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
-  wrap.userData.tier = 0;
+  wrap.userData.tier = 0; wrap.userData.item = key;
   return R.pieces[k] = wrap;
 }
 
@@ -406,11 +417,13 @@ function knifeGlb(t) {
   return KG.g.get(t);
 }
 const KN = { blade: new THREE.BoxGeometry(.034, .17, .008).translate(0, .14, 0), grip: new THREE.CylinderGeometry(.014, .016, .1, 6), guard: new THREE.BoxGeometry(.06, .012, .016).translate(0, .052, 0) };
-function knifePiece(R, s, t) {
-  const G = knifeGlb(t), key = 'knife' + s + t + (G ? 'g' : ''); if (R.pieces[key]) return R.pieces[key];
+
+function knifePiece(R, s, t, ik) {
+  const IM = itemMeta(ik), IG = IM && itemGlb(ik, IM), G = IG ? null : knifeGlb(t), key = 'knife' + s + (IG ? ':' + ik : t + (G ? 'g' : '')); if (R.pieces[key]) return R.pieces[key];
   const sock = R.b[HELD[s === 'R' ? 'weapon' : 'offhand']]; if (!sock) return null;
   const m = new THREE.Group();
-  if (G) {
+  if (IG) m.add(itemModel(R, IG, IM));
+  else if (G) {
     const src = G.scene.clone(true); src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); o.material = toLambert(o.material, R.glow); } });
     src.updateMatrixWorld(true); const gn = src.getObjectByName('grip'), gp = gn ? gn.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, .0476, 0);
     src.position.sub(gp); m.add(src);
@@ -418,7 +431,7 @@ function knifePiece(R, s, t) {
     const mat = c => { const L = new THREE.MeshLambertMaterial({ color: c, emissive: new THREE.Color(c).multiplyScalar(R.glow * .6) }); L.userData.base = L.emissive.clone(); return L; }, steel = mat(t > 2 ? 0xe8e0b8 : 0xc8ccd0), wood = mat(0x3a2a1c);
     m.add(new THREE.Mesh(KN.blade, steel), new THREE.Mesh(KN.grip, wood), new THREE.Mesh(KN.guard, steel));
   }
-  R.root.updateMatrixWorld(true); m.scale.setScalar((1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
+  R.root.updateMatrixWorld(true); m.scale.setScalar((IG ? 1 : 1 + .08 * (t - 1)) / sock.getWorldScale(_v).x * R.g.getWorldScale(_v2).x);
   const hold = new THREE.Group(); hold.add(m); sock.add(hold); setHold(m, hold); m.userData.tier = t;
   m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.raycast = () => {}; R.mats.push(o.material); } o.layers.mask = R.g.layers.mask; });
   return R.pieces[key] = m;
@@ -446,25 +459,31 @@ function piece(R, slot, t) {
 
 
 
+
 export function dressRig(h, code, wkey, bare) {
   const R = h.rig; if (!R) return;
-  const key = (code || '') + '|' + (bare ? '-' : wkey || '') + '|' + (wkey && IT.glb.has(wkey) ? 1 : 0) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
-  R.dressed = [h, code, wkey, bare]; if (R.code === key) return; R.code = key;
+  const K = wkey && typeof wkey === 'object' ? wkey : { w: wkey }, has = k => k && IT.glb.has(k) ? 1 : 0;
+  const inSlot = (k, s) => { const m = itemMeta(k); return k && (!IT.list || (m && m.slot === s)) ? k : ''; }; /* a key from another player only counts for its own slot */
+  const kw = inSlot(K.w, 'weapon'), ko = inSlot(K.o, 'offhand'), kh = inSlot(K.h, 'head');
+  const key = (code || '') + '|' + (bare ? '-' : kw) + '|' + ko + '|' + kh + '|' + has(kw) + has(ko) + has(kh) + (IT.list ? 1 : 0) + (ready[R.c] && ready[R.c].M.knives ? '|k' + KG.n : '');
+  R.dressed = [h, code, K, bare]; if (R.code === key) return; R.code = key;
   const D = ready[R.c];
   for (const k in R.pieces) R.pieces[k].visible = false; R.weapon = R.offhand = null; R.bare = !!bare; rigs.add(R);
   for (const ch of code || '') if (+ch > 1 && D.M.tiers.includes(+ch) && !D.tiers[+ch]) loadTier(R.c, +ch);
   for (const p in R.parts) R.parts[p].visible = true;
   CODE_SLOTS.forEach((slot, i) => {
-    const t = +(code || '')[i] || 0; if (!VAK[slot] || (!t && slot !== 'weapon') || ((slot === 'weapon' || slot === 'offhand') && bare)) return;
+    const t = +(code || '')[i] || 0, ik = slot === 'offhand' ? ko : slot === 'head' ? kh : '';
+    if (!VAK[slot] || (!t && slot !== 'weapon' && !ik) || ((slot === 'weapon' || slot === 'offhand') && bare)) return;
     if (D.M.knives && (slot === 'weapon' || slot === 'offhand')) { if (slot === 'offhand') return; const kt = Math.max(1, Math.min(3, t));
-      R.weapon = knifePiece(R, 'R', kt); R.offhand = knifePiece(R, 'L', kt); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
-    const m = (slot === 'weapon' && wkey && itemPiece(R, wkey)) || piece(R, slot, Math.max(1, t)); if (!m) return; m.visible = true;
-    const u = m.userData.tier, col = u === t || !t ? 0xffffff : TINT[t] || 0xffffff;
+      const kk = /knife|knives/.test(kw) ? kw : ''; R.weapon = knifePiece(R, 'R', kt, kk); R.offhand = knifePiece(R, 'L', kt, kk); for (const m of [R.weapon, R.offhand]) if (m) m.visible = true; return; }
+    const m = (slot === 'weapon' && kw && itemPiece(R, kw)) || (ik && itemPiece(R, ik)) || (t || slot === 'weapon' ? piece(R, slot, Math.max(1, t)) : null); if (!m) return; m.visible = true;
+    const u = m.userData.tier, col = u === t || !t || m.userData.item ? 0xffffff : TINT[t] || 0xffffff;
     m.traverse(o => { if (o.isMesh) o.material.color.setHex(col); });
-    for (const hide of [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || [])) if (R.parts[hide]) R.parts[hide].visible = false;
+    const hides = m.userData.item ? (slot === 'head' && !HAIR_SHOWS.has(m.userData.item) ? ['hair'] : []) : [].concat(D.M.hide[slot] || [], (D.M.hideT && D.M.hideT[slot + u]) || []);
+    for (const hide of hides) if (R.parts[hide]) R.parts[hide].visible = false;
     if (slot === 'weapon') R.weapon = m; if (slot === 'offhand') R.offhand = m;
   });
-  R.lan.visible = !(R.offhand && (STYLE[R.c] || {}).left === 'lantern');
+  R.lan.visible = !(R.offhand && ((STYLE[R.c] || {}).left === 'lantern' || /lantern|torch/.test(R.offhand.userData.item || '')));
 }
 
 
@@ -724,7 +743,7 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) {
 
 
 
-export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax', wyrmling: 'wyrmling', fenwyvern: 'fenwyvern' };
 const MG = new Map();
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 
@@ -742,8 +761,8 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 
-export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null) {
-  const V = (kind && !MONS[kind] && MKIND[kind]) || {};
+export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null, look = null) {
+  const V = { ...((kind && !MONS[kind] && MKIND[kind]) || {}), ...(look || {}) };
   size *= +V.size > 0 ? +V.size : 1; if (V.glow !== undefined) glow = +V.glow || 0;
   unit /= size;
   const D = MG.get(f); if (!D) return null;
