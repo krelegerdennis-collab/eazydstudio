@@ -197,7 +197,16 @@
 
 /* ---------- blok C: feel + polish ---------- */
 /* KO hitmarker: bigger, gold, a bit longer than a normal hit */
-.hud-hitm.ko i { background: #ffd24a; height: 4px; width: calc(var(--u) * 2.1); left: calc(var(--u) * -3.6); transform-origin: calc(var(--u) * 3.6) 50%; }
+.hud-hitm.ko i { background: #ff1e3c; height: 5px; top: -2.5px; width: calc(var(--u) * 2.4); left: calc(var(--u) * -3.9); transform-origin: calc(var(--u) * 3.9) 50%; box-shadow: 0 0 6px #ff1e3caa; }   /* 9 Dec S1: KO = big red cross */
+/* 9 Dec S1: head hit: longer, yellow-white marker with a small ring */
+.hud-hitm.head i { background: #fff27a; height: 3px; width: calc(var(--u) * 1.9); left: calc(var(--u) * -3.4); transform-origin: calc(var(--u) * 3.4) 50%; }
+.hud-hitm.head::after { content: ""; position: absolute; left: calc(var(--u) * -1.1); top: calc(var(--u) * -1.1); width: calc(var(--u) * 2.2); height: calc(var(--u) * 2.2); border: 2px solid #fff27a; border-radius: 50%; }
+/* 9 Dec S1: suppression: dark violet screen edge that shivers and fades (strength --sk 0..1) */
+.hud-supp { position: absolute; inset: -3%; pointer-events: none; opacity: 0; --sk: .5;
+  background: radial-gradient(ellipse at center, transparent 52%, #12002acc 100%); }
+.hud-supp.pop { animation: hud-supp .7s ease-out; }
+@keyframes hud-supp { 0% { opacity: var(--sk); transform: translate(0.4%, -0.3%); } 12% { transform: translate(-0.5%, 0.4%); } 24% { transform: translate(0.3%, 0.2%); }
+  36% { transform: translate(-0.2%, -0.3%); opacity: calc(var(--sk) * .8); } 100% { opacity: 0; transform: none; } }
 .hud-hitm.ko.pop { animation: hud-hitm-ko .5s ease-out; }
 @keyframes hud-hitm-ko { 0% { opacity: 1; transform: scale(1.7) rotate(0deg); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(1) rotate(12deg); } }
 /* damage direction: arcs on a ring around the crosshair; rotate(0) = from straight ahead (top) */

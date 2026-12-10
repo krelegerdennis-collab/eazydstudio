@@ -61,6 +61,7 @@ export const CAM = {
   up: 1.6,            // pivot height above the feet
   right: 0.9,         // pivot offset to the right (over the right shoulder)
   fov: 70,
+  zoomRate: 14,      // 1/s: how fast the S2 zoom eases in and out
   pitchMin: -1.05,    // look down limit
   pitchMax: 1.15,     // look up limit
   follow: 30,         // 1/s pivot follow rate (softens reconciliation snaps)
@@ -74,7 +75,9 @@ export const CAM = {
   hideSelfDist: 1.2,  // hide the local model when the camera is closer than this
   shakeScale: 0.35,   // world shake amount (u) per unit of view.shake(amount)
   skyAim: 22,         // u past the pivot: virtual aim point on the crosshair ray when it hits nothing (~projectile range)
-  kickRate: 30,       // 1/s critically damped spring of the recoil kick (peak after ~33 ms, gone after ~150 ms)
+  kickRate: 30,       // (old spring, unused since 9 Dec)
+  // 9 Dec S1: the kick snaps up fast and settles back calmly (target decays slowly, the camera follows it quickly)
+  kickRise: 45, kickReturn: 6.5, kickGain: 1.25, kickMax: 0.09,   // 1/s, 1/s, peak / recoilPitch, rad cap (rapid fire)
 };
 
 const BUF = 32;      // snapshot buffer size
@@ -218,6 +221,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const moodRegions = { centers: [], glowy: [], lava: [] };
   applyRegions(seed);
   const world = createWorld(scene, config);
+  let onWhiz = null;   // 9 Dec S1: onWhiz(pan, closeness) near-miss zip
   let onUfoDrop = null, onStep = null, localSurf = 0, onImpact = null;   // onImpact(team, x, y, z, kind) 6 Dec elements   // onStep(surface, x, y, z, isLocal, kind 0 step / 1 landing / 2 impact)
   world.onAppear = (o, kind, u) => { if (kind === 'pu_ufo') { atmos.drop(u); if (onUfoDrop) onUfoDrop(u); } };   // 6 Dec: mid-match UFO drop
   if (obstacles && obstacles.length) world.setObjects(obstacles, seed);
@@ -226,6 +230,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const proj = createProjectiles(kit, 512);   // v5: ~2x projectiles with the race weapons (stress avg ~250, max ~300)
   scene.add(proj.mesh);
   const fx = createFx(config);
+  // 9 Dec S1 feedback pack (Dennis: "alles"): stronger muzzle flash, per-biome ground impacts, near-miss zip, suppression
+  const FEEL = { muzzle: 1.4, sparks: 2, whizDist: 1.7, whizEnemyOnly: true };
   scene.add(fx.group);
   const zones = createZones(config, fx, scene, config.teamColors);   // 8 Dec dash elements
   const zoneP = [0, 0, 1];
@@ -461,7 +467,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         if (!muzzleWorld(v.p, v.f, v.pitch, 30, v.lift)) return;
         if (farFromCamera(mzPos[0], mzPos[1], mzPos[2])) return;
         const st = projStyle(v.team);
-        fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[v.team] || fxCol[0], st.flash * 0.8, st.sparks);
+        fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[v.team] || fxCol[0], st.flash * FEEL.muzzle * 0.8, st.sparks + FEEL.sparks);
         fx.elementMuzzle(v.team, mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2]);
         return;
       }
@@ -578,6 +584,18 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     return c;
   }
   const tmpP = [0, 0, 0], lastImpact = [0, 0, 0, -1];
+  /** 9 Dec S1: ground impact by region: moss dust, ice splinters, lava sparks, a sand puff, petals (existing fx only). */
+  function biomeHit(x, y, z) {
+    const rg = planet.regions;
+    if (!rg || !rg.centers) return;
+    const l = Math.hypot(x, y, z) || 1, ux = x / l, uy = y / l, uz = z / l;
+    tmpP[0] = ux; tmpP[1] = uy; tmpP[2] = uz;
+    const b = rg.biomes[regionOf(tmpP, rg.centers)];
+    if (b === 'ice') fx.glint(x, y, z, ux, uy, uz);
+    else if (b === 'lava') fx.embers(x, y, z, ux, uy, uz, 4);
+    else if (b === 'meadow') fx.elementMuzzle(4, x, y, z, ux, uy, uz);
+    else fx.impact(x, y, z, ux, uy, uz, 0, dustColor(x, y, z));   // moss: green-blue dust, desert: sand puff
+  }
   const FX_FAR2 = 55 * 55;                                  // u^2: effects beyond this from the camera are skipped (fog)
   const farFromCamera = (x, y, z) => { const c = camera.position, dx = x - c.x, dy = y - c.y, dz = z - c.z; return dx * dx + dy * dy + dz * dz > FX_FAR2; };
   let impacts = 0;
@@ -592,6 +610,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         const srf = d.kind === 0 && ACTIVE.t ? ACTIVE.t.surface(d.x, d.y, d.z) : 0;   // 6 Dec: fountain / shards / lava spray
         if (srf) { const l = Math.hypot(d.x, d.y, d.z) || 1; fx.surfaceHit(d.x, d.y, d.z, d.x / l, d.y / l, d.z / l, srf); if (onStep) onStep(srf, d.x, d.y, d.z, false, 2); }
         else if (d.team >= 0 && d.team < 5) fx.elementHit(d.team, d.x, d.y, d.z, d.nx, d.ny, d.nz, d.kind);   // 6 Dec: impact per element
+        if (!srf && d.kind === 0) biomeHit(d.x, d.y, d.z);   // 9 Dec S1: plus what the ground is made of
         else {
           const col = d.kind === 0 ? dustColor(d.x, d.y, d.z) : fxCol[d.team] || fxCol[0];
           fx.impact(d.x, d.y, d.z, d.nx, d.ny, d.nz, d.kind, col);
@@ -627,6 +646,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const localP = new THREE.Vector3(0, 1, 0);         // rendered local player position (unit)
   const localFace = new THREE.Vector3(0, 0, 1);
   let camPitch = -0.12, camDist = CAM.back, camLift = 0, localLift = 0;
+  let zoom = 1, zoomGoal = 1;   // 9 Dec S2 light zoom: magnification (1 = off), eased
   let fovAdd = 0, fovGoal = 0, fovHold = 0, dipY = 0;   // 6 Dec gamefeel: speed FOV kick (deg), landing camera dip (u)
   let kickX = 0, kickV = 0;                             // recoil spring (rad, rad/s) on top of camPitch, never permanent
   const aimDir = new THREE.Vector3(0, 0, -1);          // un-kicked look direction: the crosshair ray (aim stays exact during a kick)
@@ -768,16 +788,17 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (fovHold === 0) fovGoal = 0;
     fovAdd += (fovGoal - fovAdd) * (1 - Math.exp(-(fovGoal > fovAdd ? 14 : 4) * dt));
     if (Math.abs(fovAdd) < 0.02 && fovGoal === 0) fovAdd = 0;
-    const fv = CAM.fov + fovAdd;
+    zoom += (zoomGoal - zoom) * (1 - Math.exp(-CAM.zoomRate * dt)); if (Math.abs(zoom - zoomGoal) < 1e-3) zoom = zoomGoal;   // 9 Dec S2
+    const fv0 = CAM.fov + fovAdd, fv = zoom === 1 ? fv0 : 2 * Math.atan(Math.tan(fv0 * Math.PI / 360) / zoom) * 180 / Math.PI;
     if (Math.abs(camera.fov - fv) > 0.01) { camera.fov = fv; camera.updateProjectionMatrix(); }
     dipY *= Math.exp(-7 * dt); if (dipY > -0.002) dipY = 0;
     transport(camFwd, pivotUp);
     camRight.crossVectors(camFwd, pivotUp);
-    // recoil: exact critically damped spring step (stable for any dt)
+    // recoil (9 Dec S1): kickV is the target, decaying calmly; kickX follows it fast (stable for any dt)
     if (kickX !== 0 || kickV !== 0) {
-      const w = CAM.kickRate, e = Math.exp(-w * dt), c = kickV + w * kickX;
-      kickX = (kickX + c * dt) * e; kickV = (kickV - w * c * dt) * e;
-      if (Math.abs(kickX) < 1e-5 && Math.abs(kickV) < 1e-4) kickX = kickV = 0;
+      kickV *= Math.exp(-CAM.kickReturn * dt);
+      kickX += (kickV - kickX) * (1 - Math.exp(-CAM.kickRise * dt));
+      if (Math.abs(kickX) < 1e-5 && Math.abs(kickV) < 1e-5) kickX = kickV = 0;
     }
     aimDir.copy(camFwd).multiplyScalar(Math.cos(camPitch)).addScaledVector(pivotUp, Math.sin(camPitch));
     const cp = Math.cos(camPitch + kickX), sp = Math.sin(camPitch + kickX);
@@ -976,6 +997,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     if (len > maxLen) len = maxLen; else if (len < minLen) len = minLen;
     const ddx = ex * kh + nx * kv, ddy = ey * kh + ny * kv, ddz = ez * kh + nz * kv, hx = nx * rr, hy = ny * rr, hz = nz * rr;
     proj.add(hx, hy, hz, ddx, ddy, ddz, nx, ny, nz, team, len, j[J_ID]);
+    if (onWhiz) nearMiss(j[J_ID], team, hx, hy, hz);   // 9 Dec S1: near-miss zip
     // 6 Dec "echte elementen": trail bits along the stretch flown this frame (near the camera, capped per frame)
     const st = projStyle(team);
     if (st.trail && trailBudget > 0 && Math.random() < st.trail * pdt * 1.6 && !nearFar(hx, hy, hz)) {
@@ -983,6 +1005,21 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       const back = Math.random() * Math.min(len, sp * pdt);
       fx.trail(team, hx - ddx * back, hy - ddy * back, hz - ddz * back, ddx, ddy, ddz, nx, ny, nz);
     }
+  }
+  // 9 Dec S1: an enemy projectile passing within FEEL.whizDist of the own head -> onWhiz(pan -1..1, closeness 0..1), once per projectile
+  const whizzed = new Set();
+  function nearMiss(id, team, x, y, z) {
+    if (!localVis || localVis.infected || whizzed.has(id) || ownIds.has(id)) return;
+    if (FEEL.whizEnemyOnly && team === localVis.team) return;
+    const p = localVis.root.position, l = p.length() || 1, k = 1 / l;
+    const qx = x - (p.x + p.x * k), qy = y - (p.y + p.y * k), qz = z - (p.z + p.z * k);   // from 1 u above the feet
+    const d2 = qx * qx + qy * qy + qz * qz;
+    if (d2 > FEEL.whizDist * FEEL.whizDist) return;
+    if (whizzed.size > 500) whizzed.clear();
+    whizzed.add(id);
+    const c = camera.position, cx = x - c.x, cy = y - c.y, cz = z - c.z, cl = Math.hypot(cx, cy, cz) || 1;
+    const pan = Math.max(-1, Math.min(1, (cx * camRight.x + cy * camRight.y + cz * camRight.z) / cl * 1.6));
+    onWhiz(pan, 1 - Math.sqrt(d2) / FEEL.whizDist);
   }
   const TRAIL_BUDGET = 70, TRAIL_FAR2 = 38 * 38;
   let pdt = 1 / 60, trailBudget = TRAIL_BUDGET;
@@ -1338,7 +1375,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       moodAt(-1, 0); sunTilt = MOOD.sunTilt[0]; menu.whaleDue = true;   // 8 Dec: menu = daytime, the whale swims by on opening
       if (atmos.setLeader) atmos.setLeader(null);
       if (atmos.space) atmos.space.setMatchTime(-1, 300);
-      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0;
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0; zoom = zoomGoal = 1;
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
       fx.clear();
@@ -1398,8 +1435,11 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   return {
     push, frame, cameraFrame, loop, shake,
     setMenu, racePortraits, get menuOn() { return menu.on; },
-    /** v4: camera recoil kick of `rad` (peak ~33 ms after the shot, springs back in ~150 ms; aim is not moved). */
-    kick(rad) { if (rad > 0) kickV += rad * CAM.kickRate * Math.E; },
+    /** v4: camera recoil kick of `rad` (9 Dec: snaps up in ~50 ms, settles back in ~0.4 s; aim is not moved). */
+    /** 9 Dec S2: zoom target (1 = off, 1.3 light, 2 Frost Rifle); eased. Camera only: aim, spread and speed stay the same. */
+    setZoom(z) { zoomGoal = Math.max(1, Math.min(3, +z || 1)); },
+    get zoom() { return zoom; },
+    kick(rad) { if (rad > 0) kickV = Math.min(CAM.kickMax, kickV + rad * CAM.kickGain); },
     /** 6 Dec gamefeel: widen the view by deg for secs (secs < 0: until you land). */
     fovKick(deg, secs) { fovGoal = Math.max(fovGoal, deg); fovHold = secs < 0 ? -1 : Math.max(fovHold, secs); },
     /** Currently kicked FOV in degrees (for the speed-lines overlay). */
@@ -1421,12 +1461,12 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       if (GHOST.on && muzzleWorld(me.p, me.face, me.pitch, aimDist, me.h || 0)) spawnGhosts(tm, spread || 0, me.h || 0);
       if (fpActive && vm.on) {                               // 7 Dec first person: flash at the gun in view
         vm.shot(); vm.tip(vTip);
-        fx.muzzle(vTip.x, vTip.y, vTip.z, camDir.x, camDir.y, camDir.z, fxCol[tm] || fxCol[0], st.flash * 0.55, st.sparks);
+        fx.muzzle(vTip.x, vTip.y, vTip.z, camDir.x, camDir.y, camDir.z, fxCol[tm] || fxCol[0], st.flash * FEEL.muzzle * 0.55, st.sparks + FEEL.sparks);
         fx.elementMuzzle(tm, vTip.x, vTip.y, vTip.z, camDir.x, camDir.y, camDir.z);
         return;
       }
       if (!muzzleWorld(me.p, me.face, me.pitch, aimDist, me.h || 0)) return;
-      fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[tm] || fxCol[0], st.flash * 0.8, st.sparks);
+      fx.muzzle(mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2], fxCol[tm] || fxCol[0], st.flash * FEEL.muzzle * 0.8, st.sparks + FEEL.sparks);
       fx.elementMuzzle(tm, mzPos[0], mzPos[1], mzPos[2], mzDir[0], mzDir[1], mzDir[2]);
     },
     /** 8 Dec lag feel: round trip in ms (net.stats.pingMs). The server clock estimate already trails by one way and the
@@ -1517,6 +1557,8 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     get firstPersonActive() { return fpActive; },
     /** 6 Dec elements: every visible projectile impact (team = weapon, kind 0 ground / 1 object / 2 body), for sounds. */
     set onImpact(f) { onImpact = f; },
+    /** 9 Dec S1: onWhiz(pan -1..1, closeness 0..1): an enemy projectile just passed close by the local player. */
+    set onWhiz(f) { onWhiz = f; },
     /** What the local player stands in: 0 ground, 1 water, 2 ice, 3 lava (js/terrain.js SURF). */
     get localSurface() { return localSurf; },
     get renderScale() { return renderScale; },
@@ -1526,7 +1568,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     get camPitch() { return camPitch; },
     ready,
     clear() {
-      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0;
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0; zoom = zoomGoal = 1;
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
       fx.clear();

@@ -357,7 +357,8 @@ function sounds(ev, snap) {
       break;
     }
     case 'splash': audio.play('splash', spatial(posOf(snap, ev.by))); break;
-    case 'hit': if (ev.by === myId) audio.play('hit'); else if (ev.target === myId) audio.play('hurt'); break;
+    case 'hit': if (ev.by === myId) audio.play(ev.head ? 'headHit' : 'hit'); else if (ev.target === myId) audio.play('hurt'); break;   // 9 Dec S1: head hit
+    case 'suppress': if (ev.id === myId && performance.now() - lastWhiz > 400) hud.suppress((ev.k != null ? ev.k : 0.6) * (quality.level >= 3 ? 0.5 : 1)); break;   // server event; skipped if the client zip already pulsed   // 9 Dec S1: server suppression (name agreed with the mechanics session)
     case 'ko': audio.play('ko', spatial(posOf(snap, ev.target))); audio.play('cocoon', spatial(posOf(snap, ev.target))); break;
     case 'converted': audio.play(ev.target === myId ? 'converted' : 'split', ev.target === myId ? undefined : spatial(posOf(snap, ev.target))); break;
     case 'rescued': audio.play('rescued', spatial(posOf(snap, ev.target))); break;
@@ -421,6 +422,7 @@ function juice(ev, snap) {
 
 // ---- main loop: render every frame, input at a fixed 30 Hz ----
 let acc = 0, last = 0, lastFrame = null, shownSpread = 0;
+const ZOOM = { light: 1.3, frost: 2, sensExp: 0.85 };   // 9 Dec S2: magnification; look speed = (1/zoom)^sensExp (a bit faster than 1:1 feels right)
 const IDLE = { move: [0, 0, 0], aim: [0, 0, 1], pitch: 0, aimDist: 30, fire: false, dash: false, jump: false };
 view.loop((now) => {
   const frame = view.cameraFrame(input.pointer);
@@ -451,12 +453,17 @@ view.loop((now) => {
   // crosshair opens with the estimated spread (smoothed a little so a shot reads as a quick bloom)
   const target = net && inGame && phase === 'play' && net.local && net.local.alive !== false ? weapon.spread : 0;
   shownSpread += (target - shownSpread) * (1 - Math.exp(-dtMs / 40));
-  hud.setSpread(shownSpread, view.CAM.fov);
+  hud.setSpread(shownSpread, view.zoom === 1 ? view.CAM.fov : 2 * Math.atan(Math.tan(view.CAM.fov * Math.PI / 360) / view.zoom) * 180 / Math.PI);   // 9 Dec S2: crosshair follows the zoom
   const wantMenu = !inGame && (!net || phase !== 'ended');
   if (wantMenu !== view.menuOn) { if (wantMenu) enterMenu(); else view.setMenu(false); }
   view.frame(now, myId, net && inGame ? net.local : null, acc / TICK_MS);   // 7 Dec: tick fraction -> smooth own figure
   // pointer lock only while playing; HUD feedback for the crosshair and the radar strip
   const playing = !!(net && inGame && phase === 'play');
+  {   // 9 Dec S2 light zoom (Dennis: "alles"): right mouse / LT, camera only (no spread / speed / server change)
+    const me = net && net.local, on = playing && me && me.alive !== false && input.zoomHeld;
+    view.setZoom(on ? (weapon.weapon(me.team).name === 'Frost Rifle' ? ZOOM.frost : ZOOM.light) : 1);
+    input.setLookScale(Math.pow(1 / view.zoom, ZOOM.sensExp));
+  }
   if (input.lockEnabled !== playing) input.lockEnabled = playing;
   feel(now, dtMs, playing);
   hud.setPointerLocked(!!input.locked);
@@ -537,6 +544,9 @@ view.onStep = (srf, x, y, z, isLocal, kind) => {   // B: footsteps / landings / 
   if (o.dist < 14) audio.play(n, { pan: o.pan, dist: o.dist, gain: kind === 2 ? 0.8 : 0.4 });
 };
 const IMP_SND = ['impSpore', 'impIce', 'impFire', 'impSand', 'impPetal'];
+// 9 Dec S1: an enemy projectile zipped past close by: a zip in that ear + a suppression pulse
+let lastWhiz = -1e9;
+view.onWhiz = (pan, k) => { lastWhiz = performance.now(); audio.play('whiz', { pan, gain: 0.45 + 0.55 * k }); hud.suppress((0.3 + 0.5 * k) * (quality.level >= 3 ? 0.5 : 1)); };   // lowest quality: a lighter pulse
 view.onImpact = (team, x, y, z, kind) => {   // 6 Dec "echte elementen": impact sound per element
   const n = IMP_SND[team];
   if (!n || !net || !inGame) return;

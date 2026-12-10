@@ -35,6 +35,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   jump: ['Space'],                   // BESLISSING Dennis 5 dec: jump on Space, dash on Shift
   // gamepad (standard mapping button indices)
   padFire: [7, 5],                   // RT, R1
+  padZoom: [6],                      // LT: 9 Dec S2 light zoom (Mouse2 = right mouse button on pc)
   padDash: [4, 1],                   // LB, B
   padJump: [0],                      // A
   padMoveDeadzone: 0.2,
@@ -102,22 +103,29 @@ export function createInput(canvas) {
       const now = performance.now();
       const dt = lastLookAt ? Math.min(0.1, (now - lastLookAt) / 1000) : 0;
       lastLookAt = now;
-      look.yaw = lookX * LOOK.radPerPx * sens;
-      look.pitch = -lookY * LOOK.radPerPx * sens * (invertY ? -1 : 1);
+      look.yaw = lookX * LOOK.radPerPx * sens * lookScale;   // 9 Dec S2: slower while zoomed in
+      look.pitch = -lookY * LOOK.radPerPx * sens * lookScale * (invertY ? -1 : 1);
       lookX = lookY = 0;
       const pad = readPad();
       if (pad && deadzone(pad.axes[2] || 0, pad.axes[3] || 0, bindings.padAimDeadzone, stick)) {
         mode = 'pad';
         // slight response curve: precise small movements, fast turns at full tilt
         const cx = stick[0] * Math.abs(stick[0]), cy = stick[1] * Math.abs(stick[1]);
-        look.yaw += cx * LOOK.padRadPerSec * sens * dt;
-        look.pitch += -cy * LOOK.padRadPerSec * LOOK.padPitchFactor * sens * dt * (invertY ? -1 : 1);
+        look.yaw += cx * LOOK.padRadPerSec * sens * lookScale * dt;
+        look.pitch += -cy * LOOK.padRadPerSec * LOOK.padPitchFactor * sens * lookScale * dt * (invertY ? -1 : 1);
       }
       return look;
     },
   };
   let mode = 'kbm';
   let seq = 0;
+  // 9 Dec S2 light zoom: right mouse button (tracked with mousedown/up: a second button pressed while the first is
+  // held fires no pointerdown) or LT; lookScale (set by main from the current zoom) slows the look while zoomed in
+  let zoomMouse = false, lookScale = 1;
+  const onZoomDown = (e) => { if (e.button === 2) { zoomMouse = true; e.preventDefault(); } };
+  const onZoomUp = (e) => { if (e.button === 2) zoomMouse = false; };
+  canvas.addEventListener('mousedown', onZoomDown);
+  addEventListener('mouseup', onZoomUp);
   let padIndex = -1;
   let padIgnoreUntil = 0;          // ms; ignore pad buttons that were held during blur
 
@@ -187,7 +195,7 @@ export function createInput(canvas) {
   }
   function onContextMenu(e) { e.preventDefault(); }
   function clearAll() {
-    held.clear();
+    held.clear(); zoomMouse = false;
     lookX = lookY = 0;
     padIgnoreUntil = performance.now() + 150;
   }
@@ -302,6 +310,14 @@ export function createInput(canvas) {
     set lockEnabled(v) { lockEnabled = !!v; if (!lockEnabled && pointer.locked) document.exitPointerLock(); },
     requestLock,
     unlock() { if (pointer.locked) document.exitPointerLock(); },
+    /** 9 Dec S2: zoom button held (right mouse button or the pad's LT). */
+    get zoomHeld() {
+      if (zoomMouse) return true;
+      const pad = readPad();
+      return !!pad && performance.now() > padIgnoreUntil && bindings.padZoom.some((i) => btn(pad, i));
+    },
+    /** 9 Dec S2: look speed multiplier (1 = normal); main sets 1 / zoom so the aim moves the same on screen. */
+    setLookScale(k) { lookScale = Math.max(0.2, Math.min(1, +k || 1)); },
     get sensitivity() { return sens; },
     setSensitivity(v) { sens = Math.min(5, Math.max(0.1, +v || 1)); setSetting('mouseSens', sens); },
     get invertY() { return invertY; },
@@ -325,6 +341,7 @@ export function createInput(canvas) {
       removeEventListener('pointerup', onPointerUp);
       removeEventListener('pointercancel', clearAll);
       canvas.removeEventListener('contextmenu', onContextMenu);
+      canvas.removeEventListener('mousedown', onZoomDown); removeEventListener('mouseup', onZoomUp);
       removeEventListener('blur', clearAll);
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('pointerlockchange', onLockChange);

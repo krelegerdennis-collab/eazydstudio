@@ -12,6 +12,7 @@ const MIN_GAP = {
   lastStand: 1.0,
   stepWater: 0.12, stepIce: 0.1, sizzle: 0.35, heartbeat: 0.5, tick: 0.5, tickHi: 0.5,   // 6 Dec gamefeel
   killConfirm: 0.2,          // c1: only you hear it, when YOUR shot took someone down
+  whiz: 0.06, headHit: 0.05, // 9 Dec S1: near-miss zip, head-hit ping
   savedBlast: 0.15,          // B1 (8 Dec): rescued cocoon bursts open
   zone: 0.08, gust: 0.12, zoneIn: 0.6,   // 8 Dec dash elements
   impSpore: 0.06, impIce: 0.08, impFire: 0.05, impSand: 0.09, impPetal: 0.05,   // 6 Dec elements
@@ -222,11 +223,21 @@ export function createAudio() {
       osc(v, 'sawtooth', 900 * r, 380 * r, t, 0.09, 0.09, { lp: 1800 });
       osc(v, 'sine', 250 * r, 100, t, 0.09, 0.12);
     },
-    killConfirm(v, t) {   // c1: two rising bright notes + a low thump: unmistakably "that one was mine"
-      osc(v, 'sine', 80, 45, t, 0.14, 0.5);
-      osc(v, 'triangle', 1320, 1320, t, 0.07, 0.22, { lp: 7000 });
-      osc(v, 'triangle', 1980, 1980, t + 0.07, 0.12, 0.22, { lp: 7000 });
-      noise(v, t, 0.04, 0.12, 'highpass', 4000, 4000);
+    killConfirm(v, t) {   // 9 Dec S1 "dunk": a deep round thud with a wooden knock on top, then one short bright note
+      osc(v, 'sine', 150, 46, t, 0.22, 0.75, { atk: 0.002 });
+      osc(v, 'triangle', 560, 240, t, 0.06, 0.2, { lp: 2200, atk: 0.001 });
+      noise(v, t, 0.05, 0.22, 'lowpass', 700, 220, 0.9, true);
+      osc(v, 'triangle', 1480, 1480, t + 0.09, 0.1, 0.12, { lp: 7000 });
+    },
+    whiz(v, t) {          // 9 Dec S1: a projectile zips past the ear: a fast falling hiss + a thin pitch drop (doppler)
+      const r = rnd(0.9, 1.12);
+      noise(v, t, 0.16, 0.24, 'bandpass', 5200 * r, 1300 * r, 3.2);
+      osc(v, 'sine', 2300 * r, 760 * r, t + 0.01, 0.13, 0.07, { atk: 0.02 });
+    },
+    headHit(v, t) {       // 9 Dec S1: a crisp high double ping for a head hit
+      osc(v, 'square', 3000, 2700, t, 0.035, 0.12, { lp: 7000, atk: 0.001 });
+      osc(v, 'sine', 4200, 4100, t + 0.035, 0.07, 0.14);
+      noise(v, t, 0.02, 0.1, 'highpass', 6000, 6000);
     },
     hit(v, t) {
       osc(v, 'square', 2400, 1900, t, 0.04, 0.16, { lp: 6000 });

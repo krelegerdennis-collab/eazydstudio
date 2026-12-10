@@ -441,6 +441,8 @@ export function createHud(container, opts = {}) {
   const hm = el('div', 'hud-hitm hidden', null, game);
   for (const c of ['a', 'b', 'c', 'd']) el('i', c, null, hm);
   const kx = el('div', 'hud-killx hidden', '\u2715', game);
+  const supp = el('div', 'hud-supp hidden', null, game);   // 9 Dec S1: suppression (near misses): the screen edge darkens and shivers
+  let suppK = 0, suppT = 0;
   const lockHint = el('div', 'hud-lockhint hidden', 'Click to aim (Esc = free mouse)', game);
 
   // radar strip (below the team bar)
@@ -859,7 +861,7 @@ export function createHud(container, opts = {}) {
       if (!gameOn && (ev.type === 'hit' || ev.type === 'cocoonHit' || ev.type === 'objDestroyed')) return;
       if (ev.type === 'ko' && ev.by === myId && ev.target !== myId) {
         // blok C: KO marker (bigger, gold) + banner; the 'hit' of the same tick came first and is overridden here
-        hm.classList.remove('cocoon'); hm.classList.add('ko'); retrigger(hm, 'pop');
+        hm.classList.remove('cocoon', 'head'); hm.classList.add('ko'); retrigger(hm, 'pop');
         banner('You cocooned ' + nm(ev.target) + '!', col(ev.target), true);
       }
       if (ev.type === 'ko' && ev.target === myId) {
@@ -874,9 +876,9 @@ export function createHud(container, opts = {}) {
         if (ev.by != null) infBy.style.color = col(ev.by);
       }
       if (ev.type === 'hit' && ev.by === myId) {
-        hm.classList.remove('cocoon', 'ko'); retrigger(hm, 'pop');
+        hm.classList.remove('cocoon', 'ko'); hm.classList.toggle('head', !!ev.head); retrigger(hm, 'pop');   // 9 Dec S1: head hit = own marker
       } else if (ev.type === 'cocoonHit' && ev.by === myId) {
-        hm.classList.remove('ko'); hm.classList.add('cocoon'); retrigger(hm, 'pop');
+        hm.classList.remove('ko', 'head'); hm.classList.add('cocoon'); retrigger(hm, 'pop');
       } else if (ev.type === 'objDestroyed' && ev.by === myId) {
         retrigger(kx, 'pop');
       } else if (ev.type === 'ko') {
@@ -1048,6 +1050,14 @@ export function createHud(container, opts = {}) {
      * blok C: you were hit by `id`; bearing = direction of the shooter (rad, 0 = ahead, + = right) or null (unknown).
      * One arc per shooter (refreshed on repeat hits), max DMG_MAX at once, fades after ~1 s.
      */
+    /** 9 Dec S1: suppression pulse, k 0..1 (a near miss or the server's suppression event); quick repeats add up a little. */
+    suppress(k) {
+      if (!gameOn) return;
+      const now = performance.now() / 1000;
+      suppK = Math.min(1, Math.max(+k || 0, suppK * Math.exp(-(now - suppT) * 2) + (+k || 0) * 0.4)); suppT = now;
+      supp.style.setProperty('--sk', suppK.toFixed(2));
+      retrigger(supp, 'pop');
+    },
     damageFrom(id, bearing) {
       if (!gameOn || bearing == null || !Number.isFinite(bearing)) return;
       const now = performance.now();

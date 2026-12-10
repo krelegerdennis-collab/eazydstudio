@@ -733,7 +733,7 @@ export class PlayerVis {
  * All projectiles as bright tracers: a white-hot core + an additive team-coloured glow, two InstancedMeshes (2 draw calls).
  * The head of the tracer sits at the projectile position, the tail streams back along -dir.
  */
-export const TRACER = { length: 1.5, coreRadius: 0.06, glowRadius: 0.2 };
+export const TRACER = { length: 1.5, coreRadius: 0.06, glowRadius: 0.27 };   // 9 Dec S1: glow 0.2 -> 0.27 (glowing tracer)
 /**
  * v5 (blok H) projectile look per weapon (index = team = race weapon, CONFIG.weapons[team]):
  * len = max tail length (u), width = radius factor, core/glow = colours (null = team colour), flash = muzzle flash size,
@@ -761,7 +761,7 @@ export function createProjectiles(kit, max = 200) {
   const glowGeo = new THREE.SphereGeometry(TRACER.glowRadius, 10, 6);
   glowGeo.scale(1, 1, TRACER.length / TRACER.glowRadius / 2.2); glowGeo.translate(0, 0, -TRACER.length * 0.35);
   const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.2), toneMapped: false, fog: false });   // >1: bloom glow (6 Dec)
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending,
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending,
     depthWrite: false, toneMapped: false, fog: false });
   // v5: tail (scaled by the tracer length) and head (always round) are separate instanced meshes (+1 draw call),
   // so a short spore ball or sand grain keeps a round head
