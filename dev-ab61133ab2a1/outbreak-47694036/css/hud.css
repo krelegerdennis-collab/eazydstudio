@@ -516,3 +516,7 @@
 .twb-hud i.tier.t3, .twb-hud i.tier.t4 { box-shadow: 0 0 calc(var(--u) * 1.1) currentColor, inset 0 0 0 2px #0005; }
 .twb-hud i.tier.t4 { animation: hud-pulse 1.2s ease-in-out infinite alternate; }
 .hud-season { color: #7df9ff; font-weight: 700; font-size: calc(var(--u) * 1.6); margin: calc(var(--u) * -.4) 0 calc(var(--u) * .8); }
+/* 10 Dec minimap: round, bottom right, above the F3 net line */
+.hud-mm { position: absolute; right: calc(var(--u) * 2); bottom: calc(var(--u) * 3.4); width: calc(var(--u) * 17); height: calc(var(--u) * 17);
+  border-radius: 50%; filter: drop-shadow(0 0 calc(var(--u) * .5) #0008); pointer-events: none; }
+.hud-mm canvas { width: 100%; height: 100%; display: block; }

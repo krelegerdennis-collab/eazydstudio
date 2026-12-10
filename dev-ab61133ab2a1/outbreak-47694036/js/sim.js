@@ -64,7 +64,7 @@ import {
   dot, cross, tangent, tangentLen, anyTangent, moveAlongTo, rotate, randomPoint, geoDist,
   cubeCell, cubeGrid, gridSizeFor,
 } from './sphere.js';
-import { createRng, rngNext, rngRange } from './rng.js';
+import { createRng, rngNext, rngRange, seedToUint } from './rng.js';
 import { regionCenters, regionOf } from './regions.js';
 import { terrainFor, SURF } from './terrain.js';
 import { jumpArc, arcHeight, arcDuration, holdOn } from './jumparc.js';
@@ -751,7 +751,7 @@ function assignTeams(sorted, nTeams, teamSize) {
 
 // ---------------------------------------------------------------- createMatch
 
-export function createMatch({ seed = 1, players = [], config } = {}) {
+export function createMatch({ seed = 1, players = [], config, shuffleTeams = false } = {}) {
   const cfg = config || CONFIG;
   const R = cfg.planet.radius;
   const rng = createRng(seed);
@@ -763,6 +763,15 @@ export function createMatch({ seed = 1, players = [], config } = {}) {
 
   const sorted = (Array.isArray(players) ? players : []).slice().sort(cmpId);
   const teamOf = assignTeams(sorted, nTeams, cfg.teamSize);
+  // 10 Dec (Dennis: 'ik begin elk potje met Thallans, kan dat random?'): humans have the lowest ids, so
+  // they always landed in team 0. Shuffle the team order per match from its own seeded rng (the main rng
+  // stream stays untouched). Parties stay together: the permutation maps whole teams.
+  if (shuffleTeams && nTeams > 1) {   // live rooms only (server/rooms.js); tests/tools keep id order
+    const prng = createRng((seedToUint(seed) ^ 0x5eed7ea) >>> 0), perm = [];
+    for (let t = 0; t < nTeams; t++) perm.push(t);
+    for (let t = nTeams - 1; t > 0; t--) { const j = Math.floor(rngNext(prng) * (t + 1)); const x = perm[t]; perm[t] = perm[j]; perm[j] = x; }
+    for (let i = 0; i < teamOf.length; i++) if (teamOf[i] >= 0) teamOf[i] = perm[teamOf[i]];
+  }
   const list = sorted.map((src, i) => ({
     id: src.id,
     name: src.name == null ? String(src.id) : String(src.name),

@@ -474,7 +474,7 @@ view.loop((now) => {
     let team;
     if (ci.targetType === 'player' && net.latest) { const r = rowOf(net.latest, ci.targetId); team = r ? r[1] : undefined; }
     hud.setCrosshairTarget({ targetType: ci.targetType, team });
-    if (now - lastRadar > 100) { lastRadar = now; hud.radar(radarList(frame)); const bh = beaconHud(frame); hud.objective(bh, buffsOf()); uxTick(frame, bh, now); }
+    if (now - lastRadar > 100) { lastRadar = now; const rl = radarList(frame); hud.radar(rl); const bh = beaconHud(frame); hud.minimap(rl, bh); hud.objective(bh, buffsOf()); uxTick(frame, bh, now); }
     // UX fase 2: reload ring for weapons with a noticeable cooldown
     const me = net.local;
     if (me && me.team >= 0) {

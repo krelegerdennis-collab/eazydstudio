@@ -24,7 +24,7 @@ export const PEACE_LINES = [
 ];
 
 // blok C: the HUD shows these until main passes the stored ones (opts.settings / showSettings); main owns storage.
-export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto', firstPerson: false, aimAssist: true };
+export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto', firstPerson: false, aimAssist: true, minimap: true };
 // blok C: first-match tutorial (non-blocking card). [title, text, advance-on signal or null, auto-advance s]
 const TUTORIAL = [
   ['Move and aim', 'Click the screen. WASD = move, mouse = aim, Space = jump.', 'moved', 12],
@@ -466,6 +466,12 @@ export function createHud(container, opts = {}) {
   const edgeR = el('div', 'hud-radar-edge r hidden', '\u25B6', radarEl);
   const rDist = el('div', 'hud-radar-dist', '', radarEl);
   let rLast = '';
+  // 10 Dec minimap (Dennis: 'minimap is nodig'): round, bottom right, turns with your view (up = ahead),
+  // MM_RANGE m around you. Same visibility as the radar strip: all allies, enemies within range, the swarm.
+  const MM_RANGE = 40;
+  const mmEl = el('div', 'hud-mm hidden', null, game);
+  const mmCv = document.createElement('canvas'); mmEl.appendChild(mmCv);
+  const mmCtx = mmCv.getContext('2d');
 
   // ================= end =================
   const sEnd = screens.end = el('div', 'hud-screen hud-endscreen hidden', null, root);
@@ -515,6 +521,8 @@ export function createHud(container, opts = {}) {
   field('First person (V)', 'firstPerson', fpIn);
   const aaIn = document.createElement('input'); aaIn.type = 'checkbox';   // c1: off = your shots fly straight (no magnet)
   field('Aim assist', 'aimAssist', aaIn);
+  const mmIn = document.createElement('input'); mmIn.type = 'checkbox';   // 10 Dec minimap
+  field('Minimap', 'minimap', mmIn);
   // blok C: Auto lowers the render scale (and effects) itself when the first ~10 s of a match run below ~45 fps
   const qSel = document.createElement('select'); qSel.dataset.str = '1';
   for (const [v, t] of [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; qSel.appendChild(o); }
@@ -554,7 +562,7 @@ export function createHud(container, opts = {}) {
   const cache = { phase: '', colors: '', timer: '', seg: new Array(nTeams).fill(-1), myTeam: -1, hp: -1, count: '', inf: '', net: '', tintOn: false, low: false, mine: -2, out: new Array(nTeams).fill(null) };
   let feedLines = [], lastStandBanner = 0;
 
-  function hideAll() { gameOn = false; xh.classList.add('hidden'); lockHint.classList.add('hidden'); for (const k of Object.keys(screens)) screens[k].classList.add('hidden'); }
+  function hideAll() { gameOn = false; mmEl.classList.add('hidden'); xh.classList.add('hidden'); lockHint.classList.add('hidden'); for (const k of Object.keys(screens)) screens[k].classList.add('hidden'); }
   function setText(node, key, txt) { if (cache[key] !== txt) { cache[key] = txt; node.textContent = txt; } }
 
   let xhFar = false;
@@ -1038,6 +1046,45 @@ export function createHud(container, opts = {}) {
       edgeL.classList.toggle('hidden', !eL); edgeR.classList.toggle('hidden', !eR);
       const dt = nearest ? Math.round(nearest.dist) + ' m' : '';
       if (rDist.textContent !== dt) rDist.textContent = dt;
+    },
+    /** 10 Dec minimap: list = radarList() entries (bearing rad, 0 = ahead, + = right; dist m), beacon = beaconHud() or null. */
+    minimap(list, beacon) {
+      const on = gameOn && settings.minimap !== false && !!list;
+      mmEl.classList.toggle('hidden', !on);
+      if (!on) return;
+      const css = mmEl.clientWidth || 160, dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(css * dpr);
+      if (mmCv.width !== W || mmCv.height !== W) { mmCv.width = W; mmCv.height = W; }
+      const c = mmCtx, h = W / 2, r = h - 3 * dpr, k = r / MM_RANGE;
+      c.clearRect(0, 0, W, W);
+      c.fillStyle = '#0a0f1a99'; c.beginPath(); c.arc(h, h, r, 0, 6.2832); c.fill();
+      c.strokeStyle = '#ffffff22'; c.lineWidth = dpr;
+      c.beginPath(); c.arc(h, h, r * 0.5, 0, 6.2832); c.stroke();
+      c.beginPath(); c.moveTo(h, h - r); c.lineTo(h, h + r); c.moveTo(h - r, h); c.lineTo(h + r, h); c.stroke();
+      c.strokeStyle = '#ffffff55'; c.lineWidth = 1.5 * dpr; c.beginPath(); c.arc(h, h, r, 0, 6.2832); c.stroke();
+      const pos = (b, d, clamp) => {
+        let rr = d * k;
+        if (rr > r - 4 * dpr) { if (!clamp) return null; rr = r - 4 * dpr; }
+        return [h + Math.sin(b) * rr, h - Math.cos(b) * rr];
+      };
+      if (beacon && beacon.bearing != null) {   // v7 beacon: diamond in the owner's colour, on the edge when far
+        const q = pos(beacon.bearing, beacon.dist, true), s = 5 * dpr;
+        c.fillStyle = beacon.owner >= 0 ? (colors[beacon.owner] || '#fff') : '#ddd'; c.strokeStyle = '#000a'; c.lineWidth = dpr;
+        c.beginPath(); c.moveTo(q[0], q[1] - s); c.lineTo(q[0] + s, q[1]); c.lineTo(q[0], q[1] + s); c.lineTo(q[0] - s, q[1]); c.closePath(); c.fill(); c.stroke();
+      }
+      for (const m of list) {
+        const ally = m.ally, far = m.dist * k > r - 4 * dpr;
+        if (!ally && !m.swarm && far) continue;              // enemies only within range (the swarm always)
+        const q = pos(m.bearing, m.dist, true);
+        const rad = (far ? 2.5 : ally ? 3.5 : 3.2) * dpr;
+        c.globalAlpha = far ? 0.6 : 1;
+        c.fillStyle = colors[m.team] || '#fff';
+        c.beginPath(); c.arc(q[0], q[1], rad, 0, 6.2832); c.fill();
+        c.lineWidth = 1.2 * dpr; c.strokeStyle = ally ? '#fff' : '#000c'; c.stroke();
+        if (m.infected && ally) { c.fillStyle = '#fff'; c.font = `900 ${Math.round(10 * dpr)}px sans-serif`; c.textAlign = 'center'; c.fillText('!', q[0], q[1] - rad - 1.5 * dpr); }
+      }
+      c.globalAlpha = 1;
+      c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = dpr;   // me: arrow pointing up (= ahead)
+      const s = 6 * dpr; c.beginPath(); c.moveTo(h, h - s); c.lineTo(h + s * 0.7, h + s * 0.7); c.lineTo(h, h + s * 0.3); c.lineTo(h - s * 0.7, h + s * 0.7); c.closePath(); c.fill(); c.stroke();
     },
     speech(text, xy) {
       const b = el('div', 'hud-bubble', text, root);
