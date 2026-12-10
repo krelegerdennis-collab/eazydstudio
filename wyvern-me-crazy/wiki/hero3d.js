@@ -743,7 +743,7 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) {
 
 
 
-export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax', wyrmling: 'wyrmling', fenwyvern: 'fenwyvern' };
+export const MONS = {};
 const MG = new Map();
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 
@@ -811,6 +811,13 @@ export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
   M.mixer.update(dt);
   if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; }
+}
+
+export function animateFly(h, dt) {
+  const M = h.mon, A = M.A, a = A.Fly || A.Idle; if (!a) return;
+  if (!a.isRunning()) { a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); }
+  for (const k in A) A[k].setEffectiveWeight(A[k] === a ? 1 : 0);
+  M.mixer.update(dt);
 }
 export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
 export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isMesh) o.material.dispose(); }); }
