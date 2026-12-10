@@ -45,7 +45,8 @@
 import { CONFIG } from '../config.js';
 import { arcHeight, holdOn } from '../jumparc.js';
 
-export const PROTOCOL_VERSION = 6; // v6 (9 Dec): jump arc F1/F2/F3: own block +1 byte jumpRel (ticks), airborne player rows +1 byte
+export const PROTOCOL_VERSION = 7; // v7 (9 Dec): shooting S3/S5/S6: events hit-with-head (16), suppress (17), pierce (18). Before that:
+// v6 (9 Dec): jump arc F1/F2/F3: own block +1 byte jumpRel (ticks), airborne player rows +1 byte
 //   release tick when cfg.jump.hold is on (not for pad jumps). Before that: v5 (9 Dec): face as u8 angle, projectile dir as u16 angle, no pitch byte for infected players
 // v4 (8 Dec): dash elements: own block +2 bytes (field buff / frost ticks), events zone (14) + gust (15)
 // v3 (0.8): own block +1 byte jumpK, player flag 32 = pad jump (height from cfg.pads)
@@ -60,7 +61,8 @@ const MAG_RESEND = 0.002; // rad of aim-magnet steering after which a shot is se
 
 // Event type codes
 const EV = { shot: 1, hit: 2, ko: 3, cocoonHit: 4, rescued: 5, converted: 6, win: 7, jump: 8, objHit: 9, objDestroyed: 10,
-  lastStand: 11, splash: 13, zone: 14, gust: 15 };
+  lastStand: 11, splash: 13, zone: 14, gust: 15, suppress: 17, pierce: 18 };
+const EV_HIT_HEAD = 16;     // v7: hit {head:true}
 const EV_RESCUED_AUTO = 12; // rescued {by:null, auto:true}
 const EV_JSON = 255;        // any other / future event: u16 length + UTF-8 JSON (never lost)
 const _te = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
@@ -260,11 +262,14 @@ export class SnapEncoder {
       const e = events[i];
       let code = EV[e.type] || EV_JSON;
       if (code === 5 && e.auto) code = EV_RESCUED_AUTO;
+      if (code === 2 && e.head) code = EV_HIT_HEAD;
       if (code === EV_JSON && !_te) continue;
       w.u8(code);
       switch (code) {
         case 1: w.u16(e.id & 0xffff); w.u8(id8(e.owner)); break;
-        case 2: w.u8(id8(e.target)); w.u8(id8(e.by)); w.u8(u8(e.hp)); break;
+        case 2: case EV_HIT_HEAD: w.u8(id8(e.target)); w.u8(id8(e.by)); w.u8(u8(e.hp)); break;
+        case 17: w.u8(id8(e.id)); w.u8(id8(e.by)); w.u8(u8((e.k || 0) * 100)); break;
+        case 18: w.u16(e.id & 0xffff); w.u16(e.o & 0xffff); w.u8(id8(e.by)); break;
         case 3: case 5: w.u8(id8(e.target)); w.u8(id8(e.by)); break;
         case 8: w.u8(id8(e.id)); break;
         case 9: w.u16(e.o & 0xffff); w.u16(hp16(e.hp)); w.u8(id8(e.by)); break;
@@ -426,6 +431,9 @@ export class SnapDecoder {
         switch (c) {
           case 1: events.push({ type: 'shot', id: v.getUint16(o, true), owner: unId8(v.getUint8(o + 2)) }); o += 3; break;
           case 2: events.push({ type: 'hit', target: unId8(v.getUint8(o)), by: unId8(v.getUint8(o + 1)), hp: v.getUint8(o + 2) }); o += 3; break;
+          case EV_HIT_HEAD: events.push({ type: 'hit', target: unId8(v.getUint8(o)), by: unId8(v.getUint8(o + 1)), hp: v.getUint8(o + 2), head: true }); o += 3; break;
+          case 17: events.push({ type: 'suppress', id: unId8(v.getUint8(o)), by: unId8(v.getUint8(o + 1)), k: v.getUint8(o + 2) / 100 }); o += 3; break;
+          case 18: events.push({ type: 'pierce', id: v.getUint16(o, true), o: v.getUint16(o + 2, true), by: unId8(v.getUint8(o + 4)) }); o += 5; break;
           case 3: events.push({ type: 'ko', target: unId8(v.getUint8(o)), by: unId8(v.getUint8(o + 1)) }); o += 2; break;
           case 8: events.push({ type: 'jump', id: unId8(v.getUint8(o)) }); o += 1; break;
           case 9: events.push({ type: 'objHit', o: v.getUint16(o, true), hp: v.getUint16(o + 2, true), by: unId8(v.getUint8(o + 4)) }); o += 5; break;

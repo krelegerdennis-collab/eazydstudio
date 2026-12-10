@@ -229,26 +229,41 @@ export const CONFIG = deepFreeze({
     // 8 Dec tune (Dennis: go): Spore 22->21, Frost 44->46, Dune 4.2->4.1; 1000 bots: win per race 21.5/15.5/19.8/22.4/20.8 (was 19.7/14.6/17.0/29.7/19.0)
     // J (8 Dec eve, Dennis: 'doe J'): Spore 21->20.5, Frost cooldown 1.2->1.0, Dune 4.1->3.7. 1000 bots mixed: win per race
     // 21.5/15.5/19.8/22.4/20.8 -> 21.1/21.2/19.8/19.3/18.6; normal 17.4/11.0/23.0/28.1/20.5 -> 18.9/16.3/25.3/22.4/17.1.
-    { ...BLASTER, name: 'Spore Lobber', damage: 20.5, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
+    { ...BLASTER, name: 'Spore Lobber', ideal: [0, 16], damage: 20.5, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
       spreadBase: 0.01, spreadMove: 0.015, spreadPerShot: 0.004, spreadMax: 0.04, splashRadius: 2.5, splashDamage: 11, recoilPitch: 0.03 },
     // Glacians: frost rifle. Precise (no base spread), slow fire, 3 hits KO, fast bolt. Range ~31.5 u.
     // C1 (8 Dec): assistScale 0.5 = half the aim-assist magnet (weapon.magnet.perWeapon); mikhulp stays on by default.
-    { ...BLASTER, name: 'Frost Rifle', damage: 46, hitBonus: 0.4, assistScale: 0.5, fireCooldown: 1.0, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
+    { ...BLASTER, name: 'Frost Rifle', ideal: [10, 26], falloffMin: 0.5, pierce: true, damage: 46, hitBonus: 0.4, assistScale: 0.5, fireCooldown: 1.0, projectileSpeed: 75, lifetime: 0.42, gravity: 0.3,
       spreadBase: 0, spreadMove: 0.02, spreadAir: 0.03, spreadPerShot: 0.02, spreadMax: 0.05, spreadRecover: 0.12, recoilPitch: 0.06 },
     // Pyrrhi: ember burst. 3 shots per trigger (0.07 s apart), short life. Range ~16.5 u.
-    { ...BLASTER, name: 'Ember Burst', damage: 11.3, fireCooldown: 0.9, hitBonus: 0, magnetScale: 0.3, burst: 3, burstGap: 0.07, projectileSpeed: 50, lifetime: 0.4,
+    { ...BLASTER, name: 'Ember Burst', ideal: [0, 15], damage: 11.3, fireCooldown: 0.9, hitBonus: 0, magnetScale: 0.3, burst: 3, burstGap: 0.07, projectileSpeed: 50, lifetime: 0.4,
       spreadBase: 0.01, spreadPerShot: 0.008, recoilPitch: 0.025 },
     // Driftani: dune scatter. 6 pellets with spread, short range (~17 u), strong up close (5 volleys KO since 8 Dec: 4.1 x 6 x 4 = 98.4;
     // at 4.17+ (4 volleys KO) bots gave Driftani 26-27% wins).
     // 8 Dec (A1/A2/C1/B1): 3.7 -> 3.8; with the four mechanics Driftani fell to 15.7% (mixed), 3.8 gives 17.1%.
     // 8 Dec dash elements: 3.8 -> 4.15 (still 5 volleys KO: 4.15 x 6 x 4 = 99.6). With the fields Driftani won ~12%; with this
     // and the tailwind speed 16.9% (mixed, 1000 matches).
-    { ...BLASTER, name: 'Dune Scatter', damage: 4.15, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
+    { ...BLASTER, name: 'Dune Scatter', ideal: [0, 12], damage: 4.15, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
       spreadBase: 0.065, spreadMove: 0.02, spreadPerShot: 0, spreadMax: 0.12, recoilPitch: 0.07 },
     // Tinies: petal buzzer. Very fast fire (every 4 ticks), low damage (21 hits), light spread. Range 24 u.
-    { ...BLASTER, name: 'Petal Buzzer', damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
+    { ...BLASTER, name: 'Petal Buzzer', ideal: [0, 14], damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
       spreadBase: 0.012, spreadMove: 0.015, spreadPerShot: 0.003, spreadMax: 0.04, spreadRecover: 0.1, recoilPitch: 0.01 },
   ],
+
+  // ---- 9 Dec shooting (Dennis: S3-S6). Each block has its own switch; per-weapon numbers are in weapons[]. ----
+  // S3 head hits: a direct hit in the top `zone` u of the body (player.height 1.4) does x mult (or wp.headMult).
+  // maxHit caps a head hit that would exceed it (the Frost Rifle, 46: 2 head hits must NOT KO -> 49 x 2 = 98).
+  // 10 Dec (Dennis: 'Bijstellen'): mult 1.5 -> 1.25. With 1.5 the largest team at 60% won 76.2 / 78.2% (limit 75%).
+  headshot: { enabled: true, zone: 0.3, mult: 1.25, maxHit: 49 },
+  // S4 range falloff: inside wp.ideal = [near, far] u full damage; closer than near it falls linearly to `min`
+  // at 0 u, beyond far linearly to `min` at the maximum range (wp.falloffMin overrides min per weapon).
+  falloff: { enabled: true, min: 0.7 },
+  // S5 suppression: an enemy bullet within `radius` u gives +perShot rad spread (max `max`), recovering at
+  // `recover` rad/s. Event 'suppress' at most once per eventGap s per player.
+  suppression: { enabled: true, radius: 1.0, perShot: 0.008, max: 0.03, recover: 0.05, eventGap: 0.4 },
+  // S6 pierce: weapons with pierce: true go through ONE nature object with r <= maxR (no building, base or
+  // wall); after that the bullet does x damageMult.
+  pierce: { enabled: true, maxR: 0.8, damageMult: 0.5 },
 
   // ---- 8 Dec mechanics (Dennis go: A1/A2/C1/B1). Each block has its own switch. ----
   // A2 'swarm in sight + bounty': the largest race is the swarm when it has at least `lead` players more than the

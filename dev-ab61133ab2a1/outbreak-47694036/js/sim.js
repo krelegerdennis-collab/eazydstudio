@@ -1195,10 +1195,55 @@ function knockOut(state, target, byId) {
   }
 }
 
-function applyHit(state, target, pr, dmg) {
+/**
+ * 9 Dec S4: damage factor of a direct hit after `d` u of flight. Inside the weapon's ideal band
+ * (wp.ideal = [near, far]) it is 1; closer than `near` it falls linearly to the minimum at 0 u, beyond `far`
+ * linearly to the minimum at the maximum range (speed x lifetime). Minimum = wp.falloffMin or falloff.min.
+ */
+export function rangeMult(wp, d, cfg = CONFIG) {
+  const F = cfg.falloff;
+  if (!F || !F.enabled || !wp.ideal) return 1;
+  const mn = wp.falloffMin != null ? wp.falloffMin : F.min, near = wp.ideal[0], far = wp.ideal[1];
+  if (d < near) return near > 0 ? 1 - (1 - mn) * (near - d) / near : 1;
+  if (d > far) { const mx = wp.projectileSpeed * wp.lifetime; return mx > far ? Math.max(mn, 1 - (1 - mn) * (d - far) / (mx - far)) : 1; }
+  return 1;
+}
+/**
+ * 9 Dec S3/S4/S6: damage of a direct hit of projectile pr on a player with feet at `feet`. Sets pr.head when
+ * the bullet is in the top `headshot.zone` u of the body (x headshot.mult or wp.headMult, never above
+ * headshot.maxHit unless the body hit already was). A bullet that pierced an object does pierce.damageMult.
+ */
+function directDamage(pr, wp, feet, cfg) {
+  let dmg = wp.damage * rangeMult(wp, pr.d || 0, cfg);
+  const PC = cfg.pierce;
+  if (pr.po !== undefined && PC) dmg *= PC.damageMult;
+  const H = cfg.headshot;
+  pr.head = false;
+  if (H && H.enabled && pr.h >= feet + cfg.player.height - H.zone) {
+    pr.head = true;
+    const m = wp.headMult != null ? wp.headMult : H.mult;
+    dmg = Math.min(dmg * m, Math.max(dmg, H.maxHit > 0 ? H.maxHit : Infinity));
+  }
+  return dmg;
+}
+/**
+ * 9 Dec S5: an enemy bullet passes within suppression.radius of a living player: a little extra spread on his
+ * next shots (pl.sup, capped, recovers fast). Once per bullet and player; event {type:'suppress', id, by, k}
+ * (by = shooter, k = 0..1 how suppressed he is now) at most
+ * once per eventGap s per player (client effect only).
+ */
+function suppress(state, pl, pr, S) {
+  if (pr.sp === pl.id || pl.invulnT > 0) return;
+  pr.sp = pl.id;
+  pl.sup = Math.min(S.max, (pl.sup || 0) + S.perShot);
+  if (!(pl.supE > 0)) { pl.supE = S.eventGap; emit(state, { type: 'suppress', id: pl.id, by: pr.owner, k: Math.round(100 * pl.sup / S.max) / 100 }); }
+}
+
+function applyHit(state, target, pr, dmg, head = false) {
   const cfg = cfgOf(state);
+  const hitEv = (hp) => (head ? { type: 'hit', target: target.id, by: pr.owner, hp, head: true } : { type: 'hit', target: target.id, by: pr.owner, hp });
   if (target.invulnT > 0) {
-    emit(state, { type: 'hit', target: target.id, by: pr.owner, hp: target.hp });
+    emit(state, hitEv(target.hp));
     return;
   }
   target.lastHitT = state.time;
@@ -1215,7 +1260,7 @@ function applyHit(state, target, pr, dmg) {
   let hp = target.hp - dmg * earlyDamageMult(state.time, cfg);
   if (target.noInfectT > 0 && hp < 1) hp = Math.min(target.hp, 1);
   target.hp = Math.max(0, hp);
-  emit(state, { type: 'hit', target: target.id, by: pr.owner, hp: target.hp });
+  emit(state, hitEv(target.hp));
   if (target.hp <= 0) knockOut(state, target, pr.owner);
 }
 
@@ -1365,8 +1410,11 @@ function advanceProjectile(state, pr, secs, k) {
   const horiz = pr.hs * secs, vert = pr.vh * secs;
   const n = Math.max(1, Math.ceil(Math.max(horiz, Math.abs(vert)) / cfg.weapon.projectileRadius));
   const dh = horiz / n, dv = vert / n;
+  const PC = cfg.pierce && cfg.pierce.enabled ? cfg.pierce : null;
+  const SU = cfg.suppression && cfg.suppression.enabled ? cfg.suppression : null, cosSup = SU ? k.cosSup : 2;
+  const supH = SU ? SU.radius : 0;
   for (let s = 0; s < n; s++) {
-    if (dh !== 0) moveAlongTo(pr.p, pr.dir, dh, R, pr.p, pr.dir);
+    if (dh !== 0) { moveAlongTo(pr.p, pr.dir, dh, R, pr.p, pr.dir); pr.d = (pr.d || 0) + dh; }   // pr.d: u flown (S4)
     pr.h += dv;
     const floor = ix.ter ? ix.ter.solid(pr.p[0], pr.p[1], pr.p[2]) : 0;   // 6 Dec: hills, water and lava stop shots
     if (pr.h < floor) { pr.h = floor; splash(state, pr, wp, null, null); return false; } // into the ground
@@ -1375,8 +1423,15 @@ function advanceProjectile(state, pr, secs, k) {
     for (let m = 0; m < ol.length; m++) {
       const i = ol[m];
       const o = obs[i];
-      if (o.hp > 0 && !ix.flat[i] && pr.h < ix.objG[i] + o.h && dot(pr.p, o.p) > ix.projCos[i]) {
-        hitObject(state, o, pr, wp.damage);
+      if (o.hp > 0 && !ix.flat[i] && pr.po !== i && pr.h < ix.objG[i] + o.h && dot(pr.p, o.p) > ix.projCos[i]) {
+        // 9 Dec S6: a piercing weapon goes through ONE thin nature object (no building, base or wall) at reduced damage
+        if (PC && wp.pierce && pr.po === undefined && o.r <= PC.maxR && !ix.inv[i] && cfg.natureKinds.includes(o.kind)) {
+          hitObject(state, o, pr, wp.damage);
+          pr.po = i;
+          emit(state, { type: 'pierce', id: pr.id, o: o.id, by: pr.owner });
+          continue;
+        }
+        hitObject(state, o, pr, pr.po !== undefined && PC ? wp.damage * PC.damageMult : wp.damage);
         splash(state, pr, wp, null, o);
         return false;
       }
@@ -1387,15 +1442,19 @@ function advanceProjectile(state, pr, secs, k) {
         const pl = players[m];
         if (pl.id === pr.owner) continue;
         if (pl.state === 'alive') {
-          if (pl.team !== pr.team && pr.p[0] * rv.p[3 * m] + pr.p[1] * rv.p[3 * m + 1] + pr.p[2] * rv.p[3 * m + 2] > cosPl) {
+          if (pl.team === pr.team) continue;
+          const dd = pr.p[0] * rv.p[3 * m] + pr.p[1] * rv.p[3 * m + 1] + pr.p[2] * rv.p[3 * m + 2];
+          if (dd > cosPl) {
             const feet = rv.feet[m];
             if (pr.h >= feet - hb && pr.h <= feet + cfg.player.height + hb) {
-              applyHit(state, pl, pr, wp.damage);
+              const dmg = directDamage(pr, wp, feet, cfg);
+              applyHit(state, pl, pr, dmg, pr.head);
               splash(state, pr, wp, pl.id, null);
               return false;
             }
             jumpDodged(state, pl, pr, feet, hb, cfg);
           }
+          if (dd > cosSup && pr.h >= rv.feet[m] - supH && pr.h <= rv.feet[m] + cfg.player.height + supH) suppress(state, pl, pr, SU);
         } else if (pl.team === pr.team && dot(pr.p, pl.p) > k.cosCocoon && pr.h < groundOf(state, pl.p) + k.cocoonH) {
           cocoonHit(state, pl, pr);
           return false;
@@ -1408,15 +1467,19 @@ function advanceProjectile(state, pr, secs, k) {
       const pl = players[pl2[m]];
       if (pl.id === pr.owner) continue;
       if (pl.state === 'alive') {
-        if (pl.team !== pr.team && dot(pr.p, pl.p) > cosPl) {
+        if (pl.team === pr.team) continue;
+        const dd = dot(pr.p, pl.p);
+        if (dd > cosPl) {
           const feet = feetOf(state, pl, cfg);
           if (pr.h >= feet - hb && pr.h <= feet + cfg.player.height + hb) {
-            applyHit(state, pl, pr, wp.damage);
+            const dmg = directDamage(pr, wp, feet, cfg);
+            applyHit(state, pl, pr, dmg, pr.head);
             splash(state, pr, wp, pl.id, null);
             return false;
           }
           jumpDodged(state, pl, pr, feet, hb, cfg);
         }
+        if (dd > cosSup) { const feet = feetOf(state, pl, cfg); if (pr.h >= feet - supH && pr.h <= feet + cfg.player.height + supH) suppress(state, pl, pr, SU); }
       } else if (pl.team === pr.team && dot(pr.p, pl.p) > k.cosCocoon && pr.h < groundOf(state, pl.p) + k.cocoonH) {
         cocoonHit(state, pl, pr);
         return false;
@@ -1473,7 +1536,11 @@ function magnetize(state, pr, wp, dt, cfg) {
     const sp = Math.hypot(pr.hs, pr.vh);
     let e = Math.atan2(pr.vh, pr.hs);
     const et = Math.atan2(th - pr.h, bestD);
-    const de = et - e, lim = Math.abs(et - e) < M.cone ? turn * dt : 0;
+    // 9 Dec S3: with head hits on, a bullet that is already going to land on the body is left alone
+    // (otherwise the assist would pull every head shot down to the belly)
+    const HS = cfg.headshot, hAt = HS && HS.enabled ? pr.h + Math.tan(e) * bestD : NaN;
+    const onBody = hAt >= feet && hAt <= feet + cfg.player.height;
+    const de = et - e, lim = !onBody && Math.abs(et - e) < M.cone ? turn * dt : 0;
     e += de > lim ? lim : de < -lim ? -lim : de;
     pr.hs = sp * Math.cos(e); pr.vh = sp * Math.sin(e);
     if (de !== 0 && lim > 0) pr.mag = (pr.mag || 0) + Math.min(Math.abs(de), lim);
@@ -1532,7 +1599,7 @@ function fireShot(state, pl, wp, k, lag = 0, noMag = false) {
   const a = muzzleAim(pl, cfg, _aim, groundOf(state, pl.p));
   const speed = wp.projectileSpeed;
   const DE = cfg.dashElement, spored = !!(DE && DE.enabled && pl.zd && pl.zd[0] > 0);   // 8 Dec Thallans spores
-  const spread = Math.min(pl.spread, wp.spreadMax > 0 ? wp.spreadMax : Infinity) + (spored ? DE.sporeSpread || 0 : 0);
+  const spread = Math.min(pl.spread, wp.spreadMax > 0 ? wp.spreadMax : Infinity) + (spored ? DE.sporeSpread || 0 : 0) + (pl.sup > 0 ? pl.sup : 0);   // + S5 suppression
   if (spored && DE.sporeNoAssist) noMag = true;
   const projs = state.projectiles;
   const up = a.p, d = a.dir;
@@ -1808,6 +1875,8 @@ export function step(state, cmds) {
     let base = wp.spreadBase + wp.spreadMove * (pl.dashT > 0 ? 1 : moveLen) + (pl.jumpT > 0 ? wp.spreadAir : 0);
     if (wp.spreadMax > 0 && base > wp.spreadMax) base = wp.spreadMax;
     pl.spread = pl.spread <= base ? base : Math.max(base, pl.spread - wp.spreadRecover * dt);
+    if (pl.sup > 0) pl.sup = Math.max(0, pl.sup - ((cfg.suppression && cfg.suppression.recover) || 1) * dt);   // 9 Dec S5
+    if (pl.supE > 0) pl.supE -= dt;
   }
 
   updatePickupsAndBeacon(state, dt);
@@ -1823,6 +1892,7 @@ export function step(state, cmds) {
     ix, hitBonus,
     cosPlayer: Math.cos(hitR / R),
     cosCocoon: Math.cos((cfg.infection.cocoonRadius + cfg.weapon.projectileRadius) / R),
+    cosSup: Math.cos((cfg.player.radius + ((cfg.suppression && cfg.suppression.radius) || 0)) / R),   // 9 Dec S5
     cocoonH: cfg.infection.cocoonHeight > 0 ? cfg.infection.cocoonHeight : DEFAULT_COCOON_HEIGHT,
   };
   const projs = state.projectiles;
@@ -1942,12 +2012,13 @@ export function hashState(state) {
     u(pl.kills); u(pl.infections); u(pl.rescues); u(pl.lastSeq);
     f(pl.aimDist || 0); f(pl.spread || 0); u(pl.burstLeft || 0); f(pl.burstT || 0);
     u(pl.jumpK || 0); f(pl.shieldT || 0); f(pl.rapidT || 0);
-    if (pl.jumpRel > 0) f(pl.jumpRel);   // 9 Dec F3 (only when set: older hashes stay the same)
+    if (pl.jumpRel > 0) f(pl.jumpRel);
+    if (pl.sup > 0) f(pl.sup);   // 9 Dec S5 (only when set)   // 9 Dec F3 (only when set: older hashes stay the same)
     u(pl.dashEl || 0); if (pl.dashFrom) v(pl.dashFrom); f(pl.zb || 0); if (pl.zd) for (const x of pl.zd) f(x);   // 8 Dec
   }
   if (state.zones) { u(state.zones.length); for (const z of state.zones) { s(z.owner); u(z.team); v(z.a); v(z.b); f(z.t); u(z.hit.length); for (const id of z.hit) s(id); } }
   u(state.projectiles.length);
-  for (const pr of state.projectiles) { u(pr.id); s(pr.owner); u(pr.team); v(pr.p); v(pr.dir); f(pr.h); f(pr.vh); f(pr.hs || 0); f(pr.t); }
+  for (const pr of state.projectiles) { u(pr.id); s(pr.owner); u(pr.team); v(pr.p); v(pr.dir); f(pr.h); f(pr.vh); f(pr.hs || 0); f(pr.t); if (pr.po !== undefined) u(pr.po + 1); }
   const hex = (x) => (x >>> 0).toString(16).padStart(8, '0');
   return hex(h1) + hex(h2);
 }
