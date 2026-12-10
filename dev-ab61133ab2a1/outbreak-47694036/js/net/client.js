@@ -366,6 +366,7 @@ export function createClient(opts = {}) {
     const full = { seq, move: cmd.move, aim: cmd.aim, pitch: Number.isFinite(cmd.pitch) ? cmd.pitch : 0,
       aimDist: Number.isFinite(cmd.aimDist) ? cmd.aimDist : undefined, fire: !!cmd.fire, dash: !!cmd.dash, jump: !!cmd.jump };
     if (cmd.assist === false) full.assist = false;
+    if (cmd.od) full.od = true;   // 10 Dec K1 overdrive (Q)
     // c1: the tick we show the other players at, so the server hit-tests this shot where we saw them
     if (clockOffset !== null) full.vt = Math.max(0, (now() - clockOffset) / tickMs - cfg.net.interpDelay * cfg.tickRate);
     transport.send(encodeInput(full));
