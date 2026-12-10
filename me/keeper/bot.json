@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-10T10:20:58Z",
+ "updated_utc": "2026-12-10T14:20:25Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 312.29,
- "value_at_last_round_usd": 307.2,
+ "value_usd": 328.16,
+ "value_at_last_round_usd": 305.86,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -155,6 +155,10 @@
   [
    "2026-12-10T08:00:00Z",
    307.2
+  ],
+  [
+   "2026-12-10T12:00:00Z",
+   305.86
   ]
  ],
  "save_only": [
@@ -163,7 +167,7 @@
    1000.0
   ],
   [
-   "2026-12-10T10:20:58Z",
+   "2026-12-10T14:20:25Z",
    1000.0
   ]
  ],
@@ -175,17 +179,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T08:00:00Z",
    "entry_usd": 0.0152260470588257,
-   "price_usd": 0.015039849752946999,
-   "pnl_pct": -1.22
+   "price_usd": 0.015147320699079099,
+   "pnl_pct": -0.52
   },
   {
-   "coin": "PRIORS",
+   "coin": "STARSHIP",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-10T08:00:00Z",
-   "entry_usd": 0.0019169400749709398,
-   "price_usd": 0.0019169400749709398,
-   "pnl_pct": 0.0
+   "since_utc": "2026-12-10T12:00:00Z",
+   "entry_usd": 0.00524672142335018,
+   "price_usd": 0.0052050096669390795,
+   "pnl_pct": -0.8
   },
   {
    "coin": "MOO",
@@ -193,8 +197,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T04:00:00Z",
    "entry_usd": 0.000525245370254117,
-   "price_usd": 0.0005247598378582961,
-   "pnl_pct": -0.09
+   "price_usd": 0.000544923651258134,
+   "pnl_pct": 3.75
   },
   {
    "coin": "WELOVECATS",
@@ -202,8 +206,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T08:00:00Z",
    "entry_usd": 0.0006747721862061739,
-   "price_usd": 0.0006747721862061739,
-   "pnl_pct": 0.0
+   "price_usd": 0.0006778757734789869,
+   "pnl_pct": 0.46
   },
   {
    "coin": "CHUMP",
@@ -211,20 +215,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T08:00:00Z",
    "entry_usd": 0.0007285014354691219,
-   "price_usd": 0.0008489127796872409,
-   "pnl_pct": 16.53
+   "price_usd": 0.00103566993989754,
+   "pnl_pct": 42.16
   },
   {
-   "coin": "Index",
+   "coin": "JUGGERNAUT",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-10T04:00:00Z",
-   "entry_usd": 0.00491465028571629,
-   "price_usd": 0.0046561691306642,
-   "pnl_pct": -5.26
+   "since_utc": "2026-12-10T12:00:00Z",
+   "entry_usd": 0.00213082563724697,
+   "price_usd": 0.00210259646105617,
+   "pnl_pct": -1.32
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-10T12:00:00Z",
+   "coin": "Index",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.004597177399396879,
+   "pnl_pct": -13.66
+  },
+  {
+   "time_utc": "2026-12-10T12:00:00Z",
+   "coin": "PRIORS",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00187457803096149,
+   "pnl_pct": -9.73
+  },
+  {
+   "time_utc": "2026-12-10T12:00:00Z",
+   "coin": "JUGGERNAUT",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.00213082563724697
+  },
+  {
+   "time_utc": "2026-12-10T12:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00524672142335018
+  },
   {
    "time_utc": "2026-12-10T08:00:00Z",
    "coin": "JUGGERNAUT",
@@ -288,7 +322,7 @@
   {
    "time_utc": "2026-12-10T04:00:00Z",
    "coin": "HOOD",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 71.8435691002409,
    "pnl_pct": -9.73
@@ -327,7 +361,7 @@
   {
    "time_utc": "2026-12-10T04:00:00Z",
    "coin": "Index",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.00491465028571629
   },
@@ -380,38 +414,9 @@
   {
    "time_utc": "2026-12-10T00:00:00Z",
    "coin": "HOOD",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 73.46841395143379
-  },
-  {
-   "time_utc": "2026-12-10T00:00:00Z",
-   "coin": "CASHCAT",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.05542815201636799
-  },
-  {
-   "time_utc": "2026-12-10T00:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.00145978208783463
-  },
-  {
-   "time_utc": "2026-12-10T00:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.003922920180173779
-  },
-  {
-   "time_utc": "2026-12-09T20:00:00Z",
-   "coin": "MOW",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.28358899936372794,
-   "pnl_pct": -9.25
   }
  ],
  "rule": {
@@ -448,7 +453,7 @@
    "name": "Pons",
    "held": [
     "BUN",
-    "PRIORS"
+    "STARSHIP"
    ],
    "cash_pct": 0.0
   },
@@ -464,7 +469,7 @@
    "name": "Uniswap",
    "held": [
     "CHUMP",
-    "Index"
+    "JUGGERNAUT"
    ],
    "cash_pct": 0.0
   }
