@@ -668,7 +668,7 @@ function buildCrypt(D, P) {
   const blocks = (g, col, y) => { const n = WL.length / 2, im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: col }), n), M = new THREE.Matrix4();
     for (let k = 0; k < n; k++) im.setMatrixAt(k, M.makeTranslation(WL[k * 2], y, WL[k * 2 + 1])); im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
   const walls = blocks(new THREE.BoxGeometry(T, HW, T), P.wall, HW / 2), caps = blocks(new THREE.BoxGeometry(T + .1, .14, T + .1), P.cap, HW + .07);
-  false && cryptTex().then(X =>  // DEBUG Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
+  false && cryptTex().then(X => Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
     .catch(e => console.warn('crypt textures stay off:', e));
 }
 // crypt stone: one set for every crypt, each picture divided by its own average, so each crypt keeps its own colour.
