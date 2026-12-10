@@ -647,12 +647,12 @@ function buildCrypt(D, P) {
   D.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'S') { const [x, z] = dPos(i, j, D); D.exit = { x, z }; } }));
   if (MUTE) return; // an area from a tile builds only its own crypt
   // the crypt: low walls (so the camera can look in), torches, bones
-  const T = D.T, HW = 2.4, bone = lam(0x8a8478), WL = []; // WL: wall blocks, drawn as one textured instanced mesh below
+  const T = D.T, HW = 2.4, wall = lam(P.wall), cap = lam(P.cap), bone = lam(0x8a8478), WL = []; // WL: wall blocks, drawn as one textured instanced mesh below
   D.map.forEach((row, j) => [...row].forEach((c, i) => {
     const [x, z] = dPos(i, j, D);
     if (c === '#') {
       if (![[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => !dSolid(i + a, j + b, D))) return;
-      WL.push(x, z);
+      bake(box(T, HW, T, wall, x, HW / 2, z)); bake(box(T + .1, .14, T + .1, cap, x, HW + .07, z));
       if (!dSolid(i, j + 1, D) && (i * 7 + j) % 3 === 0) { bake(box(.2, .3, .2, glowM(P.torch), x, 1.6, z + T / 2 + .1)); LAMPS.push({ x, y: 1.6, z: z + T / 2 + .6, c: P.light, i: 10, forge: true }); }
       return;
     }
@@ -665,11 +665,7 @@ function buildCrypt(D, P) {
   for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i), v = .025 + hash2(Math.floor(x / 2) * 1.3, Math.floor(z / 2) * 2.1) * .03 + vnoise(x * .4, z * .4) * .02; fc.set([v * P.floor[0], v * P.floor[1], v * P.floor[2]], i * 3); }
   fg.setAttribute('color', new THREE.BufferAttribute(fc, 3)); fg.computeVertexNormals();
   const floor = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true })); floor.position.set(D.x0 + W2 / 2, 0, D.z0 + H2 / 2); floor.receiveShadow = true; scene.add(floor);
-  const blocks = (g, col, y) => { const n = WL.length / 2, im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: col }), n), M = new THREE.Matrix4();
-    for (let k = 0; k < n; k++) im.setMatrixAt(k, M.makeTranslation(WL[k * 2], y, WL[k * 2 + 1])); im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
-  const walls = blocks(new THREE.BoxGeometry(T, HW, T), P.wall, HW / 2), caps = blocks(new THREE.BoxGeometry(T + .1, .14, T + .1), P.cap, HW + .07);
-  cryptTex().then(X => Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
-    .catch(e => console.warn('crypt textures stay off:', e));
+  // DEBUG crypt texturing off
 }
 // crypt stone: one set for every crypt, each picture divided by its own average, so each crypt keeps its own colour.
 // Walls take the picture by world position (sides from the side, tops from above): no texture coordinates needed.
@@ -3991,7 +3987,7 @@ function skyPass(s) {
   s.p0 = [mx - ux * 45, mz - uz * 45]; s.p1 = [mx + ux * 45, mz + uz * 45]; s.c = [mx - uz * bend, mz + ux * bend];
   s.H = 5 + Math.random() * 2.5; s.t = 0; s.dur = 90 / (9 + Math.random() * 2);
 }
-function sky(dt) { return; // DEBUG
+function sky(dt) {
   const on = monOn() && qLevel < 3 && !inDun(player.x) && !envDun;
   if (on && !SKY.list.length) { if (!MD.monReady('fenwyvern')) MD.loadMon('fenwyvern'); else for (let i = 0; i < SKY.n; i++) { const s = skyMake(i); if (s) SKY.list.push(s); } }
   if (on !== SKY.on) { SKY.on = on; if (!on) for (const s of SKY.list) { s.h.g.visible = s.sh.visible = false; s.dur = 0; s.wait = 5 + Math.random() * 10; } }
