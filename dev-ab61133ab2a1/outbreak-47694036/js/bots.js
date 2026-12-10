@@ -27,7 +27,7 @@
 //   check (~12 cell lookups) and one steering pass (2 cell lookups).
 import { CONFIG } from './config.js';
 import { dot, tangent, anyTangent, moveAlongTo } from './sphere.js';
-import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround, swarmTeam, inZone } from './sim.js';
+import { findPlayer, objectsNear, jumpHeight, weaponFor, objFlat, terrainOf, groundOf, feetOf, objGround, swarmTeam, inZone, rescuesLeft } from './sim.js';
 import { SURF } from './terrain.js';
 import { jumpArc, arcHeight, holdOn } from './jumparc.js';
 
@@ -311,6 +311,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
       const need = Math.max(0, d - 7) / speed + 7 / weaponFor(me.team, cfg).projectileSpeed +
         rescueTriggers(weaponFor(me.team, cfg), cfg) * weaponFor(me.team, cfg).fireCooldown;
       if (d > sight || need > q.infectT + 0.1) continue;
+      if (rescuesLeft(state, q, cfg) <= 0) continue;   // 10 Dec Final Clash: a worn-out cocoon cannot be rescued
       if (d < rescD) { rescD = d; resc = q; }
     }
 

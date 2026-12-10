@@ -229,7 +229,7 @@ export class SnapEncoder {
     const cfg = state.config || CONFIG;
     const w = this.w; w.o = 0;
     w.u8(T_SNAP); for (let i = 0; i < OWN_BYTES; i++) w.u8(0);
-    w.u8(full ? 1 : 0);
+    w.u8((full ? 1 : 0) | (state.fc > 0 ? 2 : 0));   // bit 2 (10 Dec): Final Clash is on (client: team speed clamp)
     w.u32(state.tick); w.u32(state.playTick || 0);
     w.u8(PHASE_CODE[state.phase] ?? 0); w.u8(id8(state.winner)); w.u8(u8((state.countdownT || 0) * 10));
     w.u8(state.teamCounts.length); for (const c of state.teamCounts) w.u8(u8(c));
@@ -381,6 +381,7 @@ export class SnapDecoder {
         zb: v.getUint8(o + 12) / 30, zd1: v.getUint8(o + 13) / 30,   // v4 dash elements
         jumpRel: v.getUint8(o + 14) / 30 };   // v6
       o += 15;
+      const fc = !!(v.getUint8(o) & 2);   // 10 Dec Final Clash
       const full = !!(v.getUint8(o) & 1); o += 1;
       const tick = v.getUint32(o, true); o += 4;
       const playTick = v.getUint32(o, true); o += 4;
@@ -491,7 +492,7 @@ export class SnapDecoder {
         else { tp[0] = pr.p0[0]; tp[1] = pr.p0[1]; tp[2] = pr.p0[2]; td[0] = pr.d0[0]; td[1] = pr.d0[1]; td[2] = pr.d0[2]; }
         projectiles.push([pr.id, pr.team, r4(tp[0]), r4(tp[1]), r4(tp[2]), r4(td[0]), r4(td[1]), r4(td[2]), r4(Math.max(floor, hNow)), r4(vhNow), r4(pr.hs)]);
       }
-      return { tick, playTick, time: r4(playTick / cfg.tickRate), phase, winner, teamCounts, countdownT, lastSeq, own, full, players, projectiles, obj, events };
+      return { tick, playTick, time: r4(playTick / cfg.tickRate), phase, winner, teamCounts, countdownT, lastSeq, own, full, fc, players, projectiles, obj, events };
     } catch {
       return null; // truncated frame
     }

@@ -402,6 +402,10 @@ function juice(ev, snap) {
   if (ev.type === 'ko' && ev.target === myId && ev.by != null && ev.by !== myId) view.focusOn(ev.by, 3);   // c3 killcam
   if (ev.type === 'jump' && ev.id === myId && ev.pad) { view.fovKick(14, -1); buzz(35); }
   if (ev.type === 'savedBlast') { const r = rowOf(snap, ev.id); if (r) { view.savedBlast([r[3], r[4], r[5]], r[1], CONFIG.savedBlast.radius); view.popup('SAVED!', [r[3], r[4], r[5]], '#b6ff7a', 1.0); } }   // B1
+  // 10 Dec Final Clash: banner, UFO countdown off, and per KO how many rescues the cocoon has left
+  if (ev.type === 'finalClash') { hud.moment('FINAL CLASH' + (ev.left >= 0 ? ' · ' + ev.left + ' rescues each' : ''), '#ff5a6e'); audio.play('lastStand'); }
+  if (ev.type === 'ufoCancel') hud.setUfo(null);
+  if (ev.type === 'cocoonWear') { const r = rowOf(snap, ev.id); if (r) view.popup(ev.left > 0 ? '✦'.repeat(ev.max - ev.left) + ' ' + ev.left + (ev.left === 1 ? ' rescue left' : ' rescues left') : 'NO RESCUE', [r[3], r[4], r[5]], ev.left > 0 ? '#ffd27a' : '#ff5a6e', 1.2); }
   if (ev.type === 'ufoArrive') { view.ufoArrive(ev.p, ev.t || 3); hud.setUfoTeam(ev.team); if (ev.ids && ev.ids.includes(myId)) hud.moment('THE UFO PICKS YOU!', '#b68cff'); }   // A1
   if (ev.type === 'abduct') {
     const r = rowOf(snap, ev.id);

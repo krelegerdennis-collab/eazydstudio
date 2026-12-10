@@ -97,10 +97,37 @@ export function findPlayer(state, id) {
 }
 
 /** Speed multiplier for a team of n players (snowball brake). */
-export function speedMult(n, cfg = CONFIG) {
+export function speedMult(n, cfg = CONFIG, fc = false) {
   const b = cfg.balance;
   const m = 1 + b.speedPerPlayerDiff * (b.idealTeamSize - n);
-  return Math.min(b.speedMultMax, Math.max(b.speedMultMin, m));
+  const S = fc ? fcPart(cfg, 'soften') : null;   // 10 Dec Final Clash: smaller speed differences
+  return Math.min(S && S.speedMultMax != null ? S.speedMultMax : b.speedMultMax, Math.max(S && S.speedMultMin != null ? S.speedMultMin : b.speedMultMin, m));
+}
+/** 10 Dec Final Clash: part `key` of cfg.finalClash when the rule and that part are switched on, else null. */
+function fcPart(cfg, key) {
+  const F = cfg.finalClash;
+  return F && F.enabled && F[key] && F[key].enabled ? F[key] : null;
+}
+/** 10 Dec: true once the end-game rule 'Final Clash' is on in this match (it never goes off again). */
+export function finalClashOn(state) { return state.fc > 0; }
+/**
+ * 10 Dec Final Clash wear: how many more times player q can be rescued (Infinity before Final Clash or when
+ * the wear part is off). 0 = his cocoon cannot be rescued any more: he always stands up as a clone.
+ */
+export function rescuesLeft(state, q, cfg = cfgOf(state)) {
+  const W = state.fc > 0 ? fcPart(cfg, 'wear') : null;
+  return W ? Math.max(0, W.maxRescues - (q.fcRes || 0)) : Infinity;
+}
+/** Final Clash starts when only `atTeams` races are left or at `atTime` s of play; then stays on. */
+function updateFinalClash(state, cfg) {
+  const F = cfg.finalClash;
+  if (!F || !F.enabled || state.fc > 0 || state.phase !== 'play') return;
+  let alive = 0;
+  for (let t = 0; t < state.teamCounts.length; t++) if (state.teamCounts[t] > 0) alive++;
+  const byTeams = F.atTeams > 0 && alive <= F.atTeams && alive > 1, byTime = F.atTime > 0 && state.time >= F.atTime - 1e-9;
+  if (!byTeams && !byTime) return;
+  state.fc = state.tick;
+  emit(state, { type: 'finalClash', why: byTeams ? 'teams' : 'time', left: fcPart(cfg, 'wear') ? F.wear.maxRescues : -1 });
 }
 
 /** Height above the surface (u) of a player, parabola over the jump duration. 0 when grounded. */
@@ -1024,9 +1051,16 @@ function movePlayer(state, pl, dir, dist) {
 }
 
 function emit(state, ev) { state.events.push(ev); }
+/** minInfectionGap, shorter in Final Clash (10 Dec). */
+function infectionGap(state, cfg) {
+  const S = state.fc > 0 ? fcPart(cfg, 'soften') : null;
+  return S && S.minInfectionGap != null ? S.minInfectionGap : (cfg.infection.minInfectionGap || 0);
+}
 
 function rescue(state, q, byId, auto = false) {
   const cfg = cfgOf(state);
+  if (!auto && rescuesLeft(state, q, cfg) <= 0) return;   // 10 Dec Final Clash: this cocoon is worn out
+  if (!auto && state.fc > 0 && fcPart(cfg, 'wear')) q.fcRes = (q.fcRes || 0) + 1;
   q.state = 'alive';
   q.infectT = 0;
   q.killerId = null;
@@ -1034,7 +1068,7 @@ function rescue(state, q, byId, auto = false) {
   q.graceKO = false;
   q.hp = maxHpFor(state.teamCounts[q.team] || 0, cfg);
   q.invulnT = cfg.infection.rescueInvuln;
-  q.noInfectT = cfg.infection.minInfectionGap;
+  q.noInfectT = infectionGap(state, cfg);
   const by = findPlayer(state, byId);
   if (by) by.rescues++;
   emit(state, auto ? { type: 'rescued', target: q.id, by: null, auto: true } : { type: 'rescued', target: q.id, by: byId });
@@ -1167,6 +1201,7 @@ function lastStand(state, t) {
   const n = state.teamCounts[t] || 0;
   if (!(b.lastStandSize > 0) || !(b.lastStandInvuln > 0) || n === 0 || n > b.lastStandSize) return;
   if (b.lastStandUntil > 0 && state.time >= b.lastStandUntil - 1e-9) return;
+  { const S = state.fc > 0 ? fcPart(cfg, 'soften') : null; if (S && S.lastStand === false) return; }   // 10 Dec Final Clash
   for (const pl of state.players) {
     if (pl.team !== t || pl.state !== 'alive') continue;
     pl.invulnT = Math.max(pl.invulnT, b.lastStandInvuln);
@@ -1179,7 +1214,8 @@ function knockOut(state, target, byId) {
   const cfg = cfgOf(state);
   target.state = 'infected';
   target.hp = 0;
-  target.infectT = cfg.infection.countdown;
+  const CD = state.fc > 0 ? fcPart(cfg, 'countdown') : null;   // 10 Dec Final Clash: shorter cocoon countdown
+  target.infectT = CD ? CD.secs : cfg.infection.countdown;
   target.killerId = byId;
   target.cocoonHits = 0; target.cocoonDmg = 0;
   target.dashT = 0; target.dashEl = 0;
@@ -1189,6 +1225,8 @@ function knockOut(state, target, byId) {
   const killer = findPlayer(state, byId);
   if (killer) killer.kills++;
   emit(state, { type: 'ko', target: target.id, by: byId });
+  // 10 Dec Final Clash wear: tell the clients how many rescues this cocoon has left (cracks)
+  if (state.fc > 0 && fcPart(cfg, 'wear')) emit(state, { type: 'cocoonWear', id: target.id, left: rescuesLeft(state, target, cfg), max: cfg.finalClash.wear.maxRescues });
   // A2 (8 Dec): bounty for knocking out a member of the swarm (largest team, far ahead)
   const SW = cfg.swarm;
   if (SW && SW.enabled && SW.bountyHp > 0 && killer && killer.state === 'alive' && killer.team !== target.team &&
@@ -1275,6 +1313,7 @@ function applyHit(state, target, pr, dmg, head = false) {
 
 function cocoonHit(state, q, pr) {
   const cfg = cfgOf(state);
+  if (rescuesLeft(state, q, cfg) <= 0) return;   // 10 Dec Final Clash: worn out, the bullet just stops
   q.cocoonHits++;
   // v5: with balance.cocoonRescueDamage > 0 a rescue needs that much teammate weapon damage on the cocoon
   // (weapon-fair: pellets/bursts do not rescue with one trigger); otherwise cocoonHitsToRescue hits.
@@ -1665,6 +1704,12 @@ function updateUfo(state, cfg) {
   const plan = ufoPlan(state.seed, cfg);
   if (!plan) return;
   const u = ufoOf(state), t = state.time + 1e-9;
+  // 10 Dec Final Clash: no abduction once it is on (a UFO that already hovers still finishes)
+  if (state.fc > 0 && u.phase < 2 && cfg.finalClash && cfg.finalClash.noUfo) {
+    emit(state, { type: 'ufoCancel' });
+    u.phase = 3;
+    return;
+  }
   if (u.phase === 0 && t >= plan.warnAt) {
     u.phase = 1;
     emit(state, { type: 'ufoWarn', at: plan.at });
@@ -1707,7 +1752,7 @@ function updateUfo(state, cfg) {
       pl.team = to;
       pl.hp = maxHpFor((state.teamCounts[to] || 0) + 1, cfg);
       pl.invulnT = Math.max(pl.invulnT, U.invuln || 0);
-      pl.noInfectT = Math.max(pl.noInfectT, cfg.infection.minInfectionGap || 0);
+      pl.noInfectT = Math.max(pl.noInfectT, infectionGap(state, cfg));
       pl.dashT = 0; pl.jumpT = 0; pl.jumpK = 0; pl.jumpRel = 0; pl.burstLeft = 0; pl.burstT = 0; pl.spread = 0;
       if (from !== to) dropZones(state, pl);   // 8 Dec dash elements
       countTeams(state);
@@ -1863,7 +1908,7 @@ export function step(state, cmds) {
     } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
       // v7: a pad launch carries you along your move direction (or facing) at pads.speedMult
       const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
-      const speed = cfg.player.moveSpeed * speedMult(state.teamCounts[pl.team], cfg) * (padJ ? cfg.pads.speedMult : 1) *
+      const speed = cfg.player.moveSpeed * speedMult(state.teamCounts[pl.team], cfg, state.fc > 0) * (padJ ? cfg.pads.speedMult : 1) *
         elSpeedMult(pl, cfg);   // 8 Dec Glacians ice glide / frost
       const dir = moveLen > 0 ? _dir : pl.face;
       movePlayer(state, pl, dir, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
@@ -1963,7 +2008,7 @@ export function step(state, cmds) {
     q.cocoonHits = 0; q.cocoonDmg = 0;
     q.hp = maxHpFor((state.teamCounts[to] || 0) + (to === from ? 0 : 1), cfg, cfg.infection.respawnHp);
     q.invulnT = cfg.infection.invulnAfterRespawn;
-    q.noInfectT = cfg.infection.minInfectionGap;
+    q.noInfectT = infectionGap(state, cfg);
     q.spread = 0; q.burstLeft = 0; q.burstT = 0;
     if (from !== to) dropZones(state, q);   // 8 Dec dash elements
     const by = q.killerId;
@@ -1976,6 +2021,7 @@ export function step(state, cmds) {
 
   // 5) win
   countTeams(state);
+  updateFinalClash(state, cfg);
   checkWin(state);
   return state;
 }
@@ -2011,6 +2057,7 @@ export function hashState(state) {
   u(state.obstacles.length);
   for (const o of state.obstacles) { s(o.kind); v(o.p); f(o.r); f(o.h); f(o.hp); f(o.maxHp); f(o.respawnT || 0); }
   if (state.beacon) { u(state.beacon.o); u(state.beacon.owner + 1); u(state.beacon.cap + 1); f(state.beacon.prog); }
+  if (state.fc > 0) { u(state.fc); for (const pl of state.players) u(pl.fcRes || 0); }   // 10 Dec Final Clash (only when on)
   if (state.ufo) { u(state.ufo.phase); u(state.ufo.team + 1); u(state.ufo.ids.length); for (const id of state.ufo.ids) s(id); }   // A1
   for (const c of state.teamCounts) u(c);
   u(state.players.length);
@@ -2079,6 +2126,7 @@ export function snapshot(state) {
     ]),
     obj: takeObjChanges(state),
     events: state.events.map((e) => ({ ...e })),
+    fc: state.fc > 0,   // 10 Dec Final Clash on
     ufo: state.ufo ? { phase: state.ufo.phase, team: state.ufo.team, ids: state.ufo.ids.slice() } : null,   // A1 (plain snapshot only)
   };
 }

@@ -250,6 +250,21 @@ export const CONFIG = deepFreeze({
       spreadBase: 0.012, spreadMove: 0.015, spreadPerShot: 0.003, spreadMax: 0.04, spreadRecover: 0.1, recoilPitch: 0.01 },
   ],
 
+  // ---- 10 Dec end-game rule 'Final Clash' (Dennis: "Go Final Clash"). With 2 races left you were rescued
+  // for ever. The rule goes on when only `atTeams` races are left OR at `atTime` s of play, and stays on.
+  // Every part has its own switch.
+  finalClash: {
+    enabled: true,   // 10 Dec Dennis: 'Toch aanzetten' (known risk: Glacians win ~40% of bot matches, see GDD)
+    atTeams: 2, atTime: 225,
+    // cocoon wear: from the start of Final Clash a player can be rescued only maxRescues more times (also
+    // counts a rescue because his killer went down); after that he always stands up as a clone.
+    wear: { enabled: true, maxRescues: 2 },
+    // softer brakes: no last stand, minInfectionGap 10 -> 4 s, team speed clamp 0.6..1.2 -> 0.8..1.1
+    soften: { enabled: true, lastStand: false, minInfectionGap: 4, speedMultMin: 0.8, speedMultMax: 1.1 },
+    countdown: { enabled: true, secs: 3.5 },   // cocoon countdown (infection.countdown is 5)
+    noUfo: true,                               // the UFO abduction (A1) does not start any more
+  },
+
   // ---- 9 Dec shooting (Dennis: S3-S6). Each block has its own switch; per-weapon numbers are in weapons[]. ----
   // S3 head hits: a direct hit in the top `zone` u of the body (player.height 1.4) does x mult (or wp.headMult).
   // maxHit caps a head hit that would exceed it (the Frost Rifle, 46: 2 head hits must NOT KO -> 49 x 2 = 98).

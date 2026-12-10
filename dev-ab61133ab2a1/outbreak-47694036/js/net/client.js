@@ -123,7 +123,7 @@ function movePlayer(world, pl, dir, dist) {
 }
 
 /** One tick of the local player, mirroring sim.step section 1 for a single player. */
-function predictStep(world, pl, c, phase, teamCount, zones = null) {
+function predictStep(world, pl, c, phase, teamCount, zones = null, fc = false) {
   const cfg = world.cfg;
   const dt = 1 / cfg.tickRate;
   if (phase !== 'play') return;
@@ -167,7 +167,7 @@ function predictStep(world, pl, c, phase, teamCount, zones = null) {
     pl.dashT = Math.max(0, pl.dashT - dt);
   } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
     const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
-    const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg) * (padJ ? cfg.pads.speedMult : 1) * elSpeedMult(pl, cfg);
+    const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg, fc) * (padJ ? cfg.pads.speedMult : 1) * elSpeedMult(pl, cfg);
     movePlayer(world, pl, moveLen > 0 ? _dir : pl.face, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
   }
   if (cfg.pads && pl.jumpT <= 0 && padUnder(world.view, pl.p)) {   // v7 jump pad (same rule as sim.step)
@@ -355,7 +355,7 @@ export function createClient(opts = {}) {
     };
     if (!pl.alive) pl.face = [row[6], row[7], row[8]];
     const tc = snap.teamCounts[pl.team] || 0;
-    for (const c of pending) { predictStep(world, pl, c, snap.phase, tc, zones); hist.set(c.seq, pl.p.slice()); }
+    for (const c of pending) { predictStep(world, pl, c, snap.phase, tc, zones, !!snap.fc); hist.set(c.seq, pl.p.slice()); }
     pl.h = jumpH(pl.jumpT, cfg, pl.jumpK === 1, pl.jumpRel || 0);
     api.local = pl;
   }
@@ -371,7 +371,7 @@ export function createClient(opts = {}) {
     transport.send(encodeInput(full));
     const q = quantizeCmd(full); // exactly what the server will see
     if (api.local && world && api.latest) {
-      predictStep(world, api.local, q, api.latest.phase, api.latest.teamCounts[api.local.team] || 0, zones);
+      predictStep(world, api.local, q, api.latest.phase, api.latest.teamCounts[api.local.team] || 0, zones, !!api.latest.fc);
       const pm = cfg.weapon.pitchMax || 0;
       api.local.pitch = Math.max(-pm, Math.min(pm, q.pitch || 0));
       api.local.h = jumpH(api.local.jumpT, cfg, api.local.jumpK === 1, api.local.jumpRel || 0);
