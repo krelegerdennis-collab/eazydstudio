@@ -197,7 +197,7 @@ const SCORCH = (() => {
   const mk = (ATILE.marks || []).find(m => /crater/i.test(m.n) && Math.hypot(m.x - c.x, m.z - c.z) < (m.r || 0));
   return { x: c.x, z: c.z, r: mk ? mk.r : 26 };
 })();
-const scorchAt = (x, z) => SCORCH ? 1 - smooth(SCORCH.r * .72, SCORCH.r * .95, Math.hypot(x - SCORCH.x, z - SCORCH.z)) : 0;
+const scorchAt = (x, z) => SCORCH ? 1 - smooth(SCORCH.r * .72, SCORCH.r * .95, Math.hypot(x - SCORCH.x, z - SCORCH.z) + (fbm(x * .15 + 11, z * .15 - 5) - .45) * 9) : 0; // a ragged edge
 
 // ---------- ground ----------
 const tintAt = r => .5 * smooth(68, 80, r) + .5 * smooth(116, 130, r); // 0 meadow · .5 haunted fen · 1 heath
@@ -206,7 +206,7 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
 {
   const g = new THREE.PlaneGeometry(SIZE, SIZE, SIZE, SIZE); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, cols = new Float32Array(pos.count * 3), c = new THREE.Color(), tmp = new THREE.Color();
-  const gw = new Float32Array(pos.count * 3), gz = new Float32Array(pos.count * 3); // texture weights: path, cobbles, mud · fen, heath, variation
+  const gw = new Float32Array(pos.count * 3), gz = new Float32Array(pos.count * 3), gs = new Float32Array(pos.count); // texture weights: path, cobbles, mud · fen, heath, variation
   for (let i = 0; i < pos.count; i++) {
     const x = Math.round(pos.getX(i)), z = Math.round(pos.getZ(i)), k = gi(x, z), r = Math.hypot(x, z), tn = TINT(x, z, r);
     pos.setY(i, HGT[k]);
@@ -220,9 +220,10 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
     const pa = PLAZA(x, z, r, 13, 11); if (pa > 0) { const v = (.055 + ((x + z) & 1) * .018 + hash2(x, z) * .035) * (ATILE ? pa : smooth(13, 10, r)); c.lerp(tmp.setRGB(v * 1.05, v, v * .92), pa); }
     cols.set([c.r, c.g, c.b], i * 3);
     gw.set([kk * (1 - pa), pa, clamp(wet * 4, 0, 1) * (1 - pa) * (1 - kk)], i * 3);
+    gs[i] = scorchAt(x, z);
     gz.set([Math.min(1, tn * 2) * (1 - Math.max(0, tn * 2 - 1)), Math.max(0, tn * 2 - 1), .75 + moss * .5], i * 3);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.setAttribute('gw', new THREE.BufferAttribute(gw, 3)); g.setAttribute('gz', new THREE.BufferAttribute(gz, 3)); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.setAttribute('gw', new THREE.BufferAttribute(gw, 3)); g.setAttribute('gz', new THREE.BufferAttribute(gz, 3)); g.setAttribute('gs', new THREE.BufferAttribute(gs, 1)); g.computeVertexNormals();
   const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
   // painted ground textures (textures/ground/): the picture brings the detail, the vertex colour above keeps the brightness and the zone tint
@@ -236,10 +237,10 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
     const m = new THREE.MeshLambertMaterial({ vertexColors: true }), avg = n => txAvg(GT.find(G => G[0] === n)[2]);
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gw, gz; varying vec3 vGw, vGz; varying vec2 vGp;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = gw; vGz = gz; vGp = (modelMatrix * vec4(position, 1.)).xz;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gw, gz; attribute float gs; varying vec3 vGw, vGz; varying vec2 vGp; varying float vGs;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = gw; vGz = gz; vGs = gs; vGp = (modelMatrix * vec4(position, 1.)).xz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D gTgrass, gTpath, gTcobbles, gTfen, gTheath, gTmud${SCORCH ? ', gTscorch' : ''}; uniform float gScale, gTime; uniform vec3 gArena; varying vec3 vGw, vGz; varying vec2 vGp;
+uniform sampler2D gTgrass, gTpath, gTcobbles, gTfen, gTheath, gTmud${SCORCH ? ', gTscorch' : ''}; uniform float gScale, gTime; uniform vec3 gArena; varying vec3 vGw, vGz; varying vec2 vGp; varying float vGs;
 // a pc mixes a second sample at another size and angle to hide the repeat; a phone takes one sample to save fill rate
 vec3 gTile(sampler2D t, vec2 uv, float m) {${TX_LO ? ' return texture2D(t, uv).rgb;' : ' vec2 r = mat2(.8, -.6, .6, .8) * uv * .63 + vec2(.31, .77); return mix(texture2D(t, uv).rgb, texture2D(t, r).rgb, m);'} }`)
         .replace('#include <map_fragment>', `
@@ -253,8 +254,7 @@ vec3 gTile(sampler2D t, vec2 uv, float m) {${TX_LO ? ' return texture2D(t, uv).r
   diffuseColor.rgb *= c;
   float gS = 0.; vec3 gSc = vec3(0.);${SCORCH ? `
   // the burnt crater: a ragged edge, the ground shimmers in the heat, cracks glow in slow waves
-  float gD = distance(vGp, gArena.xy) + (texture2D(gTgrass, vGp * .011).g * 6. - .6) * 4.;
-  gS = 1. - smoothstep(gArena.z * .72, gArena.z * .95, gD);
+  gS = vGs;   // the crater's weight with its ragged edge, the same one that keeps grass out
   if (gS > .01) gSc = texture2D(gTscorch, uv + vec2(sin(vGp.y * 1.7 + gTime * 3.1), cos(vGp.x * 1.9 + gTime * 2.7)) * .01 * gS).rgb;` : ''}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
   if (gS > .01) diffuseColor.rgb = mix(diffuseColor.rgb, gSc * .8, gS);`)
@@ -271,7 +271,7 @@ const worldTex = (() => {
     const k = gi(x, z), r = Math.hypot(x, z), wet = WET[k], moss = fbm(x * .09 + 3, z * .09 - 7);
     const grassD = (wet < .03 ? 1 : 0) * smooth(1.7, 2.7, RD[k]) * clamp(.35 + moss * .9, 0, 1) * (ATILE ? 1 - PLAZA(x, z) : r < 13 ? 0 : r < 27 ? .55 : 1);
     const reedD = wet > .02 && wet < .45 && scorchAt(x, z) < .1 ? .95 : 0;
-    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD * (1 - scorchAt(x, z))); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
+    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD * (1 - Math.min(1, scorchAt(x, z) * 1.5))); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
   }
   const t = new THREE.DataTexture(d, GN, GN, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -686,6 +686,7 @@ function cryptTex() {
           .replace('#include <map_fragment>', `vec3 cA = abs(vCn); vec2 cU = (cA.y > .5 ? vCw.xz : cA.x > cA.z ? vCw.zy : vCw.xy) / ${scale.toFixed(1)};
   diffuseColor.rgb *= texture2D(cT, cU).rgb / ${txAvg(CT[i][2])};`);
       };
+      m.customProgramCacheKey = () => 'cryptTex' + kind; // the scale and average are written into the shader: one program per kind
       return m;
     }
   }));
