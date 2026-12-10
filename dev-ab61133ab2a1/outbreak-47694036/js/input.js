@@ -32,6 +32,8 @@ export const DEFAULT_BINDINGS = Object.freeze({
   right: ['KeyD', 'ArrowRight'],
   fire: ['Mouse0', 'KeyJ'],          // 'MouseN' = mouse button N
   dash: ['ShiftLeft', 'ShiftRight'],
+  od: ['KeyQ'],                      // 10 Dec K1 overdrive
+  padOd: [3],                        // Y
   jump: ['Space'],                   // BESLISSING Dennis 5 dec: jump on Space, dash on Shift
   // gamepad (standard mapping button indices)
   padFire: [7, 5],                   // RT, R1
@@ -130,7 +132,7 @@ export function createInput(canvas) {
   let padIgnoreUntil = 0;          // ms; ignore pad buttons that were held during blur
 
   const anyHeld = (action) => { for (const c of bindings[action]) if (held.has(c)) return true; return false; };
-  const gameCodes = () => new Set([...bindings.up, ...bindings.down, ...bindings.left, ...bindings.right, ...bindings.fire, ...bindings.dash, ...bindings.jump]);
+  const gameCodes = () => new Set([...bindings.up, ...bindings.down, ...bindings.left, ...bindings.right, ...bindings.fire, ...bindings.dash, ...bindings.jump, ...bindings.od]);
   let codes = gameCodes();
 
   const isLocked = () => document.pointerLockElement === canvas;
@@ -239,7 +241,7 @@ export function createInput(canvas) {
     if (anyHeld('left')) mx -= 1;
     if (anyHeld('up')) my += 1;
     if (anyHeld('down')) my -= 1;
-    let fire = anyHeld('fire'), dash = anyHeld('dash'), jump = anyHeld('jump');
+    let fire = anyHeld('fire'), dash = anyHeld('dash'), jump = anyHeld('jump'), od = anyHeld('od');
 
     const pad = readPad();
     if (pad) {
@@ -251,6 +253,7 @@ export function createInput(canvas) {
       if (hasMove || pFire || pDash || pJump) mode = 'pad';
       if (hasMove) { mx += lm[0]; my -= lm[1]; }
       fire = fire || pFire; dash = dash || pDash; jump = jump || pJump;
+      od = od || (padBtns && bindings.padOd.some((i) => btn(pad, i)));
     }
 
     // move: world direction from the camera yaw, length <= 1 (W = where you look)
@@ -297,7 +300,7 @@ export function createInput(canvas) {
     pitch = Math.max(-pMax, Math.min(pMax, pitch));
     aimDist = Math.max(1, Math.min(AIM_FAR, aimDist));
 
-    return { move, aim, pitch, aimDist, fire, dash, jump, seq: ++seq, outOfRange };
+    return { move, aim, pitch, aimDist, fire, dash, jump, od, seq: ++seq, outOfRange };
   }
 
   return {

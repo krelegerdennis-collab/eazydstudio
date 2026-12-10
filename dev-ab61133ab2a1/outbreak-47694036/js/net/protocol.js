@@ -45,7 +45,9 @@
 import { CONFIG } from '../config.js';
 import { arcHeight, holdOn } from '../jumparc.js';
 
-export const PROTOCOL_VERSION = 7; // v7 (9 Dec): shooting S3/S5/S6: events hit-with-head (16), suppress (17), pierce (18). Before that:
+export const PROTOCOL_VERSION = 8; // v8 (10 Dec): K1 overdrive: input +1 byte (flags2, bit 1 = Q), own block +1 byte (charge 0..200,
+// 255 = active). Before that:
+// v7 (9 Dec): shooting S3/S5/S6: events hit-with-head (16), suppress (17), pierce (18). Before that:
 // v6 (9 Dec): jump arc F1/F2/F3: own block +1 byte jumpRel (ticks), airborne player rows +1 byte
 //   release tick when cfg.jump.hold is on (not for pad jumps). Before that: v5 (9 Dec): face as u8 angle, projectile dir as u16 angle, no pitch byte for infected players
 // v4 (8 Dec): dash elements: own block +2 bytes (field buff / frost ticks), events zone (14) + gust (15)
@@ -56,7 +58,7 @@ export const T_SNAP = 0x53;  // 'S'
 const PHASES = ['countdown', 'play', 'ended'];
 const PHASE_CODE = { countdown: 0, play: 1, ended: 2 };
 export const SNAP_OWN_OFFSET = 1; // server patches the recipient's own block here
-const OWN_BYTES = 19;
+const OWN_BYTES = 20;
 const MAG_RESEND = 0.002; // rad of aim-magnet steering after which a shot is sent again (0.7)
 
 // Event type codes
@@ -67,7 +69,8 @@ const EV_RESCUED_AUTO = 12; // rescued {by:null, auto:true}
 const EV_JSON = 255;        // any other / future event: u16 length + UTF-8 JSON (never lost)
 const _te = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 const _td = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
-const IN_BYTES = 26;      // c1 (7 Dec): +u32 view tick x4 at 22 (lag compensation); 22-byte frames still decode
+const IN_BYTES = 27;       // v8: +u8 flags2 at 26 (bit 1 = overdrive)
+const IN_BYTES_V7 = 26;      // c1 (7 Dec): +u32 view tick x4 at 22 (lag compensation); 22-byte frames still decode
 const IN_BYTES_OLD = 22;
 const WIN_REASON = ['oneColour', 'time'];
 
@@ -147,13 +150,14 @@ export function encodeInput(cmd) {
     v.setUint32(22, Math.min(0xffffffff, Math.round(cmd.vt * 4)), true);
   } else v.setUint32(22, 0, true);
   v.setUint8(19, flags);
+  v.setUint8(26, cmd.od ? 1 : 0);   // v8 flags2
   return new Uint8Array(_inBuf.slice(0));
 }
 
 /** Decode an input frame into a cmd (or null when malformed). Run sim.validateCmd on it as well. */
 export function decodeInput(bytes) {
   const b = toU8(bytes);
-  if (!b || (b.length !== IN_BYTES && b.length !== IN_BYTES_OLD) || b[0] !== T_INPUT) return null;
+  if (!b || (b.length !== IN_BYTES && b.length !== IN_BYTES_V7 && b.length !== IN_BYTES_OLD) || b[0] !== T_INPUT) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const flags = v.getUint8(19);
   const cmd = { seq: v.getUint32(1, true), pitch: v.getInt16(17, true) / 10000, fire: !!(flags & 4), dash: !!(flags & 8), jump: !!(flags & 16) };
@@ -161,7 +165,8 @@ export function decodeInput(bytes) {
   if (flags & 2) cmd.aim = [v.getInt16(11, true) / 32767, v.getInt16(13, true) / 32767, v.getInt16(15, true) / 32767];
   if (flags & 32) cmd.aimDist = v.getUint16(20, true) / 100;
   if (flags & 128) cmd.assist = false;
-  if ((flags & 64) && b.length >= IN_BYTES) cmd.vt = v.getUint32(22, true) / 4;   // tick the client showed the others at
+  if (b.length >= IN_BYTES && (v.getUint8(26) & 1)) cmd.od = true;   // v8
+  if ((flags & 64) && b.length >= IN_BYTES_V7) cmd.vt = v.getUint32(22, true) / 4;   // tick the client showed the others at
   return cmd;
 }
 
@@ -349,6 +354,7 @@ export function patchOwn(buf, pl) {
   const tk = (x) => Math.max(0, Math.min(255, Math.ceil((x || 0) * 30 - 1e-6)));   // v4: field timers in 1/30 s
   v.setUint8(o, tk(pl.zb)); v.setUint8(o + 1, tk(pl.zd ? pl.zd[1] : 0));
   v.setUint8(o + 2, Math.max(0, Math.min(255, Math.round((pl.jumpRel || 0) * 30))));   // v6: jump release tick (0 = held)
+  v.setUint8(o + 3, pl.odT > 0 ? 255 : Math.max(0, Math.min(200, Math.floor((pl.od || 0) * 200 + 1e-6))));   // v8: overdrive charge
   return out;
 }
 
@@ -379,8 +385,9 @@ export class SnapDecoder {
         jumpT: v.getUint16(o + 4, true) / 1e4, jumpCd: v.getUint16(o + 6, true) / 1e4,
         dashDir: [v.getInt8(o + 8) / 127, v.getInt8(o + 9) / 127, v.getInt8(o + 10) / 127], jumpK: v.getUint8(o + 11) === 1 ? 1 : 0,
         zb: v.getUint8(o + 12) / 30, zd1: v.getUint8(o + 13) / 30,   // v4 dash elements
-        jumpRel: v.getUint8(o + 14) / 30 };   // v6
-      o += 15;
+        jumpRel: v.getUint8(o + 14) / 30,   // v6
+        od: v.getUint8(o + 15) === 255 ? 1 : v.getUint8(o + 15) / 200, odOn: v.getUint8(o + 15) === 255 };   // v8 overdrive
+      o += 16;
       const fc = !!(v.getUint8(o) & 2);   // 10 Dec Final Clash
       const full = !!(v.getUint8(o) & 1); o += 1;
       const tick = v.getUint32(o, true); o += 4;

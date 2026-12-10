@@ -800,6 +800,7 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
     pitch = Number.isFinite(pitch) ? clamp(pitch, -pm, pm) : 0;
     const cmd = { move: [mv[0], mv[1], mv[2]], aim, pitch, fire: !!fire, dash };
     if (J) cmd.jump = jump;
+    if (fire && me.od >= 1 && cfg.overdrive && cfg.overdrive.enabled && m.kind === 'enemy') cmd.od = true;   // 10 Dec K1: overdrive in a fight
     if (aimDist != null && Number.isFinite(aimDist)) cmd.aimDist = clamp(aimDist, 1, 90); // v4 convergence
     return cmd;
   }

@@ -265,6 +265,15 @@ export const CONFIG = deepFreeze({
     noUfo: true,                               // the UFO abduction (A1) does not start any more
   },
 
+  // ---- 10 Dec skills (Dennis: "go skills").
+  // K2 evolution for small teams: at each `at` s of play every race with 1..maxTeam players gains a level:
+  // +dmg damage and fires `fire` faster per level (the level belongs to the race; new clones share it).
+  evolve: { enabled: true, at: [120, 210], maxTeam: 3, dmg: 0.10, fire: 0.10 },
+  // K1 overdrive (Q / gamepad Y): a bar per player that fills in chargeTime s while alive (teams of <= smallTeam
+  // players x smallMult), +rescueCharge per cocoon rescued, nothing for KOs. Full + Q = duration s of
+  // x damageMult damage. The charge stays with the player when he is converted.
+  overdrive: { enabled: true, chargeTime: 75, rescueCharge: 0.15, smallTeam: 3, smallMult: 1.3, duration: 5, damageMult: 1.25 },
+
   // ---- 9 Dec shooting (Dennis: S3-S6). Each block has its own switch; per-weapon numbers are in weapons[]. ----
   // S3 head hits: a direct hit in the top `zone` u of the body (player.height 1.4) does x mult (or wp.headMult).
   // maxHit caps a head hit that would exceed it (the Frost Rifle, 46: 2 head hits must NOT KO -> 49 x 2 = 98).

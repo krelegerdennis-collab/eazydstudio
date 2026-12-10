@@ -55,7 +55,7 @@ const store = {
 };
 const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
 export const makeCode = () => ROOM_WORDS[Math.floor(Math.random() * ROOM_WORDS.length)] + '-' + (10 + Math.floor(Math.random() * 90));
-const KEYS = [['Mouse', 'look / aim'], ['WASD', 'move'], ['LMB', 'shoot'], ['Space', 'jump'], ['Shift', 'dash'], ['Esc', 'free mouse'], ['V', 'first / third person'], ['F3', 'ping / fps'], ['Gamepad', 'left stick move, right stick look, RT shoot, A jump, B dash']];
+const KEYS = [['Mouse', 'look / aim'], ['WASD', 'move'], ['LMB', 'shoot'], ['Space', 'jump'], ['Shift', 'dash'], ['Q', 'overdrive'], ['Esc', 'free mouse'], ['V', 'first / third person'], ['F3', 'ping / fps'], ['Gamepad', 'left stick move, right stick look, RT shoot, A jump, B dash']];
 const RADAR_MAX = 25, RADAR_ENEMIES = 6, RADAR_HALF = Math.PI / 2;
 const FEED_MAX = 5, FEED_LIFE = 5000;
 
@@ -1008,7 +1008,10 @@ export function createHud(container, opts = {}) {
         const w = b.cap >= 0 ? Math.round(b.progress * 100) : 0;
         if (cache.objW !== w || cache.objC !== b.cap) { cache.objW = w; cache.objC = b.cap; objFill.style.width = w + '%'; objFill.style.background = b.cap >= 0 ? colors[b.cap] : 'transparent'; objBar.classList.toggle('hidden', !(w > 0)); }
       }
-      const bt = (buffs && buffs.shield ? 'SCHILD ' : '') + (buffs && buffs.rapid ? 'SNELVUUR' : '');
+      // 10 Dec K1: overdrive bar as text (10 blocks), 'Q' when full
+      const odN = buffs && buffs.od != null ? Math.floor(buffs.od * 10 + 1e-6) : -1;
+      const odTxt = odN < 0 ? '' : buffs.odOn ? 'OVERDRIVE! ' : odN >= 10 ? 'OVERDRIVE READY [Q] ' : 'OVERDRIVE ' + '▰'.repeat(odN) + '▱'.repeat(10 - odN) + ' ';
+      const bt = odTxt + (buffs && buffs.shield ? 'SCHILD ' : '') + (buffs && buffs.rapid ? 'SNELVUUR' : '');
       setText(buffEl, 'buffs', bt.trim());
     },
     radar(list) {

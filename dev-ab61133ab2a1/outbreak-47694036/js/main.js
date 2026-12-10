@@ -403,6 +403,17 @@ function juice(ev, snap) {
   if (ev.type === 'jump' && ev.id === myId && ev.pad) { view.fovKick(14, -1); buzz(35); }
   if (ev.type === 'savedBlast') { const r = rowOf(snap, ev.id); if (r) { view.savedBlast([r[3], r[4], r[5]], r[1], CONFIG.savedBlast.radius); view.popup('SAVED!', [r[3], r[4], r[5]], '#b6ff7a', 1.0); } }   // B1
   // 10 Dec Final Clash: banner, UFO countdown off, and per KO how many rescues the cocoon has left
+  // 10 Dec K1 overdrive / K2 evolution
+  if (ev.type === 'overdrive') {
+    const r = rowOf(snap, ev.id);
+    if (r) { view.savedBlast([r[3], r[4], r[5]], r[1], 1.6); view.popup('OVERDRIVE', [r[3], r[4], r[5]], CONFIG.teamColors[r[1]], 1.0); audio.play('lastStand', ev.id === myId ? undefined : spatial([r[3], r[4], r[5]])); }
+    if (ev.id === myId) hud.moment('OVERDRIVE! +' + Math.round((CONFIG.overdrive.damageMult - 1) * 100) + '% damage', CONFIG.teamColors[r ? r[1] : 0]);
+  }
+  if (ev.type === 'evolve') {
+    const mine = net.local && net.local.team === ev.team;
+    hud.moment((mine ? 'YOUR RACE EVOLVES' : CONFIG.teamNames[ev.team] + ' evolve') + ' · level ' + ev.level + (mine ? ': more damage, faster fire' : ''), CONFIG.teamColors[ev.team]);
+    if (mine) audio.play('rescued');
+  }
   if (ev.type === 'finalClash') { hud.moment('FINAL CLASH' + (ev.left >= 0 ? ' · ' + ev.left + ' rescues each' : ''), '#ff5a6e'); audio.play('lastStand'); }
   if (ev.type === 'ufoCancel') hud.setUfo(null);
   if (ev.type === 'cocoonWear') { const r = rowOf(snap, ev.id); if (r) view.popup(ev.left > 0 ? '✦'.repeat(ev.max - ev.left) + ' ' + ev.left + (ev.left === 1 ? ' rescue left' : ' rescues left') : 'NO RESCUE', [r[3], r[4], r[5]], ev.left > 0 ? '#ffd27a' : '#ff5a6e', 1.2); }
@@ -441,7 +452,7 @@ view.loop((now) => {
       const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
       if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
       if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
-      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });   // 8 Dec: back on for mouse too (Dennis 7 Dec: 'mikhulp ook op pc standaard aan'; reconfirmed 8 Dec)
+      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, od: !!cmd.od, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });   // 8 Dec: back on for mouse too (Dennis 7 Dec: 'mikhulp ook op pc standaard aan'; reconfirmed 8 Dec)
       // same trigger / spread rules as the sim, on the predicted local player: flash, kick and crosshair react at once
       const me = net.local;
       const shots = weapon.tick(cmd, me, phase);
@@ -507,7 +518,8 @@ function beaconHud(f) {
 }
 function buffsOf() {
   const r = net && net.latest && rowOf(net.latest, myId);
-  return r ? { shield: (r[9] & 64) !== 0, rapid: (r[9] & 128) !== 0 } : null;
+  const own = net.latest.own, odCfg = CONFIG.overdrive && CONFIG.overdrive.enabled;   // 10 Dec K1: overdrive bar
+  return r ? { shield: (r[9] & 64) !== 0, rapid: (r[9] & 128) !== 0, od: odCfg && own ? own.od : null, odOn: !!(odCfg && own && own.odOn) } : null;
 }
 function radarList(f) {
   radarOut.length = 0;

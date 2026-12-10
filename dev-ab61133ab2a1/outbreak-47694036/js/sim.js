@@ -118,6 +118,35 @@ export function rescuesLeft(state, q, cfg = cfgOf(state)) {
   const W = state.fc > 0 ? fcPart(cfg, 'wear') : null;
   return W ? Math.max(0, W.maxRescues - (q.fcRes || 0)) : Infinity;
 }
+/** 10 Dec K2: evolution level of race/team t (0 = none). */
+export function evoLevel(state, t) { return (state.evo && state.evo[t]) || 0; }
+/**
+ * 10 Dec K2 'evolution for small teams': at each evolve.at time every race with 1..maxTeam players gains a
+ * level (+dmg damage, fires `fire` faster, per level). Event {type:'evolve', team, level}.
+ */
+function updateEvolve(state, cfg) {
+  const E = cfg.evolve;
+  if (!E || !E.enabled || !E.at || state.phase !== 'play') return;
+  const n = state.evoN || 0;
+  if (n >= E.at.length || state.time < E.at[n] - 1e-9) return;
+  state.evoN = n + 1;
+  if (!state.evo) state.evo = new Array(state.teamCounts.length).fill(0);
+  for (let t = 0; t < state.teamCounts.length; t++) {
+    const c = state.teamCounts[t] || 0;
+    if (c < 1 || c > E.maxTeam) continue;
+    state.evo[t]++;
+    emit(state, { type: 'evolve', team: t, level: state.evo[t] });
+  }
+}
+/** 10 Dec K1/K2: damage factor of a real bullet from its shooter (overdrive) and his race (evolution). */
+function skillDamageMult(state, pr, cfg) {
+  let m = 1;
+  const E = cfg.evolve, lv = evoLevel(state, pr.team);
+  if (E && E.enabled && lv > 0) m *= 1 + E.dmg * lv;
+  const OD = cfg.overdrive;
+  if (OD && OD.enabled) { const sh = findPlayer(state, pr.owner); if (sh && sh.odT > 0) m *= OD.damageMult; }
+  return m;
+}
 /** Final Clash starts when only `atTeams` races are left or at `atTime` s of play; then stays on. */
 function updateFinalClash(state, cfg) {
   const F = cfg.finalClash;
@@ -309,6 +338,7 @@ export function validateCmd(c) {
   if (c.seq !== undefined && !(Number.isSafeInteger(c.seq) && c.seq >= 0)) return null;
   if (c.lag !== undefined && !(typeof c.lag === 'number' && Number.isFinite(c.lag) && c.lag >= 0)) return null;
   if (c.assist !== undefined && typeof c.assist !== 'boolean') return null;
+  if (c.od !== undefined && typeof c.od !== 'boolean') return null;   // 10 Dec K1 overdrive (Q)
   return c;
 }
 
@@ -1071,6 +1101,7 @@ function rescue(state, q, byId, auto = false) {
   q.noInfectT = infectionGap(state, cfg);
   const by = findPlayer(state, byId);
   if (by) by.rescues++;
+  { const OD = cfg.overdrive; if (by && !auto && OD && OD.enabled && by.team === q.team && !(by.odT > 0)) by.od = Math.min(1, (by.od || 0) + OD.rescueCharge); }   // 10 Dec K1
   emit(state, auto ? { type: 'rescued', target: q.id, by: null, auto: true } : { type: 'rescued', target: q.id, by: byId });
   if (!auto) savedBlast(state, q, byId);
 }
@@ -1304,6 +1335,7 @@ function applyHit(state, target, pr, dmg, head = false) {
     const n = state.teamCounts[pr.team] || 0, below = (UD.size || cfg.balance.idealTeamSize || 4) - n;
     if (below > 0) dmg *= 1 + Math.min(UD.max || 0.25, below * UD.perPlayer);
   }
+  if (pr.id !== undefined) dmg *= skillDamageMult(state, pr, cfg);   // 10 Dec K1 overdrive / K2 evolution (real bullets only)
   let hp = target.hp - dmg * earlyDamageMult(state.time, cfg);
   if (target.noInfectT > 0 && hp < 1) hp = Math.min(target.hp, 1);
   target.hp = Math.max(0, hp);
@@ -1862,6 +1894,18 @@ export function step(state, cmds) {
     }
     if (pl.shieldT > 0) pl.shieldT = Math.max(0, pl.shieldT - dt);
     if (pl.rapidT > 0) pl.rapidT = Math.max(0, pl.rapidT - dt);
+    { // 10 Dec K1 overdrive: the bar fills while alive (small teams faster); Q with a full bar = odT s of extra damage
+      const OD = cfg.overdrive;
+      if (OD && OD.enabled && state.phase === 'play') {
+        if (pl.odT > 0) pl.odT = Math.max(0, pl.odT - dt);
+        else if (pl.state === 'alive') {
+          const small = (state.teamCounts[pl.team] || 0) <= OD.smallTeam ? OD.smallMult : 1;
+          pl.od = Math.min(1, (pl.od || 0) + dt * small / OD.chargeTime);
+          const cq = valid[i];
+          if (cq && cq.od === true && pl.od >= 1 - 1e-9) { pl.od = 0; pl.odT = OD.duration; emit(state, { type: 'overdrive', id: pl.id, t: OD.duration }); }
+        }
+      }
+    }
     if (pl.state !== 'alive') {
       pl.dashT = 0; pl.dashEl = 0;
       pl.burstLeft = 0; pl.burstT = 0;
@@ -1982,7 +2026,8 @@ export function step(state, cmds) {
       continue;
     }
     if (!c || c.fire !== true || pl.fireCd > 0 || !canShoot) continue;
-    const cdMul = (pl.rapidT > 0 && cfg.pickups ? cfg.pickups.rapidMult : 1) * elFireMult(pl, cfg);   // v7 rapid power-up, 8 Dec ember glow / pollen
+    const cdMul = (pl.rapidT > 0 && cfg.pickups ? cfg.pickups.rapidMult : 1) * elFireMult(pl, cfg) /
+      (cfg.evolve && cfg.evolve.enabled ? 1 + cfg.evolve.fire * evoLevel(state, pl.team) : 1);   // 10 Dec K2   // v7 rapid power-up, 8 Dec ember glow / pollen
     pl.fireCd = Math.max(wp.fireCooldown * cdMul, (wp.burst - 1) * wp.burstGap + dt);
     const lag = lagOf(state, i, c, cfg), na = noAssistOf(state, i, c);
     fireShot(state, pl, wp, k, lag, na);
@@ -2022,6 +2067,7 @@ export function step(state, cmds) {
   // 5) win
   countTeams(state);
   updateFinalClash(state, cfg);
+  updateEvolve(state, cfg);
   checkWin(state);
   return state;
 }
@@ -2057,6 +2103,8 @@ export function hashState(state) {
   u(state.obstacles.length);
   for (const o of state.obstacles) { s(o.kind); v(o.p); f(o.r); f(o.h); f(o.hp); f(o.maxHp); f(o.respawnT || 0); }
   if (state.beacon) { u(state.beacon.o); u(state.beacon.owner + 1); u(state.beacon.cap + 1); f(state.beacon.prog); }
+  if (state.evo) for (const x of state.evo) u(x);   // 10 Dec K2 (only when set)
+  for (const pl of state.players) { if (pl.od > 0) f(pl.od); if (pl.odT > 0) f(pl.odT); }   // 10 Dec K1 (only when set)
   if (state.fc > 0) { u(state.fc); for (const pl of state.players) u(pl.fcRes || 0); }   // 10 Dec Final Clash (only when on)
   if (state.ufo) { u(state.ufo.phase); u(state.ufo.team + 1); u(state.ufo.ids.length); for (const id of state.ufo.ids) s(id); }   // A1
   for (const c of state.teamCounts) u(c);
