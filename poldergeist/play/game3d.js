@@ -3991,7 +3991,7 @@ function skyPass(s) {
   s.p0 = [mx - ux * 45, mz - uz * 45]; s.p1 = [mx + ux * 45, mz + uz * 45]; s.c = [mx - uz * bend, mz + ux * bend];
   s.H = 5 + Math.random() * 2.5; s.t = 0; s.dur = 90 / (9 + Math.random() * 2);
 }
-function sky(dt) {
+function sky(dt) { return; // DEBUG
   const on = monOn() && qLevel < 3 && !inDun(player.x) && !envDun;
   if (on && !SKY.list.length) { if (!MD.monReady('fenwyvern')) MD.loadMon('fenwyvern'); else for (let i = 0; i < SKY.n; i++) { const s = skyMake(i); if (s) SKY.list.push(s); } }
   if (on !== SKY.on) { SKY.on = on; if (!on) for (const s of SKY.list) { s.h.g.visible = s.sh.visible = false; s.dur = 0; s.wait = 5 + Math.random() * 10; } }
