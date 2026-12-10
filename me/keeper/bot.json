@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-10T06:29:30Z",
+ "updated_utc": "2026-12-10T10:20:58Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 325.89,
- "value_at_last_round_usd": 326.68,
+ "value_usd": 312.29,
+ "value_at_last_round_usd": 307.2,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -151,6 +151,10 @@
   [
    "2026-12-10T04:00:00Z",
    326.68
+  ],
+  [
+   "2026-12-10T08:00:00Z",
+   307.2
   ]
  ],
  "save_only": [
@@ -159,38 +163,29 @@
    1000.0
   ],
   [
-   "2026-12-10T06:29:30Z",
+   "2026-12-10T10:20:58Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "microduck",
+   "coin": "BUN",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-10T00:00:00Z",
-   "entry_usd": 0.003922920180173779,
-   "price_usd": 0.0038518698727934195,
-   "pnl_pct": -1.81
+   "since_utc": "2026-12-10T08:00:00Z",
+   "entry_usd": 0.0152260470588257,
+   "price_usd": 0.015039849752946999,
+   "pnl_pct": -1.22
   },
   {
-   "coin": "STARSHIP",
+   "coin": "PRIORS",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-10T04:00:00Z",
-   "entry_usd": 0.00491287105079066,
-   "price_usd": 0.00491680015384685,
-   "pnl_pct": 0.08
-  },
-  {
-   "coin": "AI",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-09T20:00:00Z",
-   "entry_usd": 0.018638835307517598,
-   "price_usd": 0.0195109102210337,
-   "pnl_pct": 4.68
+   "since_utc": "2026-12-10T08:00:00Z",
+   "entry_usd": 0.0019169400749709398,
+   "price_usd": 0.0019169400749709398,
+   "pnl_pct": 0.0
   },
   {
    "coin": "MOO",
@@ -198,8 +193,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T04:00:00Z",
    "entry_usd": 0.000525245370254117,
-   "price_usd": 0.000518099711905589,
-   "pnl_pct": -1.36
+   "price_usd": 0.0005247598378582961,
+   "pnl_pct": -0.09
+  },
+  {
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-10T08:00:00Z",
+   "entry_usd": 0.0006747721862061739,
+   "price_usd": 0.0006747721862061739,
+   "pnl_pct": 0.0
+  },
+  {
+   "coin": "CHUMP",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-10T08:00:00Z",
+   "entry_usd": 0.0007285014354691219,
+   "price_usd": 0.0008489127796872409,
+   "pnl_pct": 16.53
   },
   {
    "coin": "Index",
@@ -207,20 +220,71 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T04:00:00Z",
    "entry_usd": 0.00491465028571629,
-   "price_usd": 0.00491125797273965,
-   "pnl_pct": -0.07
-  },
-  {
-   "coin": "JUGGERNAUT",
-   "bucket": "uniswap",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-10T04:00:00Z",
-   "entry_usd": 0.0021899291793459,
-   "price_usd": 0.0021248777694699702,
-   "pnl_pct": -2.97
+   "price_usd": 0.0046561691306642,
+   "pnl_pct": -5.26
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "JUGGERNAUT",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.0020965638285856503,
+   "pnl_pct": -11.63
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "AI",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0194396109306202,
+   "pnl_pct": -3.73
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.004937464539668049,
+   "pnl_pct": -7.23
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "microduck",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0039650247569228995,
+   "pnl_pct": -6.7
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "CHUMP",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.0007285014354691219
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0006747721862061739
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "PRIORS",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0019169400749709398
+  },
+  {
+   "time_utc": "2026-12-10T08:00:00Z",
+   "coin": "BUN",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0152260470588257
+  },
   {
    "time_utc": "2026-12-10T04:00:00Z",
    "coin": "HOOD",
@@ -348,67 +412,6 @@
    "side": "sell",
    "price_usd": 0.28358899936372794,
    "pnl_pct": -9.25
-  },
-  {
-   "time_utc": "2026-12-09T20:00:00Z",
-   "coin": "CHUMP",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.00045582559468122796,
-   "pnl_pct": -27.73
-  },
-  {
-   "time_utc": "2026-12-09T20:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.00140970376335127,
-   "pnl_pct": -3.33
-  },
-  {
-   "time_utc": "2026-12-09T20:00:00Z",
-   "coin": "TIBBIR",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.11844505721996
-  },
-  {
-   "time_utc": "2026-12-09T20:00:00Z",
-   "coin": "GLDSTN",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.006383227897051179
-  },
-  {
-   "time_utc": "2026-12-09T20:00:00Z",
-   "coin": "AI",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.018638835307517598
-  },
-  {
-   "time_utc": "2026-12-09T16:00:00Z",
-   "coin": "FA",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.00215532059465766,
-   "pnl_pct": -2.73
-  },
-  {
-   "time_utc": "2026-12-09T16:00:00Z",
-   "coin": "GLDSTN",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.00627665630692756,
-   "pnl_pct": -7.56
-  },
-  {
-   "time_utc": "2026-12-09T16:00:00Z",
-   "coin": "ASTEROID",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000325932705051646,
-   "pnl_pct": -8.51
   }
  ],
  "rule": {
@@ -444,24 +447,24 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "microduck",
-    "STARSHIP"
+    "BUN",
+    "PRIORS"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "AI",
-    "MOO"
+    "MOO",
+    "WELOVECATS"
    ],
    "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "Index",
-    "JUGGERNAUT"
+    "CHUMP",
+    "Index"
    ],
    "cash_pct": 0.0
   }
