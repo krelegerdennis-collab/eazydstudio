@@ -179,6 +179,26 @@ Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, 
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
 
+// ---------- painted textures ----------
+// seamless pictures in textures/ground/ (1024 on a pc, 512 on a phone). A textured material is built off to the side and swapped in
+// when ready, so nothing stalls; if anything fails the plain material stays.
+const TX_LO = TIER === 'lo', TXL = new THREE.TextureLoader(), uHeat = { value: 0 };
+const txLoad = files => Promise.all(files.map(f => TXL.loadAsync(`./textures/ground/${f}_${TX_LO ? 512 : 1024}.webp`).then(t => {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(TX_LO ? 2 : 8, renderer.capabilities.getMaxAnisotropy()); return t; })));
+async function txSwap(mesh, m) {
+  const probe = mesh.isInstancedMesh ? new THREE.InstancedMesh(mesh.geometry, m, 1) : new THREE.Mesh(mesh.geometry, m); probe.receiveShadow = mesh.receiveShadow;
+  await renderer.compileAsync(probe, camera, scene); const old = mesh.material; mesh.material = m; old.dispose();
+}
+let cryptTexP = null; // the crypt stone set, loaded once (see cryptTex)
+const txAvg = a => `vec3(${a.join(', ')})`;
+// Morvrax's crater on The Brimstone Tarn: burnt black ground, glowing cracks, heat
+const SCORCH = (() => {
+  if (!ATILE) return null; const c = (ATILE.camps || []).find(c => c.boss && (c.kinds || []).includes('morvrax')); if (!c) return null;
+  const mk = (ATILE.marks || []).find(m => /crater/i.test(m.n) && Math.hypot(m.x - c.x, m.z - c.z) < (m.r || 0));
+  return { x: c.x, z: c.z, r: mk ? mk.r : 26 };
+})();
+const scorchAt = (x, z) => SCORCH ? 1 - smooth(SCORCH.r * .72, SCORCH.r * .95, Math.hypot(x - SCORCH.x, z - SCORCH.z)) : 0;
+
 // ---------- ground ----------
 const tintAt = r => .5 * smooth(68, 80, r) + .5 * smooth(116, 130, r); // 0 meadow · .5 haunted fen · 1 heath
 const TINT = (x, z, r) => ATILE ? ATILE.P[tileAt(x, z) + 2] / 255 : tintAt(r); // a tile paints its own land
@@ -209,19 +229,19 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
   // (each picture is divided by its own average colour). Until all six are loaded and compiled (or if one fails) the plain ground stays.
   const GT = [['grass', 'gras', [.160, .102, .042]], ['path', 'pad', [.161, .094, .038]], ['cobbles', 'keien', [.160, .105, .054]],
     ['fen', 'veen', [.057, .049, .027]], ['heath', 'heide', [.094, .049, .019]], ['mud', 'modder', [.092, .056, .027]]]; // [uniform, file, average in linear light]
-  const LO = TIER === 'lo', TL = new THREE.TextureLoader();
-  Promise.all(GT.map(([, f]) => TL.loadAsync(`./textures/ground/${f}_${LO ? 512 : 1024}.webp`))).then(async T => {
-    const U = { gScale: { value: 4 } };
-    T.forEach((t, i) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(LO ? 2 : 8, renderer.capabilities.getMaxAnisotropy()); U['gT' + GT[i][0]] = { value: t }; });
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), avg = n => `vec3(${GT.find(G => G[0] === n)[2].join(', ')})`;
+  if (SCORCH) GT.push(['scorch', 'verbrand', [.035, .026, .018]]); // its own dark colour is kept, not divided out
+  txLoad(GT.map(G => G[1])).then(T => {
+    const U = { gScale: { value: 4 }, gTime: uHeat, gArena: { value: new THREE.Vector3(SCORCH?.x ?? 0, SCORCH?.z ?? 0, SCORCH?.r ?? 0) } };
+    T.forEach((t, i) => { U['gT' + GT[i][0]] = { value: t }; });
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), avg = n => txAvg(GT.find(G => G[0] === n)[2]);
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gw, gz; varying vec3 vGw, vGz; varying vec2 vGp;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = gw; vGz = gz; vGp = (modelMatrix * vec4(position, 1.)).xz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D gTgrass, gTpath, gTcobbles, gTfen, gTheath, gTmud; uniform float gScale; varying vec3 vGw, vGz; varying vec2 vGp;
+uniform sampler2D gTgrass, gTpath, gTcobbles, gTfen, gTheath, gTmud${SCORCH ? ', gTscorch' : ''}; uniform float gScale, gTime; uniform vec3 gArena; varying vec3 vGw, vGz; varying vec2 vGp;
 // a pc mixes a second sample at another size and angle to hide the repeat; a phone takes one sample to save fill rate
-vec3 gTile(sampler2D t, vec2 uv, float m) {${LO ? ' return texture2D(t, uv).rgb;' : ' vec2 r = mat2(.8, -.6, .6, .8) * uv * .63 + vec2(.31, .77); return mix(texture2D(t, uv).rgb, texture2D(t, r).rgb, m);'} }`)
+vec3 gTile(sampler2D t, vec2 uv, float m) {${TX_LO ? ' return texture2D(t, uv).rgb;' : ' vec2 r = mat2(.8, -.6, .6, .8) * uv * .63 + vec2(.31, .77); return mix(texture2D(t, uv).rgb, texture2D(t, r).rgb, m);'} }`)
         .replace('#include <map_fragment>', `
   vec2 uv = vGp / gScale; float m = smoothstep(.9, 1.1, vGz.z);
   vec3 c = gTile(gTgrass, uv, m) / ${avg('grass')};   // only the pictures a spot uses are read
@@ -230,11 +250,18 @@ vec3 gTile(sampler2D t, vec2 uv, float m) {${LO ? ' return texture2D(t, uv).rgb;
   if (vGw.z > .01) c = mix(c, gTile(gTmud, uv * 1.1, m) / ${avg('mud')}, vGw.z);
   if (vGw.x > .01) c = mix(c, gTile(gTpath, uv * .9, m) / ${avg('path')}, vGw.x);
   if (vGw.y > .01) c = mix(c, texture2D(gTcobbles, uv * 1.6).rgb / ${avg('cobbles')}, vGw.y);
-  diffuseColor.rgb *= c;`);
+  diffuseColor.rgb *= c;
+  float gS = 0.; vec3 gSc = vec3(0.);${SCORCH ? `
+  // the burnt crater: a ragged edge, the ground shimmers in the heat, cracks glow in slow waves
+  float gD = distance(vGp, gArena.xy) + (texture2D(gTgrass, vGp * .011).g * 6. - .6) * 4.;
+  gS = 1. - smoothstep(gArena.z * .72, gArena.z * .95, gD);
+  if (gS > .01) gSc = texture2D(gTscorch, uv + vec2(sin(vGp.y * 1.7 + gTime * 3.1), cos(vGp.x * 1.9 + gTime * 2.7)) * .01 * gS).rgb;` : ''}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  if (gS > .01) diffuseColor.rgb = mix(diffuseColor.rgb, gSc * .8, gS);`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (gS > .01) totalEmissiveRadiance += vec3(1., .3, .07) * 1.8 * smoothstep(.04, .25, gSc.r - gSc.b * 1.3) * gS * (.6 + .4 * sin(gTime * 2.2 - distance(vGp, gArena.xy) * .35));`);
     };
-    const probe = new THREE.Mesh(g, m); probe.receiveShadow = true;
-    await renderer.compileAsync(probe, camera, scene); // build the shader off to the side with the scene's lights, then swap: no stall
-    const old = ground.material; ground.material = m; old.dispose();
+    return txSwap(ground, m);
   }).catch(e => console.warn('ground textures stay off:', e));
 }
 // world texture for the grass shader: height, grass density, reed density, zone tint
@@ -243,8 +270,8 @@ const worldTex = (() => {
   for (let z = -HALF; z <= HALF; z++) for (let x = -HALF; x <= HALF; x++) {
     const k = gi(x, z), r = Math.hypot(x, z), wet = WET[k], moss = fbm(x * .09 + 3, z * .09 - 7);
     const grassD = (wet < .03 ? 1 : 0) * smooth(1.7, 2.7, RD[k]) * clamp(.35 + moss * .9, 0, 1) * (ATILE ? 1 - PLAZA(x, z) : r < 13 ? 0 : r < 27 ? .55 : 1);
-    const reedD = wet > .02 && wet < .45 ? .95 : 0;
-    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
+    const reedD = wet > .02 && wet < .45 && scorchAt(x, z) < .1 ? .95 : 0;
+    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD * (1 - scorchAt(x, z))); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
   }
   const t = new THREE.DataTexture(d, GN, GN, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -620,12 +647,12 @@ function buildCrypt(D, P) {
   D.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'S') { const [x, z] = dPos(i, j, D); D.exit = { x, z }; } }));
   if (MUTE) return; // an area from a tile builds only its own crypt
   // the crypt: low walls (so the camera can look in), torches, bones
-  const T = D.T, HW = 2.4, wall = lam(P.wall), cap = lam(P.cap), bone = lam(0x8a8478);
+  const T = D.T, HW = 2.4, bone = lam(0x8a8478), WL = []; // WL: wall blocks, drawn as one textured instanced mesh below
   D.map.forEach((row, j) => [...row].forEach((c, i) => {
     const [x, z] = dPos(i, j, D);
     if (c === '#') {
       if (![[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => !dSolid(i + a, j + b, D))) return;
-      bake(box(T, HW, T, wall, x, HW / 2, z)); bake(box(T + .1, .14, T + .1, cap, x, HW + .07, z));
+      WL.push(x, z);
       if (!dSolid(i, j + 1, D) && (i * 7 + j) % 3 === 0) { bake(box(.2, .3, .2, glowM(P.torch), x, 1.6, z + T / 2 + .1)); LAMPS.push({ x, y: 1.6, z: z + T / 2 + .6, c: P.light, i: 10, forge: true }); }
       return;
     }
@@ -638,6 +665,30 @@ function buildCrypt(D, P) {
   for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i), v = .025 + hash2(Math.floor(x / 2) * 1.3, Math.floor(z / 2) * 2.1) * .03 + vnoise(x * .4, z * .4) * .02; fc.set([v * P.floor[0], v * P.floor[1], v * P.floor[2]], i * 3); }
   fg.setAttribute('color', new THREE.BufferAttribute(fc, 3)); fg.computeVertexNormals();
   const floor = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true })); floor.position.set(D.x0 + W2 / 2, 0, D.z0 + H2 / 2); floor.receiveShadow = true; scene.add(floor);
+  const blocks = (g, col, y) => { const n = WL.length / 2, im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: col }), n), M = new THREE.Matrix4();
+    for (let k = 0; k < n; k++) im.setMatrixAt(k, M.makeTranslation(WL[k * 2], y, WL[k * 2 + 1])); im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
+  const walls = blocks(new THREE.BoxGeometry(T, HW, T), P.wall, HW / 2), caps = blocks(new THREE.BoxGeometry(T + .1, .14, T + .1), P.cap, HW + .07);
+  cryptTex().then(X => Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
+    .catch(e => console.warn('crypt textures stay off:', e));
+}
+// crypt stone: one set for every crypt, each picture divided by its own average, so each crypt keeps its own colour.
+// Walls take the picture by world position (sides from the side, tops from above): no texture coordinates needed.
+function cryptTex() {
+  const CT = [['floor', 'cryptvloer', [.263, .228, .168]], ['wall', 'cryptmuur', [.254, .216, .157]], ['cap', 'dekstenen', [.290, .246, .180]]];
+  return cryptTexP ??= txLoad(CT.map(C => C[1])).then(T => ({
+    mat(vc, kind, scale, col = 0xffffff) {
+      const i = CT.findIndex(C => C[0] === kind), m = new THREE.MeshLambertMaterial(vc ? { vertexColors: true } : { color: col });
+      m.onBeforeCompile = sh => {
+        sh.uniforms.cT = { value: T[i] };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCw, vCn;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 cW = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\ncW = instanceMatrix * cW;\n#endif\nvCw = (modelMatrix * cW).xyz; vCn = normalize(mat3(modelMatrix) * objectNormal);');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cT; varying vec3 vCw, vCn;')
+          .replace('#include <map_fragment>', `vec3 cA = abs(vCn); vec2 cU = (cA.y > .5 ? vCw.xz : cA.x > cA.z ? vCw.zy : vCw.xy) / ${scale.toFixed(1)};
+  diffuseColor.rgb *= texture2D(cT, cU).rgb / ${txAvg(CT[i][2])};`);
+      };
+      return m;
+    }
+  }));
 }
 {
   // the way down to the drowned church: a ruined chapel with a stump of a bell tower, off the north-east road
@@ -3531,7 +3582,7 @@ function collide(o, r) {
   o.x = clamp(o.x, -EDGE, EDGE); o.z = clamp(o.z, -EDGE, EDGE);
 }
 let envDun = false, tpCool = 0;
-const NIGHT = new THREE.Color(0x7a8cae), DUSK = new THREE.Color(0x9a8aa0), FOGN = new THREE.Color(0x0c1118), FOGD = new THREE.Color(0x16141a);
+const HEATF = new THREE.Color(0x2a0a04), HEATH = new THREE.Color(0xc06a40), NIGHT = new THREE.Color(0x7a8cae), DUSK = new THREE.Color(0x9a8aa0), FOGN = new THREE.Color(0x0c1118), FOGD = new THREE.Color(0x16141a);
 function lightTick() {
   const d = inDun(player.x);
   if (d !== envDun) { envDun = d; grass.visible = reeds.visible = water.visible = !d; scene.fog.density = d ? .018 : .008; SFX.zone(zoneAt(player.x, player.z)); }
@@ -3539,6 +3590,7 @@ function lightTick() {
   // a slow night: deep blue midnight, then a mauve hour before dawn, and back (one cycle every 16 minutes)
   const k = (Math.sin(now / 960 * Math.PI * 2) + 1) / 2;
   moon.intensity = lerp(2.8, 3.6, k); hemi.intensity = lerp(2.3, 3, k); hemi.color.lerpColors(NIGHT, DUSK, k); scene.fog.color.lerpColors(FOGN, FOGD, k);
+  if (SCORCH) { const h = 1 - smooth(SCORCH.r * .6, SCORCH.r * 1.3, Math.hypot(player.x - SCORCH.x, player.z - SCORCH.z)); if (h > 0) { scene.fog.color.lerp(HEATF, h * .85); hemi.color.lerp(HEATH, h * .45); } } // Morvrax's crater: the air is hot and red
 }
 function slamAt(ex, ez, rr, dmg, src, king, e, mlv) {
   ring(ex, ez, rr, 0xff5030, 1.1, 0); ring(ex, ez, rr / 2, 0xff5030, 1.1, 0);
@@ -3624,7 +3676,7 @@ function enemyAttack(e, d, T) {
   return 0;
 }
 function update(dt) {
-  uTime.value = now;
+  uTime.value = uHeat.value = now;
   // player movement
   let mx = 0, mz = 0;
   if (!player.dead) {
