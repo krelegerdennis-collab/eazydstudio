@@ -186,6 +186,7 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
 {
   const g = new THREE.PlaneGeometry(SIZE, SIZE, SIZE, SIZE); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, cols = new Float32Array(pos.count * 3), c = new THREE.Color(), tmp = new THREE.Color();
+  const gw = new Float32Array(pos.count * 3), gz = new Float32Array(pos.count * 3); // texture weights: path, cobbles, mud · fen, heath, variation
   for (let i = 0; i < pos.count; i++) {
     const x = Math.round(pos.getX(i)), z = Math.round(pos.getZ(i)), k = gi(x, z), r = Math.hypot(x, z), tn = TINT(x, z, r);
     pos.setY(i, HGT[k]);
@@ -194,13 +195,47 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
     if (tn > 0) c.multiply(tmp.setRGB(lerp(1, .85, Math.min(1, tn * 2)) * lerp(1, 1.5, Math.max(0, tn * 2 - 1)), lerp(1, .95, Math.min(1, tn * 2)) * lerp(1, .9, Math.max(0, tn * 2 - 1)), lerp(1, 1.2, Math.min(1, tn * 2)) * lerp(1, .6, Math.max(0, tn * 2 - 1))));
     c.multiplyScalar(sp * (1 - wet * .8));
     const pd = RD[k];
-    if (pd < 2.6) { const kk = clamp((2.6 - pd) / .9, 0, 1), v = .09 + hash2(x * 5.3, z * 4.9) * .09; c.lerp(tmp.setRGB(v, v * .96, v * .9), kk); }
+    const kk = pd < 2.6 ? clamp((2.6 - pd) / .9, 0, 1) : 0;
+    if (kk) { const v = .09 + hash2(x * 5.3, z * 4.9) * .09; c.lerp(tmp.setRGB(v, v * .96, v * .9), kk); }
     const pa = PLAZA(x, z, r, 13, 11); if (pa > 0) { const v = (.055 + ((x + z) & 1) * .018 + hash2(x, z) * .035) * (ATILE ? pa : smooth(13, 10, r)); c.lerp(tmp.setRGB(v * 1.05, v, v * .92), pa); }
     cols.set([c.r, c.g, c.b], i * 3);
+    gw.set([kk * (1 - pa), pa, clamp(wet * 4, 0, 1) * (1 - pa) * (1 - kk)], i * 3);
+    gz.set([Math.min(1, tn * 2) * (1 - Math.max(0, tn * 2 - 1)), Math.max(0, tn * 2 - 1), .75 + moss * .5], i * 3);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.setAttribute('gw', new THREE.BufferAttribute(gw, 3)); g.setAttribute('gz', new THREE.BufferAttribute(gz, 3)); g.computeVertexNormals();
   const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
+  // painted ground textures (textures/ground/): the picture brings the detail, the vertex colour above keeps the brightness and the zone tint
+  // (each picture is divided by its own average colour). Until all six are loaded and compiled (or if one fails) the plain ground stays.
+  const GT = [['grass', 'gras', [.160, .102, .042]], ['path', 'pad', [.161, .094, .038]], ['cobbles', 'keien', [.160, .105, .054]],
+    ['fen', 'veen', [.057, .049, .027]], ['heath', 'heide', [.094, .049, .019]], ['mud', 'modder', [.092, .056, .027]]]; // [uniform, file, average in linear light]
+  const LO = TIER === 'lo', TL = new THREE.TextureLoader();
+  Promise.all(GT.map(([, f]) => TL.loadAsync(`./textures/ground/${f}_${LO ? 512 : 1024}.webp`))).then(async T => {
+    const U = { gScale: { value: 4 } };
+    T.forEach((t, i) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(LO ? 2 : 8, renderer.capabilities.getMaxAnisotropy()); U['gT' + GT[i][0]] = { value: t }; });
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), avg = n => `vec3(${GT.find(G => G[0] === n)[2].join(', ')})`;
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gw, gz; varying vec3 vGw, vGz; varying vec2 vGp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = gw; vGz = gz; vGp = (modelMatrix * vec4(position, 1.)).xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D gTgrass, gTpath, gTcobbles, gTfen, gTheath, gTmud; uniform float gScale; varying vec3 vGw, vGz; varying vec2 vGp;
+// a pc mixes a second sample at another size and angle to hide the repeat; a phone takes one sample to save fill rate
+vec3 gTile(sampler2D t, vec2 uv, float m) {${LO ? ' return texture2D(t, uv).rgb;' : ' vec2 r = mat2(.8, -.6, .6, .8) * uv * .63 + vec2(.31, .77); return mix(texture2D(t, uv).rgb, texture2D(t, r).rgb, m);'} }`)
+        .replace('#include <map_fragment>', `
+  vec2 uv = vGp / gScale; float m = smoothstep(.9, 1.1, vGz.z);
+  vec3 c = gTile(gTgrass, uv, m) / ${avg('grass')};   // only the pictures a spot uses are read
+  if (vGz.x > .01) c = mix(c, gTile(gTfen, uv, m) / ${avg('fen')}, vGz.x);
+  if (vGz.y > .01) c = mix(c, gTile(gTheath, uv, m) / ${avg('heath')}, vGz.y);
+  if (vGw.z > .01) c = mix(c, gTile(gTmud, uv * 1.1, m) / ${avg('mud')}, vGw.z);
+  if (vGw.x > .01) c = mix(c, gTile(gTpath, uv * .9, m) / ${avg('path')}, vGw.x);
+  if (vGw.y > .01) c = mix(c, texture2D(gTcobbles, uv * 1.6).rgb / ${avg('cobbles')}, vGw.y);
+  diffuseColor.rgb *= c;`);
+    };
+    const probe = new THREE.Mesh(g, m); probe.receiveShadow = true;
+    await renderer.compileAsync(probe, camera, scene); // build the shader off to the side with the scene's lights, then swap: no stall
+    const old = ground.material; ground.material = m; old.dispose();
+  }).catch(e => console.warn('ground textures stay off:', e));
 }
 // world texture for the grass shader: height, grass density, reed density, zone tint
 const worldTex = (() => {
