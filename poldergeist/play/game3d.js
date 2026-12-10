@@ -3952,7 +3952,7 @@ function sky(dt) {
     const turn = (s.p0[0] - 2 * s.c[0] + s.p1[0]) * tz - (s.p0[1] - 2 * s.c[1] + s.p1[1]) * tx, gy = Math.max(heightAt(x, z), WL);
     s.h.g.position.set(x, gy + s.H + Math.sin(u * Math.PI) * -1.5, z); s.h.g.rotation.y = Math.atan2(tx, tz); s.h.g.rotation.z = clamp(turn * -.0004, -.4, .4); s.h.g.rotation.x = .06;
     MD.animateFly(s.h, dt);
-    const span = 5 * s.h.g.scale.x / KINDS.fenwyvern.base; s.sh.position.set(x, gy + .06, z); s.sh.scale.set(span, span * .7, 1); s.sh.rotation.z = -s.h.g.rotation.y;
+    const span = 5 * s.h.g.scale.x / KINDS.fenwyvern.base; s.sh.position.set(x, gy + .06, z); s.sh.scale.set(span, span * .7, 1); s.sh.rotation.z = s.h.g.rotation.y;
   }
   SKY.roarT -= dt; if (SKY.roarT <= 0) { SKY.roarT = 60 + Math.random() * 60; SFX.roar(); }
 }
