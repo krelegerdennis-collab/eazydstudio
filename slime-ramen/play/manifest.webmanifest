@@ -1,0 +1,19 @@
+{
+	"id": "/slime-ramen/play/",
+	"name": "Slime Ramen",
+	"short_name": "Slime Ramen",
+	"description": "A cozy idle game: cook ramen for hungry slimes and grow a tiny shop.",
+	"start_url": "./",
+	"scope": "../",
+	"display": "standalone",
+	"orientation": "portrait",
+	"background_color": "#3a261c",
+	"theme_color": "#3a261c",
+	"icons": [
+		{ "src": "app-144.png", "sizes": "144x144", "type": "image/png" },
+		{ "src": "app-180.png", "sizes": "180x180", "type": "image/png" },
+		{ "src": "app-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "app-512.png", "sizes": "512x512", "type": "image/png" },
+		{ "src": "app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}

@@ -28,8 +28,10 @@
     <link rel="stylesheet" href="../styles.css?v=sa20261202nav" />
     <link rel="icon" href="../favicon-v2.ico" sizes="any" />
     <link rel="icon" type="image/png" href="../favicon-v2.png" sizes="64x64" />
-    <link rel="manifest" href="../site.webmanifest" />
-    <link rel="apple-touch-icon" href="../apple-touch-icon-v2.png" />
+    <link rel="manifest" href="play/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="play/app-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Slime Ramen" />
+    <script src="play/install.js"></script>
     <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"VideoGame","name":"Slime Ramen","url":"https://eazydstudio.com/slime-ramen/","description":"A cozy idle game: cook ramen for hungry slimes, grow a tiny shop through three towns and race a weekly board.","genre":["Idle","Casual"],"gamePlatform":"Web browser","inLanguage":["en"],"image":"https://eazydstudio.com/slime-ramen/img/og.jpg","author":[{"@type":"Person","name":"Sebas"},{"@type":"Organization","name":"EazyD Studio","url":"https://eazydstudio.com/"}]}
     </script>
@@ -71,6 +73,15 @@
       .od__cta { text-align: center; padding: var(--s4) var(--s3); border-radius: 18px; border: 1px solid rgba(255,140,26,.55); background: rgba(10,30,74,.8); }
       .od__cta h2 { font-family: var(--font-head); color: var(--orange); margin: 0 0 var(--s1); }
       .od__cta p { max-width: 34rem; margin: 0 auto var(--s3); }
+      #install-app[hidden], .od__install[hidden] { display: none; }
+      .od__install { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: var(--s3); background: rgba(5,15,42,.72); }
+      .od__install-box { position: relative; width: min(28rem, 100%); padding: var(--s3) var(--s3) var(--s4); border-radius: 18px; border: 1px solid rgba(255,140,26,.55); background: rgba(10,30,74,.97); box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+      .od__install-box h2 { font-family: var(--font-head); color: var(--orange); font-size: 1.2rem; margin: 0 3rem var(--s2) 0; }
+      .od__install-box p { margin: 0 0 var(--s2); font-size: 1.05rem; }
+      .od__install-box p.od__install-note { margin: 0; color: var(--text-muted); font-size: .95rem; }
+      .od__install-box svg { width: 1.3em; height: 1.3em; vertical-align: -0.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .od__install-x { position: absolute; top: var(--s2); right: var(--s2); width: 44px; height: 44px; border-radius: 999px; border: 1px solid rgba(62,230,255,.45); background: #0c2152; color: var(--text); font-size: 1.5rem; line-height: 1; cursor: pointer; }
+      .od__install-x:hover { border-color: var(--orange); color: var(--orange-hi); }
     </style>
     <script data-goatcounter="https://eazydstudio.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   </head>
@@ -115,6 +126,7 @@
         <p class="od__lead">A cozy idle game for your phone. Tap the pot to cook ramen, serve a line of hungry slimes, and turn a tiny noodle bar into the busiest shop in town.</p>
         <div class="hero__actions">
           <a class="btn btn--primary btn--lg" href="play/" data-goatcounter-click="play-slime-ramen" data-goatcounter-title="from slime-ramen">▶ Play now</a>
+          <button type="button" class="btn btn--secondary" id="install-app" hidden data-goatcounter-click="install-slime-ramen" data-goatcounter-title="from slime-ramen">Install app</button>
           <a class="btn btn--secondary" href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener noreferrer">Join the Discord</a>
         </div>
         <p class="od__note">Free in your browser. Made for phones (portrait), and it plays fine with a mouse too. Your shop is saved in this browser.</p>
@@ -151,6 +163,14 @@
       </section>
       <p class="od__note" style="text-align:center">Slime Ramen is created by Sebas, with art, features and polish by EazyD Studio. The code was written with Claude (Anthropic) as an AI assistant. The art is AI-generated (ComfyUI) and cut out for the game. Online play (the weekly board, friends, visits and Lantern Yokocho) is optional and starts only after you say you are 13 or older. You pick a chef name (a random one or your own, no real names please); no email and no account. Chefs marked "cpu" are computer players. See the <a href="privacy/">privacy policy</a>.</p>
 </main>
+    <div class="od__install" id="install-card" role="dialog" aria-modal="true" aria-labelledby="install-title" hidden>
+      <div class="od__install-box">
+        <button type="button" class="od__install-x" id="install-close" aria-label="Close">&times;</button>
+        <h2 id="install-title">Install Slime Ramen</h2>
+        <p>Tap <strong>Play now</strong>, then Share <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9H6v12h12V9h-3M12 15V3M8.5 6.5 12 3l3.5 3.5"/></svg>, then Add to Home Screen.</p>
+        <p class="od__install-note">Your shop starts fresh in the app. Use your recovery code to bring your online chef.</p>
+      </div>
+    </div>
     <footer class="site-footer">
       <div class="site-footer__cols">
         <div class="site-footer__brand">
@@ -196,6 +216,26 @@
       <p class="site-footer__copy">&copy; <span id="year">2026</span> EazyD Studio. Made with pixels and patience.</p>
     </footer>
     <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+    <script>
+      // Install as an app (PWA): the browser's own install dialog where there is one (Chrome, Edge, Android), else on
+      // iOS a card with the way by hand. play/install.js keeps the state; the game's settings have the same row.
+      (function () {
+        var s = window.slimeInstall, btn = document.getElementById("install-app"), card = document.getElementById("install-card");
+        var x = document.getElementById("install-close");
+        if (!s || !btn || !card) return;
+        function sync() { var st = s.state(); btn.hidden = !(st === "prompt" || st === "ios"); }
+        function close() { card.hidden = true; btn.focus(); }
+        window.addEventListener("slimeinstall", sync);
+        btn.addEventListener("click", function () {
+          if (s.state() === "ios") { card.hidden = false; x.focus(); return; }
+          s.ask();
+        });
+        x.addEventListener("click", close);
+        card.addEventListener("click", function (e) { if (e.target === card) close(); });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !card.hidden) close(); });
+        sync();
+      })();
+    </script>
     <script>
       (function () {
         var btn = document.getElementById("nav-toggle"), nav = document.getElementById("primary-nav"), hdr = document.querySelector(".site-header");
