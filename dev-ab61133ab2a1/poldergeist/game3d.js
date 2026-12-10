@@ -186,7 +186,7 @@ const TX_LO = TIER === 'lo', TXL = new THREE.TextureLoader(), uHeat = { value: 0
 const txLoad = files => Promise.all(files.map(f => TXL.loadAsync(`./textures/ground/${f}_${TX_LO ? 512 : 1024}.webp`).then(t => {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(TX_LO ? 2 : 8, renderer.capabilities.getMaxAnisotropy()); return t; })));
 async function txSwap(mesh, m) {
-  const probe = mesh.isInstancedMesh ? new THREE.InstancedMesh(mesh.geometry, m, 1) : new THREE.Mesh(mesh.geometry, m); probe.receiveShadow = mesh.receiveShadow;
+  const probe = new THREE.Mesh(mesh.geometry, m); probe.receiveShadow = mesh.receiveShadow;
   await renderer.compileAsync(probe, camera, scene); const old = mesh.material; mesh.material = m; old.dispose();
 }
 let cryptTexP = null; // the crypt stone set, loaded once (see cryptTex)
@@ -647,7 +647,7 @@ function buildCrypt(D, P) {
   D.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'S') { const [x, z] = dPos(i, j, D); D.exit = { x, z }; } }));
   if (MUTE) return; // an area from a tile builds only its own crypt
   // the crypt: low walls (so the camera can look in), torches, bones
-  const T = D.T, HW = 2.4, bone = lam(0x8a8478), WL = []; // WL: wall blocks, drawn as one textured instanced mesh below
+  const T = D.T, HW = 2.4, bone = lam(0x8a8478), WL = []; // WL: wall blocks, drawn as one textured mesh below
   D.map.forEach((row, j) => [...row].forEach((c, i) => {
     const [x, z] = dPos(i, j, D);
     if (c === '#') {
@@ -665,10 +665,14 @@ function buildCrypt(D, P) {
   for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i), v = .025 + hash2(Math.floor(x / 2) * 1.3, Math.floor(z / 2) * 2.1) * .03 + vnoise(x * .4, z * .4) * .02; fc.set([v * P.floor[0], v * P.floor[1], v * P.floor[2]], i * 3); }
   fg.setAttribute('color', new THREE.BufferAttribute(fc, 3)); fg.computeVertexNormals();
   const floor = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true })); floor.position.set(D.x0 + W2 / 2, 0, D.z0 + H2 / 2); floor.receiveShadow = true; scene.add(floor);
-  const blocks = (g, col, y) => { const n = WL.length / 2, im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: col }), n), M = new THREE.Matrix4();
-    for (let k = 0; k < n; k++) im.setMatrixAt(k, M.makeTranslation(WL[k * 2], y, WL[k * 2 + 1])); im.castShadow = im.receiveShadow = true; scene.add(im); return im; };
-  const walls = blocks(new THREE.BoxGeometry(T, HW, T), P.wall, HW / 2), caps = blocks(new THREE.BoxGeometry(T + .1, .14, T + .1), P.cap, HW + .07);
-  false && cryptTex().then(X => Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
+  // the wall blocks as one plain mesh per kind (positions copied out of one box): a software GPU stalled on the instanced version
+  const blocks = (w, h, col, y) => { const b = new THREE.BoxGeometry(w, h, w).toNonIndexed(), bp = b.attributes.position.array, bn = b.attributes.normal.array, n = WL.length / 2;
+    const P3 = new Float32Array(bp.length * n), N3 = new Float32Array(bp.length * n); b.dispose();
+    for (let k = 0; k < n; k++) { N3.set(bn, k * bn.length); for (let j = 0; j < bp.length; j += 3) { const o = k * bp.length + j; P3[o] = bp[j] + WL[k * 2]; P3[o + 1] = bp[j + 1] + y; P3[o + 2] = bp[j + 2] + WL[k * 2 + 1]; } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col })); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+  const walls = blocks(T, HW, P.wall, HW / 2), caps = blocks(T + .1, .14, P.cap, HW + .07);
+  cryptTex().then(X => Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
     .catch(e => console.warn('crypt textures stay off:', e));
 }
 // crypt stone: one set for every crypt, each picture divided by its own average, so each crypt keeps its own colour.
@@ -681,7 +685,7 @@ function cryptTex() {
       m.onBeforeCompile = sh => {
         sh.uniforms.cT = { value: T[i] };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCw, vCn;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 cW = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\ncW = instanceMatrix * cW;\n#endif\nvCw = (modelMatrix * cW).xyz; vCn = normalize(mat3(modelMatrix) * objectNormal);');
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCw = (modelMatrix * vec4(transformed, 1.)).xyz; vCn = normalize(mat3(modelMatrix) * objectNormal);');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cT; varying vec3 vCw, vCn;')
           .replace('#include <map_fragment>', `vec3 cA = abs(vCn); vec2 cU = (cA.y > .5 ? vCw.xz : cA.x > cA.z ? vCw.zy : vCw.xy) / ${scale.toFixed(1)};
   diffuseColor.rgb *= texture2D(cT, cU).rgb / ${txAvg(CT[i][2])};`);
