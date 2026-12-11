@@ -9,7 +9,7 @@
 //
 // Used instead of Godot's generated service worker: the site's page loads the engine as engine-gz.wasm through a
 // fetch wrapper and index.js with a ?v= stamp, which Godot's worker does not know.
-const VERSION = 'd86188d1873bcf74';
+const VERSION = '7c909c2a3731910d';
 const PREFIX = 'slime-ramen-play-';
 const CACHE = PREFIX + VERSION;
 // The page ('./', for play/ and play/index.html) and the stamped index.js?v=... it loads are added at install.
