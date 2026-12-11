@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-11T02:20:57Z",
+ "updated_utc": "2026-12-11T06:20:45Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 235.33,
- "value_at_last_round_usd": 239.33,
+ "value_usd": 218.6,
+ "value_at_last_round_usd": 224.73,
  "cash_pct": 33.2,
  "equity": [
   [
@@ -171,6 +171,10 @@
   [
    "2026-12-11T00:00:00Z",
    239.33
+  ],
+  [
+   "2026-12-11T04:00:00Z",
+   224.73
   ]
  ],
  "save_only": [
@@ -179,7 +183,7 @@
    1000.0
   ],
   [
-   "2026-12-11T02:20:57Z",
+   "2026-12-11T06:20:45Z",
    1000.0
   ]
  ],
@@ -191,17 +195,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-11T00:00:00Z",
    "entry_usd": 0.00515263678414061,
-   "price_usd": 0.00486501505377138,
-   "pnl_pct": -5.58
+   "price_usd": 0.0043695101779519996,
+   "pnl_pct": -15.2
   },
   {
-   "coin": "SCHIFFY",
+   "coin": "STRATEGY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-11T00:00:00Z",
-   "entry_usd": 0.000914119882857701,
-   "price_usd": 0.000890434235684926,
-   "pnl_pct": -2.59
+   "since_utc": "2026-12-11T04:00:00Z",
+   "entry_usd": 0.00164979100791949,
+   "price_usd": 0.0016892668258492699,
+   "pnl_pct": 2.39
+  },
+  {
+   "coin": "FA",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-11T04:00:00Z",
+   "entry_usd": 0.0021884320487160396,
+   "price_usd": 0.00218393649866167,
+   "pnl_pct": -0.21
   },
   {
    "coin": "CHUMP",
@@ -209,20 +222,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-10T08:00:00Z",
    "entry_usd": 0.0007285014354691219,
-   "price_usd": 0.0008583891495250759,
-   "pnl_pct": 17.83
-  },
-  {
-   "coin": "YOLO",
-   "bucket": "uniswap",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-10T20:00:00Z",
-   "entry_usd": 0.00022852818603315397,
-   "price_usd": 0.000183540245059424,
-   "pnl_pct": -19.69
+   "price_usd": 0.000704041168404155,
+   "pnl_pct": -3.36
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-11T04:00:00Z",
+   "coin": "YOLO",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.000177236056872525,
+   "pnl_pct": -28.41
+  },
+  {
+   "time_utc": "2026-12-11T04:00:00Z",
+   "coin": "SCHIFFY",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0008848439010052869,
+   "pnl_pct": -10.65
+  },
+  {
+   "time_utc": "2026-12-11T04:00:00Z",
+   "coin": "FA",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.0021884320487160396
+  },
+  {
+   "time_utc": "2026-12-11T04:00:00Z",
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00164979100791949
+  },
   {
    "time_utc": "2026-12-11T00:00:00Z",
    "coin": "MOO",
@@ -272,7 +306,7 @@
   {
    "time_utc": "2026-12-10T20:00:00Z",
    "coin": "PLAYR",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.00038365441674168,
    "pnl_pct": -7.91
@@ -296,7 +330,7 @@
   {
    "time_utc": "2026-12-10T20:00:00Z",
    "coin": "YOLO",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.00022852818603315397
   },
@@ -341,7 +375,7 @@
   {
    "time_utc": "2026-12-10T16:00:00Z",
    "coin": "PLAYR",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.00038458166384434597
   },
@@ -381,37 +415,6 @@
    "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.00213082563724697
-  },
-  {
-   "time_utc": "2026-12-10T12:00:00Z",
-   "coin": "STARSHIP",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.00524672142335018
-  },
-  {
-   "time_utc": "2026-12-10T08:00:00Z",
-   "coin": "JUGGERNAUT",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0020965638285856503,
-   "pnl_pct": -11.63
-  },
-  {
-   "time_utc": "2026-12-10T08:00:00Z",
-   "coin": "AI",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.0194396109306202,
-   "pnl_pct": -3.73
-  },
-  {
-   "time_utc": "2026-12-10T08:00:00Z",
-   "coin": "STARSHIP",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.004937464539668049,
-   "pnl_pct": -7.23
   }
  ],
  "rule": {
@@ -454,15 +457,15 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "SCHIFFY"
+    "STRATEGY"
    ],
    "cash_pct": 16.7
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "CHUMP",
-    "YOLO"
+    "FA",
+    "CHUMP"
    ],
    "cash_pct": 0.0
   }
