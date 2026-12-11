@@ -800,6 +800,8 @@ export function createBot(id, level = CONFIG.bots.defaultLevel, seed = 1) {
     pitch = Number.isFinite(pitch) ? clamp(pitch, -pm, pm) : 0;
     const cmd = { move: [mv[0], mv[1], mv[2]], aim, pitch, fire: !!fire, dash };
     if (J) cmd.jump = jump;
+    if (fire && m.kind === 'enemy' && cfg.raceSkill && cfg.raceSkill.enabled && !(me.skCd > 0)) cmd.skill = true;   // 10 Dec C3: race skill in a fight
+    if (me.pkP > 0 && cfg.perks && cfg.perks.enabled) cmd.perk = 1 + ((Number(me.id) | 0) + (me.pkD || 0) + (me.pkF || 0) + (me.pkH || 0)) % 3;   // 10 Dec K3: a bot picks by itself, spread over the three
     if (fire && me.od >= 1 && cfg.overdrive && cfg.overdrive.enabled && m.kind === 'enemy') cmd.od = true;   // 10 Dec K1: overdrive in a fight
     if (aimDist != null && Number.isFinite(aimDist)) cmd.aimDist = clamp(aimDist, 1, 90); // v4 convergence
     return cmd;

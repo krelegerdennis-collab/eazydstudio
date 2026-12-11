@@ -49,12 +49,12 @@
 // ===============================================================================
 import { CONFIG } from '../config.js';
 import { dot, tangent, tangentLen, anyTangent, moveAlongTo, geoDist } from '../sphere.js';
-import { speedMult, objectsNear, padUnder, objFlat, terrainOf, inZone, elSpeedMult } from '../sim.js';
+import { speedMult, objectsNear, padUnder, objFlat, terrainOf, inZone, elSpeedMult, homeMult } from '../sim.js';
 import {
   PROTOCOL_VERSION, SnapDecoder, encodeInput, quantizeCmd, encodeText, decodeText, jumpH, configHash,
 } from './protocol.js';
 import { createWebSocketTransport } from './transport.js';
-import { arcDuration, holdOn } from '../jumparc.js';
+import { arcDuration, holdOn, glideOn, arcFallStart } from '../jumparc.js';
 
 const TOKEN_KEY = 'outbreak.tok';
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -153,6 +153,8 @@ function predictStep(world, pl, c, phase, teamCount, zones = null, fc = false) {
     pl.jumpT = dt; pl.jumpK = 0; pl.jumpRel = 0; pl.jumpCd = cfg.jump.cooldown;
   } else if (pl.jumpT > 0 && pl.jumpK !== 1 && !(pl.jumpRel > 0) && c && c.jump !== true && holdOn(cfg)) {
     pl.jumpRel = pl.jumpT;   // 9 Dec F3: released -> lower jump (same rule as sim.step)
+  } else if (pl.jumpT > 0 && pl.jumpK === 1 && !(pl.jumpRel > 0) && glideOn(cfg)) {
+    if (pl.jumpT >= arcFallStart(cfg, true, 0) - 1e-9 && c && c.jump !== true) pl.jumpRel = pl.jumpT;   // 10 Dec F4 pad glide (same rule as sim.step)
   }
   if (cfg.dash.enabled && c && c.dash === true && pl.dashCd <= 0 && pl.dashT <= 0) {
     const src = moveLen > 0 ? _dir : pl.face;
@@ -167,7 +169,7 @@ function predictStep(world, pl, c, phase, teamCount, zones = null, fc = false) {
     pl.dashT = Math.max(0, pl.dashT - dt);
   } else if (moveLen > 0 || (pl.jumpK === 1 && pl.jumpT > 0)) {
     const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
-    const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg, fc) * (padJ ? cfg.pads.speedMult : 1) * elSpeedMult(pl, cfg);
+    const speed = cfg.player.moveSpeed * speedMult(teamCount, cfg, fc) * (padJ ? cfg.pads.speedMult : 1) * elSpeedMult(pl, cfg) * homeMult(world.view, pl.p, pl.team, cfg);
     movePlayer(world, pl, moveLen > 0 ? _dir : pl.face, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
   }
   if (cfg.pads && pl.jumpT <= 0 && padUnder(world.view, pl.p)) {   // v7 jump pad (same rule as sim.step)
@@ -215,6 +217,7 @@ export function createClient(opts = {}) {
       const hello = { t: 'h', v: PROTOCOL_VERSION, n: opts.name || 'Player' };
       if (token) hello.tok = token;
       if (opts.code) hello.code = String(opts.code);
+      if (opts.code && opts.mode) hello.mode = String(opts.mode);   // 10 Dec: 'zero' = Patient Zero (private rooms)
       if (opts.account) hello.acc = String(opts.account);   // account key (6 Dec): your name + ranked points
       transport.send(encodeText(hello));
       startPing();
@@ -367,6 +370,8 @@ export function createClient(opts = {}) {
       aimDist: Number.isFinite(cmd.aimDist) ? cmd.aimDist : undefined, fire: !!cmd.fire, dash: !!cmd.dash, jump: !!cmd.jump };
     if (cmd.assist === false) full.assist = false;
     if (cmd.od) full.od = true;   // 10 Dec K1 overdrive (Q)
+    if (cmd.perk >= 1 && cmd.perk <= 3) full.perk = cmd.perk;   // 10 Dec K3
+    if (cmd.skill) full.skill = true;   // 10 Dec C3 (E)
     // c1: the tick we show the other players at, so the server hit-tests this shot where we saw them
     if (clockOffset !== null) full.vt = Math.max(0, (now() - clockOffset) / tickMs - cfg.net.interpDelay * cfg.tickRate);
     transport.send(encodeInput(full));

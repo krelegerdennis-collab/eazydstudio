@@ -43,7 +43,7 @@
 // [id, team, px,py,pz, dx,dy,dz, h, vh, hs], plus obj:[[o, hp]]. The stream is stateful: OK because WebSocket is TCP (ordered,
 // lossless); a 'full' snap resets the decoder (sent after (re)connect).
 import { CONFIG } from '../config.js';
-import { arcHeight, holdOn } from '../jumparc.js';
+import { arcHeight, holdOn, glideOn } from '../jumparc.js';
 
 export const PROTOCOL_VERSION = 8; // v8 (10 Dec): K1 overdrive: input +1 byte (flags2, bit 1 = Q), own block +1 byte (charge 0..200,
 // 255 = active). Before that:
@@ -72,7 +72,7 @@ const _td = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
 const IN_BYTES = 27;       // v8: +u8 flags2 at 26 (bit 1 = overdrive)
 const IN_BYTES_V7 = 26;      // c1 (7 Dec): +u32 view tick x4 at 22 (lag compensation); 22-byte frames still decode
 const IN_BYTES_OLD = 22;
-const WIN_REASON = ['oneColour', 'time'];
+const WIN_REASON = ['oneColour', 'time', 'survivors'];   // 'survivors' (10 Dec): mode Patient Zero
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const q16 = (x) => Math.max(-32767, Math.min(32767, Math.round((Number.isFinite(x) ? x : 0) * 32767)));
@@ -150,7 +150,7 @@ export function encodeInput(cmd) {
     v.setUint32(22, Math.min(0xffffffff, Math.round(cmd.vt * 4)), true);
   } else v.setUint32(22, 0, true);
   v.setUint8(19, flags);
-  v.setUint8(26, cmd.od ? 1 : 0);   // v8 flags2
+  v.setUint8(26, (cmd.od ? 1 : 0) | ((cmd.perk >= 1 && cmd.perk <= 3 ? cmd.perk : 0) << 1) | (cmd.skill ? 8 : 0));   // v8 flags2: od, perk (bits 1-2), race skill
   return new Uint8Array(_inBuf.slice(0));
 }
 
@@ -165,7 +165,7 @@ export function decodeInput(bytes) {
   if (flags & 2) cmd.aim = [v.getInt16(11, true) / 32767, v.getInt16(13, true) / 32767, v.getInt16(15, true) / 32767];
   if (flags & 32) cmd.aimDist = v.getUint16(20, true) / 100;
   if (flags & 128) cmd.assist = false;
-  if (b.length >= IN_BYTES && (v.getUint8(26) & 1)) cmd.od = true;   // v8
+  if (b.length >= IN_BYTES) { const f2 = v.getUint8(26); if (f2 & 1) cmd.od = true; if ((f2 >> 1) & 3) cmd.perk = (f2 >> 1) & 3; if (f2 & 8) cmd.skill = true; }   // v8
   if ((flags & 64) && b.length >= IN_BYTES_V7) cmd.vt = v.getUint32(22, true) / 4;   // tick the client showed the others at
   return cmd;
 }
@@ -249,6 +249,7 @@ export class SnapEncoder {
       if (f & 1) w.u16(Math.max(0, Math.min(65535, Math.round(pl.infectT * 1000))));
       if (f & 16) w.u8(u8(pl.jumpT * cfg.tickRate));
       if ((f & 16) && !(f & 32) && holdOn(cfg)) w.u8(u8((pl.jumpRel || 0) * cfg.tickRate));   // v6
+      if ((f & 16) && (f & 32) && glideOn(cfg)) w.u8(u8((pl.jumpRel || 0) * cfg.tickRate));   // F4 pad glide (only when switched on)
     }
     const np = Math.min(255, newProj.length);
     w.u8(np);
@@ -415,6 +416,7 @@ export class SnapDecoder {
           const jt = v.getUint8(o) / this.cfg.tickRate; o += 1;
           let rel = 0;
           if (!(flags & 32) && holdOn(this.cfg)) { rel = v.getUint8(o) / this.cfg.tickRate; o += 1; }   // v6
+          if ((flags & 32) && glideOn(this.cfg)) { rel = v.getUint8(o) / this.cfg.tickRate; o += 1; }   // F4
           h = jumpH(jt, this.cfg, (flags & 32) !== 0, rel);
         }
         players.push([id, team, hp, r4(px), r4(py), r4(pz), r4(fx), r4(fy), r4(fz), flags, r4(infectT), id === myId ? lastSeq : 0, h, pitch]);

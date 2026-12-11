@@ -34,6 +34,10 @@ export const DEFAULT_BINDINGS = Object.freeze({
   dash: ['ShiftLeft', 'ShiftRight'],
   od: ['KeyQ'],                      // 10 Dec K1 overdrive
   padOd: [3],                        // Y
+  skill: ['KeyE'],                   // 10 Dec C3 race skill
+  padSkill: [2],                     // X
+  padPerk: [14, 12, 15],             // 10 Dec K3: d-pad left / up / right = perk 1 / 2 / 3
+  perk1: ['Digit1'], perk2: ['Digit2'], perk3: ['Digit3'],   // 10 Dec K3 perk choice
   jump: ['Space'],                   // BESLISSING Dennis 5 dec: jump on Space, dash on Shift
   // gamepad (standard mapping button indices)
   padFire: [7, 5],                   // RT, R1
@@ -132,7 +136,7 @@ export function createInput(canvas) {
   let padIgnoreUntil = 0;          // ms; ignore pad buttons that were held during blur
 
   const anyHeld = (action) => { for (const c of bindings[action]) if (held.has(c)) return true; return false; };
-  const gameCodes = () => new Set([...bindings.up, ...bindings.down, ...bindings.left, ...bindings.right, ...bindings.fire, ...bindings.dash, ...bindings.jump, ...bindings.od]);
+  const gameCodes = () => new Set([...bindings.up, ...bindings.down, ...bindings.left, ...bindings.right, ...bindings.fire, ...bindings.dash, ...bindings.jump, ...bindings.od, ...bindings.skill, ...bindings.perk1, ...bindings.perk2, ...bindings.perk3]);
   let codes = gameCodes();
 
   const isLocked = () => document.pointerLockElement === canvas;
@@ -241,7 +245,8 @@ export function createInput(canvas) {
     if (anyHeld('left')) mx -= 1;
     if (anyHeld('up')) my += 1;
     if (anyHeld('down')) my -= 1;
-    let fire = anyHeld('fire'), dash = anyHeld('dash'), jump = anyHeld('jump'), od = anyHeld('od');
+    let fire = anyHeld('fire'), dash = anyHeld('dash'), jump = anyHeld('jump'), od = anyHeld('od'), skill = anyHeld('skill');
+    let perk = anyHeld('perk1') ? 1 : anyHeld('perk2') ? 2 : anyHeld('perk3') ? 3 : 0;
 
     const pad = readPad();
     if (pad) {
@@ -254,6 +259,8 @@ export function createInput(canvas) {
       if (hasMove) { mx += lm[0]; my -= lm[1]; }
       fire = fire || pFire; dash = dash || pDash; jump = jump || pJump;
       od = od || (padBtns && bindings.padOd.some((i) => btn(pad, i)));
+      skill = skill || (padBtns && bindings.padSkill.some((i) => btn(pad, i)));
+      if (!perk && padBtns) { const pp = bindings.padPerk || []; for (let i = 0; i < pp.length && i < 3; i++) if (btn(pad, pp[i])) { perk = i + 1; break; } }
     }
 
     // move: world direction from the camera yaw, length <= 1 (W = where you look)
@@ -300,7 +307,7 @@ export function createInput(canvas) {
     pitch = Math.max(-pMax, Math.min(pMax, pitch));
     aimDist = Math.max(1, Math.min(AIM_FAR, aimDist));
 
-    return { move, aim, pitch, aimDist, fire, dash, jump, od, seq: ++seq, outOfRange };
+    return { move, aim, pitch, aimDist, fire, dash, jump, od, skill, perk, seq: ++seq, outOfRange };
   }
 
   return {

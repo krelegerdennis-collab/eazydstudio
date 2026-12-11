@@ -15,11 +15,13 @@
 
 /** True when the gravity model (F1) is on for this config. */
 export function gravityOn(cfg) { return !!(cfg && cfg.jump && cfg.jump.gravity > 0); }
+/** True when the pad glide (F4, 10 Dec) is on (needs the gravity model and pads). */
+export function glideOn(cfg) { return gravityOn(cfg) && !!(cfg.pads && cfg.jump.glide && cfg.jump.glide.enabled); }
 /** True when hold-to-jump-higher (F3) is on (needs the gravity model). */
 export function holdOn(cfg) { return gravityOn(cfg) && !!(cfg.jump.hold && cfg.jump.hold.enabled); }
 
 // One solver, no allocation: fills the scratch record S (hot path: feetOf runs per bullet and player).
-const S = { legacy: false, v0: 0, gu: 0, gd: 0, gc: 0, th: 0, rel: 0, hr: 0, vr: 0, ta: 0, peak: 0, dur: 0, cut: false };
+const S = { legacy: false, v0: 0, gu: 0, gd: 0, gc: 0, th: 0, rel: 0, hr: 0, vr: 0, ta: 0, peak: 0, dur: 0, cut: false, gg: 0, tg: 0, hg: 0, vg: 0 };
 function solve(cfg, pad, rel) {
   const Jc = cfg && cfg.jump, J = pad && cfg.pads ? cfg.pads : Jc;
   if (!J) return false;
@@ -41,6 +43,20 @@ function solve(cfg, pad, rel) {
   }
   S.v0 = v0; S.gu = gu; S.gd = gd; S.gc = gc; S.th = th; S.rel = rel; S.hr = hr; S.vr = vr; S.ta = ta; S.peak = peak; S.cut = cut;
   S.dur = ta + th + Math.sqrt(2 * peak / gd);
+  // F4 (10 Dec) pad glide: holding jump during the fall after a pad halves the fall (gravity x glide.fallMult)
+  // until the button is released at `rel` (0 = still held). gg 0 = no glide.
+  S.gg = 0;
+  if (pad && Jc.glide && Jc.glide.enabled) {
+    const gg = gd * Jc.glide.fallMult, tf = ta + th, full2 = tf + Math.sqrt(2 * peak / gg);
+    const tg = rel > 0 ? Math.max(tf, rel) : Infinity;   // glide ends here
+    S.gg = gg;
+    if (tg >= full2) { S.tg = Infinity; S.dur = full2; }
+    else {
+      const x = tg - tf, hg = peak - gg * x * x / 2, vg = gg * x;
+      S.tg = tg; S.hg = hg; S.vg = vg;
+      S.dur = tg + (-vg + Math.sqrt(vg * vg + 2 * gd * hg)) / gd;
+    }
+  }
   return true;
 }
 function heightOf(a, t) {
@@ -51,7 +67,12 @@ function heightOf(a, t) {
     const x = t - a.rel; return a.hr + a.vr * x - a.gc * x * x / 2;
   }
   if (t <= a.ta + a.th) return a.peak;
-  const x = t - a.ta - a.th; return Math.max(0, a.peak - a.gd * x * x / 2);
+  const x = t - a.ta - a.th;
+  if (a.gg > 0) {
+    if (t <= a.tg) return Math.max(0, a.peak - a.gg * x * x / 2);
+    const y = t - a.tg; return Math.max(0, a.hg - a.vg * y - a.gd * y * y / 2);
+  }
+  return Math.max(0, a.peak - a.gd * x * x / 2);
 }
 
 /**
@@ -62,7 +83,7 @@ export function jumpArc(cfg, pad = false, rel = 0) {
   if (!solve(cfg, pad, rel)) return null;
   const a = { ...S };
   return {
-    peak: a.peak, dur: a.dur, tUp: a.ta,
+    peak: a.peak, dur: a.dur, tUp: a.ta, tFall: a.ta + a.th,
     at(t) { return heightOf(a, t); },
     /** Times [tLow, tHigh] (s since takeoff) between which the feet are above h, or null. */
     window(h) {
@@ -75,6 +96,11 @@ export function jumpArc(cfg, pad = false, rel = 0) {
       let lo;
       if (a.cut && hh > a.hr) lo = a.rel + (a.vr - Math.sqrt(Math.max(0, a.vr * a.vr - 2 * a.gc * (hh - a.hr)))) / a.gc;
       else lo = (a.v0 - Math.sqrt(Math.max(0, a.v0 * a.v0 - 2 * a.gu * hh))) / a.gu;
+      if (a.gg > 0) {   // glide: fall time to hh on the two-part descent
+        const tf = a.ta + a.th;
+        if (a.tg === Infinity || hh >= a.hg) return [lo, tf + Math.sqrt(2 * (a.peak - hh) / a.gg)];
+        return [lo, a.tg + (-a.vg + Math.sqrt(a.vg * a.vg + 2 * a.gd * (a.hg - hh))) / a.gd];
+      }
       return [lo, a.ta + a.th + Math.sqrt(2 * (a.peak - hh) / a.gd)];
     },
   };
@@ -84,6 +110,10 @@ export function jumpArc(cfg, pad = false, rel = 0) {
 export function arcHeight(t, cfg, pad = false, rel = 0) {
   if (!(t > 0) || !solve(cfg, pad, rel)) return 0;
   return heightOf(S, t);
+}
+/** Time (s since takeoff) at which the fall starts (top + hang). */
+export function arcFallStart(cfg, pad = false, rel = 0) {
+  return solve(cfg, pad, rel) ? (S.legacy ? S.dur / 2 : S.ta + S.th) : 0;
 }
 /** Air time (s) of the jump. */
 export function arcDuration(cfg, pad = false, rel = 0) {

@@ -2,7 +2,7 @@
 // input (js/input.js) and HUD (js/hud.js). Written by Claude (AI), lead director, 5 Dec 2026.
 // No game rules here: the server is the authority, the client predicts only its own movement.
 import { CONFIG } from './config.js';
-import { beaconInfo, createMatch, objectsForWelcome, kindIndex, swarmTeam, ufoPlan } from './sim.js';
+import { beaconInfo, createMatch, objectsForWelcome, kindIndex, swarmTeam, ufoPlan, homeMult } from './sim.js';
 import { createClient } from './net/client.js';
 import { createWebSocketTransport } from './net/transport.js';
 import { serverUrl } from './net/endpoint.js';
@@ -59,7 +59,7 @@ const hud = createHud(hudEl, {
   config: CONFIG,
   settings,
   onTutorialDone: () => setSetting('tutorialDone', true),
-  onPlay: (name, code) => { audio.unlock(); setSetting('name', name); playAs(name, code || undefined); },
+  onPlay: (name, code, mode) => { audio.unlock(); setSetting('name', name); playAs(name, code || undefined, mode); },   // 10 Dec: mode 'zero' = Patient Zero (private room)
   // accounts (6 Dec): js/account.js talks to the server API; the HUD only shows and asks
   onCreateAccount: async (name) => { const r = await acct.ensure(name); if (r.ok && !r.guest) { setSetting('name', acct.state.me.name); hud.showFriends('start'); return r; } return { errText: r.guest ? ERR_TEXT.offline : (ERR_TEXT[r.err] || r.err) }; },
   onFriendAdd: async (code) => { const r = await acct.addFriend(code); return { ...r, errText: ERR_TEXT[r.err] || r.err }; },
@@ -87,13 +87,32 @@ const acct = createAccount({ apiBase: apiBaseFrom(serverUrl()), onChange: (st) =
 acct.start();
 let lobbyCode = null;   // room code of the forming room we are in (for invites)
 /** PLAY / Join: make sure the account exists (and has this name), then connect. Offline API = play as guest. */
-async function playAs(name, code) {
+// 10 Dec brainstorm 6: perk cards (ids follow the sim: cmd.perk 1 damage | 2 fire rate | 3 max HP)
+let perkPending = false;
+function perkOpts() {
+  const P = CONFIG.perks || {};
+  return [{ name: 'Power', desc: '+' + Math.round((P.dmg || 0) * 100) + '% damage' }, { name: 'Rapid', desc: '+' + Math.round((P.fire || 0) * 100) + '% fire rate' }, { name: 'Tough', desc: '+' + (P.hp || 0) + ' max HP' }];
+}
+// 10 Dec brainstorm 5: C2 home turf notice: tip + chime when you walk into your own race's region (and it pays off)
+const homeView = {};
+let homeWas = false, homeT = 0;
+function homeCheck(nowMs) {
+  if (!(CONFIG.homeBiome && CONFIG.homeBiome.enabled) || nowMs - homeT < 250) return;
+  homeT = nowMs;
+  const me = net && net.local, w = net && net.welcome;
+  if (!me || !me.p || !w || me.alive === false) { homeWas = false; return; }
+  if (homeView.seed !== w.seed) { for (const k of Object.keys(homeView)) delete homeView[k]; homeView.seed = w.seed; }
+  const on = homeMult(homeView, me.p, me.team, CONFIG) > 1;
+  if (on && !homeWas) { hud.tip('HOME TURF: +' + Math.round((CONFIG.homeBiome.speedMult - 1) * 100) + '% speed', 2200); audio.play('homeOn'); }
+  homeWas = on;
+}
+async function playAs(name, code, mode) {
   let r = { ok: true };
   try { r = await acct.ensure(name); } catch (e) { r = { ok: true }; }
   if (r.err) { hud.nameError(ERR_TEXT[r.err] || r.err); return; }
   const nm = (acct.state.me && acct.state.me.name) || name;
   setSetting('name', nm);
-  join(nm, code);
+  join(nm, code, mode);
 }
 /** Invite a friend: into our current private room, or into a fresh room we open right now. */
 function inviteFriend(id) {
@@ -215,7 +234,7 @@ function rowOf(snap, id) {
 
 function setRoster(ro) {
   roster = new Map(ro.map(([id, name, bot, team]) => [id, { id, name, bot: !!bot, team }]));
-  view.setRoster([...roster.values()].map(({ id, name }) => ({ id, name })));
+  view.setRoster([...roster.values()].map(({ id, name, team }) => ({ id, name, team })));   // 10 Dec: team = origTeam (clone remnant)
 }
 
 // 8 Dec (f3 lag feel): dev switch ?lag=150 delays every message 150 ms each way (300 ms ping) to feel a far server.
@@ -238,13 +257,15 @@ function devLagTransport() {
     return wrap;
   };
 }
-function join(name, roomCode) {
+let roomMode;   // 10 Dec brainstorm 6: 'zero' = Patient Zero for a private room
+function join(name, roomCode, mode) {
+  roomMode = mode;
   if (net) net.close();
   const url = serverUrl(); // js/net/endpoint.js: ?server= > itch-build meta > itch/file default > same-origin
   const code = roomCode || new URLSearchParams(location.search).get('room') || undefined;
   lobbyCode = null;
   const client = net = createClient({
-    url, name, code, account: acct.key || undefined,
+    url, name, code, account: acct.key || undefined, mode: code ? roomMode : undefined,   // 10 Dec brainstorm 6 (client.js sends it once the server knows it)
     transport: devLagTransport(),
     onRank: (k) => { hud.showRank(k); acct.refresh(); },
     onLobby: (m) => {
@@ -266,6 +287,7 @@ function join(name, roomCode) {
       const ml = (w.cfg && w.cfg.matchLength) || CONFIG.match.length;
       hud.setUfo(ufoPlan(w.seed, { ...CONFIG, match: { ...CONFIG.match, length: ml }, tickRate: (w.cfg && w.cfg.tickRate) || CONFIG.tickRate }));
       if (!getSetting('tutorialDone', false)) hud.armTutorial();
+      if (w.mode === 'zero' && w.pz) setTimeout(() => hud.moment(w.pz.id === myId ? 'PATIENT ZERO: infect them all!' : 'PATIENT ZERO: survive together!', CONFIG.teamColors[w.id === w.pz.id ? w.pz.zero : w.pz.surv]), 1500);   // 10 Dec brainstorm 6
       inGame = true;
     },
     onRoster: (ro) => setRoster(ro),
@@ -406,17 +428,31 @@ function juice(ev, snap) {
   // 10 Dec K1 overdrive / K2 evolution
   if (ev.type === 'overdrive') {
     const r = rowOf(snap, ev.id);
-    if (r) { view.savedBlast([r[3], r[4], r[5]], r[1], 1.6); view.popup('OVERDRIVE', [r[3], r[4], r[5]], CONFIG.teamColors[r[1]], 1.0); audio.play('lastStand', ev.id === myId ? undefined : spatial([r[3], r[4], r[5]])); }
+    if (r) { view.savedBlast([r[3], r[4], r[5]], r[1], 1.6); view.popup('OVERDRIVE', [r[3], r[4], r[5]], CONFIG.teamColors[r[1]], 1.0); audio.play('odOn', ev.id === myId ? undefined : spatial([r[3], r[4], r[5]])); }
+    view.overdrive(ev.id, CONFIG.overdrive.duration);   // 10 Dec brainstorm 1: glow + aura for the whole duration
+    if (ev.id === myId) { view.fovKick(8, -1); buzz(40); }
     if (ev.id === myId) hud.moment('OVERDRIVE! +' + Math.round((CONFIG.overdrive.damageMult - 1) * 100) + '% damage', CONFIG.teamColors[r ? r[1] : 0]);
   }
+  // 10 Dec brainstorm 5/6: race skill, perk choice (all only when the server sends them)
+  if (ev.type === 'raceSkill' || ev.type === 'skill') { view.skill(ev.id, ev.team, ev.p, ev.t); if (ev.id === myId) hud.skillUsed((CONFIG.raceSkill && CONFIG.raceSkill.cooldown) || 12); const r = rowOf(snap, ev.id); if (r) audio.play('skill', ev.id === myId ? undefined : spatial([r[3], r[4], r[5]])); }
+  if (ev.type === 'perkOffer' && CONFIG.perks && CONFIG.perks.enabled && net.local && net.local.alive !== false) { perkPending = true; hud.perkOffer(perkOpts(), ev.n); audio.play('odReady'); }
+  if (ev.type === 'perk' && ev.id === myId) { perkPending = false; hud.perkPicked(ev.k); audio.play('perk'); }
+  if (ev.type === 'perkLost' && ev.id === myId) { if (perkPending) { perkPending = false; hud.perkOffer(null); } hud.tip('New race: your perks are gone', 2600); }
+  if (ev.type === 'wallHit') audio.play('objHit');   // C3: a spore wall stopped a bullet (the impact itself shows as a hit spark)
+  if (ev.type === 'glide') { view.glide(ev.id); if (ev.id === myId) audio.play('glide'); }   // 10 Dec brainstorm 5 (F4, only when switched on)
   if (ev.type === 'evolve') {
     const mine = net.local && net.local.team === ev.team;
     hud.moment((mine ? 'YOUR RACE EVOLVES' : CONFIG.teamNames[ev.team] + ' evolve') + ' · level ' + ev.level + (mine ? ': more damage, faster fire' : ''), CONFIG.teamColors[ev.team]);
     if (mine) audio.play('rescued');
   }
-  if (ev.type === 'finalClash') { hud.moment('FINAL CLASH' + (ev.left >= 0 ? ' · ' + ev.left + ' rescues each' : ''), '#ff5a6e'); audio.play('lastStand'); }
+  if (ev.type === 'finalClash') { hud.clash(ev.left >= 0 ? 'Every cocoon can be rescued ' + ev.left + 'x more' : ''); audio.play('clash'); view.shake(0.4, 0.5); buzz([80, 60, 160]); }   // 10 Dec brainstorm 2
   if (ev.type === 'ufoCancel') hud.setUfo(null);
-  if (ev.type === 'cocoonWear') { const r = rowOf(snap, ev.id); if (r) view.popup(ev.left > 0 ? '✦'.repeat(ev.max - ev.left) + ' ' + ev.left + (ev.left === 1 ? ' rescue left' : ' rescues left') : 'NO RESCUE', [r[3], r[4], r[5]], ev.left > 0 ? '#ffd27a' : '#ff5a6e', 1.2); }
+  if (ev.type === 'cocoonWear') {   // 10 Dec brainstorm 2: real cracks on the cocoon instead of the text (red = no rescue left)
+    const r = rowOf(snap, ev.id);
+    view.cocoonWear(ev.id, ev.max - ev.left, ev.left <= 0);
+    if (r && ev.max - ev.left > 0) audio.play('crack', ev.id === myId ? undefined : spatial([r[3], r[4], r[5]]));
+    if (ev.id === myId && ev.left <= 0) hud.tip('Your cocoon is cracked through: no more rescues', 3000);
+  }
   if (ev.type === 'ufoArrive') { view.ufoArrive(ev.p, ev.t || 3); hud.setUfoTeam(ev.team); if (ev.ids && ev.ids.includes(myId)) hud.moment('THE UFO PICKS YOU!', '#b68cff'); }   // A1
   if (ev.type === 'abduct') {
     const r = rowOf(snap, ev.id);
@@ -452,7 +488,7 @@ view.loop((now) => {
       const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
       if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
       if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
-      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, od: !!cmd.od, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });   // 8 Dec: back on for mouse too (Dennis 7 Dec: 'mikhulp ook op pc standaard aan'; reconfirmed 8 Dec)
+      net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, od: !!cmd.od, perk: cmd.perk || 0, skill: !!cmd.skill, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });   // 8 Dec: back on for mouse too (Dennis 7 Dec: 'mikhulp ook op pc standaard aan'; reconfirmed 8 Dec)
       // same trigger / spread rules as the sim, on the predicted local player: flash, kick and crosshair react at once
       const me = net.local;
       const shots = weapon.tick(cmd, me, phase);
@@ -476,6 +512,7 @@ view.loop((now) => {
   const playing = !!(net && inGame && phase === 'play');
   {   // 9 Dec S2 light zoom (Dennis: "alles"): right mouse / LT, camera only (no spread / speed / server change)
     const me = net && net.local, on = playing && me && me.alive !== false && input.zoomHeld;
+    homeCheck(performance.now());   // 10 Dec brainstorm 5: home turf notice
     view.setZoom(on ? (weapon.weapon(me.team).name === 'Frost Rifle' ? ZOOM.frost : ZOOM.light) : 1);
     input.setLookScale(Math.pow(1 / view.zoom, ZOOM.sensExp));
   }

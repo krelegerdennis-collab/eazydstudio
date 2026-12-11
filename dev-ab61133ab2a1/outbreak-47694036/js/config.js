@@ -262,8 +262,32 @@ export const CONFIG = deepFreeze({
     // softer brakes: no last stand, minInfectionGap 10 -> 4 s, team speed clamp 0.6..1.2 -> 0.8..1.1
     soften: { enabled: true, lastStand: false, minInfectionGap: 4, speedMultMin: 0.8, speedMultMax: 1.1 },
     countdown: { enabled: true, secs: 3.5 },   // cocoon countdown (infection.countdown is 5)
+    // 10 Dec Glacians fix: damage factor per race weapon while Final Clash is on (Spore, Frost, Ember, Dune, Petal)
+    weaponNerf: { enabled: true, mult: [0.85, 0.85, 1, 1, 1] },
     noUfo: true,                               // the UFO abduction (A1) does not start any more
   },
+
+  // ---- 10 Dec after-jam package (Dennis: "doe alles wat we hebben laten liggen nu"). Every switch below is OFF
+  // by default: with all of them off the sim behaves exactly like the live build.
+  // K3 perks (OFF): every `every` s of play each player picks 1 of 3: +dmg damage, +fire fire rate, +hp max HP
+  // (at most `max` rounds). A player who is converted loses his perks.
+  perks: { enabled: false, every: 60, max: 4, dmg: 0.10, fire: 0.10, hp: 20 },
+  // C3 race skill on E (OFF): one per race, `cooldown` s apart; follows the player's current race.
+  raceSkill: { enabled: false, cooldown: 12,
+    wall: { dist: 2.5, width: 5, radius: 0.8, height: 2.2, life: 4 },   // 0 Thallans spore wall: stops enemy bullets
+    slide: { dist: 7 },                                                  // 1 Glacians ice slide
+    heat: { radius: 3.5, push: 3.5, damage: 8 },                         // 2 Pyrrhi heat burst
+    cloud: { radius: 4, life: 5 },                                       // 3 Driftani sand cloud: no aim assist onto anyone inside
+    swarm: { dist: 3, gap: 0.25 },                                       // 4 Tinies swarm dash: two short dashes
+  },
+  // Mode Patient Zero (OFF; private rooms with a code only): 1 player starts as the only infected race, the other 19
+  // are one team of survivors. Infected never turn back; when the time is up the survivors win.
+  // zeroHp = extra HP of patient zero at the start, zeroInvuln = s invulnerable at the start.
+  patientZero: { enabled: false, zeroHp: 100, zeroInvuln: 5 },
+  // B2 clone remnant (OFF, client only, cosmetic): a converted player keeps a trace of his first race.
+  cloneRemnant: { enabled: false },
+  // C2 home biome: in the region of your own (current) race you walk speedMult faster.
+  homeBiome: { enabled: false, speedMult: 1.08 },
 
   // ---- 10 Dec skills (Dennis: "go skills").
   // K2 evolution for small teams: at each `at` s of play every race with 1..maxTeam players gains a level:
@@ -329,6 +353,8 @@ export const CONFIG = deepFreeze({
     cocoonHeight: 1.0,     // 3D height of the cocoon target (u)
     cocoonRadius: 0.8,     // hit radius of the cocoon (u), larger than a player
     cocoonHitsToRescue: 3, // teammate hits on the cocoon to cancel the infection
+    // A3 (10 Dec, OFF): +perPlayer s of countdown per player above `above` in the killer's team (not in Final Clash)
+    bigTeam: { enabled: false, above: 4, perPlayer: 0.3 },
     killerKillRescues: true, // killing the killer during the countdown rescues the victim
     invulnAfterRespawn: 1.5, // s invulnerable after standing up as a clone
     respawnHp: 100,        // HP of the clone
@@ -402,6 +428,8 @@ export const CONFIG = deepFreeze({
     // 9 Dec F3: hold the button = higher. A tap gives minHeight, holding until the top gives maxHeight;
     // letting go in between lands in between. Off = always peakHeight.
     hold: { enabled: true, minHeight: 0.9, maxHeight: 1.6 },
+    // F4 (10 Dec, OFF): holding jump during the fall after a jump pad = glide (fall gravity x fallMult)
+    glide: { enabled: false, fallMult: 0.5 },
     airborneDodgeHeight: 0.6, // u; above this height projectiles pass under the player
     canShootInAir: true,   // firing allowed while airborne
     sameMoveSpeed: true,   // walk speed unchanged in the air (obstacles still block)

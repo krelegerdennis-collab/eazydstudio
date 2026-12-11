@@ -19,6 +19,8 @@ export const ACTOR = {
   standTime: 0.5,       // s squash-and-stretch of the new clone
   glowTime: 0.7,        // s team-colour glow on the new clone
   swarmGlow: [0.4, 0.2, 5], // A2 swarm glow: base + amplitude * sin(t * speed) of the race colour (emissive)
+  odGlow: [0.55, 0.3, 11],  // 10 Dec brainstorm 1: overdrive glow (emissive base + amp * sin(t * speed)) for its duration
+  odAura: [0.32, 0.12, 1.25], // overdrive aura shell: opacity base, opacity amp, size
   rescueGlow: 0.6,      // s soft green glow after a rescue
   recoil: 0.12,         // s model kick when shooting (levendiger: was 0.09)
   recoilSquash: 0.12,   // body squash at the shot (was 0.06)
@@ -93,6 +95,64 @@ uniform mat4 uToRoot; uniform mat4 uFromRoot;`)
 export const RIM = { color: [0.55, 0.62, 1.0], strength: 0.5, power: 3.0 };
 const rimU = { uRimC: { value: new THREE.Color(...RIM.color) }, uRimK: { value: RIM.strength }, uRimP: { value: RIM.power } };
 /** 8 Dec ambience: the rim colour + strength follow the region you are in (view.js lookFrame). */
+// 10 Dec brainstorm 2: glowing cracks on the cocoon, one set per rescue used in Final Clash (3 sets, seeded).
+// Each set is a few jagged ribbons lying on the lobe sphere (r 0.5), built once and shared by all actors.
+function crackGeometry(seed) {
+  let s = seed * 9301 + 49297;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const pos = [];
+  const R = 0.53, W = 0.06;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (let c = 0; c < 3; c++) {
+    let p = V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+    let dir = V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(p).normalize();
+    const n = 5 + Math.floor(rnd() * 3);
+    for (let i = 0; i < n; i++) {
+      dir.applyAxisAngle(p, (rnd() - 0.5) * 1.4).normalize();
+      const q = p.clone().addScaledVector(dir, 0.12 + rnd() * 0.06).normalize();
+      dir = dir.clone().sub(q.clone().multiplyScalar(dir.dot(q))).normalize();
+      const w = W * (1 - i / (n + 1));
+      const sideA = dir.clone().cross(p).normalize().multiplyScalar(w), sideB = dir.clone().cross(q).normalize().multiplyScalar(w * 0.8);
+      const a0 = p.clone().multiplyScalar(R).add(sideA), a1 = p.clone().multiplyScalar(R).sub(sideA);
+      const b0 = q.clone().multiplyScalar(R).add(sideB), b1 = q.clone().multiplyScalar(R).sub(sideB);
+      pos.push(a0.x, a0.y, a0.z, a1.x, a1.y, a1.z, b0.x, b0.y, b0.z, a1.x, a1.y, a1.z, b1.x, b1.y, b1.z, b0.x, b0.y, b0.z);
+      p = q;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+
+// 10 Dec brainstorm 4 (B2 clone remnant, cosmetic): a clone keeps ONE small piece of its old race, painted in the
+// colour of its new race: 0 Thallans leaf, 1 Glacians crystal, 2 Pyrrhi flame, 3 Driftani scarf, 4 Tinies flower.
+// Off unless config.cloneRemnant.enabled (the switch lives with the mechanics switches). y/x/z = fraction of the body height.
+export const REMNANT = { size: 1.4, y: [0.88, 0.9, 0.88, 0.42, 0.88], x: [0.12, -0.1, 0.1, 0, -0.12], z: [0, 0.02, 0, 0, 0.02] };
+function remnantPiece(kind, H) {
+  const g = new THREE.Group(), parts = [];
+  const add = (geo, x, y, z, sx, sy, sz, rx, rz) => { const m = new THREE.Mesh(geo, null); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx || 0, 0, rz || 0); g.add(m); parts.push(m); };
+  const s = H / 1.4;
+  if (kind === 0) {        // leaf on a short stem
+    add(new THREE.CylinderGeometry(0.012 * s, 0.012 * s, 0.1 * s, 5), 0, 0.05 * s, 0, 1, 1, 1, 0, 0.3);
+    add(new THREE.SphereGeometry(0.09 * s, 10, 6), 0.05 * s, 0.13 * s, 0, 1, 0.3, 0.55, 0.2, -0.7);
+  } else if (kind === 1) { // ice crystal: a long octahedron with a small one beside it
+    add(new THREE.OctahedronGeometry(0.07 * s), 0, 0.09 * s, 0, 1, 2, 1, 0, 0.15);
+    add(new THREE.OctahedronGeometry(0.045 * s), 0.06 * s, 0.05 * s, 0, 1, 1.7, 1, 0, -0.5);
+  } else if (kind === 2) { // flame: a twisted cone on a little ball
+    add(new THREE.SphereGeometry(0.055 * s, 10, 8), 0, 0.04 * s, 0, 1, 1, 1);
+    add(new THREE.ConeGeometry(0.05 * s, 0.17 * s, 8), 0, 0.14 * s, 0, 1, 1, 1, 0, 0.25);
+  } else if (kind === 3) { // scarf: a ring round the neck with a hanging tail
+    add(new THREE.TorusGeometry(0.31 * s, 0.05 * s, 6, 20), 0, 0, 0, 1, 1, 1, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.08 * s, 0.22 * s, 0.035 * s), 0.16 * s, -0.1 * s, 0.24 * s, 1, 1, 1, -0.2, 0.35);
+  } else {                 // flower: five petals round a heart
+    add(new THREE.SphereGeometry(0.035 * s, 8, 6), 0, 0.08 * s, 0, 1, 1, 1);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(new THREE.SphereGeometry(0.04 * s, 8, 6), Math.cos(a) * 0.055 * s, 0.08 * s, Math.sin(a) * 0.055 * s, 1, 0.45, 1); }
+    add(new THREE.CylinderGeometry(0.01 * s, 0.01 * s, 0.08 * s, 5), 0, 0.03 * s, 0, 1, 1, 1);
+  }
+  g.userData.parts = parts;
+  return g;
+}
+
 export function setRim(color, k) { if (color) rimU.uRimC.value.copy(color); if (k != null) rimU.uRimK.value = k; }
 function addRim(mat) {
   if (!mat.isMeshToonMaterial && !mat.isMeshStandardMaterial && !mat.isMeshLambertMaterial && !mat.isMeshPhongMaterial) return;
@@ -247,6 +307,8 @@ export function createActorKit(config) {
       lobe: new THREE.SphereGeometry(0.5, 18, 12),
       core: new THREE.SphereGeometry(0.3, 14, 10),
       shield: new THREE.SphereGeometry(0.85, 20, 14),
+      cracks: [0, 1, 2].map((i) => crackGeometry(11 + i * 7)),   // 10 Dec brainstorm 2
+      wing: (() => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.quadraticCurveTo(0.35, 0.28, 0.75, 0.12); sh.quadraticCurveTo(0.42, -0.02, 0, 0); return new THREE.ShapeGeometry(sh, 8); })(),
       guns: buildGunGeometries(config),          // v4: one low-poly gun per race (weapons[team].name)
     },
     mat: {
@@ -256,6 +318,12 @@ export function createActorKit(config) {
       core: teamColors.map((c) => new THREE.MeshBasicMaterial({ color: c })),
       eye: new THREE.MeshBasicMaterial({ color: 0x111122 }),
       shield: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }),
+      // 10 Dec brainstorm 1/2: overdrive aura per race (additive, opacity animated per actor: cloned on use) + crack glow
+      aura: teamColors.map((c) => new THREE.MeshBasicMaterial({ color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.15), transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })),
+      crack: new THREE.MeshBasicMaterial({ color: 0xfffbe0, side: THREE.DoubleSide }),
+      // 10 Dec brainstorm 5 (F4 glide): two leaf-shaped glow wings per race
+      wing: teamColors.map((c) => new THREE.MeshBasicMaterial({ color: c.clone().lerp(new THREE.Color(1, 1, 1), 0.35), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+      crackRed: new THREE.MeshBasicMaterial({ color: 0xff2040, side: THREE.DoubleSide }),
       gun: new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: toonRamp() }),
     },
   };
@@ -381,6 +449,30 @@ export class PlayerVis {
     this.cocoon.position.y = 0.6;
     this.cocoon.visible = false;
     this.root.add(this.cocoon);
+    // 10 Dec brainstorm 2: crack sets on both lobes (view sets this.wear 0..3 and this.wearOut)
+    this.cracks = [];
+    for (let i = 0; i < 3; i++) for (const lobe of [this.lobeA, this.lobeB]) {
+      const m = new THREE.Mesh(kit.geo.cracks[i], kit.mat.crack); m.visible = false;
+      if (lobe === this.lobeB) m.rotation.set(1.1 * (i + 1), 2.3 * i, 0.7);
+      lobe.add(m); this.cracks.push(m);
+    }
+    this.wear = 0; this.wearOut = false; this._wearShown = -1;
+    // 10 Dec brainstorm 1: overdrive aura shell (view sets this.odT = s left, this.odDur)
+    this.aura = new THREE.Mesh(kit.geo.shield, kit.mat.aura[0].clone());
+    this.aura.position.y = 0.62; this.aura.visible = false; this.aura.renderOrder = 2;
+    this.root.add(this.aura);
+    this.odT = 0; this.odDur = 5;
+    // 10 Dec brainstorm 5: F4 glide wings (view calls glide(); they fold away on landing)
+    this.wings = new THREE.Group(); this.wings.position.set(0, H * 0.7, -0.2); this.wings.visible = false;
+    this.wingL = new THREE.Mesh(kit.geo.wing, kit.mat.wing[0]); this.wingR = new THREE.Mesh(kit.geo.wing, kit.mat.wing[0]);
+    this.wingR.scale.x = -1; this.wings.add(this.wingL, this.wingR); this.bob.add(this.wings);
+    this.glideT = 0; this.glideAge = 0;
+    // 10 Dec brainstorm 4: clone remnant (view sets this.origTeam; shown only when team != origTeam)
+    this.remOn = !!(config.cloneRemnant && config.cloneRemnant.enabled);
+    this.origTeam = -1; this._remKey = '';
+    if (this.remOn) {
+      this.remnants = [0, 1, 2, 3, 4].map((k) => { const g = remnantPiece(k, H); g.visible = false; g.scale.setScalar(REMNANT.size); this.bob.add(g); return g; });
+    }
     this.shield = new THREE.Mesh(kit.geo.shield, kit.mat.shield);
     this.shield.position.y = 0.6; this.shield.visible = false;
     this.root.add(this.shield);
@@ -642,6 +734,8 @@ export class PlayerVis {
     if (r && r.act.shoot && (!r.act.shoot.isRunning() || r.act.shoot.time > r.act.shoot.getClip().duration * 0.5)) r.act.shoot.reset().play();
   }
   /** Cell division: the cocoon splits, then the clone stands up glowing in its new team colour. */
+  /** 10 Dec brainstorm 5: F4 glide started. */
+  glide() { this.glideT = 4; this.glideAge = 0; }
   convert(toTeam) { this.splitT = 0; this.glowTeam = toTeam; this.glowT = this.glowDur = ACTOR.glowTime; }
   rescued() { this.splitT = -1; this.healT = ACTOR.rescueGlow; }
   /** True during the first phase of the convert animation (cocoon still visible, splitting). */
@@ -682,6 +776,11 @@ export class PlayerVis {
       this.core.material = this.kit.mat.core[splitting ? this.glowTeam : killerTeam >= 0 ? killerTeam : Math.max(0, this.team)];
       this.core.scale.setScalar((0.25 + 1.1 * q) * pinch);
       this.cocoon.scale.set(1, 0.9 + 0.08 * pulse, 1);
+      const wk = (this.wearOut ? 8 : 0) + Math.min(3, this.wear | 0);
+      if (wk !== this._wearShown) {
+        this._wearShown = wk;
+        for (let i = 0; i < this.cracks.length; i++) { const m = this.cracks[i]; m.visible = (i >> 1) < (wk & 7); m.material = this.wearOut ? this.kit.mat.crackRed : this.kit.mat.crack; }
+      }
     } else this.phase = 0;
     this.shield.visible = invuln && !showCocoon;
     if (this.shield.visible) this.shield.scale.setScalar(1 + 0.04 * Math.sin(nowS * 9));
@@ -713,7 +812,45 @@ export class PlayerVis {
     if (this.healT > 0) this.healT = Math.max(0, this.healT - dt);
     const fw = this.flashT / ACTOR.hitFlash, gw = this.glowT / this.glowDur, hw = this.healT / ACTOR.rescueGlow;
     // A2 (8 Dec): swarm members pulse in their own race colour (view sets this.swarm)
-    const sw = this.swarm && !infected ? ACTOR.swarmGlow[0] + ACTOR.swarmGlow[1] * Math.sin(nowS * ACTOR.swarmGlow[2]) : 0;
+    let sw = this.swarm && !infected ? ACTOR.swarmGlow[0] + ACTOR.swarmGlow[1] * Math.sin(nowS * ACTOR.swarmGlow[2]) : 0;
+    // 10 Dec brainstorm 1: overdrive: strong pulsing race-colour glow + an additive aura shell, fading in the last 0.6 s
+    if (this.odT > 0) this.odT = Math.max(0, this.odT - dt);
+    const odOn = this.odT > 0 && !infected && !splitting;
+    if (odOn) {
+      const fade = Math.min(1, this.odT / 0.6, (this.odDur - this.odT) / 0.15 + 0.2);
+      sw = Math.max(sw, (ACTOR.odGlow[0] + ACTOR.odGlow[1] * Math.sin(nowS * ACTOR.odGlow[2])) * fade);
+      const am = this.aura.material;
+      if (am.color !== this.kit.mat.aura[Math.max(0, this.team)].color) am.color.copy(this.kit.mat.aura[Math.max(0, this.team)].color);
+      am.opacity = (ACTOR.odAura[0] + ACTOR.odAura[1] * Math.sin(nowS * 7)) * fade;
+      this.aura.scale.setScalar(ACTOR.odAura[2] * (1 + 0.05 * Math.sin(nowS * 13)));
+    }
+    this.aura.visible = odOn;
+    // 10 Dec brainstorm 5: glide wings: unfold, flap slowly, fold away when landed (or after 4 s)
+    if (this.glideT > 0) {
+      this.glideAge += dt;
+      const landed = this.glideAge > 0.25 && this.loco.lift < 0.05;
+      this.glideT = landed ? Math.min(this.glideT, 0.2) : this.glideT;
+      this.glideT = Math.max(0, this.glideT - dt);
+      const open = Math.min(1, this.glideAge / 0.18, this.glideT / 0.2);
+      const flap = 0.25 + 0.18 * Math.sin(nowS * 6);
+      this.wingL.rotation.set(0, 0, flap); this.wingR.rotation.set(0, 0, -flap);
+      this.wings.scale.setScalar(Math.max(0.01, open) * 1.6);
+      this.wingL.material = this.wingR.material = this.kit.mat.wing[Math.max(0, this.team)];
+    }
+    this.wings.visible = this.glideT > 0 && !showCocoon;
+    if (this.remOn) {   // 10 Dec brainstorm 4
+      const o = this.origTeam, show = o >= 0 && o < 5 && this.team >= 0 && o !== this.team && !showCocoon;
+      const key = show ? o + ':' + this.team : '';
+      if (key !== this._remKey) {
+        this._remKey = key;
+        for (let k = 0; k < this.remnants.length; k++) this.remnants[k].visible = show && k === o;
+        if (show) {
+          const g = this.remnants[o], H = this.kit.height, mat = this.kit.mat.body[this.team];
+          for (const m of g.userData.parts) m.material = mat;
+          g.position.set(REMNANT.x[o] * H, REMNANT.y[o] * H, REMNANT.z[o] * H);
+        }
+      }
+    }
     if (fw > 0 || gw > 0 || hw > 0 || sw > 0 || this._emissiveOn) {
       const tc = this.kit.teamColors[this.glowTeam] || this.kit.teamColors[0];
       const ts = this.kit.teamColors[this.team] || this.kit.teamColors[0];

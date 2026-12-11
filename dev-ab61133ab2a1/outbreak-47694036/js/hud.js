@@ -9,6 +9,13 @@
 //   onDismissInvite(inv), onTop(), onRestoreKey(key)->Promise, onCreateAccount(name)->Promise.
 import { TIERS, matchBreakdown, tierInfo, UNRANKED, SEASON } from './ranks.js';
 
+// 10 Dec brainstorm 3: short control tips (loading screen + match start). E only when the race skill exists.
+export function tipLines(config) {
+  const t = ['Hold SPACE to jump higher'];
+  if (config.overdrive && config.overdrive.enabled) t.push('Q = Overdrive (when the bar is full)');
+  if (config.raceSkill && config.raceSkill.enabled) t.push('E = race skill');
+  return t;
+}
 export const PEACE_LINES = [
   'We come in peace.',
   'We come in peace (probably).',
@@ -142,6 +149,14 @@ export function createHud(container, opts = {}) {
   const joinBtn = el('button', 'hud-btn main', 'Join', frow);
   const orEl = el('div', 'hud-or', 'or', friends);
   const makeBtn = el('button', 'hud-btn main hud-make', 'Create room', friends);
+  // 10 Dec brainstorm 6: game mode for a private room (only when the server offers Patient Zero)
+  const pzOn = !!(config.patientZero && config.patientZero.enabled);
+  const modeRow = el('label', 'hud-moderow' + (pzOn ? '' : ' hidden'), null, friends);
+  const modeBox = el('input', '', null, modeRow); modeBox.type = 'checkbox';
+  el('span', '', 'Patient Zero: one player starts infected, everyone else in one race', modeRow);
+  modeBox.checked = pzOn && store.get('mode', '') === 'zero';
+  modeBox.onchange = () => store.set('mode', modeBox.checked ? 'zero' : '');
+  const roomMode = () => (pzOn && modeBox.checked ? 'zero' : undefined);
   const madeBox = el('div', 'hud-codebox hud-made hidden', null, friends);
   el('div', 'hud-meta', 'Your room', madeBox);
   const madeCode = el('div', 'hud-code', '', madeBox);
@@ -159,7 +174,7 @@ export function createHud(container, opts = {}) {
     const code = cleanCode(roomIn.value);
     // blok C: a code without letters/digits ('---') would silently land in the public queue
     if (!/[A-Z0-9]/.test(code)) { roomIn.focus(); roomIn.classList.remove('shake'); void roomIn.offsetWidth; roomIn.classList.add('shake'); return; }
-    store.set('name', nameIn.value.trim()); store.set('room', code); cb('onPlay', curName(), code);
+    store.set('name', nameIn.value.trim()); store.set('room', code); cb('onPlay', curName(), code, roomMode());
   };
   joinBtn.onclick = doJoin;
   const showMade = (c) => { roomIn.value = c; madeCode.textContent = c; madeLink.textContent = shareUrl(c); madeBox.classList.remove('hidden'); makeBtn.classList.add('hidden'); orEl.classList.add('hidden'); joinBtn.classList.add('primary'); store.set('room', c); };
@@ -351,6 +366,8 @@ export function createHud(container, opts = {}) {
   const lobbyInvList = el('div', 'hud-frlist', null, lobbyInv);
   let lobbyRoom = null;
   const lobbyPeace = el('div', 'hud-sub', '', lCard);
+  const lobbyTip = el('div', 'hud-lobbytip', '', lCard);   // 10 Dec brainstorm 3: rotating control tip while waiting
+  let lobbyTipI = Math.floor(Math.random() * 3), lobbyTipT = 0;
   // UX fase 1: while you wait, the five races and their weapons (you get one at the start)
   const lobbyRaces = el('div', 'hud-races', null, sLobby);
   el('div', 'hud-meta', 'You get a race at the start. Whoever goes down becomes a clone of the race that hit them.', lobbyRaces);
@@ -389,7 +406,27 @@ export function createHud(container, opts = {}) {
   const hpWrap = el('div', 'hud-hpwrap', null, me);
   const hpFill = el('div', 'hud-hpfill', null, hpWrap);
   const hpTxt = el('div', 'hud-hptxt', '', hpWrap);
+  // 10 Dec brainstorm 1: drawn overdrive bar (replaces the 10 text blocks); fills, glows READY, drains while active
+  const odWrap = el('div', 'hud-od hidden', null, me);
+  const odFill = el('div', 'hud-odfill', null, odWrap);
+  const odTxt = el('div', 'hud-odtxt', 'OVERDRIVE', odWrap);
+  let odState = '', odT0 = 0;
+  // 10 Dec C3: race skill badge 'E' with a cooldown sweep (counted down from the own raceSkill event)
+  const skEl = el('div', 'hud-skill hidden', null, me);
+  const skKey = el('b', 'hud-skillkey', 'E', skEl);
+  const skTxt = el('span', 'hud-skilltxt', 'RACE SKILL READY', skEl);
+  let skReadyAt = 0, skDur = 12, skShown = '';
+  void skKey;
   const buffEl = el('div', 'hud-buffs', '', me);   // v7: active power-ups
+  const tipEl = el('div', 'hud-tip hidden', '', game);   // 10 Dec brainstorm 3: control tip at match start
+  // 10 Dec brainstorm 6: K3 perk picker: 3 cards, pick with 1/2/3 or the d-pad; the game keeps running
+  const perkEl = el('div', 'hud-perks hidden', null, game);
+  const perkHead = el('div', 'hud-perkhead', 'PICK A PERK', perkEl);
+  const perkRow = el('div', 'hud-perkrow', null, perkEl);
+  const perkCards = [0, 1, 2].map((i) => { const c = el('div', 'hud-perk', null, perkRow); el('b', 'hud-perkkey', String(i + 1), c); el('div', 'hud-perkname', '', c); el('div', 'hud-perkdesc', '', c); return c; });
+  const perkPad = el('div', 'hud-perkpad', 'Keys 1 / 2 / 3 · gamepad d-pad ◀ ▲ ▶', perkEl);
+  void perkHead; void perkPad;
+  let tipTimer = 0;
   const feed = el('div', 'hud-feed', null, game);
   const netEl = el('div', 'hud-net', '', game);
   const countEl = el('div', 'hud-count hidden', '', game);
@@ -570,6 +607,29 @@ export function createHud(container, opts = {}) {
   function retrigger(node, cls) { node.classList.remove('hidden', cls); void node.offsetWidth; node.classList.add(cls); }
   function lockUi() { lockHint.classList.toggle('hidden', !(gameOn && !pointerLocked)); }
 
+  function odBar(buffs) {   // 10 Dec brainstorm 1
+    const has = !!(buffs && buffs.od != null);
+    const st = !has ? '' : buffs.odOn ? 'on' : buffs.od >= 1 - 1e-6 ? 'ready' : 'fill';
+    if (st !== odState) {
+      if (st === 'on') odT0 = performance.now();
+      if (st === 'ready' && odState === 'fill') cb('onUiSound', 'odReady');
+      odState = st;
+      odWrap.classList.toggle('hidden', !has);
+      odWrap.classList.toggle('ready', st === 'ready'); odWrap.classList.toggle('on', st === 'on');
+      odTxt.textContent = st === 'on' ? 'OVERDRIVE!' : st === 'ready' ? 'OVERDRIVE READY · Q' : 'OVERDRIVE';
+    }
+    if (!has) return;
+    const dur = (config.overdrive && config.overdrive.duration) || 5;
+    const k = st === 'on' ? Math.max(0, 1 - (performance.now() - odT0) / 1000 / dur) : Math.min(1, buffs.od);
+    const w = Math.round(k * 200) / 2;
+    if (cache.odW !== w) { cache.odW = w; odFill.style.width = w + '%'; }
+    const c = colors[cache.myTeam >= 0 ? cache.myTeam : 0];
+    if (cache.odC !== c) { cache.odC = c; odWrap.style.setProperty('--odc', c); }
+  }
+  function showTip(text, ms) {
+    tipEl.textContent = text; tipEl.classList.remove('hidden', 'fade'); clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => tipEl.classList.add('fade'), ms || 4500);
+  }
   function banner(text, color, small) {
     const b = el('div', 'hud-banner' + (small ? ' small' : ''), text, banners);
     if (color) b.style.color = color;
@@ -742,6 +802,8 @@ export function createHud(container, opts = {}) {
         if (Array.isArray(nm)) nm.forEach((n, i) => { const c = el('span', 'hud-chip', null, lobbyNames); const t = tiers && tiers[i]; if (t >= 0 || t === UNRANKED) tierDot(t, c); c.append(String(n)); });
       }
       if (!lobbyPeace.textContent) lobbyPeace.textContent = PEACE_LINES[Math.floor(Math.random() * PEACE_LINES.length)];
+      { const tl = tipLines(config), now = performance.now();
+        if (!lobbyTip.textContent || now - lobbyTipT > 4000) { lobbyTipT = now; lobbyTipI = (lobbyTipI + 1) % tl.length; lobbyTip.textContent = 'TIP: ' + tl[lobbyTipI]; } }
     },
     showGame({ myId, roster = [], matchLength: ml, practice: pr = false } = {}) {
       hideAll(); game.classList.remove('hidden');
@@ -760,7 +822,11 @@ export function createHud(container, opts = {}) {
       cache.lastMin = false; cache.lowHp = false; cache.goal = null; lowEl.classList.remove('on'); game.classList.remove('lastmin');
       card.classList.add('hidden'); hintEl.classList.add('hidden'); goalEl.classList.add('hidden'); infHelp.textContent = '';
       cache.phase = ''; cache.seg.fill(-1); cache.myTeam = -1; cache.hp = -1; cache.mine = -2; cache.out.fill(null);
-      lobbyPeace.textContent = '';
+      lobbyPeace.textContent = ''; lobbyTip.textContent = '';
+      odState = '?'; cache.odW = -1; cache.odC = ''; odWrap.classList.add('hidden'); perkEl.classList.add('hidden'); skReadyAt = 0; skShown = ''; skEl.classList.add('hidden');
+      { const tl = tipLines(config); let i = 0; clearTimeout(tipTimer); tipEl.classList.add('hidden');
+        const next = () => { if (!gameOn || i >= tl.length) return; showTip('TIP: ' + tl[i++], 3800); tipTimer = setTimeout(next, 4600); };
+        tipTimer = setTimeout(next, practice ? 1500 : 2500); }
       this._myId = myId;
     },
     update(snap, { myId, ping, fps } = {}) {
@@ -1009,9 +1075,13 @@ export function createHud(container, opts = {}) {
         if (cache.objW !== w || cache.objC !== b.cap) { cache.objW = w; cache.objC = b.cap; objFill.style.width = w + '%'; objFill.style.background = b.cap >= 0 ? colors[b.cap] : 'transparent'; objBar.classList.toggle('hidden', !(w > 0)); }
       }
       // 10 Dec K1: overdrive bar as text (10 blocks), 'Q' when full
-      const odN = buffs && buffs.od != null ? Math.floor(buffs.od * 10 + 1e-6) : -1;
-      const odTxt = odN < 0 ? '' : buffs.odOn ? 'OVERDRIVE! ' : odN >= 10 ? 'OVERDRIVE READY [Q] ' : 'OVERDRIVE ' + '▰'.repeat(odN) + '▱'.repeat(10 - odN) + ' ';
-      const bt = odTxt + (buffs && buffs.shield ? 'SCHILD ' : '') + (buffs && buffs.rapid ? 'SNELVUUR' : '');
+      odBar(buffs);
+      if (config.raceSkill && config.raceSkill.enabled) {
+        const left = Math.max(0, (skReadyAt - performance.now()) / 1000), st = left > 0 ? 'cd' + Math.ceil(left) : 'ready';
+        if (st !== skShown) { skShown = st; skEl.classList.remove('hidden'); skEl.classList.toggle('ready', left <= 0); skTxt.textContent = left > 0 ? 'RACE SKILL ' + Math.ceil(left) + ' s' : 'RACE SKILL READY'; }
+        skEl.style.setProperty('--skk', (left > 0 ? 1 - left / skDur : 1).toFixed(3));
+      }
+      const bt = (buffs && buffs.shield ? 'SCHILD ' : '') + (buffs && buffs.rapid ? 'SNELVUUR' : '');
       setText(buffEl, 'buffs', bt.trim());
     },
     radar(list) {
@@ -1190,6 +1260,33 @@ export function createHud(container, opts = {}) {
     /** A1: the match's UFO plan (sim ufoPlan) and, once it arrives, the race it hovers over. */
     setUfo(plan) { ufoPlanNow = plan || null; },
     setUfoTeam(t) { ufoTeamNow = t; },
+    /** 10 Dec brainstorm 2: Final Clash: big red banner + a red pulse on the screen edge. */
+    clash(sub) {
+      if (!gameOn) return;
+      for (const b of [...banners.querySelectorAll('.hud-banner')]) b.remove();
+      const b = el('div', 'hud-banner hud-clash', 'FINAL CLASH', banners);
+      if (sub) el('div', 'hud-clashsub', sub, b);
+      setTimeout(() => b.remove(), 3200);
+      game.classList.remove('clash'); void game.offsetWidth; game.classList.add('clash');
+    },
+    /** 10 Dec brainstorm 6: show the perk choice (opts = [{name, desc}] x3), or hide it (null). */
+    perkOffer(opts, round) {
+      if (!opts) { perkEl.classList.add('hidden'); return; }
+      if (!gameOn) return;
+      perkHead.textContent = 'PICK A PERK' + (round ? ' · ' + round : '');
+      for (let i = 0; i < 3; i++) { const c = perkCards[i], o = opts[i] || {}; c.children[1].textContent = o.name || ''; c.children[2].textContent = o.desc || ''; c.classList.remove('picked'); }
+      perkEl.classList.remove('hidden', 'done'); void perkEl.offsetWidth;
+    },
+    /** 10 Dec brainstorm 6: the server took perk k (0..2): flash that card, then close. */
+    perkPicked(k) {
+      if (perkEl.classList.contains('hidden')) return;
+      const c = perkCards[k]; if (c) c.classList.add('picked');
+      perkEl.classList.add('done'); setTimeout(() => perkEl.classList.add('hidden'), 700);
+    },
+    /** 10 Dec C3: own race skill used: start the cooldown sweep (s). */
+    skillUsed(cd) { skDur = Math.max(0.5, +cd || 12); skReadyAt = performance.now() + skDur * 1000; skShown = ''; },
+    /** 10 Dec brainstorm 3: one control tip, bottom centre. */
+    tip(text, ms) { if (gameOn) showTip(text, ms); },
     moment(text, color) { if (!gameOn) return; for (const b of [...banners.querySelectorAll('.hud-banner.small')]) b.remove(); banner(text, color); },   // the streak replaces the KO line
     /** blok C: arm the first-match tutorial; it starts when the match goes to 'play'. */
     armTutorial() { if (tutI < 0) tutArmed = true; },

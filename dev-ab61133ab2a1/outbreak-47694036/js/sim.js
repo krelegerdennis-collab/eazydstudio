@@ -67,7 +67,7 @@ import {
 import { createRng, rngNext, rngRange, seedToUint } from './rng.js';
 import { regionCenters, regionOf } from './regions.js';
 import { terrainFor, SURF } from './terrain.js';
-import { jumpArc, arcHeight, arcDuration, holdOn } from './jumparc.js';
+import { jumpArc, arcHeight, arcDuration, holdOn, glideOn, arcFallStart } from './jumparc.js';
 
 export const FLAG_INFECTED = 1, FLAG_INVULN = 2, FLAG_DASH = 4, FLAG_NOINFECT = 8, FLAG_AIR = 16;
 export const FLAG_PAD = 32, FLAG_SHIELD = 64, FLAG_RAPID = 128; // v7 (0.8): pad jump, shield / rapid power-up
@@ -118,6 +118,49 @@ export function rescuesLeft(state, q, cfg = cfgOf(state)) {
   const W = state.fc > 0 ? fcPart(cfg, 'wear') : null;
   return W ? Math.max(0, W.maxRescues - (q.fcRes || 0)) : Infinity;
 }
+/**
+ * 10 Dec C2 home biome: speed factor of a player of `team` standing at p. In the region of his own (current)
+ * race he walks homeBiome.speedMult faster. `view` = the match state, or the client's world view {seed}.
+ */
+export function homeMult(view, p, team, cfg) {
+  const H = cfg.homeBiome;
+  if (!H || !H.enabled) return 1;
+  let c = view.regions && view.spawns ? view.spawns : view._rc;
+  if (!c && !view.players && view.seed != null && cfg.regions && cfg.teams === 5) c = view._rc = regionCenters(view.seed);
+  if (!c || team < 0 || team >= c.length) return 1;
+  return regionOf(p, c) === team ? H.speedMult : 1;
+}
+/** 10 Dec K3 perks: extra max HP of this player. */
+function perkHp(pl, cfg) { const P = cfg.perks; return P && P.enabled && pl.pkH > 0 ? P.hp * pl.pkH : 0; }
+/** 10 Dec K3: a player who changes race loses his perks (event {type:'perkLost', id}). */
+function dropPerks(state, pl) {
+  if (!(pl.pkD > 0 || pl.pkF > 0 || pl.pkH > 0)) return;
+  pl.pkD = 0; pl.pkF = 0; pl.pkH = 0;
+  emit(state, { type: 'perkLost', id: pl.id });
+}
+/**
+ * 10 Dec K3 perks: every perks.every s of play each player gets one choice (pl.pkP pending, event
+ * {type:'perkOffer', n}); cmd.perk = 1 damage | 2 fire rate | 3 max HP takes it (event {type:'perk', id, k: 0..2}).
+ */
+function updatePerks(state, cfg, valid) {
+  const P = cfg.perks;
+  if (!P || !P.enabled || state.phase !== 'play') return;
+  const n = state.perkN || 0;
+  if (n < P.max && state.time >= P.every * (n + 1) - 1e-9) {
+    state.perkN = n + 1;
+    for (const pl of state.players) pl.pkP = (pl.pkP || 0) + 1;
+    emit(state, { type: 'perkOffer', n: n + 1 });
+  }
+  for (let i = 0; i < state.players.length; i++) {
+    const pl = state.players[i], c = valid[i];
+    if (!(pl.pkP > 0) || !c || !(c.perk >= 1 && c.perk <= 3) || pl.state !== 'alive') continue;
+    pl.pkP--;
+    if (c.perk === 1) pl.pkD = (pl.pkD || 0) + 1;
+    else if (c.perk === 2) pl.pkF = (pl.pkF || 0) + 1;
+    else { pl.pkH = (pl.pkH || 0) + 1; pl.hp = Math.min(255, pl.hp + P.hp); }
+    emit(state, { type: 'perk', id: pl.id, k: c.perk - 1 });
+  }
+}
 /** 10 Dec K2: evolution level of race/team t (0 = none). */
 export function evoLevel(state, t) { return (state.evo && state.evo[t]) || 0; }
 /**
@@ -143,8 +186,15 @@ function skillDamageMult(state, pr, cfg) {
   let m = 1;
   const E = cfg.evolve, lv = evoLevel(state, pr.team);
   if (E && E.enabled && lv > 0) m *= 1 + E.dmg * lv;
-  const OD = cfg.overdrive;
-  if (OD && OD.enabled) { const sh = findPlayer(state, pr.owner); if (sh && sh.odT > 0) m *= OD.damageMult; }
+  const OD = cfg.overdrive, PK = cfg.perks;
+  if ((OD && OD.enabled) || (PK && PK.enabled)) {
+    const sh = findPlayer(state, pr.owner);
+    if (sh && OD && OD.enabled && sh.odT > 0) m *= OD.damageMult;
+    if (sh && PK && PK.enabled && sh.pkD > 0 && sh.team === pr.team) m *= 1 + PK.dmg * sh.pkD;   // K3
+  }
+  // 10 Dec: in Final Clash the weapons that win end duels (Frost, Spore) hit a little softer
+  const WN = state.fc > 0 ? fcPart(cfg, 'weaponNerf') : null;
+  if (WN && WN.mult && WN.mult[pr.team] != null) m *= WN.mult[pr.team];
   return m;
 }
 /** Final Clash starts when only `atTeams` races are left or at `atTime` s of play; then stays on. */
@@ -153,7 +203,7 @@ function updateFinalClash(state, cfg) {
   if (!F || !F.enabled || state.fc > 0 || state.phase !== 'play') return;
   let alive = 0;
   for (let t = 0; t < state.teamCounts.length; t++) if (state.teamCounts[t] > 0) alive++;
-  const byTeams = F.atTeams > 0 && alive <= F.atTeams && alive > 1, byTime = F.atTime > 0 && state.time >= F.atTime - 1e-9;
+  const byTeams = F.atTeams > 0 && alive <= F.atTeams && alive > 1 && !state.pz /* Patient Zero has 2 teams from the start */, byTime = F.atTime > 0 && state.time >= F.atTime - 1e-9;
   if (!byTeams && !byTime) return;
   state.fc = state.tick;
   emit(state, { type: 'finalClash', why: byTeams ? 'teams' : 'time', left: fcPart(cfg, 'wear') ? F.wear.maxRescues : -1 });
@@ -338,7 +388,9 @@ export function validateCmd(c) {
   if (c.seq !== undefined && !(Number.isSafeInteger(c.seq) && c.seq >= 0)) return null;
   if (c.lag !== undefined && !(typeof c.lag === 'number' && Number.isFinite(c.lag) && c.lag >= 0)) return null;
   if (c.assist !== undefined && typeof c.assist !== 'boolean') return null;
-  if (c.od !== undefined && typeof c.od !== 'boolean') return null;   // 10 Dec K1 overdrive (Q)
+  if (c.od !== undefined && typeof c.od !== 'boolean') return null;
+  if (c.perk !== undefined && !(c.perk === 0 || c.perk === 1 || c.perk === 2 || c.perk === 3)) return null;   // 10 Dec K3
+  if (c.skill !== undefined && typeof c.skill !== 'boolean') return null;   // 10 Dec C3 race skill (E)   // 10 Dec K1 overdrive (Q)
   return c;
 }
 
@@ -721,8 +773,8 @@ function updatePickupsAndBeacon(state, dt) {
       const what = objSpec(o, cfg).pickup;
       if (what === 'shield') pl.shieldT = PU.shieldT;
       else if (what === 'rapid') pl.rapidT = PU.rapidT;
-      else if (what === 'heal') pl.hp = Math.min(maxHpFor(state.teamCounts[pl.team] || 0, cfg), pl.hp + PU.heal);
-      else if (what === 'ufo') { pl.shieldT = PU.ufoT; pl.rapidT = PU.ufoT; pl.hp = maxHpFor(state.teamCounts[pl.team] || 0, cfg); }
+      else if (what === 'heal') pl.hp = Math.min(maxHpFor(state.teamCounts[pl.team] || 0, cfg) + perkHp(pl, cfg), pl.hp + PU.heal);
+      else if (what === 'ufo') { pl.shieldT = PU.ufoT; pl.rapidT = PU.ufoT; pl.hp = maxHpFor(state.teamCounts[pl.team] || 0, cfg) + perkHp(pl, cfg); }
       o.hp = 0; o.respawnT = what === 'ufo' ? 1e9 : PU.respawn; state.objDirty.push(o.id);
       emit(state, { type: 'pickup', id: pl.id, o: o.id, what });
       break;
@@ -808,7 +860,7 @@ function assignTeams(sorted, nTeams, teamSize) {
 
 // ---------------------------------------------------------------- createMatch
 
-export function createMatch({ seed = 1, players = [], config, shuffleTeams = false } = {}) {
+export function createMatch({ seed = 1, players = [], config, shuffleTeams = false, mode = null } = {}) {
   const cfg = config || CONFIG;
   const R = cfg.planet.radius;
   const rng = createRng(seed);
@@ -924,6 +976,16 @@ export function createMatch({ seed = 1, players = [], config, shuffleTeams = fal
   // Config is attached non-enumerable: not part of the hash, JSON or snapshot.
   Object.defineProperty(state, 'config', { value: cfg, enumerable: false, writable: true });
   for (const pl of list) pushOut(state, pl.p);
+  // 10 Dec mode Patient Zero (private rooms): one seeded player keeps his race = the infected race; everyone
+  // else becomes ONE team of survivors (they keep their spawn places). state.pz = {zero, surv} (team indices).
+  if (mode === 'zero' && cfg.patientZero && cfg.patientZero.enabled && list.length > 1 && nTeams > 1) {
+    const zi = Math.floor(seedHash(seed, 7001) * list.length) % list.length, z = list[zi];
+    const surv = (z.team + 1 + Math.floor(seedHash(seed, 7002) * (nTeams - 1)) % (nTeams - 1)) % nTeams;
+    for (const pl of list) if (pl !== z) { pl.team = surv; pl.origTeam = surv; }
+    state.pz = { zero: z.team, surv, id: z.id };
+    z.hp = cfg.player.hp + (cfg.patientZero.zeroHp || 0);
+    z.invulnT = Math.max(z.invulnT, cfg.patientZero.zeroInvuln || 0);
+  }
   countTeams(state);
   if (cfg.spawn.freezeCountdown <= 0) state.phase = 'play';
   return state;
@@ -1096,7 +1158,7 @@ function rescue(state, q, byId, auto = false) {
   q.killerId = null;
   q.cocoonHits = 0; q.cocoonDmg = 0;
   q.graceKO = false;
-  q.hp = maxHpFor(state.teamCounts[q.team] || 0, cfg);
+  q.hp = maxHpFor(state.teamCounts[q.team] || 0, cfg) + perkHp(q, cfg);
   q.invulnT = cfg.infection.rescueInvuln;
   q.noInfectT = infectionGap(state, cfg);
   const by = findPlayer(state, byId);
@@ -1132,6 +1194,80 @@ function savedBlast(state, q, byId) {
     }
     if (SB.damage > 0) applyHit(state, pl, src, SB.damage);
   }
+}
+
+// ---------------------------------------------------------------- 10 Dec C3: race skill on E
+// One skill per race (team index), raceSkill.cooldown s apart; it follows the player's CURRENT race.
+//  0 Thallans spore wall: a field across his facing that stops enemy bullets for wall.life s
+//    (state.sk entry {k:0, team, a, b, t}); players can walk through it.
+//  1 Glacians ice slide: a fast slide of slide.dist u along his move direction (dash physics, no dash cooldown).
+//  2 Pyrrhi heat burst: enemies within heat.radius are shoved heat.push u away and take heat.damage.
+//  3 Driftani sand cloud: a round field of cloud.radius u for cloud.life s (state.sk entry {k:3, p, t});
+//    bullets get no aim assist onto anyone standing in it (the client dims the view inside).
+//  4 Tinies swarm dash: two short dashes of swarm.dist u, swarm.gap s apart.
+// Event {type:'raceSkill', id, team, p:[x,y,z], t} (t = life of the field, 0 for the instant ones).
+const _rs = [0, 0, 0];
+function capsuleD2(a, b, p) {
+  const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2], apx = p[0] - a[0], apy = p[1] - a[1], apz = p[2] - a[2];
+  const L = abx * abx + aby * aby + abz * abz;
+  let t = L > 1e-12 ? (apx * abx + apy * aby + apz * abz) / L : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = apx - t * abx, dy = apy - t * aby, dz = apz - t * abz;
+  return dx * dx + dy * dy + dz * dz;
+}
+/** True when unit point p stands in a sand cloud (10 Dec C3). */
+export function inCloud(state, p, cfg = cfgOf(state)) {
+  if (!state.sk || !state.sk.length) return false;
+  const r = cfg.raceSkill.cloud.radius / cfg.planet.radius, r2 = r * r;
+  for (const z of state.sk) if (z.k === 3) { const dx = p[0] - z.p[0], dy = p[1] - z.p[1], dz = p[2] - z.p[2]; if (dx * dx + dy * dy + dz * dz <= r2) return true; }
+  return false;
+}
+/** True when an enemy bullet at pr is stopped by a spore wall. */
+function wallStops(state, pr, cfg) {
+  if (!state.sk || !state.sk.length) return false;
+  const W = cfg.raceSkill.wall, r = W.radius / cfg.planet.radius, r2 = r * r;
+  for (const z of state.sk) {
+    if (z.k !== 0 || z.team === pr.team) continue;
+    if (capsuleD2(z.a, z.b, pr.p) <= r2 && pr.h <= groundOf(state, pr.p) + W.height) return true;
+  }
+  return false;
+}
+function useRaceSkill(state, pl, dir, cfg) {
+  const RS = cfg.raceSkill, R = cfg.planet.radius, k = pl.team;
+  pl.skCd = RS.cooldown;
+  let life = 0;
+  if (k === 0) {
+    const W = RS.wall, c = [0, 0, 0], f = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], side = cross(pl.p, pl.face);
+    moveAlongTo(pl.p, pl.face, W.dist, R, c, f);
+    const s2 = cross(c, f);
+    moveAlongTo(c, s2, W.width / 2, R, a, _rs); moveAlongTo(c, [-s2[0], -s2[1], -s2[2]], W.width / 2, R, b, _rs);
+    if (!state.sk) state.sk = [];
+    for (let i = state.sk.length - 1; i >= 0; i--) if (state.sk[i].owner === pl.id) state.sk.splice(i, 1);   // one field per player
+    state.sk.push({ k: 0, owner: pl.id, team: pl.team, a, b, p: c, t: W.life });
+    life = W.life; void side;
+  } else if (k === 1 || k === 4) {
+    const d = k === 1 ? RS.slide.dist : RS.swarm.dist;
+    pl.dashDir[0] = dir[0]; pl.dashDir[1] = dir[1]; pl.dashDir[2] = dir[2];
+    pl.dashT = d / cfg.dash.speed; pl.dashEl = 0;
+    if (k === 4) pl.sk2 = pl.dashT + RS.swarm.gap;
+  } else if (k === 2) {
+    const H = RS.heat, cosR = Math.cos(H.radius / R), src = { owner: pl.id, team: pl.team };
+    for (const q of state.players) {
+      if (q === pl || q.state !== 'alive' || q.team === pl.team || dot(q.p, pl.p) <= cosR) continue;
+      if (q.invulnT <= 0 && H.push > 0) {
+        if (!tangent(q.p, pl.p, _rs)) anyTangent(q.p, _rs);
+        q.dashDir[0] = -_rs[0]; q.dashDir[1] = -_rs[1]; q.dashDir[2] = -_rs[2];
+        q.dashT = H.push / cfg.dash.speed; q.dashEl = 0;
+      }
+      if (H.damage > 0) applyHit(state, q, src, H.damage);
+    }
+  } else if (k === 3) {
+    if (!state.sk) state.sk = [];
+    for (let i = state.sk.length - 1; i >= 0; i--) if (state.sk[i].owner === pl.id) state.sk.splice(i, 1);
+    state.sk.push({ k: 3, owner: pl.id, team: pl.team, p: pl.p.slice(), a: pl.p.slice(), b: pl.p.slice(), t: RS.cloud.life });
+    life = RS.cloud.life;
+  }
+  emit(state, { type: 'raceSkill', id: pl.id, team: k, p: pl.p.map((x) => Math.round(x * 1e4) / 1e4), t: life });
 }
 
 // ---------------------------------------------------------------- 8 Dec: dash elements
@@ -1247,6 +1383,10 @@ function knockOut(state, target, byId) {
   target.hp = 0;
   const CD = state.fc > 0 ? fcPart(cfg, 'countdown') : null;   // 10 Dec Final Clash: shorter cocoon countdown
   target.infectT = CD ? CD.secs : cfg.infection.countdown;
+  { // 10 Dec A3: a big killer team needs longer to convert (more time to rescue); not during Final Clash
+    const BT = cfg.infection.bigTeam, kl = BT && BT.enabled && !(state.fc > 0) ? findPlayer(state, byId) : null;
+    if (kl && kl.team !== target.team) target.infectT += BT.perPlayer * Math.max(0, (state.teamCounts[kl.team] || 0) - BT.above);
+  }
   target.killerId = byId;
   target.cocoonHits = 0; target.cocoonDmg = 0;
   target.dashT = 0; target.dashEl = 0;
@@ -1262,7 +1402,7 @@ function knockOut(state, target, byId) {
   const SW = cfg.swarm;
   if (SW && SW.enabled && SW.bountyHp > 0 && killer && killer.state === 'alive' && killer.team !== target.team &&
       target.team === swarmTeam(state.teamCounts, cfg)) {
-    const mx = maxHpFor(state.teamCounts[killer.team] || 0, cfg);
+    const mx = maxHpFor(state.teamCounts[killer.team] || 0, cfg) + perkHp(killer, cfg);
     if (killer.hp < mx) killer.hp = Math.min(mx, killer.hp + SW.bountyHp);
     emit(state, { type: 'bounty', id: killer.id, target: target.id, hp: killer.hp });
   }
@@ -1585,6 +1725,7 @@ function magnetize(state, pr, wp, dt, cfg) {
     if (pl.state !== 'alive' || pl.team === pr.team || pl.id === pr.owner) continue;
     const d = geoDist(pr.p, pl.p, R);
     if (d > M.range || d < 1e-3 || !tangent(pr.p, pl.p, _gt)) continue;
+    if (state.sk && state.sk.length && inCloud(state, pl.p, cfg)) continue;   // 10 Dec C3 sand cloud: no aim assist onto him
     const c = pr.dir[0] * _gt[0] + pr.dir[1] * _gt[1] + pr.dir[2] * _gt[2];
     const a = Math.acos(c > 1 ? 1 : c < -1 ? -1 : c);
     if (a < bestA) { bestA = a; best = pl; bestD = d; }
@@ -1737,6 +1878,7 @@ function updateUfo(state, cfg) {
   if (!plan) return;
   const u = ufoOf(state), t = state.time + 1e-9;
   // 10 Dec Final Clash: no abduction once it is on (a UFO that already hovers still finishes)
+  if (state.pz && u.phase < 2) { u.phase = 3; return; }   // 10 Dec Patient Zero: no abduction (it would hand the infected back)
   if (state.fc > 0 && u.phase < 2 && cfg.finalClash && cfg.finalClash.noUfo) {
     emit(state, { type: 'ufoCancel' });
     u.phase = 3;
@@ -1786,7 +1928,7 @@ function updateUfo(state, cfg) {
       pl.invulnT = Math.max(pl.invulnT, U.invuln || 0);
       pl.noInfectT = Math.max(pl.noInfectT, infectionGap(state, cfg));
       pl.dashT = 0; pl.jumpT = 0; pl.jumpK = 0; pl.jumpRel = 0; pl.burstLeft = 0; pl.burstT = 0; pl.spread = 0;
-      if (from !== to) dropZones(state, pl);   // 8 Dec dash elements
+      if (from !== to) { dropZones(state, pl); dropPerks(state, pl); }   // 8 Dec dash elements; 10 Dec K3
       countTeams(state);
       if (state.teamCounts[to] > 0) out[to] = null;   // a wiped-out race is back in the game
       emit(state, { type: 'abduct', id: pl.id, from, to });
@@ -1822,6 +1964,7 @@ function checkWin(state) {
     for (let t = 0; t < tc.length; t++) if (tc[t] > 0) { alive++; last = t; }
     if (alive === 1) return endMatch(state, [last], 'oneColour');
   }
+  if (state.pz && state.time >= cfg.match.length - 1e-9) return endMatch(state, [tc[state.pz.surv] > 0 ? state.pz.surv : state.pz.zero], tc[state.pz.surv] > 0 ? 'survivors' : 'oneColour');   // 10 Dec Patient Zero: time up = the survivors win
   if (state.time >= cfg.match.length - 1e-9) {
     let max = -1;
     for (let t = 0; t < tc.length; t++) if (tc[t] > max) max = tc[t];
@@ -1914,7 +2057,7 @@ export function step(state, cmds) {
     }
     const HR = cfg.balance && cfg.balance.homeRegen;
     if (HR && HR.hps > 0 && state.spawns && state.spawns[pl.team] && state.time - (pl.lastHitT ?? -1e9) >= HR.delay) {
-      const mx = maxHpFor(state.teamCounts[pl.team] || 0, cfg);
+      const mx = maxHpFor(state.teamCounts[pl.team] || 0, cfg) + perkHp(pl, cfg);
       if (pl.hp < mx && geoDist(pl.p, state.spawns[pl.team], R) <= HR.radius) pl.hp = Math.min(mx, pl.hp + HR.hps * dt);
     }
     const c = valid[i];
@@ -1934,6 +2077,14 @@ export function step(state, cmds) {
       // 9 Dec F3: button released -> the rise is cut short (js/jumparc.js). A tick WITHOUT a cmd (network
       // jitter) is not a release, or a held jump would be cut at random.
       pl.jumpRel = pl.jumpT;
+    } else if (pl.jumpT > 0 && pl.jumpK === 1 && !(pl.jumpRel > 0) && glideOn(cfg)) {
+      // 10 Dec F4: after a pad, holding jump during the fall = glide; the first tick of the fall WITH a cmd
+      // that does not hold jump ends it (jumpRel = that moment). No cmd = no release, as with F3.
+      const tf = arcFallStart(cfg, true, 0);
+      if (pl.jumpT >= tf - 1e-9) {
+        if (c && c.jump !== true) pl.jumpRel = pl.jumpT;
+        else if (c && pl.jumpT - dt < tf - 1e-9) emit(state, { type: 'glide', id: pl.id });
+      }
     }
     if (cfg.dash.enabled && c && c.dash === true && pl.dashCd <= 0 && pl.dashT <= 0) {
       const src = moveLen > 0 ? _dir : pl.face;
@@ -1941,6 +2092,21 @@ export function step(state, cmds) {
       pl.dashT = cfg.dash.duration;
       pl.dashCd = cfg.dash.cooldown * (elBuff(pl, cfg, 3) ? cfg.dashElement.dashCdMult : 1);   // 8 Dec Driftani tailwind
       if (cfg.dashElement && cfg.dashElement.enabled) { pl.dashEl = 1; pl.dashFrom[0] = pl.p[0]; pl.dashFrom[1] = pl.p[1]; pl.dashFrom[2] = pl.p[2]; }
+    }
+    { // 10 Dec C3 race skill on E
+      const RS = cfg.raceSkill;
+      if (RS && RS.enabled) {
+        if (pl.skCd > 0) pl.skCd = Math.max(0, pl.skCd - dt);
+        if (pl.sk2 > 0) {   // Tinies: the second dash of the swarm dash
+          pl.sk2 = Math.max(0, pl.sk2 - dt);
+          if (pl.sk2 <= 0 && pl.team === 4 && pl.dashT <= 0) {
+            const src = moveLen > 0 ? _dir : pl.face;
+            pl.dashDir[0] = src[0]; pl.dashDir[1] = src[1]; pl.dashDir[2] = src[2];
+            pl.dashT = RS.swarm.dist / cfg.dash.speed; pl.dashEl = 0;
+          }
+        }
+        if (c && c.skill === true && !(pl.skCd > 0) && pl.dashT <= 0 && pl.team >= 0 && pl.team < 5) useRaceSkill(state, pl, moveLen > 0 ? _dir : pl.face, cfg);
+      }
     }
     const ter = terrainOf(state), tsp = ter && !(pl.jumpT > 0) ? ter.speed(pl.p[0], pl.p[1], pl.p[2]) : 1;   // 6 Dec: water / lava / ice
     if (pl.dashT > 0) {
@@ -1953,7 +2119,7 @@ export function step(state, cmds) {
       // v7: a pad launch carries you along your move direction (or facing) at pads.speedMult
       const padJ = pl.jumpK === 1 && pl.jumpT > 0 && cfg.pads;
       const speed = cfg.player.moveSpeed * speedMult(state.teamCounts[pl.team], cfg, state.fc > 0) * (padJ ? cfg.pads.speedMult : 1) *
-        elSpeedMult(pl, cfg);   // 8 Dec Glacians ice glide / frost
+        elSpeedMult(pl, cfg) * homeMult(state, pl.p, pl.team, cfg);   // 8 Dec Glacians ice glide / frost; 10 Dec C2 home biome
       const dir = moveLen > 0 ? _dir : pl.face;
       movePlayer(state, pl, dir, speed * (moveLen > 0 ? moveLen : 1) * dt * tsp);
     }
@@ -2005,6 +2171,7 @@ export function step(state, cmds) {
     let alive = remaining > 1e-9 && advanceProjectile(state, pr, remaining, k);
     pr.t += dt;
     if (pr.t >= life - 1e-9) alive = false;
+    if (alive && state.sk && state.sk.length && wallStops(state, pr, cfg)) { alive = false; emit(state, { type: 'wallHit', id: pr.id }); }   // 10 Dec C3 spore wall
     if (alive) projs[w++] = pr;
   }
   projs.length = w;
@@ -2027,7 +2194,8 @@ export function step(state, cmds) {
     }
     if (!c || c.fire !== true || pl.fireCd > 0 || !canShoot) continue;
     const cdMul = (pl.rapidT > 0 && cfg.pickups ? cfg.pickups.rapidMult : 1) * elFireMult(pl, cfg) /
-      (cfg.evolve && cfg.evolve.enabled ? 1 + cfg.evolve.fire * evoLevel(state, pl.team) : 1);   // 10 Dec K2   // v7 rapid power-up, 8 Dec ember glow / pollen
+      (cfg.evolve && cfg.evolve.enabled ? 1 + cfg.evolve.fire * evoLevel(state, pl.team) : 1) /   // 10 Dec K2
+      (cfg.perks && cfg.perks.enabled && pl.pkF > 0 ? 1 + cfg.perks.fire * pl.pkF : 1);   // 10 Dec K3   // v7 rapid power-up, 8 Dec ember glow / pollen
     pl.fireCd = Math.max(wp.fireCooldown * cdMul, (wp.burst - 1) * wp.burstGap + dt);
     const lag = lagOf(state, i, c, cfg), na = noAssistOf(state, i, c);
     fireShot(state, pl, wp, k, lag, na);
@@ -2046,7 +2214,8 @@ export function step(state, cmds) {
     if (q.graceKO) { rescue(state, q, null, true); countTeams(state); continue; }
     const killer = findPlayer(state, q.killerId);
     const from = q.team;
-    const to = killer ? killer.team : q.team;
+    let to = killer ? killer.team : q.team;
+    if (state.pz && from === state.pz.zero) to = from;   // 10 Dec Patient Zero: the infected never turn back
     q.team = to;
     q.state = 'alive';
     q.infectT = 0;
@@ -2055,7 +2224,7 @@ export function step(state, cmds) {
     q.invulnT = cfg.infection.invulnAfterRespawn;
     q.noInfectT = infectionGap(state, cfg);
     q.spread = 0; q.burstLeft = 0; q.burstT = 0;
-    if (from !== to) dropZones(state, q);   // 8 Dec dash elements
+    if (from !== to) { dropZones(state, q); dropPerks(state, q); }   // 8 Dec dash elements; 10 Dec K3
     const by = q.killerId;
     q.killerId = null;
     if (killer) killer.infections++;
@@ -2068,6 +2237,8 @@ export function step(state, cmds) {
   countTeams(state);
   updateFinalClash(state, cfg);
   updateEvolve(state, cfg);
+  updatePerks(state, cfg, valid);
+  if (state.sk && state.sk.length) { for (let i = state.sk.length - 1; i >= 0; i--) { state.sk[i].t -= dt; if (state.sk[i].t <= 1e-9) state.sk.splice(i, 1); } }   // 10 Dec C3 fields
   checkWin(state);
   return state;
 }
@@ -2103,8 +2274,11 @@ export function hashState(state) {
   u(state.obstacles.length);
   for (const o of state.obstacles) { s(o.kind); v(o.p); f(o.r); f(o.h); f(o.hp); f(o.maxHp); f(o.respawnT || 0); }
   if (state.beacon) { u(state.beacon.o); u(state.beacon.owner + 1); u(state.beacon.cap + 1); f(state.beacon.prog); }
+  if (state.pz) { u(state.pz.zero + 1); u(state.pz.surv + 1); }   // 10 Dec Patient Zero (only in that mode)
   if (state.evo) for (const x of state.evo) u(x);   // 10 Dec K2 (only when set)
-  for (const pl of state.players) { if (pl.od > 0) f(pl.od); if (pl.odT > 0) f(pl.odT); }   // 10 Dec K1 (only when set)
+  if (state.sk && state.sk.length) { u(state.sk.length); for (const z of state.sk) { u(z.k); s(z.owner); u(z.team); v(z.a); v(z.b); f(z.t); } }   // 10 Dec C3
+  for (const pl of state.players) { if (pl.skCd > 0) f(pl.skCd); if (pl.sk2 > 0) f(pl.sk2); }
+  for (const pl of state.players) { if (pl.od > 0) f(pl.od); if (pl.odT > 0) f(pl.odT); if (pl.pkP > 0 || pl.pkD > 0 || pl.pkF > 0 || pl.pkH > 0) { u(pl.pkP || 0); u(pl.pkD || 0); u(pl.pkF || 0); u(pl.pkH || 0); } }   // 10 Dec K1 (only when set)
   if (state.fc > 0) { u(state.fc); for (const pl of state.players) u(pl.fcRes || 0); }   // 10 Dec Final Clash (only when on)
   if (state.ufo) { u(state.ufo.phase); u(state.ufo.team + 1); u(state.ufo.ids.length); for (const id of state.ufo.ids) s(id); }   // A1
   for (const c of state.teamCounts) u(c);

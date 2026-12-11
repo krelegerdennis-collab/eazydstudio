@@ -418,6 +418,36 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
   const freeVis = [];
   function newVis() { const v = new PlayerVis(kit, config); v.id = -1; v.lift = 0; v.root.visible = false; pool.push(v); scene.add(v.root); return v; }
   for (let i = 0; i < (config.maxPlayers || 20); i++) freeVis.push(newVis());   // built up front: no model clones mid-match
+  const SKILL_COL = config.teamColors.map((c) => new THREE.Color(c));   // 10 Dec brainstorm 5
+
+  // 10 Dec C3 race skills: lasting shapes (spore wall box, sand cloud dome) that fade out; small pool, no allocation per use
+  const zoneGeo = { wall: new THREE.BoxGeometry(1, 1, 1), cloud: new THREE.SphereGeometry(1, 20, 12) };
+  const skZones = [];
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(zoneGeo.wall, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    m.visible = false; m.renderOrder = 3; m.matrixAutoUpdate = false; scene.add(m); skZones.push({ m, t: 0, life: 1, peak: 0.3 });
+  }
+  const zR = new THREE.Vector3(), zU = new THREE.Vector3(), zF = new THREE.Vector3(), zP = new THREE.Vector3(), zM = new THREE.Matrix4(), zS = new THREE.Vector3();
+  function zoneAdd(kind, pos, up, fwd, sx, sy, sz, color, life, peak) {
+    let z = skZones[0];
+    for (const q of skZones) if (q.t <= 0) { z = q; break; }
+    zU.copy(up).normalize(); zF.copy(fwd).addScaledVector(zU, -fwd.dot(zU)).normalize(); zR.crossVectors(zU, zF);
+    zM.makeBasis(zR, zU, zF); zM.scale(zS.set(sx, sy, sz)); zM.setPosition(pos);
+    z.m.geometry = zoneGeo[kind]; z.m.matrix.copy(zM); z.m.material.color.copy(color);
+    z.t = z.life = life; z.peak = peak; z.m.visible = true;
+  }
+  function skZonesUpdate(dt, nowS) {
+    for (const z of skZones) {
+      if (z.t <= 0) continue;
+      z.t -= dt;
+      if (z.t <= 0) { z.m.visible = false; continue; }
+      const age = z.life - z.t, k = Math.min(1, age / 0.2, z.t / 0.6);
+      z.m.material.opacity = z.peak * k * (0.85 + 0.15 * Math.sin(nowS * 9 + z.life));
+    }
+  }
+  const DUNE_COL = new THREE.Color(0xd9b98a);   // 10 Dec C3 sand cloud
+  const GLIDE_COL = new THREE.Color(0xdff6ff);   // 10 Dec brainstorm 5: air ring when the glide starts
+  const origTeamOf = new Map();   // 10 Dec brainstorm 4: id -> start race (from the roster)
   function vis(id) {
     let v = visById.get(id);
     if (!v) { v = freeVis.pop() || newVis(); v.id = id; visById.set(id, v); }
@@ -1094,6 +1124,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
         v.seen = frameNo;
         v.setTeam(d[P_TEAM]);
         v.swarm = d[P_TEAM] === swarm;
+        { const o = origTeamOf.get(id); v.origTeam = o == null ? -1 : o; }   // 10 Dec brainstorm 4: clone remnant
         if (isLocal && predicted && predicted.p) {
           v.p[0] = predicted.p[0]; v.p[1] = predicted.p[1]; v.p[2] = predicted.p[2];
           const f = predicted.face;                               // face optional
@@ -1196,7 +1227,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     }
     if (ghosts.length) drawGhosts(performance.now());
     proj.end();
-    fx.update(dt);
+    fx.update(dt); skZonesUpdate(dt, nowS);   // 10 Dec C3 skill shapes
     zones.update(dt, farFromCamera);   // 8 Dec dash elements
     lavaErupt(dt, nowS, fx, ACTIVE.t, moodRegions.lava, R, farFromCamera);   // 8 Dec: lava eruptions (fx only)
 
@@ -1375,7 +1406,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       moodAt(-1, 0); sunTilt = MOOD.sunTilt[0]; menu.whaleDue = true;   // 8 Dec: menu = daytime, the whale swims by on opening
       if (atmos.setLeader) atmos.setLeader(null);
       if (atmos.space) atmos.space.setMatchTime(-1, 300);
-      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0; zoom = zoomGoal = 1;
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0; zoom = zoomGoal = 1; for (const v of visById.values()) { v.wear = 0; v.wearOut = false; v.odT = 0; }
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
       fx.clear();
@@ -1502,7 +1533,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     /** ms the shader/texture pre-warm took after loading (0 = not yet). */
     get warmupMs() { return warmed; },
     fx,
-    setRoster(list) { names.clear(); for (const p of list || []) names.set(p.id, p.name); },
+    setRoster(list) { names.clear(); origTeamOf.clear(); for (const p of list || []) { names.set(p.id, p.name); if (p.team != null) origTeamOf.set(p.id, p.team); } },   // 10 Dec: roster team = origTeam
     /** setObjects(rows [[x,y,z,r,h,kindIndex,hp,maxHp]] or [{p,r,h?,kind?,hp?,maxHp?}], seed) */
     setObjects(list, s = seed) { seed = s; applyRegions(s); world.setObjects(list, s); warmPending = modelsReady; },
     /** Override the region centres (tests); default = regionCenters(seed). */
@@ -1559,6 +1590,36 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     set onImpact(f) { onImpact = f; },
     /** 9 Dec S1: onWhiz(pan -1..1, closeness 0..1): an enemy projectile just passed close by the local player. */
     set onWhiz(f) { onWhiz = f; },
+    /** 10 Dec brainstorm 1: player id is in overdrive for dur s (pulsing race glow + aura). */
+    /** 10 Dec brainstorm 5: F4 glide after a jump pad (wings until landing + a puff of wind). */
+    glide(id) { const v = vis(id); v.glide(); const p = v.root.position, l = p.length() || 1; fx.shock(p.x, p.y, p.z, p.x / l, p.y / l, p.z / l, GLIDE_COL, 1.1); },
+    /** 10 Dec brainstorm 5: C3 race skill used by player id (team = race): a burst in the race style at the player. */
+    skill(id, team, pAt, life) {
+      const v = visById.get(id); if (!v) return;
+      const p = v.root.position, l = p.length() || 1, nx = p.x / l, ny = p.y / l, nz = p.z / l;
+      const t = team != null ? team : Math.max(0, v.team), c = SKILL_COL[t] || SKILL_COL[0];
+      const RS = config.raceSkill || {};
+      if (t === 0) {   // spore wall: wall.dist in front, across the facing, wall.width x wall.height x 2 radius
+        const W = RS.wall || { dist: 2.5, width: 5, radius: 0.8, height: 2.2, life: 4 };
+        zU.set(nx, ny, nz); zF.set(v.f[0], v.f[1], v.f[2]);
+        zP.copy(p).addScaledVector(zF.addScaledVector(zU, -zF.dot(zU)).normalize(), W.dist).addScaledVector(zU, W.height / 2);
+        zoneAdd('wall', zP, zU.clone(), zF.clone(), W.width, W.height, W.radius * 2, c, life || W.life, 0.4);
+        const q = zP; fx.spores(q.x, q.y, q.z, nx, ny, nz, c, W.width / 2);
+      }
+      else if (t === 2) fx.blast(p.x, p.y, p.z, nx, ny, nz, c, (RS.heat && RS.heat.radius) || 3.5);      // heat burst
+      else if (t === 3) {   // sand cloud: a low dome of cloud.radius round p for cloud.life s
+        const C = RS.cloud || { radius: 4, life: 5 };
+        const q = pAt ? zP.set(pAt[0], pAt[1], pAt[2]).normalize().multiplyScalar(p.length()) : zP.copy(p);
+        zU.set(nx, ny, nz); zF.set(v.f[0], v.f[1], v.f[2]);
+        zoneAdd('cloud', q, zU.clone(), zF.clone(), C.radius, C.radius * 0.45, C.radius, DUNE_COL, life || C.life, 0.3);
+        fx.dust(q.x, q.y, q.z, nx, ny, nz, true); fx.shock(q.x, q.y, q.z, nx, ny, nz, c, C.radius);
+      }
+      else { fx.shock(p.x, p.y, p.z, nx, ny, nz, c, 1.8); if (t === 1) fx.glint(p.x, p.y, p.z, nx, ny, nz); }      // ice slide / swarm dash
+      v.glowTeam = t; v.glowT = v.glowDur = 0.5;
+    },
+    overdrive(id, dur) { const v = vis(id); v.odT = v.odDur = Math.max(0.1, +dur || 5); },
+    /** 10 Dec brainstorm 2: Final Clash cocoon wear: used = rescues used (cracks), out = no rescue left (red cracks). */
+    cocoonWear(id, used, out) { const v = vis(id); v.wear = Math.max(0, used | 0); v.wearOut = !!out; },
     /** What the local player stands in: 0 ground, 1 water, 2 ice, 3 lava (js/terrain.js SURF). */
     get localSurface() { return localSurf; },
     get renderScale() { return renderScale; },
@@ -1568,7 +1629,7 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     get camPitch() { return camPitch; },
     ready,
     clear() {
-      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0; zoom = zoomGoal = 1;
+      haveCam = haveLocal = false; clockOffset = null; killerTeam.clear(); resetProjectiles(); kickX = kickV = 0; fovAdd = fovGoal = fovHold = dipY = 0; zoom = zoomGoal = 1; for (const v of visById.values()) { v.wear = 0; v.wearOut = false; v.odT = 0; }
       while (buf.length) spare.push(buf.pop());
       while (evHead !== evTail) { evRef[evHead] = null; evHead = (evHead + 1) % EVQ; }
       fx.clear();

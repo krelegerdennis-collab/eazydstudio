@@ -13,6 +13,7 @@ const MIN_GAP = {
   stepWater: 0.12, stepIce: 0.1, sizzle: 0.35, heartbeat: 0.5, tick: 0.5, tickHi: 0.5,   // 6 Dec gamefeel
   killConfirm: 0.2,          // c1: only you hear it, when YOUR shot took someone down
   whiz: 0.06, headHit: 0.05, // 9 Dec S1: near-miss zip, head-hit ping
+  odOn: 0.3, odReady: 1.0, clash: 2.0, crack: 0.08, glide: 0.4, skill: 0.15, perk: 0.2, homeOn: 1.0,   // 10 Dec brainstorm
   savedBlast: 0.15,          // B1 (8 Dec): rescued cocoon bursts open
   zone: 0.08, gust: 0.12, zoneIn: 0.6,   // 8 Dec dash elements
   impSpore: 0.06, impIce: 0.08, impFire: 0.05, impSand: 0.09, impPetal: 0.05,   // 6 Dec elements
@@ -228,6 +229,52 @@ export function createAudio() {
       osc(v, 'triangle', 560, 240, t, 0.06, 0.2, { lp: 2200, atk: 0.001 });
       noise(v, t, 0.05, 0.22, 'lowpass', 700, 220, 0.9, true);
       osc(v, 'triangle', 1480, 1480, t + 0.09, 0.1, 0.12, { lp: 7000 });
+    },
+    odOn(v, t) {          // 10 Dec brainstorm 1: overdrive on: a power-up whoosh rising into a buzzing saw chord
+      noise(v, t, 0.45, 0.28, 'bandpass', 300, 3800, 1.4);
+      osc(v, 'sawtooth', 110, 220, t, 0.5, 0.22, { lp: 2400, atk: 0.05 });
+      osc(v, 'sawtooth', 165, 330, t + 0.02, 0.5, 0.16, { lp: 2400, atk: 0.05 });
+      osc(v, 'square', 440, 440, t + 0.42, 0.18, 0.1, { lp: 3200 });
+      osc(v, 'square', 660, 660, t + 0.42, 0.22, 0.08, { lp: 3200 });
+      osc(v, 'sine', 70, 40, t + 0.4, 0.3, 0.5);
+    },
+    odReady(v, t) {       // 10 Dec brainstorm 1: bar full: three quick rising glassy notes
+      osc(v, 'triangle', 880, 880, t, 0.09, 0.16, { lp: 8000 });
+      osc(v, 'triangle', 1175, 1175, t + 0.08, 0.09, 0.16, { lp: 8000 });
+      osc(v, 'triangle', 1568, 1568, t + 0.16, 0.22, 0.18, { lp: 8000 });
+      osc(v, 'sine', 3136, 3136, t + 0.16, 0.18, 0.04);
+    },
+    clash(v, t) {         // 10 Dec brainstorm 2: FINAL CLASH: deep boom + two descending alarm horns + a crash
+      osc(v, 'sine', 90, 30, t, 0.9, 0.9, { atk: 0.003 });
+      noise(v, t, 0.6, 0.45, 'lowpass', 1800, 120, 0.8, true);
+      osc(v, 'sawtooth', 392, 330, t + 0.05, 0.42, 0.16, { lp: 1800, atk: 0.02 });
+      osc(v, 'sawtooth', 294, 247, t + 0.05, 0.42, 0.16, { lp: 1800, atk: 0.02 });
+      osc(v, 'sawtooth', 392, 294, t + 0.52, 0.6, 0.16, { lp: 1600, atk: 0.02 });
+      osc(v, 'sawtooth', 294, 196, t + 0.52, 0.6, 0.16, { lp: 1600, atk: 0.02 });
+      noise(v, t + 0.5, 0.35, 0.18, 'highpass', 3000, 3000);
+    },
+    skill(v, t) {         // 10 Dec brainstorm 5: race skill: a punchy pop with a bright sweep
+      osc(v, 'sine', 180, 60, t, 0.18, 0.55, { atk: 0.002 });
+      noise(v, t, 0.25, 0.3, 'bandpass', 900, 4200, 1.2);
+      osc(v, 'triangle', 600, 1400, t + 0.02, 0.16, 0.1, { lp: 6000 });
+    },
+    perk(v, t) {          // 10 Dec brainstorm 6: perk taken: a short rising major arpeggio
+      osc(v, 'triangle', 660, 660, t, 0.08, 0.16, { lp: 7000 });
+      osc(v, 'triangle', 830, 830, t + 0.07, 0.08, 0.16, { lp: 7000 });
+      osc(v, 'triangle', 990, 990, t + 0.14, 0.18, 0.18, { lp: 7000 });
+    },
+    homeOn(v, t) {        // 10 Dec brainstorm 5: entering your home turf: a warm two-note chime
+      osc(v, 'sine', 523, 523, t, 0.3, 0.12, { atk: 0.01 });
+      osc(v, 'sine', 784, 784, t + 0.1, 0.4, 0.12, { atk: 0.01 });
+    },
+    glide(v, t) {         // 10 Dec brainstorm 5: wings open: a soft airy swoosh with a light rising whistle
+      noise(v, t, 0.5, 0.2, 'bandpass', 700, 2400, 0.9);
+      osc(v, 'sine', 520, 980, t + 0.05, 0.4, 0.06, { atk: 0.08 });
+    },
+    crack(v, t) {         // 10 Dec brainstorm 2: cocoon cracks: a dry snap with a glassy tick
+      noise(v, t, 0.07, 0.4, 'bandpass', 2600, 900, 2.5);
+      osc(v, 'square', 1900, 700, t, 0.05, 0.1, { lp: 5000, atk: 0.001 });
+      noise(v, t + 0.06, 0.05, 0.18, 'highpass', 5000, 5000);
     },
     whiz(v, t) {          // 9 Dec S1: a projectile zips past the ear: a fast falling hiss + a thin pitch drop (doppler)
       const r = rnd(0.9, 1.12);
