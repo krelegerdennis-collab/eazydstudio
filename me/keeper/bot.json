@@ -1,10 +1,10 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-11T10:29:47Z",
+ "updated_utc": "2026-12-11T11:20:46Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 212.12,
+ "value_usd": 211.15,
  "value_at_last_round_usd": 208.26,
  "cash_pct": 49.9,
  "equity": [
@@ -187,7 +187,7 @@
    1000.0
   ],
   [
-   "2026-12-11T10:29:47Z",
+   "2026-12-11T11:20:46Z",
    1000.0
   ]
  ],
@@ -199,8 +199,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-11T04:00:00Z",
    "entry_usd": 0.00164979100791949,
-   "price_usd": 0.0016849926594597398,
-   "pnl_pct": 2.13
+   "price_usd": 0.00169084668970016,
+   "pnl_pct": 2.49
   },
   {
    "coin": "?",
@@ -217,8 +217,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-11T08:00:00Z",
    "entry_usd": 0.121582813335654,
-   "price_usd": 0.13252576152080697,
-   "pnl_pct": 9.0
+   "price_usd": 0.128692595863431,
+   "pnl_pct": 5.85
   }
  ],
  "trades": [
