@@ -72,6 +72,7 @@ const hud = createHud(hudEl, {
   onRestoreKey: async (k) => { const r = await acct.restore(k); if (r.ok) setSetting('name', acct.state.me.name); return { ...r, errText: ERR_TEXT[r.err] || r.err }; },
   onLeave: () => { if (net) { const n = net; net = null; n.close(); } inGame = false; lobbyCode = null; hud.showStart({ lastName: getSetting('name', '') }); },
   onUiSound: (n) => audio.play(n),
+  onMusicCue: (n) => { if (n === 'ufo') audio.musicStinger(); },   // 11 Dec: Suno UFO stinger
   onSettings: (changes, all) => {
     settings = { ...settings, ...all };
     if (changes.quality === 'auto') settings.autoLevel = 0;   // picking Auto again = measure again from the top
@@ -146,6 +147,8 @@ function applySettings(s) {
   if (s.fpsCap != null) view.setFpsCap(+s.fpsCap || 0);
   if (s.volume != null) audio.setVolume(+s.volume);
   if (s.muted != null) audio.setMuted(!!s.muted);
+  if (s.musicVolume != null) audio.setMusicVolume(+s.musicVolume);   // 11 Dec music
+  if (s.musicMuted != null) audio.setMusicMuted(!!s.musicMuted);
   if (s.sensitivity != null) input.setSensitivity(+s.sensitivity);
   if (s.invertY != null) input.setInvertY(!!s.invertY);
   if (s.shadows != null && view.setShadows) view.setShadows(!!s.shadows);
@@ -276,7 +279,7 @@ function join(name, roomCode, mode) {
     },
     onWelcome: (w) => {
       myId = w.id;
-      mstat = newStats(); currentRoom = code || null; playSince = 0;
+      mstat = newStats(); currentRoom = code || null; playSince = 0; musicFinale = false; musicPractice = !!w.pr;
       view.clear(); weapon.reset();
       view.setObjects(w.ob, w.seed);
       if (net.local && net.local.face) view.setCameraForward(net.local.face, 0);
@@ -302,7 +305,7 @@ function join(name, roomCode, mode) {
     },
     onEvent: (ev, snap) => juice(ev, snap),
     onEnd: (r) => {
-      inGame = false; phase = 'ended';
+      inGame = false; phase = 'ended'; musicHoldUntil = performance.now() + 4500;   // 11 Dec: let the win/lose jingle breathe
       const mine = (r.st || []).find((s) => s[0] === myId) || [];
       const myTeam = net.local ? net.local.team : -1;
       audio.play((r.ws && r.ws.length ? r.ws : [r.w]).includes(myTeam) ? 'win' : 'lose');
@@ -315,6 +318,15 @@ function join(name, roomCode, mode) {
     onError: (m) => console.warn('server:', m && m.why),
   });
   net.connect();
+}
+
+// ---- music (11 Dec): which Suno loop should play now (audio.music ignores repeats, so this runs every frame)
+let musicFinale = false, musicPractice = false, musicHoldUntil = 0;
+function musicTick(now) {
+  if (performance.now() < musicHoldUntil) { audio.music(null, { fade: 0.6 }); return; }
+  if (!(net && inGame) || musicPractice) { audio.music('menu', { fade: 2 }); return; }
+  if (musicFinale) audio.music('finale', { fade: 2.5, delay: 1.2 });   // after the Final Clash boom + horns
+  else audio.music('match', { fade: 1.5 });
 }
 
 // ---- juice: hit shake, SPLIT! popups, the peace speech bubble ----
@@ -445,7 +457,7 @@ function juice(ev, snap) {
     hud.moment((mine ? 'YOUR RACE EVOLVES' : CONFIG.teamNames[ev.team] + ' evolve') + ' · level ' + ev.level + (mine ? ': more damage, faster fire' : ''), CONFIG.teamColors[ev.team]);
     if (mine) audio.play('rescued');
   }
-  if (ev.type === 'finalClash') { hud.clash(ev.left >= 0 ? 'Every cocoon can be rescued ' + ev.left + 'x more' : ''); audio.play('clash'); view.shake(0.4, 0.5); buzz([80, 60, 160]); }   // 10 Dec brainstorm 2
+  if (ev.type === 'finalClash') { hud.clash(ev.left >= 0 ? 'Every cocoon can be rescued ' + ev.left + 'x more' : ''); audio.play('clash'); musicFinale = true; view.shake(0.4, 0.5); buzz([80, 60, 160]); }   // 10 Dec brainstorm 2
   if (ev.type === 'ufoCancel') hud.setUfo(null);
   if (ev.type === 'cocoonWear') {   // 10 Dec brainstorm 2: real cracks on the cocoon instead of the text (red = no rescue left)
     const r = rowOf(snap, ev.id);
@@ -506,6 +518,7 @@ view.loop((now) => {
   shownSpread += (target - shownSpread) * (1 - Math.exp(-dtMs / 40));
   hud.setSpread(shownSpread, view.zoom === 1 ? view.CAM.fov : 2 * Math.atan(Math.tan(view.CAM.fov * Math.PI / 360) / view.zoom) * 180 / Math.PI);   // 9 Dec S2: crosshair follows the zoom
   const wantMenu = !inGame && (!net || phase !== 'ended');
+  musicTick(now);
   if (wantMenu !== view.menuOn) { if (wantMenu) enterMenu(); else view.setMenu(false); }
   view.frame(now, myId, net && inGame ? net.local : null, acc / TICK_MS);   // 7 Dec: tick fraction -> smooth own figure
   // pointer lock only while playing; HUD feedback for the crosshair and the radar strip

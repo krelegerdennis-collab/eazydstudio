@@ -440,8 +440,104 @@ export function createAudio() {
     } catch (e) { /* never throw into the game loop */ }
   }
 
+  // ---- music (11 Dec): Suno loops from audio/music/, own bus straight to the output (not through the
+  // SFX compressor). Volume and mute are separate from the SFX volume; the global mute silences both.
+  // Only the playing track (and the one fading in) stays decoded, to keep memory low.
+  const MUSIC_DIR = 'audio/music/';
+  const MUSIC_LEVEL = 0.55;                               // music sits under the effects
+  const MUSIC_LOOP = { menu: true, match: true, finale: true, ufo: false };
+  const MUSIC_FILE = { menu: 'menu', match: 'match', finale: 'clash', ufo: 'ufo' };
+  let musicVol = 0.6, musicMuted = false, mGain = null, mDuck = null, mWant = null, mCur = null;
+  const mBuf = Object.create(null), mLoad = Object.create(null);
+  let mExt = null;
+  const musicLevel = () => (muted || musicMuted ? 0 : musicVol * MUSIC_LEVEL);
+  function musicExt() {
+    if (mExt) return mExt;
+    try { const a = new Audio(); mExt = a.canPlayType && a.canPlayType('audio/ogg; codecs="vorbis"') ? '.ogg' : '.mp3'; } catch (e) { mExt = '.mp3'; }
+    return mExt;
+  }
+  function musicBus() {
+    if (!ctx || mGain) return !!mGain;
+    try {
+      mGain = ctx.createGain(); mGain.gain.value = musicLevel();
+      mDuck = ctx.createGain(); mDuck.gain.value = 1;
+      mDuck.connect(mGain); mGain.connect(ctx.destination);
+    } catch (e) { mGain = null; }
+    return !!mGain;
+  }
+  function applyMusic() { if (mGain) try { mGain.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.08); } catch (e) {} }
+  function loadMusic(name) {
+    if (mBuf[name]) return Promise.resolve(mBuf[name]);
+    if (mLoad[name]) return mLoad[name];
+    if (!ctx || typeof fetch === 'undefined') return Promise.resolve(null);
+    mLoad[name] = fetch(MUSIC_DIR + MUSIC_FILE[name] + musicExt())
+      .then((r) => { if (!r.ok) throw new Error('http ' + r.status); return r.arrayBuffer(); })
+      .then((a) => new Promise((res, rej) => ctx.decodeAudioData(a, res, rej)))
+      .then((b) => { mBuf[name] = b; delete mLoad[name]; return b; })
+      .catch((e) => { delete mLoad[name]; console.warn('[music]', name, e && e.message); return null; });
+    return mLoad[name];
+  }
+  function startTrack(name, fade, delay) {
+    const b = mBuf[name];
+    if (!b || !musicBus()) return;
+    const t = ctx.currentTime + (delay || 0);
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = b; src.loop = true;
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(1, t + Math.max(0.05, fade));
+    src.connect(g); g.connect(mDuck); src.start(t);
+    mCur = { name, src, g };
+  }
+  function fadeOutCur(fade) {
+    if (!mCur) return;
+    const c = mCur; mCur = null;
+    try {
+      const t = ctx.currentTime;
+      c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(Math.max(0.0001, c.g.gain.value), t);
+      c.g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.05, fade));
+      c.src.stop(t + fade + 0.05);
+    } catch (e) {}
+    // free the decoded track once it is silent (unless it is wanted again meanwhile)
+    setTimeout(() => { if (!(mCur && mCur.name === c.name) && mWant !== c.name) delete mBuf[c.name]; }, (fade + 0.3) * 1000);
+  }
+  // music(name | null, { fade, delay }): crossfade to a looping track; same name = no-op. Safe to call every frame.
+  function music(name, o = {}) {
+    if (name && !MUSIC_LOOP[name]) return;
+    const fade = o.fade == null ? 1.5 : o.fade, delay = o.delay || 0;
+    if (name === mWant) return;
+    mWant = name || null;
+    if (!ctx || failed) return;                           // unlock() starts mWant later
+    if (!mWant) { fadeOutCur(fade); return; }
+    loadMusic(mWant).then(() => {
+      if (mWant !== name || (mCur && mCur.name === name)) return;
+      fadeOutCur(fade); startTrack(name, fade, delay);
+    });
+  }
+  // one-shot UFO cue: ducks the loop for its length
+  function musicStinger() {
+    if (!ctx || failed || muted || musicMuted || !musicBus()) return;
+    loadMusic('ufo').then((b) => {
+      if (!b) return;
+      try {
+        const t = ctx.currentTime, src = ctx.createBufferSource();
+        src.buffer = b; src.connect(mGain); src.start(t);
+        mDuck.gain.cancelScheduledValues(t); mDuck.gain.setTargetAtTime(0.3, t, 0.25);
+        mDuck.gain.setTargetAtTime(1, t + b.duration - 1.5, 0.6);
+      } catch (e) {}
+    });
+  }
+  function resumeMusic() {
+    if (!ctx || !mWant || (mCur && mCur.name === mWant)) return;
+    const w = mWant; mWant = null; music(w, { fade: 1.2 });
+  }
+  function setMusicVolume(v) { musicVol = Math.max(0, Math.min(1, +v || 0)); applyMusic(); }
+  function setMusicMuted(m) { musicMuted = !!m; applyMusic(); }
+
   return {
-    unlock, setVolume, setMuted, play, setListener,
+    unlock() { unlock(); resumeMusic(); }, setVolume, setMuted(m) { setMuted(m); applyMusic(); }, play, setListener,
+    music, musicStinger, setMusicVolume, setMusicMuted,
+    get musicTrack() { return mCur ? mCur.name : null; },
     get muted() { return muted; },
     get volume() { return volume; },
     names: Object.keys(S),

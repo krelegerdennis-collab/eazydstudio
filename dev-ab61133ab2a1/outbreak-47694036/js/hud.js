@@ -31,7 +31,7 @@ export const PEACE_LINES = [
 ];
 
 // blok C: the HUD shows these until main passes the stored ones (opts.settings / showSettings); main owns storage.
-export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto', firstPerson: false, aimAssist: true, minimap: true };
+export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, musicVolume: 0.6, musicMuted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto', firstPerson: false, aimAssist: true, minimap: true };
 // blok C: first-match tutorial (non-blocking card). [title, text, advance-on signal or null, auto-advance s]
 const TUTORIAL = [
   ['Move and aim', 'Click the screen. WASD = move, mouse = aim, Space = jump.', 'moved', 12],
@@ -554,6 +554,9 @@ export function createHud(container, opts = {}) {
   field('Volume', 'volume', rng(0, 1, 0.05), (v) => Math.round(v * 100) + '%');
   const muteIn = document.createElement('input'); muteIn.type = 'checkbox';
   field('Mute sound', 'muted', muteIn);
+  field('Music', 'musicVolume', rng(0, 1, 0.05), (v) => Math.round(v * 100) + '%');   // 11 Dec: Suno music
+  const musicOff = document.createElement('input'); musicOff.type = 'checkbox';
+  field('Music off', 'musicMuted', musicOff);
   const fpIn = document.createElement('input'); fpIn.type = 'checkbox';   // 7 Dec first person
   field('First person (V)', 'firstPerson', fpIn);
   const aaIn = document.createElement('input'); aaIn.type = 'checkbox';   // c1: off = your shots fly straight (no magnet)
@@ -863,7 +866,7 @@ export function createHud(container, opts = {}) {
       const up = ufoPlanNow, ut = snap.time || 0;
       const uMode = !practice && up && snap.phase === 'play' ? (ut >= up.warnAt && ut < up.at ? 'warn' : ut >= up.at && ut < up.beamAt ? 'hover' : '') : '';
       if (uMode !== cache.ufo) {
-        if (uMode === 'warn') { banner('UFO INCOMING!', '#b68cff'); cb('onUiSound', 'lastStand'); }
+        if (uMode === 'warn') { banner('UFO INCOMING!', '#b68cff'); cb('onUiSound', 'lastStand'); cb('onMusicCue', 'ufo'); }
         cache.ufo = uMode; ufoEl.classList.toggle('hidden', !uMode);
       }
       if (uMode === 'warn') setText(ufoEl, 'ufoT', 'UFO INCOMING ' + Math.ceil(up.at - ut) + ' s · it takes clones of the biggest race home');
