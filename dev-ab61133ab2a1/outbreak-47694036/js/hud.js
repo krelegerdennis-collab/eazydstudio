@@ -34,8 +34,13 @@ export const PEACE_LINES = [
 export const DEFAULT_SETTINGS = { sensitivity: 1, invertY: false, volume: 0.8, muted: false, musicVolume: 0.6, musicMuted: false, renderScale: 1, shadows: false, fpsCap: 0, quality: 'auto', firstPerson: false, aimAssist: true, minimap: true };
 // blok C: first-match tutorial (non-blocking card). [title, text, advance-on signal or null, auto-advance s]
 const TUTORIAL = [
-  ['Move and aim', 'Click the screen. WASD = move, mouse = aim, Space = jump.', 'moved', 12],
-  ['Shoot', 'Left mouse button = shoot. Every race has its own weapon.', 'shot', 12],
+  ...(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? [   // 11 Dec mobile: touch texts
+    ['Move and aim', 'Left thumb = move (the stick appears where you touch). Drag on the right = look. JUMP and DASH are on the right.', 'moved', 12],
+    ['Shoot', 'Hold FIRE to shoot; drag from FIRE to aim while shooting. Every race has its own weapon.', 'shot', 12],
+  ] : [
+    ['Move and aim', 'Click the screen. WASD = move, mouse = aim, Space = jump.', 'moved', 12],
+    ['Shoot', 'Left mouse button = shoot. Every race has its own weapon.', 'shot', 12],
+  ]),
   ['Cocoon and clone', 'Take an enemy down: they become a cocoon and after 5 s a clone of your race. We come in peace (probably).', null, 9],
   ['Rescue', 'Teammate in a cocoon (! on the radar)? Shoot the cocoon and they get back up.', null, 9],
 ];

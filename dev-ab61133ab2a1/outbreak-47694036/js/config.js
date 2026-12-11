@@ -254,7 +254,7 @@ export const CONFIG = deepFreeze({
   // for ever. The rule goes on when only `atTeams` races are left OR at `atTime` s of play, and stays on.
   // Every part has its own switch.
   finalClash: {
-    enabled: true,   // 10 Dec Dennis: 'Toch aanzetten' (known risk: Glacians win ~40% of bot matches, see GDD)
+    enabled: false,  // 11 Dec Dennis: 'Clash uit voor jam' (it was on from 10 Dec; Glacians won ~40% of bot matches, see GDD)
     atTeams: 2, atTime: 225,
     // cocoon wear: from the start of Final Clash a player can be rescued only maxRescues more times (also
     // counts a rescue because his killer went down); after that he always stands up as a clone.

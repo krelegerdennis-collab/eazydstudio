@@ -7,7 +7,7 @@ import { createClient } from './net/client.js';
 import { createWebSocketTransport } from './net/transport.js';
 import { serverUrl } from './net/endpoint.js';
 import { createView } from './render/view.js';
-import { createInput } from './input.js';
+import { createInput, IS_TOUCH } from './input.js';
 import { createHud, PEACE_LINES, DEFAULT_SETTINGS, HINTS, makeCode } from './hud.js';
 import { createAccount, apiBaseFrom, ERR_TEXT } from './account.js';
 import { get as getSetting, set as setSetting, remove as removeSetting } from './render/settings.js';
@@ -29,6 +29,7 @@ let settings = { ...DEFAULT_SETTINGS, autoLevel: 0 };
   }
   if (stored.sensitivity === undefined && getSetting('mouseSens') !== undefined) stored.sensitivity = +getSetting('mouseSens');
   if (stored.invertY === undefined && getSetting('invertY') !== undefined) stored.invertY = !!getSetting('invertY');
+  if (IS_TOUCH && stored.quality === undefined) { stored.quality = 'low'; if (stored.renderScale === undefined) stored.renderScale = 0.8; }   // 11 Dec mobile: phones start light
   settings = { ...settings, ...stored };
   setSetting('settings', settings);
 }
@@ -530,6 +531,7 @@ view.loop((now) => {
     input.setLookScale(Math.pow(1 / view.zoom, ZOOM.sensExp));
   }
   if (input.lockEnabled !== playing) input.lockEnabled = playing;
+  input.touch.setActive(playing);   // 11 Dec mobile: on-screen stick + buttons only while playing
   feel(now, dtMs, playing);
   hud.setPointerLocked(!!input.locked);
   if (net && inGame) qualityFrame(now);

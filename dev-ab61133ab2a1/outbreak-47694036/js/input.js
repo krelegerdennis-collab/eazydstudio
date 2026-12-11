@@ -48,6 +48,9 @@ export const DEFAULT_BINDINGS = Object.freeze({
   padAimDeadzone: 0.15,              // right stick (camera look)
 });
 
+/** 11 Dec mobile: a touch screen without a fine pointer (phones, tablets). */
+export const IS_TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && (navigator.maxTouchPoints || 0) > 0;
+
 export const LOOK = {
   radPerPx: 0.0022,       // mouse: radians per pixel at sensitivity 1
   padRadPerSec: 3.0,      // right stick full tilt: radians per second at sensitivity 1
@@ -230,8 +233,107 @@ export function createInput(canvas) {
   }
   const btn = (pad, i) => { const b = pad.buttons[i]; return !!b && (b.pressed || b.value > 0.5); };
 
-  // ---- touch (TODO: virtual sticks) ----
-  const touch = { enabled: false };   // stub: later fills move + look like the pad path
+  // ---- touch (11 Dec mobile version, Dennis: 'Er moet een mobile version komen voor de jam') ----
+  // Left half: a floating move stick (appears where the thumb lands). Right half: drag to look. Buttons on the
+  // right: FIRE (hold = keep firing, dragging from it also turns the camera), JUMP, DASH, Q (overdrive), E (skill),
+  // ZOOM (hold). Portrait shows a 'turn your phone' card. All DOM lives in this module (own <style>), so main only
+  // calls touch.setActive(inGame).
+  const touch = createTouch();
+  function createTouch() {
+    const api = { supported: IS_TOUCH, enabled: false, move: [0, 0], held: new Set(), setActive() {} };
+    if (!IS_TOUCH || typeof document === 'undefined') return api;
+    document.documentElement.classList.add('twb-touch');
+    const st = document.createElement('style');
+    st.textContent = `
+.tc-root { position: fixed; inset: 0; z-index: 40; pointer-events: none; user-select: none; -webkit-user-select: none; touch-action: none; }
+.tc-root.off .tc-ctl { display: none; }
+.tc-zone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
+.tc-zl { left: 0; width: 45%; } .tc-zr { right: 0; width: 55%; }
+.tc-base { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid #ffffff55; background: #0004; display: none; }
+.tc-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: #ffffffaa; }
+.tc-btn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font: 900 14px/1 system-ui, sans-serif; color: #fff; background: #0007; border: 2px solid #ffffff88; text-shadow: 0 1px 2px #000; }
+.tc-btn.on { background: #ffffff55; transform: scale(.94); }
+.tc-fire { width: 92px; height: 92px; right: max(24px, env(safe-area-inset-right)); bottom: 34px; font-size: 16px; border-color: #ff8a65; background: #ff57224d; }
+.tc-jump { width: 64px; height: 64px; right: calc(max(24px, env(safe-area-inset-right)) + 104px); bottom: 22px; }
+.tc-dash { width: 60px; height: 60px; right: calc(max(24px, env(safe-area-inset-right)) + 14px); bottom: 140px; }
+.tc-od   { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 92px); bottom: 108px; font-size: 16px; border-color: #ffd54f; }
+.tc-sk   { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 170px); bottom: 92px; font-size: 16px; border-color: #80deea; }
+.tc-zoom { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 4px); bottom: 214px; font-size: 12px; }
+.tc-rot { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
+  background: #0b1020ee; color: #fff; font: 800 20px/1.3 system-ui, sans-serif; text-align: center; pointer-events: auto; padding: 24px; }
+.tc-rot b { font-size: 54px; display: block; transform: rotate(90deg); }
+@media (orientation: portrait) { .tc-rot { display: flex; } }`;
+    document.head.appendChild(st);
+    const root = document.createElement('div'); root.className = 'tc-root off';
+    const mk = (cls, txt, parent = root) => { const e = document.createElement('div'); e.className = cls; if (txt) e.textContent = txt; parent.appendChild(e); return e; };
+    const zl = mk('tc-zone tc-zl tc-ctl'), zr = mk('tc-zone tc-zr tc-ctl');
+    const base = mk('tc-base', '', zl), knob = mk('tc-knob', '', base);
+    const BTN = [['fire', 'tc-fire', 'FIRE'], ['jump', 'tc-jump', 'JUMP'], ['dash', 'tc-dash', 'DASH'], ['od', 'tc-od', 'Q'], ['skill', 'tc-sk', 'E'], ['zoom', 'tc-zoom', 'ZOOM']];
+    const rot = mk('tc-rot');
+    mk('', '\u{1F4F1}', rot).outerHTML = '<b>\u{1F4F1}</b>';
+    mk('', 'Turn your phone sideways to play', rot);
+    document.body.appendChild(root);
+
+    let moveId = -1, mx0 = 0, my0 = 0;
+    const R = 50;   // stick radius in px
+    zl.addEventListener('pointerdown', (e) => {
+      if (moveId !== -1) return;
+      moveId = e.pointerId; mx0 = e.clientX; my0 = e.clientY;
+      base.style.left = mx0 + 'px'; base.style.top = my0 + 'px'; base.style.display = 'block';
+      knob.style.transform = ''; api.move[0] = api.move[1] = 0; mode = 'touch';
+      try { zl.setPointerCapture(e.pointerId); } catch (_) { /* old browsers */ }
+      e.preventDefault();
+    });
+    zl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== moveId) return;
+      let dx = e.clientX - mx0, dy = e.clientY - my0;
+      const l = Math.hypot(dx, dy);
+      if (l > R) { dx *= R / l; dy *= R / l; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const k = Math.hypot(dx, dy) / R < 0.12 ? 0 : 1;   // small deadzone
+      api.move[0] = k * dx / R; api.move[1] = k * -dy / R;
+    });
+    const endMove = (e) => { if (e.pointerId !== moveId) return; moveId = -1; api.move[0] = api.move[1] = 0; base.style.display = 'none'; };
+    zl.addEventListener('pointerup', endMove); zl.addEventListener('pointercancel', endMove);
+
+    // look: any number of fingers on the right zone or on FIRE; each finger turns by its own movement
+    const lookIds = new Map();   // pointerId -> [lastX, lastY]
+    const TOUCH_LOOK = 2.0;      // touch px are bigger than mouse px: turn faster per px
+    const lookDown = (e) => { lookIds.set(e.pointerId, [e.clientX, e.clientY]); mode = 'touch'; };
+    const lookMove = (e) => {
+      const p = lookIds.get(e.pointerId); if (!p) return;
+      lookX += (e.clientX - p[0]) * TOUCH_LOOK; lookY += (e.clientY - p[1]) * TOUCH_LOOK;
+      p[0] = e.clientX; p[1] = e.clientY;
+    };
+    const lookUp = (e) => { lookIds.delete(e.pointerId); };
+    zr.addEventListener('pointerdown', (e) => { lookDown(e); try { zr.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
+    zr.addEventListener('pointermove', lookMove); zr.addEventListener('pointerup', lookUp); zr.addEventListener('pointercancel', lookUp);
+
+    for (const [act, cls, txt] of BTN) {
+      const b = mk('tc-btn tc-ctl ' + cls, txt);
+      const ids = new Set();
+      b.addEventListener('pointerdown', (e) => {
+        ids.add(e.pointerId); api.held.add(act); b.classList.add('on'); mode = 'touch';
+        if (act === 'fire') lookDown(e);
+        try { b.setPointerCapture(e.pointerId); } catch (_) {}
+        e.preventDefault();
+      });
+      if (act === 'fire') b.addEventListener('pointermove', lookMove);
+      const up = (e) => { if (!ids.delete(e.pointerId)) return; if (act === 'fire') lookUp(e); if (!ids.size) { api.held.delete(act); b.classList.remove('on'); } };
+      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+    }
+    // no browser gestures (pinch zoom, double-tap zoom, pull to refresh) while playing
+    root.addEventListener('touchstart', (e) => { if (api.enabled) e.preventDefault(); }, { passive: false });
+
+    api.setActive = (on) => {
+      on = !!on;
+      if (api.enabled === on) return;
+      api.enabled = on; root.classList.toggle('off', !on);
+      if (!on) { api.held.clear(); api.move[0] = api.move[1] = 0; moveId = -1; lookIds.clear(); base.style.display = 'none'; for (const b of root.querySelectorAll('.tc-btn')) b.classList.remove('on'); }
+    };
+    return api;
+  }
 
   const lm = [0, 0];
   /**
@@ -248,6 +350,12 @@ export function createInput(canvas) {
     let fire = anyHeld('fire'), dash = anyHeld('dash'), jump = anyHeld('jump'), od = anyHeld('od'), skill = anyHeld('skill');
     let perk = anyHeld('perk1') ? 1 : anyHeld('perk2') ? 2 : anyHeld('perk3') ? 3 : 0;
 
+    if (touch.enabled) {   // 11 Dec mobile: stick + buttons
+      mx += touch.move[0]; my += touch.move[1];
+      const h = touch.held;
+      fire = fire || h.has('fire'); dash = dash || h.has('dash'); jump = jump || h.has('jump');
+      od = od || h.has('od'); skill = skill || h.has('skill');
+    }
     const pad = readPad();
     if (pad) {
       const hasMove = deadzone(pad.axes[0] || 0, pad.axes[1] || 0, bindings.padMoveDeadzone, lm);
@@ -323,6 +431,7 @@ export function createInput(canvas) {
     /** 9 Dec S2: zoom button held (right mouse button or the pad's LT). */
     get zoomHeld() {
       if (zoomMouse) return true;
+      if (touch.enabled && touch.held.has('zoom')) return true;
       const pad = readPad();
       return !!pad && performance.now() > padIgnoreUntil && bindings.padZoom.some((i) => btn(pad, i));
     },

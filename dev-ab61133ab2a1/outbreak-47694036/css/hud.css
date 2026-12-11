@@ -565,3 +565,8 @@
   background: conic-gradient(#ffe27a calc(var(--skk) * 360deg), #ffffff30 0); border: 2px solid #000b; }
 .hud-skill.ready { color: #fff; }
 .hud-skill.ready .hud-skillkey { box-shadow: 0 0 calc(var(--u) * 1) #ffe27a; }
+/* 11 Dec mobile: keep the thumbs' corners free (stick bottom left, buttons bottom right) */
+.twb-touch .hud-mm { right: auto; bottom: auto; left: calc(var(--u) * 2); top: calc(var(--u) * 2); width: calc(var(--u) * 14); height: calc(var(--u) * 14); }
+.twb-touch .hud-me { bottom: auto; top: calc(var(--u) * 18); width: calc(var(--u) * 26); }
+.twb-touch .hud-net { display: none; }
+.twb-touch .hud-lockhint { display: none !important; }
