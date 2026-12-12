@@ -220,6 +220,25 @@ export function createHud(container, opts = {}) {
     if (srcs.some((s) => !s)) return;
     landRaces.querySelectorAll('.hud-racecard').forEach((c, t) => { const i = el('img', 'hud-emblem', null, c); i.src = srcs[t]; i.alt = ''; i.draggable = false; });
   });
+  // 12 Dec art batch 2: perk icons, rank badges, weapon icons (small, loaded now), end-screen art (loaded when needed)
+  const art = {};   // id -> url of a loaded picture
+  const WEAPON_ART = ['weapon_spore', 'weapon_frost', 'weapon_ember', 'weapon_dune', 'weapon_petal'];   // by race index
+  const TIER_ART = ['tier_bronze', 'tier_silver', 'tier_gold', 'tier_plague', 'tier_outbreak'];          // by TIERS index
+  const artReady = Promise.all(['perk_dmg', 'perk_fire', 'perk_hp', ...TIER_ART, ...WEAPON_ART].map((id) => artLoad(id + '.webp').then((src) => { if (src) art[id] = src; })));
+  const artImg = (id, cls, parent, first) => {   // small inline picture, or nothing when the file is missing
+    if (!art[id]) return null;
+    const i = document.createElement('img'); i.className = cls; i.src = art[id]; i.alt = ''; i.draggable = false;
+    first ? parent.prepend(i) : parent.appendChild(i);
+    return i;
+  };
+  const tierPaint = (i, t) => {   // rank badge picture on top of the coloured mark (the mark stays as fallback)
+    const id = TIER_ART[t];
+    if (id && art[id]) { i.classList.add('img'); i.style.backgroundImage = 'url("' + art[id] + '")'; } else { i.classList.remove('img'); i.style.backgroundImage = ''; }
+  };
+  artReady.then(() => {
+    landRaces.querySelectorAll('.hud-racecard .w').forEach((w, t) => artImg(WEAPON_ART[t], 'hud-wicon', w, true));
+    root.querySelectorAll('i.tier').forEach((i) => { const m = /\bt(\d)\b/.exec(i.className); if (m) tierPaint(i, +m[1]); });
+  });
 
   // ================= how to play =================
   const sHelp = screens.help = el('div', 'hud-screen hidden', null, root);
@@ -321,7 +340,7 @@ export function createHud(container, opts = {}) {
   // 8 Dec ranked: the tier mark is a small badge; UNRANKED (still in placement) is a grey ring, guests (-1) get none
   const tierDot = (t, parent) => {
     const i = el('i', 'tier', '', parent); const T = TIERS[t] || null;
-    if (T) { i.style.background = T.color; i.style.color = T.color; i.title = T.name; i.classList.add('t' + t); }
+    if (T) { i.style.background = T.color; i.style.color = T.color; i.title = T.name; i.classList.add('t' + t); tierPaint(i, t); }
     else if (t === UNRANKED) { i.classList.add('unr'); i.title = 'Unranked (placement)'; }
     else i.classList.add('none');
     return i;
@@ -449,7 +468,7 @@ export function createHud(container, opts = {}) {
   const perkEl = el('div', 'hud-perks hidden', null, game);
   const perkHead = el('div', 'hud-perkhead', 'PICK A PERK', perkEl);
   const perkRow = el('div', 'hud-perkrow', null, perkEl);
-  const perkCards = [0, 1, 2].map((i) => { const c = el('div', 'hud-perk', null, perkRow); el('b', 'hud-perkkey', String(i + 1), c); el('div', 'hud-perkname', '', c); el('div', 'hud-perkdesc', '', c); return c; });
+  const perkCards = [0, 1, 2].map((i) => { const c = el('div', 'hud-perk', null, perkRow); el('b', 'hud-perkkey', String(i + 1), c); const pi = el('img', 'hud-perkicon hidden', null, c); pi.alt = ''; pi.draggable = false; el('div', 'hud-perkname', '', c); el('div', 'hud-perkdesc', '', c); return c; });
   const perkPad = el('div', 'hud-perkpad', 'Keys 1 / 2 / 3 · gamepad d-pad ◀ ▲ ▶', perkEl);
   void perkHead; void perkPad;
   let tipTimer = 0;
@@ -667,7 +686,10 @@ export function createHud(container, opts = {}) {
   }
   function feedAdd(parts) {
     const line = el('div', 'hud-feedline', null, feed);
-    for (const [t, c] of parts) { const s = el('span', '', t, line); if (c) s.style.color = c; }
+    for (const [t, c, img] of parts) {
+      if (img) { const i = el('img', 'hud-feedicon', null, line); i.src = img; i.alt = ''; continue; }
+      const s = el('span', '', t, line); if (c) s.style.color = c;
+    }
     feedLines.push(line);
     while (feedLines.length > FEED_MAX) feedLines.shift().remove();
     setTimeout(() => line.classList.add('fade'), FEED_LIFE);
@@ -722,7 +744,7 @@ export function createHud(container, opts = {}) {
       if (me) {
         const T = tierInfo(me.tier);
         profTier.className = 'tier'; profTier.style.background = ''; profTier.style.color = '';
-        if (me.tier === UNRANKED) profTier.classList.add('unr'); else { profTier.style.background = T.color; profTier.style.color = T.color; profTier.classList.add('t' + me.tier); }
+        if (me.tier === UNRANKED) profTier.classList.add('unr'); else { profTier.style.background = T.color; profTier.style.color = T.color; profTier.classList.add('t' + me.tier); tierPaint(profTier, me.tier); }
         profTxt.textContent = '';
         el('b', '', me.name, profTxt);
         const rk = me.tier === UNRANKED ? 'Placement ' + (me.pm | 0) + '/' + (me.po || SEASON.placement) : T.name + ' ' + me.points + ' pts';
@@ -985,7 +1007,8 @@ export function createHud(container, opts = {}) {
       } else if (ev.type === 'objDestroyed' && ev.by === myId) {
         retrigger(kx, 'pop');
       } else if (ev.type === 'ko') {
-        feedAdd([[nm(ev.by), col(ev.by)], [' downs ', null], [nm(ev.target), col(ev.target)]]);
+        const wIcon = art[WEAPON_ART[teamOf.get(ev.by)]];   // 12 Dec: weapon of the shooter's race instead of 'downs'
+        feedAdd(wIcon ? [[nm(ev.by), col(ev.by)], [null, null, wIcon], [nm(ev.target), col(ev.target)]] : [[nm(ev.by), col(ev.by)], [' downs ', null], [nm(ev.target), col(ev.target)]]);
       } else if (ev.type === 'converted') {
         const c = colors[ev.to];
         teamOf.set(ev.target, ev.to);
@@ -1020,6 +1043,11 @@ export function createHud(container, opts = {}) {
       endTitle.textContent = ws.length === 0 ? 'Draw' : ws.length > 1 ? ws.map((t) => names[t]).join(' & ') + ' win!' : names[ws[0]] + ' win!';
       endTitle.style.cssText = '';
       if (ws.length === 1) { endTitle.style.background = 'none'; endTitle.style.webkitTextFillColor = colors[ws[0]]; endTitle.style.color = colors[ws[0]]; endTitle.style.filter = 'drop-shadow(0 0 .25em ' + colors[ws[0]] + '88) drop-shadow(0 4px 10px #000a)'; }
+      sEnd.classList.remove('art-end');   // 12 Dec: victory art of the winning race (loaded now, the screen works without it)
+      if (ws.length === 1 && names[ws[0]]) {
+        const want = ws[0];
+        artLoad('end_' + names[want].toLowerCase() + '.webp').then((src) => { if (src && !sEnd.classList.contains('hidden')) { sEnd.style.setProperty('--endart', 'url("' + src + '")'); sEnd.classList.add('art-end'); } });
+      }
       endReason.textContent = ({ oneColour: 'The whole planet is one colour!', time: 'Time up: biggest race wins' })[reason] || (reason || '');
       endBar.textContent = '';
       const tot = teamCounts.reduce((a, b) => a + b, 0) || 1;
@@ -1229,6 +1257,7 @@ export function createHud(container, opts = {}) {
       cardKick.textContent = converted ? 'You are now' : 'You are';
       cardName.textContent = names[team]; cardName.style.color = colors[team];
       cardWeapon.textContent = (config.weapons && config.weapons[team] && config.weapons[team].name) || '';
+      artImg(WEAPON_ART[team], 'hud-wicon', cardWeapon, true);   // 12 Dec: weapon picture before the name
       cardLine.textContent = (converted ? 'New weapon! ' : '') + (RACE_INFO[team] || '');
       card.style.setProperty('--c', colors[team]);
       clearTimeout(cardTimer);
@@ -1303,7 +1332,13 @@ export function createHud(container, opts = {}) {
       if (!opts) { perkEl.classList.add('hidden'); return; }
       if (!gameOn) return;
       perkHead.textContent = 'PICK A PERK' + (round ? ' · ' + round : '');
-      for (let i = 0; i < 3; i++) { const c = perkCards[i], o = opts[i] || {}; c.children[1].textContent = o.name || ''; c.children[2].textContent = o.desc || ''; c.classList.remove('picked'); }
+      const PERK_ART = { Power: 'perk_dmg', Rapid: 'perk_fire', Tough: 'perk_hp' };   // 12 Dec: names from main.js perkOpts()
+      for (let i = 0; i < 3; i++) {
+        const c = perkCards[i], o = opts[i] || {};
+        c.querySelector('.hud-perkname').textContent = o.name || ''; c.querySelector('.hud-perkdesc').textContent = o.desc || ''; c.classList.remove('picked');
+        const pi = c.querySelector('.hud-perkicon'), src = art[PERK_ART[o.name] || ['perk_dmg', 'perk_fire', 'perk_hp'][i]];
+        if (src) { pi.src = src; pi.classList.remove('hidden'); } else pi.classList.add('hidden');
+      }
       perkEl.classList.remove('hidden', 'done'); void perkEl.offsetWidth;
     },
     /** 10 Dec brainstorm 6: the server took perk k (0..2): flash that card, then close. */

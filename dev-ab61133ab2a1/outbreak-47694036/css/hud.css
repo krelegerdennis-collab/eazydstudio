@@ -610,3 +610,14 @@
 .hud-landing.art-panel .hud-land-right .hud-friends { background: none; box-shadow: none; border: calc(var(--u) * 2.6) solid transparent; border-radius: 0;
   border-image: var(--panelart) 18% fill / calc(var(--u) * 2.6) stretch; padding: calc(var(--u) * 1.2); }
 @media (max-aspect-ratio: 5/4) { .hud-logoimg { width: min(calc(var(--u) * 46), 80vw); } }
+
+/* ---------- 12 Dec art batch 2 (assets/ui; every piece has a CSS/text fallback) ---------- */
+.hud-perkicon { display: block; width: calc(var(--u) * 6); height: calc(var(--u) * 6); margin: calc(var(--u) * .4) auto 0; filter: drop-shadow(0 calc(var(--u) * .3) 0 #0d0824aa); }
+.hud-perk.picked .hud-perkicon { animation: hud-bob .3s ease-in-out 2 alternate; }
+.hud-feedicon { height: 1.5em; width: auto; vertical-align: middle; margin: -.3em .35em; filter: drop-shadow(0 1px 1px #000); }
+.hud-wicon { height: 1.6em; width: auto; vertical-align: middle; margin-right: .35em; filter: drop-shadow(0 2px 0 #0d0824aa); }
+.hud-racecard .hud-wicon { height: 2em; display: block; margin: 0 auto calc(var(--u) * .2); }
+.twb-hud i.tier.img { background: center / contain no-repeat !important; box-shadow: none !important; border-radius: 0 !important; animation: none;
+  width: calc(var(--u) * 2.2); height: calc(var(--u) * 2.2); vertical-align: middle; }
+.hud-names .hud-chip i.tier.img { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); }
+.hud-screen.hud-endscreen.art-end { background: linear-gradient(180deg, #07061ab0 0%, #07061a55 30%, #07061ad0 62%, #07061af2 100%), var(--endart) center top / cover no-repeat; }

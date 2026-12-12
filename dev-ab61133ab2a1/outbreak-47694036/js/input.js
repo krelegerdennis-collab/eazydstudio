@@ -262,6 +262,8 @@ export function createInput(canvas) {
 .tc-perk { width: 64px; height: 64px; top: 38%; font-size: 15px; border-color: #b388ff; background: #4a148c88; display: none; }
 .tc-root.perks .tc-perk { display: flex; }
 .tc-p1 { left: calc(50% - 110px); } .tc-p2 { left: calc(50% - 32px); } .tc-p3 { left: calc(50% + 46px); }
+.tc-btn .tc-ic { width: 66%; height: 66%; pointer-events: none; filter: drop-shadow(0 1px 2px #000); }
+.tc-btn.has-ic { font-size: 0 !important; }
 .tc-zoom { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 4px); bottom: 214px; font-size: 12px; }
 .tc-rot { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
   background: #0b1020ee; color: #fff; font: 800 20px/1.3 system-ui, sans-serif; text-align: center; pointer-events: auto; padding: 24px; }
@@ -314,8 +316,18 @@ export function createInput(canvas) {
     zr.addEventListener('pointerdown', (e) => { lookDown(e); try { zr.setPointerCapture(e.pointerId); } catch (_) {} e.preventDefault(); });
     zr.addEventListener('pointermove', lookMove); zr.addEventListener('pointerup', lookUp); zr.addEventListener('pointercancel', lookUp);
 
+    // 12 Dec: icons from assets/ui (Nano Banana) when tools/ui_server.py listed them in index.json; the text stays as fallback
+    const IC = { fire: 'touch_fire', jump: 'touch_jump', dash: 'touch_dash', od: 'touch_overdrive', skill: 'touch_skill', zoom: 'touch_zoom', perk1: 'perk_dmg', perk2: 'perk_fire', perk3: 'perk_hp' };
+    const icBase = new URL('../assets/ui/', import.meta.url).href;
+    const icList = fetch(icBase + 'index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
     for (const [act, cls, txt] of BTN) {
       const b = mk('tc-btn tc-ctl ' + cls, txt);
+      b.setAttribute('aria-label', txt);
+      icList.then((have) => {
+        if (!have.includes(IC[act])) return;
+        const i = document.createElement('img'); i.className = 'tc-ic'; i.alt = ''; i.draggable = false;
+        i.onload = () => b.classList.add('has-ic'); i.src = icBase + IC[act] + '.webp'; b.appendChild(i);
+      });
       const ids = new Set();
       b.addEventListener('pointerdown', (e) => {
         ids.add(e.pointerId); api.held.add(act); b.classList.add('on'); mode = 'touch';
