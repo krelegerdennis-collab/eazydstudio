@@ -570,3 +570,43 @@
 .twb-touch .hud-me { bottom: auto; top: calc(var(--u) * 18); width: calc(var(--u) * 26); }
 .twb-touch .hud-net { display: none; }
 .twb-touch .hud-lockhint { display: none !important; }
+
+/* ---------- 12 Dec: main page with its own look (cartoon sticker style that matches the Nano Banana art) ----------
+   Solid panels with a dark outline and a hard drop instead of glass, one solid PLAY button instead of the rainbow.
+   The art-* classes switch on in js/hud.js only when the file in assets/ui/ loads. */
+.hud-landing { --ink: #0d0824; }
+.hud-landing .hud-glass { background: #221850f2; border: calc(var(--u) * .3) solid var(--ink); backdrop-filter: none; -webkit-backdrop-filter: none;
+  box-shadow: inset 0 calc(var(--u) * .3) 0 #ffffff1c, 0 calc(var(--u) * .6) 0 var(--ink); }
+.hud-landing .hud-btn { border: calc(var(--u) * .25) solid var(--ink); background: #33287a; box-shadow: inset 0 calc(var(--u) * .25) 0 #ffffff22, 0 calc(var(--u) * .4) 0 var(--ink); }
+.hud-landing .hud-btn:hover { background: #40349a; }
+.hud-landing .hud-btn:active { transform: translateY(calc(var(--u) * .3)); box-shadow: 0 calc(var(--u) * .1) 0 var(--ink); }
+.hud-landing .hud-input { border: calc(var(--u) * .25) solid var(--ink); background: #120c30e6; box-shadow: inset 0 calc(var(--u) * .3) 0 #0006; }
+.hud-landing .hud-input:focus { border-color: #3fe0d0; }
+.hud-landing .hud-play { background: #3fe0d0 !important; color: #160c33; text-shadow: 0 2px 0 #ffffff66; border: calc(var(--u) * .35) solid var(--ink) !important;
+  box-shadow: inset 0 calc(var(--u) * -.7) 0 #1fa89b, inset 0 calc(var(--u) * .4) 0 #ffffff88, 0 calc(var(--u) * .8) 0 var(--ink) !important; }
+.hud-landing .hud-play::after { display: none; }
+.hud-landing .hud-play:hover { background: #5ff0e0 !important; box-shadow: inset 0 calc(var(--u) * -.7) 0 #1fa89b, inset 0 calc(var(--u) * .4) 0 #ffffff88, 0 calc(var(--u) * 1) 0 var(--ink) !important; }
+.hud-landing .hud-play:active { box-shadow: inset 0 calc(var(--u) * -.4) 0 #1fa89b, 0 calc(var(--u) * .2) 0 var(--ink) !important; }
+.hud-landing .hud-joinrow .hud-btn.primary { animation: none; }
+.hud-landing .hud-racecard { border-top-width: calc(var(--u) * .6); border-top-color: var(--c); }
+.hud-landing .hud-racecard:hover { box-shadow: inset 0 calc(var(--u) * .3) 0 #ffffff1c, 0 calc(var(--u) * 1) 0 var(--ink); }
+.hud-landing .hud-pitch { opacity: .9; }
+
+/* logo picture */
+.hud-logo.img { background: none !important; animation: hud-rise .6s both !important; line-height: 0; filter: none; }
+.hud-logoimg { display: block; width: min(calc(var(--u) * 58), 48vw); height: auto; filter: drop-shadow(0 calc(var(--u) * .8) 0 #0d0824aa);
+  animation: hud-bob 2.6s ease-in-out infinite alternate; transform-origin: 50% 80%; }
+/* race emblem: badge in the top left corner of the card */
+.hud-emblem { position: absolute; top: calc(var(--u) * -1.6); left: calc(var(--u) * -1.2); width: calc(var(--u) * 5.2); height: calc(var(--u) * 5.2);
+  filter: drop-shadow(0 calc(var(--u) * .3) 0 #0d0824aa); pointer-events: none; }
+.hud-racecard:hover .hud-emblem { transform: rotate(-8deg) scale(1.08); transition: transform .18s; }
+/* key art: replaces the live planet behind the menu, darker on the left where the buttons are */
+.hud-landing.art-keyart { background: linear-gradient(90deg, #07061af2 0%, #07061ad0 32%, #07061a40 58%, #07061a00 75%), var(--keyart) right center / cover no-repeat; }
+/* PLAY as a goo sprite; the word stays HTML */
+.hud-landing.art-play .hud-play { background: var(--playart) center / 100% 100% no-repeat !important; border: none !important; box-shadow: none !important;
+  color: #fff; text-shadow: 0 calc(var(--u) * .35) 0 #2a1150, 0 0 calc(var(--u) * 1) #2a1150; padding: calc(var(--u) * 2.2) 0 !important; }
+.hud-landing.art-play .hud-play:hover { background: var(--playart) center / 100% 100% no-repeat !important; box-shadow: none !important; filter: brightness(1.1); }
+/* panel frame for "Play with friends" (9-slice) */
+.hud-landing.art-panel .hud-land-right .hud-friends { background: none; box-shadow: none; border: calc(var(--u) * 2.6) solid transparent; border-radius: 0;
+  border-image: var(--panelart) 18% fill / calc(var(--u) * 2.6) stretch; padding: calc(var(--u) * 1.2); }
+@media (max-aspect-ratio: 5/4) { .hud-logoimg { width: min(calc(var(--u) * 46), 80vw); } }

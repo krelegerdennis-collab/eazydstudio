@@ -229,7 +229,7 @@ export const CONFIG = deepFreeze({
     // 8 Dec tune (Dennis: go): Spore 22->21, Frost 44->46, Dune 4.2->4.1; 1000 bots: win per race 21.5/15.5/19.8/22.4/20.8 (was 19.7/14.6/17.0/29.7/19.0)
     // J (8 Dec eve, Dennis: 'doe J'): Spore 21->20.5, Frost cooldown 1.2->1.0, Dune 4.1->3.7. 1000 bots mixed: win per race
     // 21.5/15.5/19.8/22.4/20.8 -> 21.1/21.2/19.8/19.3/18.6; normal 17.4/11.0/23.0/28.1/20.5 -> 18.9/16.3/25.3/22.4/17.1.
-    { ...BLASTER, name: 'Spore Lobber', ideal: [0, 16], damage: 20.5, hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
+    { ...BLASTER, name: 'Spore Lobber', ideal: [0, 16], damage: 19,   /* 12 Dec launch tune (all switches on): was 20.5 */ hitBonus: 0.4, fireCooldown: 0.48, projectileSpeed: 28, lifetime: 1.1, gravity: 18,
       spreadBase: 0.01, spreadMove: 0.015, spreadPerShot: 0.004, spreadMax: 0.04, splashRadius: 2.5, splashDamage: 11, recoilPitch: 0.03 },
     // Glacians: frost rifle. Precise (no base spread), slow fire, 3 hits KO, fast bolt. Range ~31.5 u.
     // C1 (8 Dec): assistScale 0.5 = half the aim-assist magnet (weapon.magnet.perWeapon); mikhulp stays on by default.
@@ -243,7 +243,7 @@ export const CONFIG = deepFreeze({
     // 8 Dec (A1/A2/C1/B1): 3.7 -> 3.8; with the four mechanics Driftani fell to 15.7% (mixed), 3.8 gives 17.1%.
     // 8 Dec dash elements: 3.8 -> 4.15 (still 5 volleys KO: 4.15 x 6 x 4 = 99.6). With the fields Driftani won ~12%; with this
     // and the tailwind speed 16.9% (mixed, 1000 matches).
-    { ...BLASTER, name: 'Dune Scatter', ideal: [0, 12], damage: 4.15, fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
+    { ...BLASTER, name: 'Dune Scatter', ideal: [0, 12], damage: 4.4,   /* 12 Dec launch tune: was 4.15 */ fireCooldown: 0.6, pellets: 6, projectileSpeed: 50, lifetime: 0.34, hitBonus: 0, magnetScale: 0.2,
       spreadBase: 0.065, spreadMove: 0.02, spreadPerShot: 0, spreadMax: 0.12, recoilPitch: 0.07 },
     // Tinies: petal buzzer. Very fast fire (every 4 ticks), low damage (21 hits), light spread. Range 24 u.
     { ...BLASTER, name: 'Petal Buzzer', ideal: [0, 14], damage: 5.2, hitBonus: 0, magnetScale: 0.3, fireCooldown: 0.11, projectileSpeed: 55, lifetime: 0.44,
@@ -267,14 +267,14 @@ export const CONFIG = deepFreeze({
     noUfo: true,                               // the UFO abduction (A1) does not start any more
   },
 
-  // ---- 10 Dec after-jam package (Dennis: "doe alles wat we hebben laten liggen nu"). Every switch below is OFF
-  // by default: with all of them off the sim behaves exactly like the live build.
+  // ---- 10 Dec after-jam package (Dennis: "doe alles wat we hebben laten liggen nu"). 12 Dec Dennis: 'dit moet allemaal
+  // aan staan voor de lanceren': perks, raceSkill, patientZero, homeBiome, infection.bigTeam and jump.glide are ON (cloneRemnant stays off).
   // K3 perks (OFF): every `every` s of play each player picks 1 of 3: +dmg damage, +fire fire rate, +hp max HP
   // (at most `max` rounds). A player who is converted loses his perks.
-  perks: { enabled: false, every: 60, max: 4, dmg: 0.10, fire: 0.10, hp: 20 },
+  perks: { enabled: true, every: 60, max: 4, dmg: 0.10, fire: 0.10, hp: 20 },
   // C3 race skill on E (OFF): one per race, `cooldown` s apart; follows the player's current race.
-  raceSkill: { enabled: false, cooldown: 12,
-    wall: { dist: 2.5, width: 5, radius: 0.8, height: 2.2, life: 4 },   // 0 Thallans spore wall: stops enemy bullets
+  raceSkill: { enabled: true, cooldown: 12,
+    wall: { dist: 2.5, width: 2.2, radius: 0.8, height: 2.2, life: 1.2 },   // 12 Dec: was width 5, life 4 (Thallans won ~32%)   // 0 Thallans spore wall: stops enemy bullets
     slide: { dist: 7 },                                                  // 1 Glacians ice slide
     heat: { radius: 3.5, push: 3.5, damage: 8 },                         // 2 Pyrrhi heat burst
     cloud: { radius: 4, life: 5 },                                       // 3 Driftani sand cloud: no aim assist onto anyone inside
@@ -283,11 +283,11 @@ export const CONFIG = deepFreeze({
   // Mode Patient Zero (OFF; private rooms with a code only): 1 player starts as the only infected race, the other 19
   // are one team of survivors. Infected never turn back; when the time is up the survivors win.
   // zeroHp = extra HP of patient zero at the start, zeroInvuln = s invulnerable at the start.
-  patientZero: { enabled: false, zeroHp: 100, zeroInvuln: 5 },
+  patientZero: { enabled: true, zeroHp: 100, zeroInvuln: 5 },
   // B2 clone remnant (OFF, client only, cosmetic): a converted player keeps a trace of his first race.
   cloneRemnant: { enabled: false },
   // C2 home biome: in the region of your own (current) race you walk speedMult faster.
-  homeBiome: { enabled: false, speedMult: 1.08 },
+  homeBiome: { enabled: true, speedMult: 1.08 },
 
   // ---- 10 Dec skills (Dennis: "go skills").
   // K2 evolution for small teams: at each `at` s of play every race with 1..maxTeam players gains a level:
@@ -354,7 +354,7 @@ export const CONFIG = deepFreeze({
     cocoonRadius: 0.8,     // hit radius of the cocoon (u), larger than a player
     cocoonHitsToRescue: 3, // teammate hits on the cocoon to cancel the infection
     // A3 (10 Dec, OFF): +perPlayer s of countdown per player above `above` in the killer's team (not in Final Clash)
-    bigTeam: { enabled: false, above: 4, perPlayer: 0.3 },
+    bigTeam: { enabled: true, above: 4, perPlayer: 0.3 },
     killerKillRescues: true, // killing the killer during the countdown rescues the victim
     invulnAfterRespawn: 1.5, // s invulnerable after standing up as a clone
     respawnHp: 100,        // HP of the clone
@@ -429,7 +429,7 @@ export const CONFIG = deepFreeze({
     // letting go in between lands in between. Off = always peakHeight.
     hold: { enabled: true, minHeight: 0.9, maxHeight: 1.6 },
     // F4 (10 Dec, OFF): holding jump during the fall after a jump pad = glide (fall gravity x fallMult)
-    glide: { enabled: false, fallMult: 0.5 },
+    glide: { enabled: true, fallMult: 0.5 },
     airborneDodgeHeight: 0.6, // u; above this height projectiles pass under the player
     canShootInAir: true,   // firing allowed while airborne
     sameMoveSpeed: true,   // walk speed unchanged in the air (obstacles still block)

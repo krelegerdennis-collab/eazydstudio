@@ -240,7 +240,7 @@ export function createInput(canvas) {
   // calls touch.setActive(inGame).
   const touch = createTouch();
   function createTouch() {
-    const api = { supported: IS_TOUCH, enabled: false, move: [0, 0], held: new Set(), setActive() {} };
+    const api = { supported: IS_TOUCH, enabled: false, move: [0, 0], held: new Set(), setActive() {}, showPerks() {} };
     if (!IS_TOUCH || typeof document === 'undefined') return api;
     document.documentElement.classList.add('twb-touch');
     const st = document.createElement('style');
@@ -259,6 +259,9 @@ export function createInput(canvas) {
 .tc-dash { width: 60px; height: 60px; right: calc(max(24px, env(safe-area-inset-right)) + 14px); bottom: 140px; }
 .tc-od   { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 92px); bottom: 108px; font-size: 16px; border-color: #ffd54f; }
 .tc-sk   { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 170px); bottom: 92px; font-size: 16px; border-color: #80deea; }
+.tc-perk { width: 64px; height: 64px; top: 38%; font-size: 15px; border-color: #b388ff; background: #4a148c88; display: none; }
+.tc-root.perks .tc-perk { display: flex; }
+.tc-p1 { left: calc(50% - 110px); } .tc-p2 { left: calc(50% - 32px); } .tc-p3 { left: calc(50% + 46px); }
 .tc-zoom { width: 52px; height: 52px; right: calc(max(24px, env(safe-area-inset-right)) + 4px); bottom: 214px; font-size: 12px; }
 .tc-rot { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
   background: #0b1020ee; color: #fff; font: 800 20px/1.3 system-ui, sans-serif; text-align: center; pointer-events: auto; padding: 24px; }
@@ -269,7 +272,7 @@ export function createInput(canvas) {
     const mk = (cls, txt, parent = root) => { const e = document.createElement('div'); e.className = cls; if (txt) e.textContent = txt; parent.appendChild(e); return e; };
     const zl = mk('tc-zone tc-zl tc-ctl'), zr = mk('tc-zone tc-zr tc-ctl');
     const base = mk('tc-base', '', zl), knob = mk('tc-knob', '', base);
-    const BTN = [['fire', 'tc-fire', 'FIRE'], ['jump', 'tc-jump', 'JUMP'], ['dash', 'tc-dash', 'DASH'], ['od', 'tc-od', 'Q'], ['skill', 'tc-sk', 'E'], ['zoom', 'tc-zoom', 'ZOOM']];
+    const BTN = [['fire', 'tc-fire', 'FIRE'], ['jump', 'tc-jump', 'JUMP'], ['dash', 'tc-dash', 'DASH'], ['od', 'tc-od', 'Q'], ['skill', 'tc-sk', 'E'], ['zoom', 'tc-zoom', 'ZOOM'], ['perk1', 'tc-perk tc-p1', '1'], ['perk2', 'tc-perk tc-p2', '2'], ['perk3', 'tc-perk tc-p3', '3']];   // 12 Dec: perk choice by tap
     const rot = mk('tc-rot');
     mk('', '\u{1F4F1}', rot).outerHTML = '<b>\u{1F4F1}</b>';
     mk('', 'Turn your phone sideways to play', rot);
@@ -277,6 +280,7 @@ export function createInput(canvas) {
 
     let moveId = -1, mx0 = 0, my0 = 0;
     const R = 50;   // stick radius in px
+    const MIN_PRESS = 150;   // ms
     zl.addEventListener('pointerdown', (e) => {
       if (moveId !== -1) return;
       moveId = e.pointerId; mx0 = e.clientX; my0 = e.clientY;
@@ -320,7 +324,16 @@ export function createInput(canvas) {
         e.preventDefault();
       });
       if (act === 'fire') b.addEventListener('pointermove', lookMove);
-      const up = (e) => { if (!ids.delete(e.pointerId)) return; if (act === 'fire') lookUp(e); if (!ids.size) { api.held.delete(act); b.classList.remove('on'); } };
+      // a quick tap can fall between two 30 Hz samples: keep every press for at least MIN_PRESS ms
+      let downAt = 0;
+      b.addEventListener('pointerdown', () => { downAt = performance.now(); });
+      const release = () => { if (!ids.size) { api.held.delete(act); b.classList.remove('on'); } };
+      const up = (e) => {
+        if (!ids.delete(e.pointerId)) return;
+        if (act === 'fire') lookUp(e);
+        const left = MIN_PRESS - (performance.now() - downAt);
+        if (left > 0) setTimeout(release, left); else release();
+      };
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     }
     // no browser gestures (pinch zoom, double-tap zoom, pull to refresh) while playing
@@ -330,8 +343,10 @@ export function createInput(canvas) {
       on = !!on;
       if (api.enabled === on) return;
       api.enabled = on; root.classList.toggle('off', !on);
-      if (!on) { api.held.clear(); api.move[0] = api.move[1] = 0; moveId = -1; lookIds.clear(); base.style.display = 'none'; for (const b of root.querySelectorAll('.tc-btn')) b.classList.remove('on'); }
+      if (!on) { root.classList.remove('perks'); api.held.clear(); api.move[0] = api.move[1] = 0; moveId = -1; lookIds.clear(); base.style.display = 'none'; for (const b of root.querySelectorAll('.tc-btn')) b.classList.remove('on'); }
     };
+    /** 12 Dec: show the three perk buttons while a perk offer is open (main calls this with hud.perkOffer). */
+    api.showPerks = (on) => { root.classList.toggle('perks', !!on); if (!on) for (const k of ['perk1', 'perk2', 'perk3']) api.held.delete(k); };
     return api;
   }
 
@@ -355,6 +370,7 @@ export function createInput(canvas) {
       const h = touch.held;
       fire = fire || h.has('fire'); dash = dash || h.has('dash'); jump = jump || h.has('jump');
       od = od || h.has('od'); skill = skill || h.has('skill');
+      if (!perk) perk = h.has('perk1') ? 1 : h.has('perk2') ? 2 : h.has('perk3') ? 3 : 0;
     }
     const pad = readPad();
     if (pad) {

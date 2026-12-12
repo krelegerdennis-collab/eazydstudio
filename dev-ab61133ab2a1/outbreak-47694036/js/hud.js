@@ -106,8 +106,7 @@ export function createHud(container, opts = {}) {
   const sStart = screens.start = el('div', 'hud-screen hud-landing hidden', null, root);
   const lWrap = el('div', 'hud-land', null, sStart);
   const lLeft = el('div', 'hud-land-left', null, lWrap);
-  el('div', 'hud-kicker', 'Tiny World Builder', lLeft);
-  el('h1', 'hud-title huge hud-logo', 'OUTBREAK', lLeft);
+  const logoEl = el('h1', 'hud-title huge hud-logo', 'OUTBREAK', lLeft);
   const sub = el('div', 'hud-sub', null, lLeft);
   sub.append('We come in peace ', el('i', '', '(probably)'));
   el('div', 'hud-pitch', config.maxPlayers + ' players, ' + nTeams + ' alien races, one tiny planet. Whoever you take down joins your race.', lLeft);
@@ -199,6 +198,28 @@ export function createHud(container, opts = {}) {
     el('span', 'w', (config.weapons && config.weapons[t] && config.weapons[t].name) || '', c);
     el('span', 'd', RACE_INFO[t] || '', c);
   }
+
+  // 12 Dec: UI art (Nano Banana, assets/ui/*.webp, picked in tools/ui_dashboard.html). Every piece switches on only
+  // when its file loads; a missing file keeps the CSS look. Loaded once on the start screen, nothing per frame.
+  const ART = new URL('../assets/ui/', import.meta.url).href;
+  // assets/ui/index.json (written by tools/ui_server.py) lists what exists, so missing pieces cause no 404s
+  const artIndex = fetch(ART + 'index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const artLoad = (file) => artIndex.then((have) => (have.includes(file.replace('.webp', '')) ? new Promise((ok) => {
+    const im = new Image(); im.onload = () => ok(im.src); im.onerror = () => ok(null); im.src = ART + file;
+  }) : null));
+  artLoad('logo.webp').then((src) => {
+    if (!src) return;
+    logoEl.textContent = ''; logoEl.classList.add('img'); logoEl.setAttribute('aria-label', 'OUTBREAK');
+    const i = el('img', 'hud-logoimg', null, logoEl); i.src = src; i.alt = 'OUTBREAK'; i.draggable = false;
+  });
+  artLoad('keyart.webp').then((src) => { if (src) { sStart.style.setProperty('--keyart', 'url("' + src + '")'); sStart.classList.add('art-keyart'); } });
+  artLoad('play_button.webp').then((src) => { if (src) { sStart.style.setProperty('--playart', 'url("' + src + '")'); sStart.classList.add('art-play'); } });
+  artLoad('panel_frame.webp').then((src) => { if (src) { sStart.style.setProperty('--panelart', 'url("' + src + '")'); sStart.classList.add('art-panel'); } });
+  // race emblems only when all five exist (four of five looks unfinished)
+  Promise.all(names.map((n) => artLoad('emblem_' + n.toLowerCase() + '.webp'))).then((srcs) => {
+    if (srcs.some((s) => !s)) return;
+    landRaces.querySelectorAll('.hud-racecard').forEach((c, t) => { const i = el('img', 'hud-emblem', null, c); i.src = srcs[t]; i.alt = ''; i.draggable = false; });
+  });
 
   // ================= how to play =================
   const sHelp = screens.help = el('div', 'hud-screen hidden', null, root);

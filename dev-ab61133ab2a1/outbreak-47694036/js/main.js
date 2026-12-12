@@ -448,9 +448,9 @@ function juice(ev, snap) {
   }
   // 10 Dec brainstorm 5/6: race skill, perk choice (all only when the server sends them)
   if (ev.type === 'raceSkill' || ev.type === 'skill') { view.skill(ev.id, ev.team, ev.p, ev.t); if (ev.id === myId) hud.skillUsed((CONFIG.raceSkill && CONFIG.raceSkill.cooldown) || 12); const r = rowOf(snap, ev.id); if (r) audio.play('skill', ev.id === myId ? undefined : spatial([r[3], r[4], r[5]])); }
-  if (ev.type === 'perkOffer' && CONFIG.perks && CONFIG.perks.enabled && net.local && net.local.alive !== false) { perkPending = true; hud.perkOffer(perkOpts(), ev.n); audio.play('odReady'); }
-  if (ev.type === 'perk' && ev.id === myId) { perkPending = false; hud.perkPicked(ev.k); audio.play('perk'); }
-  if (ev.type === 'perkLost' && ev.id === myId) { if (perkPending) { perkPending = false; hud.perkOffer(null); } hud.tip('New race: your perks are gone', 2600); }
+  if (ev.type === 'perkOffer' && CONFIG.perks && CONFIG.perks.enabled && net.local && net.local.alive !== false) { perkPending = true; hud.perkOffer(perkOpts(), ev.n); input.touch.showPerks(true); audio.play('odReady'); }
+  if (ev.type === 'perk' && ev.id === myId) { perkPending = false; hud.perkPicked(ev.k); input.touch.showPerks(false); audio.play('perk'); }
+  if (ev.type === 'perkLost' && ev.id === myId) { if (perkPending) { perkPending = false; hud.perkOffer(null); input.touch.showPerks(false); } hud.tip('New race: your perks are gone', 2600); }
   if (ev.type === 'wallHit') audio.play('objHit');   // C3: a spore wall stopped a bullet (the impact itself shows as a hit spark)
   if (ev.type === 'glide') { view.glide(ev.id); if (ev.id === myId) audio.play('glide'); }   // 10 Dec brainstorm 5 (F4, only when switched on)
   if (ev.type === 'evolve') {
