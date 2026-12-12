@@ -689,7 +689,11 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
     lift: 0, eyeHeight: EYE,                           // v4: jump height of the local player and eye height (convergence)
   };
   const crossArr = [0, 0, 0];
-  const cross = { targetType: null, targetId: -1, distance: 0 };
+  const cross = { targetType: null, targetId: -1, distance: 0, assistOn: false, assistYaw: 0, assistPitch: 0, assistDist: 0, enemyId: -1 };
+  // 12 Dec mobile: touch aim help. Nearest enemy within ASSIST.cone of the crosshair (angle from the camera ray), so the
+  // touch camera can be pulled onto him (input.js) and auto-fire knows an enemy is under the crosshair (main.js).
+  const ASSIST = { cone: 0.22, range: 38 };
+  const aCamUp = new THREE.Vector3(), aCamRt = new THREE.Vector3(), aTo = new THREE.Vector3();
   const rayOut = { t: 0 };
   const ndc = new THREE.Vector3(), ray = new THREE.Vector3(), scr = { x: 0, y: 0 };
   let localTeam = -1;
@@ -927,6 +931,27 @@ export function createView(canvas, { config, obstacles = [], seed = 1, flags = F
       const r = v.infected ? COCOON_R : BODY_R, h = v.infected ? COCOON_H : BODY_H;
       const t = rayCylinder(o.x, o.y, o.z, d.x, d.y, d.z, p.x, p.y, p.z, p.x / l, p.y / l, p.z / l, r, h);
       if (t > tmin && t < best) { best = t; type = 'player'; id = v.id; }
+    }
+    // 12 Dec mobile: aim-help target (enemy closest to the crosshair direction, body centre)
+    cross.assistOn = false; cross.enemyId = -1;
+    let myTeam = -1;
+    for (let i = 0; i < pool.length; i++) if (pool[i].id === localId) { myTeam = pool[i].team; break; }
+    if (myTeam >= 0) {
+      aCamUp.set(0, 1, 0).applyQuaternion(camera.quaternion); aCamRt.crossVectors(d, aCamUp).normalize();
+      let bestA = ASSIST.cone;
+      for (let i = 0; i < pool.length; i++) {
+        const v = pool[i];
+        if (!v.root.visible || v.id === localId || v.infected || v.team < 0 || v.team === myTeam) continue;
+        const p = v.root.position, l = p.length();
+        aTo.copy(p).addScaledVector(p, BODY_H * 0.5 / l).sub(o);
+        const dist = aTo.length(), fwd = aTo.dot(d);
+        if (fwd <= 0 || dist > tmin + ASSIST.range) continue;
+        const ang = Math.acos(Math.min(1, fwd / dist));
+        if (ang < bestA) {
+          bestA = ang; cross.assistOn = true; cross.enemyId = v.id; cross.assistDist = dist;
+          cross.assistYaw = Math.atan2(aTo.dot(aCamRt), fwd); cross.assistPitch = Math.atan2(aTo.dot(aCamUp), fwd);
+        }
+      }
     }
     const mx = localP.x * (R + localLift + MUZZLE), my = localP.y * (R + localLift + MUZZLE), mz = localP.z * (R + localLift + MUZZLE);
     frameOut.muzzleWorld[0] = mx; frameOut.muzzleWorld[1] = my; frameOut.muzzleWorld[2] = mz;

@@ -487,6 +487,10 @@ function juice(ev, snap) {
 // ---- main loop: render every frame, input at a fixed 30 Hz ----
 let acc = 0, last = 0, lastFrame = null, shownSpread = 0;
 const ZOOM = { light: 1.3, frost: 2, sensExp: 0.85 };   // 9 Dec S2: magnification; look speed = (1/zoom)^sensExp (a bit faster than 1:1 feels right)
+// 12 Dec mobile (Dennis: 'mikken en lopen tegelijk maakt het onspeelbaar'): touch fires by itself when an enemy is
+// within TOUCH_AUTOFIRE.cone (rad from the crosshair) and range (u from the camera); the FIRE button still works.
+const TOUCH_AUTOFIRE = { cone: 0.09, range: 34 };
+let touchAutoFire = false;
 const IDLE = { move: [0, 0, 0], aim: [0, 0, 1], pitch: 0, aimDist: 30, fire: false, dash: false, jump: false };
 view.loop((now) => {
   const frame = view.cameraFrame(input.pointer);
@@ -499,6 +503,7 @@ view.loop((now) => {
     if (net && inGame && net.inMatch) {
       // v4: input.sample turns the crosshair hit into pitch + aimDist (convergence, docs/sim-api.md v4)
       const cmd = phase === 'play' ? input.sample(frame, net.local ? net.local.team : -1) : IDLE;   // v5: team -> gravity compensation
+      if (touchAutoFire && phase === 'play' && cmd !== IDLE) cmd.fire = true;   // 12 Dec mobile: auto-fire on an enemy in the crosshair
       if (hud.setOutOfRange) hud.setOutOfRange(!!cmd.outOfRange);
       if (phase === 'play' && cmd.move && Math.hypot(cmd.move[0], cmd.move[1], cmd.move[2]) > 0.3) hud.tutorialSignal('moved');
       net.sendInput({ move: cmd.move, aim: cmd.aim, pitch: cmd.pitch || 0, fire: cmd.fire, dash: cmd.dash, jump: cmd.jump, od: !!cmd.od, perk: cmd.perk || 0, skill: !!cmd.skill, aimDist: cmd.aimDist, assist: settings.aimAssist !== false });   // 8 Dec: back on for mouse too (Dennis 7 Dec: 'mikhulp ook op pc standaard aan'; reconfirmed 8 Dec)
@@ -538,6 +543,8 @@ view.loop((now) => {
   if (playing && net.latest && hud.damageIds(dmgIds).length) for (const id of dmgIds) hud.damageAim(id, bearingTo(posOf(net.latest, id)));
   if (playing) {
     const ci = view.crosshairInfo();
+    input.setTouchAssist(IS_TOUCH ? ci : null);   // 12 Dec mobile aim help
+    touchAutoFire = IS_TOUCH && ci.assistOn && Math.hypot(ci.assistYaw, ci.assistPitch) < TOUCH_AUTOFIRE.cone && ci.assistDist < TOUCH_AUTOFIRE.range;
     let team;
     if (ci.targetType === 'player' && net.latest) { const r = rowOf(net.latest, ci.targetId); team = r ? r[1] : undefined; }
     hud.setCrosshairTarget({ targetType: ci.targetType, team });

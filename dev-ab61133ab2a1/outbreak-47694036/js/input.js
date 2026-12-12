@@ -102,6 +102,8 @@ export function createInput(canvas) {
   let lockEnabled = true;
   let swallowUp = -1;              // mouse button whose release belongs to the lock click
   const look = { yaw: 0, pitch: 0 };
+  const touchAssist = { on: false, yaw: 0, pitch: 0 };          // 12 Dec mobile aim help (see takeLook)
+  const TOUCH_ASSIST = { pull: 5, pitchShare: 0.6 };            // pull = 1/s toward the target, pitch pulled a bit softer
   const stick = [0, 0];
 
   const pointer = {
@@ -115,6 +117,13 @@ export function createInput(canvas) {
       look.yaw = lookX * LOOK.radPerPx * sens * lookScale;   // 9 Dec S2: slower while zoomed in
       look.pitch = -lookY * LOOK.radPerPx * sens * lookScale * (invertY ? -1 : 1);
       lookX = lookY = 0;
+      // 12 Dec mobile (Dennis: 'mikken en lopen tegelijk maakt het onspeelbaar'): touch aim help pulls the camera
+      // toward the enemy nearest the crosshair (set by main.js from view.crosshairInfo each frame)
+      if (touch.enabled && touchAssist.on && dt > 0) {
+        const k = Math.min(1, TOUCH_ASSIST.pull * dt);
+        look.yaw += touchAssist.yaw * k;
+        look.pitch += touchAssist.pitch * k * TOUCH_ASSIST.pitchShare;
+      }
       const pad = readPad();
       if (pad && deadzone(pad.axes[2] || 0, pad.axes[3] || 0, bindings.padAimDeadzone, stick)) {
         mode = 'pad';
@@ -480,6 +489,8 @@ export function createInput(canvas) {
     resetBindings() { bindings = mergeBindings(null); codes = gameCodes(); setSetting(SETTINGS_KEY, null); },
     clear: clearAll,
     touch,
+    /** 12 Dec mobile: aim-help target from view.crosshairInfo (assistOn, assistYaw/assistPitch in rad); touch only. */
+    setTouchAssist(ci) { touchAssist.on = !!(ci && ci.assistOn); if (touchAssist.on) { touchAssist.yaw = ci.assistYaw; touchAssist.pitch = ci.assistPitch; } },
     dispose() {
       removeEventListener('keydown', onKeyDown);
       removeEventListener('keyup', onKeyUp);
