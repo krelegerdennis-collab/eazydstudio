@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-13T10:20:55Z",
+ "updated_utc": "2026-12-13T14:21:23Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 163.31,
- "value_at_last_round_usd": 147.8,
+ "value_usd": 157.96,
+ "value_at_last_round_usd": 145.07,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -227,6 +227,10 @@
   [
    "2026-12-13T08:00:00Z",
    147.8
+  ],
+  [
+   "2026-12-13T12:00:00Z",
+   145.07
   ]
  ],
  "save_only": [
@@ -235,7 +239,7 @@
    1000.0
   ],
   [
-   "2026-12-13T10:20:55Z",
+   "2026-12-13T14:21:23Z",
    1000.0
   ]
  ],
@@ -247,17 +251,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T04:00:00Z",
    "entry_usd": 0.0029611717341797295,
-   "price_usd": 0.0031416108987121,
-   "pnl_pct": 6.09
+   "price_usd": 0.0030099129744797894,
+   "pnl_pct": 1.65
   },
   {
-   "coin": "HMM",
+   "coin": "STARSHIP",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T08:00:00Z",
-   "entry_usd": 0.004303752605777959,
-   "price_usd": 0.004055269112038579,
-   "pnl_pct": -5.77
+   "since_utc": "2026-12-13T12:00:00Z",
+   "entry_usd": 0.00347143804647401,
+   "price_usd": 0.00345721806927759,
+   "pnl_pct": -0.41
   },
   {
    "coin": "INU",
@@ -265,17 +269,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T04:00:00Z",
    "entry_usd": 0.000297729996593944,
-   "price_usd": 0.000324159127939904,
-   "pnl_pct": 8.88
+   "price_usd": 0.000319014539679537,
+   "pnl_pct": 7.15
   },
   {
-   "coin": "ASTEROID",
+   "coin": "STRATEGY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T08:00:00Z",
-   "entry_usd": 0.000509184255454729,
-   "price_usd": 0.0005029025684146679,
-   "pnl_pct": -1.23
+   "since_utc": "2026-12-13T12:00:00Z",
+   "entry_usd": 0.0017883369715485198,
+   "price_usd": 0.00175966799455329,
+   "pnl_pct": -1.6
   },
   {
    "coin": "YIELD",
@@ -283,8 +287,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T08:00:00Z",
    "entry_usd": 0.0193103041646893,
-   "price_usd": 0.025292829978451198,
-   "pnl_pct": 30.98
+   "price_usd": 0.0253366473408467,
+   "pnl_pct": 31.21
   },
   {
    "coin": "TENDIES",
@@ -292,11 +296,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T00:00:00Z",
    "entry_usd": 0.00225013099595807,
-   "price_usd": 0.00279014126186287,
-   "pnl_pct": 24.0
+   "price_usd": 0.0025948758949957897,
+   "pnl_pct": 15.32
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-13T12:00:00Z",
+   "coin": "ASTEROID",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0005091072090638269,
+   "pnl_pct": -7.71
+  },
+  {
+   "time_utc": "2026-12-13T12:00:00Z",
+   "coin": "HMM",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.003977321690329569,
+   "pnl_pct": -14.69
+  },
+  {
+   "time_utc": "2026-12-13T12:00:00Z",
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0017883369715485198
+  },
+  {
+   "time_utc": "2026-12-13T12:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00347143804647401
+  },
   {
    "time_utc": "2026-12-13T08:00:00Z",
    "coin": "SPACEHOOD",
@@ -454,36 +488,6 @@
    "side": "sell",
    "price_usd": 0.0543624066491221,
    "pnl_pct": -10.43
-  },
-  {
-   "time_utc": "2026-12-12T12:00:00Z",
-   "coin": "ORBIO",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.013902534978478898,
-   "pnl_pct": -0.64
-  },
-  {
-   "time_utc": "2026-12-12T12:00:00Z",
-   "coin": "PRIORS",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.0018575978704675098,
-   "pnl_pct": -10.04
-  },
-  {
-   "time_utc": "2026-12-12T12:00:00Z",
-   "coin": "CHUMP",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.0011754973298920299
-  },
-  {
-   "time_utc": "2026-12-12T12:00:00Z",
-   "coin": "DELTA",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.00267660600075993
   }
  ],
  "rule": {
@@ -520,7 +524,7 @@
    "name": "Pons",
    "held": [
     "VRAX",
-    "HMM"
+    "STARSHIP"
    ],
    "cash_pct": 0.0
   },
@@ -528,7 +532,7 @@
    "name": "Long.xyz",
    "held": [
     "INU",
-    "ASTEROID"
+    "STRATEGY"
    ],
    "cash_pct": 0.0
   },
