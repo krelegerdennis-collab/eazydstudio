@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-13T14:21:23Z",
+ "updated_utc": "2026-12-13T18:20:30Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 157.96,
- "value_at_last_round_usd": 145.07,
+ "value_usd": 148.1,
+ "value_at_last_round_usd": 138.08,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -231,6 +231,10 @@
   [
    "2026-12-13T12:00:00Z",
    145.07
+  ],
+  [
+   "2026-12-13T16:00:00Z",
+   138.08
   ]
  ],
  "save_only": [
@@ -239,29 +243,29 @@
    1000.0
   ],
   [
-   "2026-12-13T14:21:23Z",
+   "2026-12-13T18:20:30Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "VRAX",
+   "coin": "ZZZ",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T04:00:00Z",
-   "entry_usd": 0.0029611717341797295,
-   "price_usd": 0.0030099129744797894,
-   "pnl_pct": 1.65
+   "since_utc": "2026-12-13T16:00:00Z",
+   "entry_usd": 0.004036441697369629,
+   "price_usd": 0.00400432568647396,
+   "pnl_pct": -0.8
   },
   {
-   "coin": "STARSHIP",
+   "coin": "DELTA",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T12:00:00Z",
-   "entry_usd": 0.00347143804647401,
-   "price_usd": 0.00345721806927759,
-   "pnl_pct": -0.41
+   "since_utc": "2026-12-13T16:00:00Z",
+   "entry_usd": 0.0029972172337354897,
+   "price_usd": 0.00283550741779833,
+   "pnl_pct": -5.4
   },
   {
    "coin": "INU",
@@ -269,8 +273,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T04:00:00Z",
    "entry_usd": 0.000297729996593944,
-   "price_usd": 0.000319014539679537,
-   "pnl_pct": 7.15
+   "price_usd": 0.00031661729494959095,
+   "pnl_pct": 6.34
   },
   {
    "coin": "STRATEGY",
@@ -278,8 +282,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T12:00:00Z",
    "entry_usd": 0.0017883369715485198,
-   "price_usd": 0.00175966799455329,
-   "pnl_pct": -1.6
+   "price_usd": 0.0017564922834079498,
+   "pnl_pct": -1.78
   },
   {
    "coin": "YIELD",
@@ -287,8 +291,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T08:00:00Z",
    "entry_usd": 0.0193103041646893,
-   "price_usd": 0.0253366473408467,
-   "pnl_pct": 31.21
+   "price_usd": 0.025041756154394395,
+   "pnl_pct": 29.68
   },
   {
    "coin": "TENDIES",
@@ -296,11 +300,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T00:00:00Z",
    "entry_usd": 0.00225013099595807,
-   "price_usd": 0.0025948758949957897,
-   "pnl_pct": 15.32
+   "price_usd": 0.0025989355996327897,
+   "pnl_pct": 15.5
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-13T16:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0033996250410571398,
+   "pnl_pct": -9.6
+  },
+  {
+   "time_utc": "2026-12-13T16:00:00Z",
+   "coin": "VRAX",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00293572361507021,
+   "pnl_pct": -8.49
+  },
+  {
+   "time_utc": "2026-12-13T16:00:00Z",
+   "coin": "DELTA",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0029972172337354897
+  },
+  {
+   "time_utc": "2026-12-13T16:00:00Z",
+   "coin": "ZZZ",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.004036441697369629
+  },
   {
    "time_utc": "2026-12-13T12:00:00Z",
    "coin": "ASTEROID",
@@ -459,35 +493,6 @@
    "side": "sell",
    "price_usd": 0.0036787793520899298,
    "pnl_pct": -6.59
-  },
-  {
-   "time_utc": "2026-12-12T16:00:00Z",
-   "coin": "HINE",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0011610802368652998
-  },
-  {
-   "time_utc": "2026-12-12T16:00:00Z",
-   "coin": "ORBIO",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.013902534978478898
-  },
-  {
-   "time_utc": "2026-12-12T16:00:00Z",
-   "coin": "BOW",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0027003821408338197
-  },
-  {
-   "time_utc": "2026-12-12T12:00:00Z",
-   "coin": "CASHCAT",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0543624066491221,
-   "pnl_pct": -10.43
   }
  ],
  "rule": {
@@ -523,8 +528,8 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "VRAX",
-    "STARSHIP"
+    "ZZZ",
+    "DELTA"
    ],
    "cash_pct": 0.0
   },
