@@ -22,6 +22,10 @@ const $ = s => document.querySelector(s);
 // area comes from its tile (poldergeist/play/tiles/<id>/, made in the map editor) and is its own page load.
 const AREA_RE = /^-?\d{1,2}_-?\d{1,2}$/;
 let AREA = (() => { try { const q = new URLSearchParams(location.search).get('area'); if (q && AREA_RE.test(q)) return q; const d = JSON.parse(localStorage.getItem('pg.save2') || 'null'); return d && typeof d.ar === 'string' && AREA_RE.test(d.ar) ? d.ar : '0_0'; } catch (e) { return '0_0'; } })();
+// toll roads: the areas this hero opened at a toll-keeper (Millbrook is always open). AREA_ASKED: the page was opened for one area
+// (?area=, a test): offline it may stay there; online the server decides
+let roads = []; const AREA_ASKED = new URLSearchParams(location.search).has('area');
+const cleanRoads = r => Array.isArray(r) ? [...new Set(r.filter(a => typeof a === 'string' && Object.hasOwn(RU.ROAD_LV, a)))].slice(0, RU.ROADS_MAX) : [];
 const ATILE = AREA === '0_0' ? null : await (async () => {
   try {
     const b = `./tiles/${AREA}/`, ok = r => { if (!r.ok) throw new Error(r.status); return r; };
@@ -784,6 +788,7 @@ for (const G of GATES) {
   g.position.set(G.x, heightAt(G.x, G.z), G.z); g.rotation.y = G.rot; bake(g);
   for (const sd of [-1, 1]) { addBlocker({ x: G.x + ax * 2.3 * sd, z: G.z + az * 2.3 * sd, r: .5 }); if (G.open) LAMPS.push({ x: G.x + ax * 2.3 * sd, y: 3.7, z: G.z + az * 2.3 * sd, c: 0xffa050, i: 10 }); }
   if (!G.open) addBlocker({ x: G.x, z: G.z, r: 1.9 }); // the bars: you cannot walk through
+  else if (G.to !== '0_0' && Object.hasOwn(RU.ROAD_LV, G.to)) { G.bar = new THREE.Group(); G.bar.add(box(4.1, .2, .2, lam(0x8a3a22), 0, 1.25, 0), box(4.1, .2, .2, lam(0x8a3a22), 0, .7, 0)); G.bar.position.copy(g.position); G.bar.rotation.y = G.rot; scene.add(G.bar); } // a toll road: red bars until you open it
   G.label = document.createElement('div'); G.label.className = 'lbl npc'; G.label.innerHTML = G.open ? `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>` : `${G.n}<div class="role">&lt;the road goes on… not yet open&gt;</div>`; $('#labels').appendChild(G.label);
 }
 buildStatic();
@@ -1115,14 +1120,21 @@ if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 // people who live out in the wild come with their map tile; some of them have a task for you
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
   Reeve: { skin: 0xb8907a, coat: 0x6a2a1e, coat2: 0x52201a, hood: 0x2a1e18, legs: 0x2a2018, boots: 0x1e1612, cape: 0x4a1a14, glow: .35, scale: 1.45 },
+  Toll: { skin: 0xc4a084, coat: 0x6a4a1e, coat2: 0x52381a, hood: 0x3a2a18, legs: 0x2e2418, boots: 0x1e1610, cape: 0x8a3a22, glow: .3, scale: 1.4 },
   _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
 if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
   const tx = v => String(v || '').replace(/[<>&]/g, '').slice(0, 400), q = t.quest;
   const Q = q && typeof q.kind === 'string' && q.need > 0 ? { t: tx(q.t), kind: q.kind, need: q.need | 0, lv: q.lv | 0, gold: q.gold | 0, rar: clamp(q.rar | 0, 0, 3), text: tx(q.text), done: tx(q.done) } : null;
   NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, shop: t.shop === 'embers' ? 'embers' : null, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
 }
+// a toll-keeper beside every gate to another area: he opens that road for you, for gold (rules.js ROAD_LV, roadCost)
+for (const G of GATES) if (G.open && G.to !== '0_0' && Object.hasOwn(RU.ROAD_LV, G.to)) {
+  const ax = Math.cos(G.rot), az = -Math.sin(G.rot), L = Math.hypot(G.x, G.z) || 1;
+  NPCS.push({ id: 'toll' + G.to, name: 'Toll-keeper', role: 'Road to ' + G.n, toll: G, x: G.x + ax * 3.8 - G.x / L * 2.5, z: G.z + az * 3.8 - G.z / L * 2.5, look: LOOKS.Toll });
+}
+roadsShow(); // the gate labels and bars as the roads stand (a saved or a server hero shows them again when it loads)
 for (const n of NPCS) {
-  const [x, z] = n.tid !== undefined ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
+  const [x, z] = n.tid !== undefined || n.toll ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
   if (n.chest) {
     const g = new THREE.Group(), wd = lam(0x5a3a22), ir = lam(0x4a4a48);
     g.add(box(1.3, .7, .8, wd, 0, .35, 0), box(1.36, .22, .86, wd, 0, .8, 0), box(1.4, .08, .1, ir, 0, .5, .41), box(1.4, .08, .1, ir, 0, .5, -.41), box(.16, .2, .06, glowM(0xe8c060), 0, .62, .44));
@@ -1134,7 +1146,7 @@ for (const n of NPCS) {
   if (n.id === 'wubbe') { const hm = new THREE.Group(), hdl = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .55, 5), new THREE.MeshLambertMaterial({ color: 0x4a3420 })), head = new THREE.Mesh(new THREE.BoxGeometry(.24, .13, .13), new THREE.MeshLambertMaterial({ color: 0x6a6a6a })); hdl.position.y = -.2; head.position.y = -.47; hm.add(hdl, head); hm.position.set(0, -.55, .05); n.h.armR.add(hm); }
   n.h.g.position.set(x, heightAt(x, z), z); n.h.g.rotation.y = n.face; scene.add(n.h.g);
   n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
-  addBlocker({ x, z, r: .5 });
+  if (!n.toll) addBlocker({ x, z, r: .5 }); /* a toll-keeper is no blocker: the world the server checks (worldV) stays the same */
   if (n.id === 'trijntje') {
     const g = new THREE.Group(), wd = lam(0x4a3a2a), [bx, bz] = polar(SHOPS.trijntje + 9, 11.6);
     g.add(box(2, .1, .55, wd, 0, .5, 0), box(.1, .5, .5, wd, -.85, .25, 0), box(.1, .5, .5, wd, .85, .25, 0), box(2, .5, .08, wd, 0, .85, -.25));
@@ -2135,13 +2147,27 @@ function storyAct(a) {
   renderShop(); renderQuest(); save();
 }
 function openNpc(n) {
-  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
+  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined || n.toll ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
   if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
   if (n.shop === 'cset') renderShop.tier = 0;
   if (shopOpen && innerWidth > 760) toggleInv(true);
   SFX.talk(); renderShop();
+}
+// open a toll road (the server checks it again: next to an open area, your level, your gold)
+function buyRoad(a) {
+  const G = GATES.find(G => G.to === a), w = RU.roadWhyNot(roads, AREA, a, lvl, gold); if (!G || w) return toast(w || 'There is no road there');
+  gold -= RU.roadCost(a); roads.push(a); srvAct({ a: 'road', to: a }); SFX.coin(); log(`The road to ${G.n} is open to you now, for good.`, 'loot'); roadsShow(); renderShop(); save();
+}
+function roadsShow() { for (const G of GATES) if (G.bar) { const o = RU.roadOpen(roads, G.to); G.bar.visible = !o; G.label.innerHTML = o ? `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>` : `${G.n}<div class="role">&lt;toll road · ${RU.roadCost(G.to)} gold&gt;</div>`; } }
+// once the game runs: a hero in an area whose road it has not opened walks home (online only once the server has sent the hero);
+// a hero from before the toll roads hears about them once
+let roadT = Infinity;
+function roadTick() {
+  if (now < roadT || travel.go) return;
+  if (!roadTick.said && lvl >= 5 && !roads.length) { roadTick.said = true; try { if (localStorage.getItem('pg.tollnote') !== '1') { localStorage.setItem('pg.tollnote', '1'); log('News from the king: the roads out of Millbrook ask a toll now. Pay the toll-keeper at a gate once, and that road stays open to you for good.', 'sys'); } } catch (e) {} }
+  if (AREA !== '0_0' && !RU.roadOpen(roads, AREA) && (NET.hero ? !NET.dev : !AREA_ASKED)) { toast('This road is not open to you: back to Millbrook'); travel('0_0', 4, 4.5, 'Millbrook'); }
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; salvSure = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
 function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; if (keep !== 'dev' && $('#devp')) $('#devp').style.display = 'none'; }
@@ -2182,6 +2208,11 @@ function renderShop() {
     txt = mine ? `Every ${CLASSES[n.cls].n.toLowerCase()} in the realm comes here for a proper set. Pick your tier.` : `These are made for ${/^[AEIOU]/.test(CLASSES[n.cls].n) ? 'an' : 'a'} ${CLASSES[n.cls].n.toLowerCase()}. I will sell to you, but it costs a quarter more.`;
     body = `<div class="sec">${CLASSES[n.cls].n.toUpperCase()} SETS ${tiers.map((T, k) => `<button class="tier${k + 1 === tv ? ' on' : ''}" data-tier="${k + 1}">${'I'.repeat(k + 1)}</button>`).join('')}</div><div class="dim2">${S.n} · level ${S.req}+ · ${price}g a piece${mine ? '' : ` (+${Math.round((RU.CSET_OTHER - 1) * 100)}%: not your class, you cannot wear these yourself)`} · ${Object.entries(S.bonus).map(([n, b]) => `(${n}) ${Object.entries(b).map(([k, v]) => STAT_TXT[k](v)).join(', ')}`).join(' · ')}</div>` +
       S.pieces.map(P => { const has = mine && Object.values(gear).some(g => g && g.set === S.id && g.slot === P.slot); return `<div class="row" data-setp="${S.id}:${P.slot}">${iconHTML(`cs_${S.id}_${P.slot}`, P.g, RARITY[4].css)}<div class="nm" style="color:${RARITY[4].css}">${P.n}${has ? ' <i class="up">✓</i>' : ''}<small>${lock ? `<span style="color:#ff6a5a">needs level ${S.req}</span> · ` : ''}Set ${SLOTS[P.slot]} · ${Object.entries(P.stats).map(([k, v]) => STAT_TXT[k](v)).join(', ')}</small></div><b class="pr">${price}g</b><button data-buyset="${S.id}:${P.slot}" ${gold < price || lock ? 'disabled' : ''}>${lock ? '&#128274; Lv ' + S.req : 'Buy'}</button></div>`; }).join('');
+  } else if (n.toll) {
+    const a = n.toll.to, lv = RU.ROAD_LV[a], why = RU.roadWhyNot(roads, AREA, a, lvl, gold);
+    if (RU.roadOpen(roads, a)) txt = `The road to ${n.toll.n} is yours. Walk on, and mind the beasts: out there they are level ${lv} and up.`;
+    else { txt = `The king's road to ${n.toll.n}. Pay the toll once and it stays open to you for good. Out there the beasts are level ${lv} and up.`;
+      body = `<button class="wide" data-road="${a}"${why ? ' disabled' : ''}>Open the road · ${RU.roadCost(a)} gold</button>` + (why ? `<div class="dim2">${why}</div>` : ''); }
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     const N = RU.STASH_ADD, tabs = stash.length / N, tv = stashTab = Math.min(stashTab, tabs - 1), next = RU.STASH_BUY[(stash.length - RU.STASH_N) / N], T = TOUCH() ? 'Tap' : 'Click';
@@ -2228,6 +2259,7 @@ function renderShop() {
       body = `<div class="qbox done"><b>BOUNTY COMPLETE</b> ${K(quest).plural} ${quest.have} / ${quest.need}<br><span>Reward: ${quest.gold} gold · ${quest.xp} XP</span></div><button class="wide" data-q="turnin">Collect reward</button>`;
     }
     if (quest.done) txt += ` <i>(bounties collected: ${quest.done})</i>`;
+    if (!roads.length && lvl >= 5) txt += ' And mind this: the roads out of Millbrook ask a toll now. The toll-keeper at each gate opens one for you, for good.';
   }
   $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
 }
@@ -2306,7 +2338,7 @@ function renderQuest() {
 // save to this browser
 let hasChar = false;
 const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-\u00C0-\u017F]/g, '').trim().slice(0, 14);
-const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, stashN: stash.length, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, dmgv: 1, forgev: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
+const saveData = () => ({ name: player.name, cls, story, tq, tut, stash, stashN: stash.length, lvl, xp, gold, kills, bag, gear, itemId, pots, tal, sk, mats, buffs, embers, roads, dmgv: 1, forgev: 1, quest: { ...quest, offer: null }, x: player.x, z: player.z, ar: saveArea, portal: portal && { x: portal.x, z: portal.z, ar: portal.ar } });
 function save(now_) {
   try { localStorage.setItem('pg.save2', JSON.stringify(saveData())); } catch (e) {}
   if (now_ && heroMode()) { save.keepT = 0; }
@@ -2352,6 +2384,7 @@ function load() {
     if (Number.isFinite(d.x) && Math.max(Math.abs(d.x), Math.abs(d.z)) < EDGE) { const f = freeSpot(d.x, d.z); player.x = f.x; player.z = f.z; }
     if (d.dmgv !== 1) { const H = { bag, stash, gear }; RU.migrateHero(H); } // a save from before rules 18: damage stats drop to the new curve, once (the next save says dmgv: 1)
     if (d.forgev !== 1) RU.forgeMigrate({ bag, stash, gear }); // a save from before the Forge: class-set +1/+2/+3 become +2/+3/+5, once (the next save says forgev: 1)
+    roads = cleanRoads(d.roads); roadsShow();
     hasChar = true;
     if (d.portal) portal = makePortal(d.portal.x, d.portal.z, typeof d.portal.ar === 'string' && AREA_RE.test(d.portal.ar) ? d.portal.ar : '0_0');
     return true;
@@ -2438,7 +2471,7 @@ function worldMap() {
   const lab = (t, x, z, c) => { wmx.fillStyle = '#000'; wmx.fillText(t, tx(x) + 1, tz(z) + 1); wmx.fillStyle = c; wmx.fillText(t, tx(x), tz(z)); };
   if (ATILE) { lab(ATILE.name.toUpperCase(), 0, -HALF + 30, '#ffd84a'); for (const m of ATILE.marks || []) if (!/later/.test(m.n) && !(TDUN && m.n.startsWith(TDUN.n))) lab(m.n, m.x, m.z - 4, '#c8e0a0'); if (TDUN) lab('▼ ' + TDUN.n.toUpperCase(), ENT.x, ENT.z - 5, '#c8a0ff'); }
   for (const G of GATES) { const ew = Math.abs(G.x) > Math.abs(G.z), n = G.n.toUpperCase(), t = ew ? (G.x < 0 ? '‹ ' + n : n + ' ›') : (G.z < 0 ? '▴ ' + n : '▾ ' + n);
-    lab(G.open ? t : t + ' (closed)', ew ? G.x - Math.sign(G.x) * 16 : G.x, ew ? G.z - 4 : G.z - Math.sign(G.z) * 10, G.open ? '#ffcf7a' : '#8a8070'); }
+    const tl = !!G.bar && !RU.roadOpen(roads, G.to); lab(tl ? `${t} (toll ${RU.roadCost(G.to)}g)` : G.open ? t : t + ' (closed)', ew ? G.x - Math.sign(G.x) * (tl ? 34 : 16) : G.x, ew ? G.z + (tl ? 7 : -4) : G.z - Math.sign(G.z) * 10, tl ? '#e8904a' : G.open ? '#ffcf7a' : '#8a8070'); }
   if (!ATILE) lab('MILLBROOK', 0, -6, '#ffd84a'), lab('GREENMEAD', 0, 52, '#9fd08a'); !ATILE && lab('FENWOOD', 0, 100, '#9fc8e8'); !ATILE && lab('BARROWHILL', 0, 150, '#e8b880'); !ATILE && lab("☠ THE HERALD'S RUINS", ARENA.x, ARENA.z - 20, '#ff8a6a'); if (!ATILE) { lab('▼ THE UNDERCROFT', ENT.x, ENT.z - 5, '#c8a0ff'); lab('▼ SUNKEN CHAPEL', ENT2.x, ENT2.z - 5, '#9fd0ff'); }
   for (const c of CAMPS) if (!c.boss) { wmx.fillStyle = 'rgba(200,80,70,.55)'; wmx.fillRect(tx(c.x) - 1.5, tz(c.z) - 1.5, 3, 3); }
   mapMarks(wmx, tx, tz, sc);
@@ -3008,7 +3041,7 @@ async function heroHello() {
   } catch (e) {}
 }
 function applyHero(h, st, srvNow) {
-  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX);
+  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX); roads = cleanRoads(h.roads); roadsShow();
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
   stash.length = h.stash.length; for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null; // the server's chest, also when it is smaller than ours (a purchase it refused or never got)
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
@@ -3490,7 +3523,7 @@ function helpHTML() {
     : [[`${K('up')}${K('left')}${K('down')}${K('right')} / click`, 'walk'], ['minimap', 'click it to walk there'], [`click / ${K('swing')}`, `fight (${K('swing')} swings at what is near)`], [`${K('s1')} ${K('s2')} ${K('s3')} ${K('s4')}`, `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], [`${K('hp')} · ${K('mp')}`, 'healing draught · mana draught'], [K('food'), 'eat cooked food'], [K('ret'), 'Scroll of Return: a portal home and back'], [K('dodge'), 'dodge'], [K('talk'), 'talk to a villager'], [`${K('inv')} · ${K('tal')} · ${K('skl')} · ${K('map')}`, 'bag · talents · skills · world map'], [K('set'), 'settings, your save code, quality, your own keys'], ['Enter', 'chat'], [`${K('zout')} / ${K('zin')}`, 'zoom']];
   return `<div class="sec">${t ? 'BUTTONS' : 'KEYS'}</div>${keys.map(([k, d]) => row(k, d)).join('')}<div class="sec">WHAT TO DO</div>` +
     row('fight', 'Monster camps outside the village; the further out, the stronger. Sheriff Thomas pays bounties.') + row('red ring', 'a blow is coming: step out of it, or dodge') + row('gear', 'Monsters drop gear and class sets; Armsmaster Godric sells sets of your class.') +
-    row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('Greywood', 'The road west leads through a gate to Greywood (monster level 10–20).') + row('save', 'Online, the realm keeps your hero. Your save code is under settings.') + row('wiki', 'Areas, monsters, bosses and quests: the 📖 button, or the wiki link at the top of this panel.');
+    row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('roads', `Every gate to another area has a toll-keeper: pay him once and that road is yours for good (Greywood, west: ${RU.roadCost('-1_0')} gold, from level ${RU.ROAD_LV['-1_0'] - RU.ROAD_UNDER}).`) + row('save', 'Online, the realm keeps your hero. Your save code is under settings.') + row('wiki', 'Areas, monsters, bosses and quests: the 📖 button, or the wiki link at the top of this panel.');
 }
 function toggleHelp(force) { const el = $('#help'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'help' : null); el.style.display = on ? 'block' : 'none'; if (on) $('#helplist').innerHTML = helpHTML(); }
 const TUT = [
@@ -3524,7 +3557,7 @@ $('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.t
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
   const want = localStorage.getItem('pg.online'); $('#st-online').checked = want === null ? true : want === '1';
-  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); upgradeMonsters(); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); };
+  const begin = () => { St.style.display = 'none'; document.body.classList.remove('menu'); upgradeMonsters(); tutShow(); showNews(); try { localStorage.setItem('pg.online', $('#st-online').checked ? '1' : '0'); } catch (e) {} if ($('#st-online').checked) netStart(); else onlineTab(); toast(`${player.name} · ${CLASSES[cls].n}`); roadT = now + ($('#st-online').checked ? 10 : 1); };
   if (sessionStorage.getItem('pg.go') || Q.has('play')) { sessionStorage.removeItem('pg.go'); if (Q.has('offline')) $('#st-online').checked = false; return begin(); }
   St.style.display = 'flex'; document.body.classList.add('menu');
   const cards = $('#st-cls');
@@ -3785,9 +3818,11 @@ function update(dt) {
   if (!player.dead && !channel && !player.leap && !inDun(player.x)) for (const G of GATES) {
     const d = Math.hypot(player.x - G.x, player.z - G.z), p = d < 30 && project(G.x, heightAt(G.x, G.z) + 4.4, G.z);
     G.label.style.display = p && p.vis ? '' : 'none'; if (p) { G.label.style.left = p.x + 'px'; G.label.style.top = p.y + 'px'; }
-    if (d < 1.7 && G.open) { if (DU.foe) duelNo(); else if (now > DU.endT + 3) travel(G.to, G.tx, G.tz, G.n); }
+    if (d < 1.7 && G.open && (!G.bar || RU.roadOpen(roads, G.to))) { if (DU.foe) duelNo(); else if (now > DU.endT + 3) travel(G.to, G.tx, G.tz, G.n); }
+    else if (d < 3.4 && G.bar && !RU.roadOpen(roads, G.to) && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} asks a toll: talk to the toll-keeper`); }
     else if (d < 3.4 && !G.open && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} is not open yet`); }
   }
+  roadTick();
   if (town && R() < dt * .35) SFX.note();
   if (envDun && R() < dt * .5) SFX.drip();
   if (player.food) { if (now < player.food.until) player.hp = Math.min(player.maxHp, player.hp + player.food.rate * dt); else player.food = null; }
@@ -4092,7 +4127,7 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
-  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } const rd = ev.target.closest('[data-road]'); if (rd && !rd.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (buyRoad.t || 0) > 600) { buyRoad.t = performance.now(); buyRoad(rd.dataset.road); } } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
@@ -4134,4 +4169,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { SKY, get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { SKY, get roads() { return roads; }, buyRoad, get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };

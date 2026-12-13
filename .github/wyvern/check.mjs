@@ -417,5 +417,37 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (!done) bad.push('the plain trade A-B did not go through'); if (!v || v[1].me.lock || v[1].them.lock) bad.push('a swap of A left the other trade of A (second tab) locked');
   ok(!bad.length, `trading edge cases: an id __proto__ never counts as locked, a swap unlocks another trade of the same hero${bad.length ? ': ' + bad.join('; ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
+// 18. toll roads: ROAD_LV is the lowest monster level of every area in world.json (a town: 1) and every tile but Millbrook has one;
+// the real hero.js opens a road only from an open area next to it, from level ROAD_LV - ROAD_UNDER, for roadCost gold, once; an area
+// whose road is closed gives no kill rewards and no gathering; an old hero standing in a closed area wakes in Millbrook, its portal there gone
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const W = JSON.parse(text(`${SRV}/world.json`)).areas, bad = [];
+  for (const [a, A] of Object.entries(W)) { const L = (A.camps || []).map(c => c.lv), want = L.length ? Math.min(...L) : 1; if (RU.ROAD_LV[a] !== want) bad.push(`${a}: ROAD_LV ${RU.ROAD_LV[a]}, world.json ${want}`); }
+  for (const a of Object.keys(RU.ROAD_LV)) if (!W[a]) bad.push(`${a} is not in world.json`);
+  for (const t of readdirSync(`${DEV}/tiles`)) if (t !== '0_0' && existsSync(`${DEV}/tiles/${t}/tile.json`) && !Object.hasOwn(RU.ROAD_LV, t)) bad.push(`tile ${t} has no road`);
+  ok(!bad.length, `every area has its road level (the lowest monster level there)${bad.length ? ': ' + bad.join('; ') : ''}`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  HS.hello('r1', { tok: 'r'.repeat(24), fresh: { name: 'Tolly', cls: 'turf' } }, '127.0.0.1'); players.set('r1', { a: '0_0', x: 150, z: 15 }); const h = HS.heroOf('r1'), B = [];
+  const road = (to, a = '0_0') => { players.get('r1').a = a; out.length = 0; HS.act('r1', { a: 'road', to }); return out.find(m => m.t === 'herr'); };
+  if (!Array.isArray(h.roads) || h.roads.length) B.push('a new hero starts with roads open');
+  h.gold = 149; if (!road('0_-1') || h.roads.length || h.gold !== 149) B.push('too little gold');
+  h.gold = 1000; if (road('0_-1') || !h.roads.includes('0_-1') || h.gold !== 1000 - RU.roadCost('0_-1')) B.push('the first road');
+  if (!road('0_-1') || h.roads.length !== 1) B.push('the same road twice');
+  h.gold = 1e5; if (!road('1_-1', '0_0') || h.roads.includes('1_-1')) B.push('an area not next to the one you stand in');
+  h.lvl = RU.ROAD_LV['1_-1'] - RU.ROAD_UNDER - 1; if (!road('1_-1', '0_-1') || h.roads.includes('1_-1')) B.push('below the level');
+  h.lvl += 1; const g0 = h.gold; if (road('1_-1', '0_-1') || !h.roads.includes('1_-1') || h.gold !== g0 - RU.roadCost('1_-1')) B.push('a road from an opened area at the level');
+  if (!road('2_-1', '0_1') || !road('9_9', '0_0') || !road('__proto__', '0_0')) B.push('from a closed area or to no area');
+  const k0 = h.kills; HS.onKill(['r1'], { c: 0, a: '1_0', j: 0, kind: 'nekker', lv: 15, xp: 50, x: 0, z: 0 }); if (h.kills !== k0) B.push('a kill in a closed area counted');
+  HS.onKill(['r1'], { c: 0, a: '1_-1', j: 0, kind: 'nekker', lv: 15, xp: 50, x: 0, z: 0 }); if (h.kills !== k0 + 1) B.push('a kill in an opened area did not count');
+  players.get('r1').a = '1_0'; out.length = 0; HS.act('r1', { a: 'gather', n: 0 }); if (!out.some(m => m.t === 'herr' && /not open/.test(m.m))) B.push('gathering in a closed area');
+  HS.act('r1', { a: 'keep', ar: '1_0', x: 1, z: 1 }); if (h.ar === '1_0') B.push('keep moved the hero into a closed area');
+  HS.act('r1', { a: 'keep', ar: '1_-1', x: 1, z: 1 }); if (h.ar !== '1_-1') B.push('keep in an opened area');
+  // an old hero (saved before the toll roads) in Greywood with a portal there: back on Millbrook's plaza, no portal, no roads
+  fs.writeFileSync(join(tmp, 'saves', 'o'.repeat(24) + '.json'), JSON.stringify({ ...h, roads: undefined, ar: '-1_0', x: 99, z: 99, portal: { x: 1, z: 2, ar: '-1_0' } }));
+  HS.hello('r2', { tok: 'o'.repeat(24) }, '127.0.0.1'); const o = HS.heroOf('r2');
+  if (!o || o.ar !== '0_0' || o.x !== 4 || o.portal || !Array.isArray(o.roads) || o.roads.length) B.push('an old hero in a closed area');
+  ok(!B.length, `server toll roads: first road ${RU.roadCost('0_-1')} gold, Greywood ${RU.roadCost('-1_0')}, Castle Wyvernrest ${RU.roadCost('3_2')}; refused without gold, twice, not next door, below the level, from a closed area; closed areas give no kills or gathering${B.length ? ': wrong for ' + B.join(', ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

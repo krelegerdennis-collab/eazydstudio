@@ -40,6 +40,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     let m = n; while (m < st.length) m += RU.STASH_ADD; while (st.length < m) st.push(null); /* more items than slots: enough room for all, in whole steps */
     h.stash = st; h.stashN = m;
   }
+  const cleanRoads = r => Array.isArray(r) ? [...new Set(r.filter(a => typeof a === 'string' && Object.hasOwn(RU.ROAD_LV, a)))].slice(0, RU.ROADS_MAX) : [];
   const cleanList = (a, n) => Array.from({ length: n }, (_, i) => Array.isArray(a) ? cleanItem(a[i]) : null);
   function cleanHero(d) {
     const lvl = int(d.lvl, 1, RU.MAXLV, 1), h = fresh(d.name, d.cls);
@@ -65,18 +66,18 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   }
   // buffs: when each one ends (seconds since 1970); never more than BUFF_T from now
   function cleanBuffs(b) { const o = {}, t = clock(); for (const k of RU.BUFF_IDS) { const v = b && b[k]; if (Number.isFinite(v) && v > t) o[k] = Math.min(v, t + RU.BUFF_T); } return o; }
-  function keep(h, d) { // harmless things only the game knows: where you stand, the tutorial, your portal
+  function keep(h, d, any) { // harmless things only the game knows: where you stand, the tutorial, your portal
     if (Number.isFinite(d.x) && Number.isFinite(d.z) && Math.abs(d.x) < 3000 && Math.abs(d.z) < 3000) { h.x = d.x; h.z = d.z; }
     if (Number.isFinite(d.tut)) h.tut = int(d.tut, 0, 99);
     const ar = v => typeof v === 'string' && /^-?\d{1,2}_-?\d{1,2}$/.test(v) ? v : '0_0';
-    if (d.ar !== undefined) h.ar = ar(d.ar);
-    h.portal = d.portal && Number.isFinite(d.portal.x) && Number.isFinite(d.portal.z) ? { x: d.portal.x, z: d.portal.z, ar: ar(d.portal.ar) } : null;
+    if (d.ar !== undefined && (any || RU.roadOpen(h.roads, ar(d.ar)))) h.ar = ar(d.ar); // never an area whose road the hero has not opened
+    h.portal = d.portal && Number.isFinite(d.portal.x) && Number.isFinite(d.portal.z) && (any || RU.roadOpen(h.roads, ar(d.portal.ar))) ? { x: d.portal.x, z: d.portal.z, ar: ar(d.portal.ar) } : null;
   }
   function fresh(name, cls) {
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stashN: RU.STASH_N, stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, roads: [], x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
   }
 
   // ---- saving
@@ -117,6 +118,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function onKill(ids, m) {
     for (const id of ids) {
       const H = sessions.get(id); if (!H) continue;
+      if (!H.dev && !RU.roadOpen(H.h.roads, m.a || '0_0')) continue; // an area whose road this hero never opened gives nothing (a developer's test hero goes anywhere)
       const h = H.h, xp = RU.killXp(h.lvl, m.lv, m.xp);
       h.kills++; gainXp(h, xp); questKill(h, m.kind, m.elite);
       const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite || m.kind === 'hart', boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
@@ -142,6 +144,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
       else if (file) h = cleanHero(file);
       else h = fresh(s && s.name, s && s.cls);
+      h.roads = cleanRoads(h.roads); if (!RU.roadOpen(h.roads, h.ar || '0_0')) { h.ar = '0_0'; h.x = 4; h.z = 4.5; } if (h.portal && !RU.roadOpen(h.roads, h.portal.ar)) h.portal = null; // toll roads: a hero only stands in an area it opened
       h.srv = 1; h.xp = Math.max(0, Math.min(Number.isFinite(h.xp) ? h.xp : 0, RU.xpNeed(h.lvl) - 1)); // never more XP than the level holds (the curve can change)
       if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), nodes: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
       write(H);
@@ -241,6 +244,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const H = sessions.get(id); if (!H) return;
     const h = H.h, P = players.get(id), inTown = P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
     const i = Number.isInteger(o.i) ? o.i : -1, free = () => h.bag.indexOf(null);
+    if ((o.a === 'gather' || o.a === 'tq' || o.a === 'pick') && !H.dev && !RU.roadOpen(h.roads, (P && P.a) || '0_0')) return no('This road is not open to you');
     if (o.a === 'tr') return trAct(id, H, o); // trading: nothing changes until both accept (trCommit)
     switch (o.a) {
       case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
@@ -386,7 +390,11 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         else return no();
         break;
       }
-      case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
+      case 'road': { // the toll-keeper by a gate opens the road to area o.to for good (from the area you stand in, next to it on the map)
+        const to = typeof o.to === 'string' ? o.to : '', w = P ? RU.roadWhyNot(h.roads, P.a || '0_0', to, h.lvl, h.gold) : 'Stand by the toll-keeper'; if (w) return no(w);
+        h.gold -= RU.roadCost(to); (h.roads ||= []).push(to); break;
+      }
+      case 'keep': keep(h, o, H.dev); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;
     }
     changed(H); if (trades.size) trTouch(H);
