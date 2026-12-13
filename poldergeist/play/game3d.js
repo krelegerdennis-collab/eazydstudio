@@ -3481,17 +3481,20 @@ const TUT = [
 ];
 const TUT_SKILLS = 5; // the first skills tip
 let newsDone = false; function newsSeen() { if (newsDone) return; newsDone = true; try { localStorage.setItem('pg.news.skills', '1'); } catch (e) {} } // seen the skills tips: no 'new' banner later
-function tutShow() { const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
+// tutShow.hold: the red-ring hint (ringTip) has the tip box for now
+function tutShow() { if (tutShow.hold) return; const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
 function tutTick() { const T = TUT[tut]; if (!T) return; if (tut >= TUT_SKILLS) newsSeen(); if (lvl >= 6 && tut < TUT_SKILLS) { tut = TUT_SKILLS; tutShow(); save(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
-// the red-ring hint: once per browser, the first time a blow from a red ring (a wind-up or a big slam) lands on you; it borrows the tip box for a while
+// the red-ring hint: once per browser, the first time a blow from a red ring (a wind-up or a big slam) lands on you; it holds the tip box for 9 s or until ok
+// (the tutorial waits meanwhile); brk: a wind-up the Man-at-Arms' Smash can break (a big monster's slam cannot)
 let ringTipSeen = (() => { try { return localStorage.getItem('pg.tip.ring') === '1'; } catch (e) { return false; } })(), ringTipT = 0;
-function ringTip() {
+function ringTip(brk) {
   if (ringTipSeen || player.dead || now < player.iframe) return; ringTipSeen = true; try { localStorage.setItem('pg.tip.ring', '1'); } catch (e) {}
   const el = $('#tut'); el.style.display = 'block';
-  el.innerHTML = `<b>TIP</b> A red ring means a blow is coming: step out of it, or dodge with ${TOUCH() ? '»' : K('dodge')}.${cls === 'turf' && finisher === 'smash' ? ' Your heavy third blow (Smash) breaks it.' : ''} <button data-ring="1">ok</button>`;
-  clearTimeout(ringTipT); ringTipT = setTimeout(tutShow, 9000);
+  el.innerHTML = `<b>TIP</b> A red ring means a blow is coming: step out of it, or dodge with ${TOUCH() ? '»' : K('dodge')}.${brk && cls === 'turf' && finisher === 'smash' ? ' Your heavy third blow (Smash) breaks it.' : ''} <button data-ring="1">ok</button>`;
+  tutShow.hold = true; clearTimeout(ringTipT); ringTipT = setTimeout(ringTipClose, 9000);
 }
-$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button[data-ring]')) { clearTimeout(ringTipT); tutShow(); return; } if (ev.target.closest('button')) { tut = 99; newsSeen(); tutShow(); save(); } });
+function ringTipClose() { clearTimeout(ringTipT); tutShow.hold = false; tutShow(); }
+$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button[data-ring]')) { ringTipClose(); return; } if (ev.target.closest('button')) { tut = 99; newsSeen(); tutShow(); save(); } });
 // ---------- start screen: continue, or make a new character ----------
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
@@ -3681,7 +3684,7 @@ function enemyAttack(e, d, T) {
     e.cd = now + 1.3; e.atkT = now + WINDUP + .05; const gh = e.ghost; windupFx(e);
     e.wuTimer = setTimeout(() => {
       e.wuTimer = null; e.wuFx = null; if (e.dead) return;
-      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { ringTip(); hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name), e.lv); if (stats.thorns) hurtEnemy(e, RU.HIT.thorns.flat, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
+      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { ringTip(true); hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name), e.lv); if (stats.thorns) hurtEnemy(e, RU.HIT.thorns.flat, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
       else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name), lv: e.lv }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
     }, WINDUP * 1000);
     if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) });
