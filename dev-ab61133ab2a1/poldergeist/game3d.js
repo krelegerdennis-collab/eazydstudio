@@ -2090,6 +2090,21 @@ const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
 const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
+// bounty help: the nearest camp of a kind that suits the hero (camp level at most one above), and where it lies from here
+const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], DIRS_S = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+/* same space as the hero (open land, or the crypt the hero is in), not a boss, not just cleared */
+function here(c, kind) { return !c.boss && c.kinds.includes(kind) && (inDun(player.x) ? !!c.dun && inDun(c.x) && dunOf(c.x) === dunOf(player.x) : !c.dun); }
+function fits(c, kind) { return here(c, kind) && c.lv <= lvl + 1 && !(!c.active && now < c.respawn); }
+function fitCamp(kind) { let best = null, bd = 1e9; for (const c of CAMPS) { if (!fits(c, kind)) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } } return best; }
+function campZone(c) { if (inDun(c.x)) return (ZONE_X[zoneAt(c.x, c.z)] || {}).n || 'the crypt'; if (ATILE) return ATILE.name; const i = zoneAt(c.x, c.z); return (ZONES[i] || ZONE_X[i] || {}).n || 'the wild'; }
+function fitLine(kind, short) {
+  const c = fitCamp(kind);
+  if (!c && !CAMPS.some(k => here(k, kind))) return short ? 'None near here' : 'None of them gather near here.';
+  if (!c) return short ? 'No pack your level here' : 'There is no pack of them your level near here: take care.';
+  const dx = c.x - player.x, dz = c.z - player.z, d = Math.round(Math.hypot(dx, dz)), i = ((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8; /* north is -z, as on the map */
+  return short ? `Lv ${c.lv} · ${d} m ${DIRS_S[i]}` : `The nearest pack for you is in ${campZone(c)}, ${d} m ${DIRS[i]} of here (level ${c.lv}).`;
+}
+setInterval(() => { const q = $('#qfit'); if (q && quest.state === 'active') q.textContent = fitLine(quest.kind, true); }, 1000);
 const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };
 // tasks from people out in the wild: tq[<area>:<person id>] = { s: 'active' | 'done' | 'paid', have, kind, need }
@@ -2203,10 +2218,10 @@ function renderShop() {
     if (quest.state === 'none' && !quest.offer && heroMode()) { if (!renderShop.asked) { renderShop.asked = 1; srvAct({ a: 'offer' }); } txt = 'Let me see what is on the board tonight…'; }
     else if (quest.state === 'none') {
       quest.offer ??= bountyOffer(); const o = quest.offer;
-      txt = `The king's beasts won't leave Millbrook alone, ${CLASSES[cls].n.toLowerCase()}. Hunt down ${o.need} ${K(o).plural} — they gather ${WHERE[o.kind]}.`;
+      txt = `The king's beasts won't leave Millbrook alone, ${CLASSES[cls].n.toLowerCase()}. Hunt down ${o.need} ${K(o).plural} — they gather ${WHERE[o.kind]}. ${fitLine(o.kind)}`;
       body = `<div class="qbox"><b>BOUNTY</b> Slay ${o.need} ${K(o).plural}<br><span>Reward: ${o.gold} gold · ${o.xp} XP · a chance at a magic item</span></div><button class="wide" data-q="accept">Accept bounty</button>`;
     } else if (quest.state === 'active') {
-      txt = `${quest.need - quest.have} more ${K(quest).plural} to go. They gather ${WHERE[quest.kind]}.`;
+      txt = `${quest.need - quest.have} more ${K(quest).plural} to go. They gather ${WHERE[quest.kind]}. ${fitLine(quest.kind)}`;
       body = `<div class="qbox"><b>BOUNTY</b> ${K(quest).plural} ${quest.have} / ${quest.need}<br><span>Reward: ${quest.gold} gold · ${quest.xp} XP</span></div><button class="wide dim" data-q="drop">Abandon bounty</button>`;
     } else {
       txt = 'Ha! The board pays what it owes. Come back tomorrow night, there are always more.';
@@ -2283,7 +2298,7 @@ function renderQuest() {
   const el = $('#quest');
   const S0 = STORY[story.i]; let h = '';
   if (S0 && story.state !== 'none') h += `<div class="qh">STORY · ${S0.t}</div>` + (story.state === 'active' ? `<div>${S0.need > 1 ? KN(S0.kind).plural : KN(S0.kind).name} <b>${story.have} / ${S0.need}</b></div><div class="qw">${WHERE[S0.kind]}</div>` : `<div class="qd">Return to Storyteller Sophia in Millbrook</div>`);
-  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div>` : `<div class="qd">Complete! Return to Sheriff Thomas in Millbrook</div>`);
+  if (quest.state !== 'none') h += `<div class="qh">BOUNTY · Sheriff Thomas</div>` + (quest.state === 'active' ? `<div>${KINDS[quest.kind].plural} <b>${quest.have} / ${quest.need}</b></div><div class="qw">${WHERE[quest.kind]}</div><div class="qf" id="qfit">${fitLine(quest.kind, true)}</div>` : `<div class="qd">Complete! Return to Sheriff Thomas in Millbrook</div>`);
   for (const [k, T] of Object.entries(tq)) if (T.s === 'active' || T.s === 'done') { const K = KINDS[T.kind], [a, id] = k.split(':'), N = a === AREA && NPCS.find(n => n.tid === +id); if (K) h += `<div class="qh">TASK${N && N.quest ? ' · ' + N.quest.t : ''}</div>` + (T.s === 'active' ? `<div>${K.plural} <b>${T.have} / ${T.need}</b></div>` : `<div class="qd">Complete! Return to ${N ? N.name : 'whoever gave it to you (another area)'}</div>`); }
   el.style.display = h ? 'block' : 'none'; el.innerHTML = h;
 }
@@ -2398,6 +2413,7 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
 }
 const mmc = $('#mm canvas'), mmx = mmc.getContext('2d'), MMS = 3.2; // minimap: canvas pixels per metre
 function mapMarks(ctx, tx, tz, sc) {
+  if (quest.state === 'active') { ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; for (const c of CAMPS) if (fits(c, quest.kind)) { ctx.beginPath(); ctx.arc(tx(c.x), tz(c.z), sc ? 7 : 9, 0, 7); ctx.stroke(); } } /* bounty camps that suit you */
   for (const e of enemies) { if (e.dead) continue; ctx.fillStyle = e.ghost ? '#9fd0ff' : e.big ? '#e8c060' : '#d05050'; ctx.fillRect(tx(e.x) - 2, tz(e.z) - 2, 4, 4); }
   for (const P of NET.peers.values()) { ctx.fillStyle = NET.pid && P.pid === NET.pid ? '#8fe08f' : '#6ad0ff'; ctx.beginPath(); ctx.arc(tx(P.x), tz(P.z), 3, 0, 7); ctx.fill(); }
   for (const n of NPCS) { ctx.fillStyle = '#ffd84a'; ctx.beginPath(); ctx.arc(tx(n.x), tz(n.z), 3, 0, 7); ctx.fill(); }
@@ -2456,8 +2472,8 @@ const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
 const dmgs = [];
 function dmgText(x, y, z, txt, col, big) { const el = document.createElement('div'); el.className = 'dmg' + (big ? ' crit' : ''); el.textContent = txt; el.style.color = col || '#fff'; $('#labels').appendChild(el); dmgs.push({ el, x, y, z, t: 0, dx: (R() - .5) * 1.2, big }); }
-// a monster's level colour follows the level gap (rules.js): white while it changes nothing, then yellow, orange, red when it is out of your league; grey far below you
-const lvCol = l => l - lvl >= 10 ? '#ff4a3a' : l - lvl >= 6 ? '#ff9a3a' : l - lvl > RU.GAP_FREE ? '#ffd84a' : lvl - l >= 5 ? '#8a8a8a' : '#e8e8e8';
+// a monster's level colour warns before a fight: orange at 2 levels above you, red at 3 or more; grey far below you
+const lvCol = l => l - lvl >= 3 ? '#ff4a3a' : l - lvl >= 2 ? '#ff9a3a' : lvl - l >= 5 ? '#8a8a8a' : '#e8e8e8';
 
 // ---------- sound: everything synthesized with WebAudio, no sound files ----------
 const SFX = (() => {
