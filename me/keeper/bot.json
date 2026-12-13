@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-12T22:29:51Z",
+ "updated_utc": "2026-12-13T02:20:50Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 168.06,
- "value_at_last_round_usd": 152.24,
+ "value_usd": 157.76,
+ "value_at_last_round_usd": 145.2,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -215,6 +215,10 @@
   [
    "2026-12-12T20:00:00Z",
    152.24
+  ],
+  [
+   "2026-12-13T00:00:00Z",
+   145.2
   ]
  ],
  "save_only": [
@@ -223,29 +227,29 @@
    1000.0
   ],
   [
-   "2026-12-12T22:29:51Z",
+   "2026-12-13T02:20:50Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
+   "coin": "DELTA",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-13T00:00:00Z",
+   "entry_usd": 0.00280184751891966,
+   "price_usd": 0.00263467992328595,
+   "pnl_pct": -5.97
+  },
+  {
    "coin": "BOW",
    "bucket": "pons",
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T16:00:00Z",
    "entry_usd": 0.0027003821408338197,
-   "price_usd": 0.0027665562639267297,
-   "pnl_pct": 2.45
-  },
-  {
-   "coin": "ORBIO",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-12T16:00:00Z",
-   "entry_usd": 0.013902534978478898,
-   "price_usd": 0.013194025977024699,
-   "pnl_pct": -5.1
+   "price_usd": 0.00274060805223337,
+   "pnl_pct": 1.49
   },
   {
    "coin": "SPACEHOOD",
@@ -253,8 +257,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T08:00:00Z",
    "entry_usd": 0.00033720333545327996,
-   "price_usd": 0.00037809307376743094,
-   "pnl_pct": 12.13
+   "price_usd": 0.000377800766589591,
+   "pnl_pct": 12.04
   },
   {
    "coin": "BONER",
@@ -262,8 +266,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T04:00:00Z",
    "entry_usd": 0.00340461655537797,
-   "price_usd": 0.0047916625112519795,
-   "pnl_pct": 40.74
+   "price_usd": 0.00429991779401101,
+   "pnl_pct": 26.3
   },
   {
    "coin": "YIELD",
@@ -271,20 +275,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T08:00:00Z",
    "entry_usd": 0.0193103041646893,
-   "price_usd": 0.021652213774965,
-   "pnl_pct": 12.13
+   "price_usd": 0.0225050765626167,
+   "pnl_pct": 16.54
   },
   {
-   "coin": "WALLET",
+   "coin": "TENDIES",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-12T20:00:00Z",
-   "entry_usd": 0.0145237757703087,
-   "price_usd": null,
-   "pnl_pct": 0.0
+   "since_utc": "2026-12-13T00:00:00Z",
+   "entry_usd": 0.00225013099595807,
+   "price_usd": 0.00228335347451817,
+   "pnl_pct": 1.48
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-13T00:00:00Z",
+   "coin": "WALLET",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.0144705044554178,
+   "pnl_pct": -8.03
+  },
+  {
+   "time_utc": "2026-12-13T00:00:00Z",
+   "coin": "ORBIO",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.012758292585109299,
+   "pnl_pct": -15.29
+  },
+  {
+   "time_utc": "2026-12-13T00:00:00Z",
+   "coin": "TENDIES",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.00225013099595807
+  },
+  {
+   "time_utc": "2026-12-13T00:00:00Z",
+   "coin": "DELTA",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00280184751891966
+  },
   {
    "time_utc": "2026-12-12T20:00:00Z",
    "coin": "HINE",
@@ -442,37 +476,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.00033720333545327996
-  },
-  {
-   "time_utc": "2026-12-12T08:00:00Z",
-   "coin": "PRIORS",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0019061058599898497
-  },
-  {
-   "time_utc": "2026-12-12T04:00:00Z",
-   "coin": "PLAYR",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.000384044702773641,
-   "pnl_pct": -7.75
-  },
-  {
-   "time_utc": "2026-12-12T04:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000561544780538791,
-   "pnl_pct": -3.13
-  },
-  {
-   "time_utc": "2026-12-12T04:00:00Z",
-   "coin": "HMM",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.00347277175679074,
-   "pnl_pct": -6.33
   }
  ],
  "rule": {
@@ -508,8 +511,8 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "BOW",
-    "ORBIO"
+    "DELTA",
+    "BOW"
    ],
    "cash_pct": 0.0
   },
@@ -525,7 +528,7 @@
    "name": "Uniswap",
    "held": [
     "YIELD",
-    "WALLET"
+    "TENDIES"
    ],
    "cash_pct": 0.0
   }
