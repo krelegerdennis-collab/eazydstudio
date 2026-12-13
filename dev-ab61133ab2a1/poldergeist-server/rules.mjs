@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 29;
+export const RULES_V = 31;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -218,7 +218,7 @@ export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'w
 export const SHOP_N = 9, SHOP_TIME = 240;
 export const restockItems = (R, lvl, nextId) => Array.from({ length: SHOP_N }, (_, i) => makeItem(R, i < 3 ? 0 : i < 7 ? 1 : 2, Math.max(1, lvl), nextId()));
 export function bountyOffer(R, lvl) {
-  const pool = lvl < 4 ? ['drowned'] : lvl < 7 ? ['drowned', 'ghost', 'ghost', ...(lvl >= 5 ? ['witte'] : [])] : ['ghost', 'giant', 'drowned', 'witte', 'veenlijk'];
+  const pool = lvl < 4 ? ['wyrmling'] : lvl < 7 ? ['wyrmling', 'wyrmling', 'wyrmling', ...(lvl >= 5 ? ['witte'] : [])] : ['wyrmling', 'giant', 'fenwyvern', 'witte', 'veenlijk'];
   const kind = pool[Math.floor(R() * pool.length)], need = ri(R, 10, 15);
   return { kind, need, gold: 20 + lvl * 8 + need * 2, xp: Math.round(xpNeed(lvl) * .25) };
 }
@@ -356,12 +356,14 @@ export function forgeNeed(it) {
 }
 // Salvage at the smith: an item from the bag goes back into Forge ore, by forgeRar (0 common .. 3 legendary, 4 class set, 5 ember);
 // a forged item also gives back SALVAGE_BACK of the core ore put into it (rounded down). Rare and up (SALVAGE_SURE) and every
-// forged item need a yes first (salvageAsk).
+// forged item need a yes first (salvageAsk). A tier-1 class-set piece (bought for SET_PRICE[0]) gives SALVAGE_SET1 instead,
+// so Starmetal stays behind Digging and not behind a cheap shop buy.
 export const SALVAGE = [{ peat: 1 }, { iron: 1 }, { blackiron: 2 }, { starmetal: 1 }, { starmetal: 1 }, { starmetal: 1, ember: 5 }];
+export const SALVAGE_SET1 = { blackiron: 2 };
 export const SALVAGE_BACK = .25, SALVAGE_SURE = 2;
 export const salvageAsk = it => forgeRar(it) >= SALVAGE_SURE || (it.up | 0) > 0;
 export function salvageGet(it) {
-  const r = forgeRar(it), got = { ...SALVAGE[r] }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
+  const r = forgeRar(it), got = { ...(it.cs && it.t === 1 ? SALVAGE_SET1 : SALVAGE[r]) }, up = Math.max(0, Math.min(FORGE_MAX, it.up | 0)), ore = FORGE[r].ore;
   let put = 0; for (let n = 1; n <= up; n++) put += Math.ceil(1.5 * n);
   const back = Math.floor(put * SALVAGE_BACK); if (back) got[ore] = (got[ore] || 0) + back;
   return got;

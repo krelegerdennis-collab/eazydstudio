@@ -743,7 +743,7 @@ function armsMelee(R, h, s, run, S, up, down, br, ca, aw) { // S, up, down: the 
 // in metres at game size, with clips Idle, Walk, Attack, Death and maybe Hit (and a boss's own, as Breath and Stomp).
 // models/mon.json: per file { stride: metres per Walk loop, <clip>: { hit: 0-1, the moment the blow lands }, v: { hi, lo } file hashes } (one request for all).
 // The game keeps its own monster logic; a model only replaces the blocky body. Until it is here (or if it fails) the blocky one stays.
-export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax' };
+export const MONS = { drowned: 'wildman', giant: 'giant', veenlijk: 'barghest', wyvern: 'wyvern', morvrax: 'morvrax', wyrmling: 'wyrmling', fenwyvern: 'fenwyvern' };
 const MG = new Map(); // file -> { G, meta } once loaded, null while loading or failed
 let MMETA = null; const monMeta = () => MMETA ??= fetch(base + 'mon.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 // mon.json "kinds": a kind that wears another kind's model, changed (the world builder's variant list, e.g. the Wyvern Lord as a big dark wyvern):
@@ -761,8 +761,8 @@ export function loadMon(f) {
       .then(g => { if (!g) return null; const D = { G: g, meta: m }; MG.set(f, D); return D; }); });
 }
 // a monster body for the game: { g, mats, mon }; unit = the kind's own size factor (the game scales g by it, the model already has its size)
-export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null) { // size: a kind shown bigger than its model (Morvrax, the 4x test); kind: its variant in mon.json
-  const V = (kind && !MONS[kind] && MKIND[kind]) || {};
+export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null, look = null) { // size: a kind shown bigger than its model (Morvrax, the 4x test); kind: its variant in mon.json
+  const V = { ...((kind && !MONS[kind] && MKIND[kind]) || {}), ...(look || {}) }; // look: the colour of the land it lives in (tint, glow, glowCol)
   size *= +V.size > 0 ? +V.size : 1; if (V.glow !== undefined) glow = +V.glow || 0;
   unit /= size;
   const D = MG.get(f); if (!D) return null;
@@ -811,6 +811,13 @@ export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
   M.mixer.update(dt);
   if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; } // no clips yet: a little step
+}
+// a monster in the sky: only its Fly clip (or Idle while the model has none), always at full weight
+export function animateFly(h, dt) {
+  const M = h.mon, A = M.A, a = A.Fly || A.Idle; if (!a) return;
+  if (!a.isRunning()) { a.reset(); a.setLoop(THREE.LoopRepeat, Infinity); a.play(); }
+  for (const k in A) A[k].setEffectiveWeight(A[k] === a ? 1 : 0);
+  M.mixer.update(dt);
 }
 export const monHasDeath = h => !!(h && h.mon && h.mon.A.Death);
 export function freeMon(h) { const M = h && h.mon; if (!M) return; M.mixer.stopAllAction(); M.mixer.uncacheRoot(M.root); h.g.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); else if (o.isMesh) o.geometry.dispose(); if (o.isMesh) o.material.dispose(); }); } // (the skinned geometry is shared by all of that kind)

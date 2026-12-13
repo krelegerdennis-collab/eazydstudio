@@ -179,6 +179,26 @@ Object.assign(moon.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, 
 moon.shadow.bias = -0.0005; scene.add(moon, moon.target);
 const lantern = new THREE.PointLight(0xffa050, 19, 15, 1.35); scene.add(lantern);
 
+// ---------- painted textures ----------
+// seamless pictures in textures/ground/ (1024 on a pc, 512 on a phone). A textured material is built off to the side and swapped in
+// when ready, so nothing stalls; if anything fails the plain material stays.
+const TX_LO = TIER === 'lo', TXL = new THREE.TextureLoader(), uHeat = { value: 0 };
+const txLoad = files => Promise.all(files.map(f => TXL.loadAsync(`./textures/ground/${f}_${TX_LO ? 512 : 1024}.webp`).then(t => {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(TX_LO ? 2 : 8, renderer.capabilities.getMaxAnisotropy()); return t; })));
+async function txSwap(mesh, m) {
+  const probe = new THREE.Mesh(mesh.geometry, m); probe.receiveShadow = mesh.receiveShadow;
+  await renderer.compileAsync(probe, camera, scene); const old = mesh.material; mesh.material = m; old.dispose();
+}
+let cryptTexP = null; // the crypt stone set, loaded once (see cryptTex)
+const txAvg = a => `vec3(${a.join(', ')})`;
+// Morvrax's crater on The Brimstone Tarn: burnt black ground, glowing cracks, heat
+const SCORCH = (() => {
+  if (!ATILE) return null; const c = (ATILE.camps || []).find(c => c.boss && (c.kinds || []).includes('morvrax')); if (!c) return null;
+  const mk = (ATILE.marks || []).find(m => /crater/i.test(m.n) && Math.hypot(m.x - c.x, m.z - c.z) < (m.r || 0));
+  return { x: c.x, z: c.z, r: mk ? mk.r : 26 };
+})();
+const scorchAt = (x, z) => SCORCH ? 1 - smooth(SCORCH.r * .72, SCORCH.r * .95, Math.hypot(x - SCORCH.x, z - SCORCH.z) + (fbm(x * .15 + 11, z * .15 - 5) - .45) * 9) : 0; // a ragged edge
+
 // ---------- ground ----------
 const tintAt = r => .5 * smooth(68, 80, r) + .5 * smooth(116, 130, r); // 0 meadow · .5 haunted fen · 1 heath
 const TINT = (x, z, r) => ATILE ? ATILE.P[tileAt(x, z) + 2] / 255 : tintAt(r); // a tile paints its own land
@@ -186,6 +206,7 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
 {
   const g = new THREE.PlaneGeometry(SIZE, SIZE, SIZE, SIZE); g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, cols = new Float32Array(pos.count * 3), c = new THREE.Color(), tmp = new THREE.Color();
+  const gw = new Float32Array(pos.count * 3), gz = new Float32Array(pos.count * 3), gs = new Float32Array(pos.count); // texture weights: path, cobbles, mud · fen, heath, variation
   for (let i = 0; i < pos.count; i++) {
     const x = Math.round(pos.getX(i)), z = Math.round(pos.getZ(i)), k = gi(x, z), r = Math.hypot(x, z), tn = TINT(x, z, r);
     pos.setY(i, HGT[k]);
@@ -194,13 +215,54 @@ const PLAZA = (x, z, r, a, b) => ATILE ? ATILE.P[tileAt(x, z) + 3] / 255 : r < a
     if (tn > 0) c.multiply(tmp.setRGB(lerp(1, .85, Math.min(1, tn * 2)) * lerp(1, 1.5, Math.max(0, tn * 2 - 1)), lerp(1, .95, Math.min(1, tn * 2)) * lerp(1, .9, Math.max(0, tn * 2 - 1)), lerp(1, 1.2, Math.min(1, tn * 2)) * lerp(1, .6, Math.max(0, tn * 2 - 1))));
     c.multiplyScalar(sp * (1 - wet * .8));
     const pd = RD[k];
-    if (pd < 2.6) { const kk = clamp((2.6 - pd) / .9, 0, 1), v = .09 + hash2(x * 5.3, z * 4.9) * .09; c.lerp(tmp.setRGB(v, v * .96, v * .9), kk); }
+    const kk = pd < 2.6 ? clamp((2.6 - pd) / .9, 0, 1) : 0;
+    if (kk) { const v = .09 + hash2(x * 5.3, z * 4.9) * .09; c.lerp(tmp.setRGB(v, v * .96, v * .9), kk); }
     const pa = PLAZA(x, z, r, 13, 11); if (pa > 0) { const v = (.055 + ((x + z) & 1) * .018 + hash2(x, z) * .035) * (ATILE ? pa : smooth(13, 10, r)); c.lerp(tmp.setRGB(v * 1.05, v, v * .92), pa); }
     cols.set([c.r, c.g, c.b], i * 3);
+    gw.set([kk * (1 - pa), pa, clamp(wet * 4, 0, 1) * (1 - pa) * (1 - kk)], i * 3);
+    gs[i] = scorchAt(x, z);
+    gz.set([Math.min(1, tn * 2) * (1 - Math.max(0, tn * 2 - 1)), Math.max(0, tn * 2 - 1), .75 + moss * .5], i * 3);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.setAttribute('gw', new THREE.BufferAttribute(gw, 3)); g.setAttribute('gz', new THREE.BufferAttribute(gz, 3)); g.setAttribute('gs', new THREE.BufferAttribute(gs, 1)); g.computeVertexNormals();
   const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   ground.receiveShadow = true; ground.name = 'ground'; scene.add(ground);
+  // painted ground textures (textures/ground/): the picture brings the detail, the vertex colour above keeps the brightness and the zone tint
+  // (each picture is divided by its own average colour). Until all six are loaded and compiled (or if one fails) the plain ground stays.
+  const GT = [['grass', 'gras', [.160, .102, .042]], ['path', 'pad', [.161, .094, .038]], ['cobbles', 'keien', [.160, .105, .054]],
+    ['fen', 'veen', [.057, .049, .027]], ['heath', 'heide', [.094, .049, .019]], ['mud', 'modder', [.092, .056, .027]]]; // [uniform, file, average in linear light]
+  if (SCORCH) GT.push(['scorch', 'verbrand', [.035, .026, .018]]); // its own dark colour is kept, not divided out
+  txLoad(GT.map(G => G[1])).then(T => {
+    const U = { gScale: { value: 4 }, gTime: uHeat, gArena: { value: new THREE.Vector3(SCORCH?.x ?? 0, SCORCH?.z ?? 0, SCORCH?.r ?? 0) } };
+    T.forEach((t, i) => { U['gT' + GT[i][0]] = { value: t }; });
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true }), avg = n => txAvg(GT.find(G => G[0] === n)[2]);
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gw, gz; attribute float gs; varying vec3 vGw, vGz; varying vec2 vGp; varying float vGs;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGw = gw; vGz = gz; vGs = gs; vGp = (modelMatrix * vec4(position, 1.)).xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform sampler2D gTgrass, gTpath, gTcobbles, gTfen, gTheath, gTmud${SCORCH ? ', gTscorch' : ''}; uniform float gScale, gTime; uniform vec3 gArena; varying vec3 vGw, vGz; varying vec2 vGp; varying float vGs;
+// a pc mixes a second sample at another size and angle to hide the repeat; a phone takes one sample to save fill rate
+vec3 gTile(sampler2D t, vec2 uv, float m) {${TX_LO ? ' return texture2D(t, uv).rgb;' : ' vec2 r = mat2(.8, -.6, .6, .8) * uv * .63 + vec2(.31, .77); return mix(texture2D(t, uv).rgb, texture2D(t, r).rgb, m);'} }`)
+        .replace('#include <map_fragment>', `
+  vec2 uv = vGp / gScale; float m = smoothstep(.9, 1.1, vGz.z);
+  vec3 c = gTile(gTgrass, uv, m) / ${avg('grass')};   // only the pictures a spot uses are read
+  if (vGz.x > .01) c = mix(c, gTile(gTfen, uv, m) / ${avg('fen')}, vGz.x);
+  if (vGz.y > .01) c = mix(c, gTile(gTheath, uv, m) / ${avg('heath')}, vGz.y);
+  if (vGw.z > .01) c = mix(c, gTile(gTmud, uv * 1.1, m) / ${avg('mud')}, vGw.z);
+  if (vGw.x > .01) c = mix(c, gTile(gTpath, uv * .9, m) / ${avg('path')}, vGw.x);
+  if (vGw.y > .01) c = mix(c, texture2D(gTcobbles, uv * 1.6).rgb / ${avg('cobbles')}, vGw.y);
+  diffuseColor.rgb *= c;
+  float gS = 0.; vec3 gSc = vec3(0.);${SCORCH ? `
+  // the burnt crater: a ragged edge, the ground shimmers in the heat, cracks glow in slow waves
+  gS = vGs;   // the crater's weight with its ragged edge, the same one that keeps grass out
+  if (gS > .01) gSc = texture2D(gTscorch, uv + vec2(sin(vGp.y * 1.7 + gTime * 3.1), cos(vGp.x * 1.9 + gTime * 2.7)) * .01 * gS).rgb;` : ''}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  if (gS > .01) diffuseColor.rgb = mix(diffuseColor.rgb, gSc * .8, gS);`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (gS > .01) totalEmissiveRadiance += vec3(1., .3, .07) * 1.8 * smoothstep(.04, .25, gSc.r - gSc.b * 1.3) * gS * (.6 + .4 * sin(gTime * 2.2 - distance(vGp, gArena.xy) * .35));`);
+    };
+    return txSwap(ground, m);
+  }).catch(e => console.warn('ground textures stay off:', e));
 }
 // world texture for the grass shader: height, grass density, reed density, zone tint
 const worldTex = (() => {
@@ -208,8 +270,8 @@ const worldTex = (() => {
   for (let z = -HALF; z <= HALF; z++) for (let x = -HALF; x <= HALF; x++) {
     const k = gi(x, z), r = Math.hypot(x, z), wet = WET[k], moss = fbm(x * .09 + 3, z * .09 - 7);
     const grassD = (wet < .03 ? 1 : 0) * smooth(1.7, 2.7, RD[k]) * clamp(.35 + moss * .9, 0, 1) * (ATILE ? 1 - PLAZA(x, z) : r < 13 ? 0 : r < 27 ? .55 : 1);
-    const reedD = wet > .02 && wet < .45 ? .95 : 0;
-    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
+    const reedD = wet > .02 && wet < .45 && scorchAt(x, z) < .1 ? .95 : 0;
+    d[k * 4] = H(HGT[k]); d[k * 4 + 1] = H(grassD * (1 - Math.min(1, scorchAt(x, z) * 1.5))); d[k * 4 + 2] = H(reedD); d[k * 4 + 3] = H(TINT(x, z, r));
   }
   const t = new THREE.DataTexture(d, GN, GN, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -585,12 +647,12 @@ function buildCrypt(D, P) {
   D.map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'S') { const [x, z] = dPos(i, j, D); D.exit = { x, z }; } }));
   if (MUTE) return; // an area from a tile builds only its own crypt
   // the crypt: low walls (so the camera can look in), torches, bones
-  const T = D.T, HW = 2.4, wall = lam(P.wall), cap = lam(P.cap), bone = lam(0x8a8478);
+  const T = D.T, HW = 2.4, bone = lam(0x8a8478), WL = []; // WL: wall blocks, drawn as one textured mesh below
   D.map.forEach((row, j) => [...row].forEach((c, i) => {
     const [x, z] = dPos(i, j, D);
     if (c === '#') {
       if (![[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => !dSolid(i + a, j + b, D))) return;
-      bake(box(T, HW, T, wall, x, HW / 2, z)); bake(box(T + .1, .14, T + .1, cap, x, HW + .07, z));
+      WL.push(x, z);
       if (!dSolid(i, j + 1, D) && (i * 7 + j) % 3 === 0) { bake(box(.2, .3, .2, glowM(P.torch), x, 1.6, z + T / 2 + .1)); LAMPS.push({ x, y: 1.6, z: z + T / 2 + .6, c: P.light, i: 10, forge: true }); }
       return;
     }
@@ -603,6 +665,35 @@ function buildCrypt(D, P) {
   for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i), v = .025 + hash2(Math.floor(x / 2) * 1.3, Math.floor(z / 2) * 2.1) * .03 + vnoise(x * .4, z * .4) * .02; fc.set([v * P.floor[0], v * P.floor[1], v * P.floor[2]], i * 3); }
   fg.setAttribute('color', new THREE.BufferAttribute(fc, 3)); fg.computeVertexNormals();
   const floor = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true })); floor.position.set(D.x0 + W2 / 2, 0, D.z0 + H2 / 2); floor.receiveShadow = true; scene.add(floor);
+  // the wall blocks as one plain mesh per kind (positions copied out of one box): a software GPU stalled on the instanced version
+  const blocks = (w, h, col, y) => { const b = new THREE.BoxGeometry(w, h, w).toNonIndexed(), bp = b.attributes.position.array, bn = b.attributes.normal.array, n = WL.length / 2;
+    const P3 = new Float32Array(bp.length * n), N3 = new Float32Array(bp.length * n); b.dispose();
+    for (let k = 0; k < n; k++) { N3.set(bn, k * bn.length); for (let j = 0; j < bp.length; j += 3) { const o = k * bp.length + j; P3[o] = bp[j] + WL[k * 2]; P3[o + 1] = bp[j + 1] + y; P3[o + 2] = bp[j + 2] + WL[k * 2 + 1]; } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P3, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col })); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
+  const walls = blocks(T, HW, P.wall, HW / 2), caps = blocks(T + .1, .14, P.cap, HW + .07);
+  cryptTex().then(X => Promise.all([txSwap(floor, X.mat(true, 'floor', 4)), txSwap(walls, X.mat(false, 'wall', 3, P.wall)), txSwap(caps, X.mat(false, 'cap', 2, P.cap))]))
+    .catch(e => console.warn('crypt textures stay off:', e));
+}
+// crypt stone: one set for every crypt, each picture divided by its own average, so each crypt keeps its own colour.
+// Walls take the picture by world position (sides from the side, tops from above): no texture coordinates needed.
+function cryptTex() {
+  const CT = [['floor', 'cryptvloer', [.263, .228, .168]], ['wall', 'cryptmuur', [.254, .216, .157]], ['cap', 'dekstenen', [.290, .246, .180]]];
+  return cryptTexP ??= txLoad(CT.map(C => C[1])).then(T => ({
+    mat(vc, kind, scale, col = 0xffffff) {
+      const i = CT.findIndex(C => C[0] === kind), m = new THREE.MeshLambertMaterial(vc ? { vertexColors: true } : { color: col });
+      m.onBeforeCompile = sh => {
+        sh.uniforms.cT = { value: T[i] };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCw, vCn;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCw = (modelMatrix * vec4(transformed, 1.)).xyz; vCn = normalize(mat3(modelMatrix) * objectNormal);');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cT; varying vec3 vCw, vCn;')
+          .replace('#include <map_fragment>', `vec3 cA = abs(vCn); vec2 cU = (cA.y > .5 ? vCw.xz : cA.x > cA.z ? vCw.zy : vCw.xy) / ${scale.toFixed(1)};
+  diffuseColor.rgb *= texture2D(cT, cU).rgb / ${txAvg(CT[i][2])};`);
+      };
+      m.customProgramCacheKey = () => 'cryptTex' + kind; // the scale and average are written into the shader: one program per kind
+      return m;
+    }
+  }));
 }
 {
   // the way down to the drowned church: a ruined chapel with a stump of a bell tower, off the north-east road
@@ -1079,6 +1170,9 @@ const KINDS = {
   morvrax: { name: 'Morvrax', hp: 1600, dmg: [160, 192], speed: 1.5, r: 6, xp: 330, aggro: 28, plural: 'Morvraxes', base: 12, size: 4, big: true, boss: true,
     cone: { every: 9, wind: 1.2, deg: 50, r: 40, dmg: .7, col: 0xff6020, n: 'brimstone breath' }, fire: { every: 12, n: 5, r: 9.6, wind: 1, dur: 6, dmg: .2, col: 0xff5010 },
     look: { skin: 0x6a3a2a, coat: 0x3a1e16, coat2: 0x2a1610, hood: 0x2a1610, shoulder: 0x7a4a30, legs: 0x2a1610, boots: 0x1e100c, cape: 0x5a1a0a, hunch: true, glow: .5, scale: 12 } },
+  // the wyvern brood (3D models from the world builder): the Wyrmling took the Wildmen's and Mirewights' places (between the two in strength), the Fen Wyvern most Barghests' (as strong)
+  wyrmling: { name: 'Wyrmling', hp: 30, dmg: [4, 6], speed: 2, r: .45, xp: 22, aggro: 10, plural: 'Wyrmlings', base: 1, look: { skin: 0x6a9a5a, coat: 0x3a5a34, coat2: 0x2e4a2a, hood: 0x3a5a34, legs: 0x2e4a2a, boots: 0x22361e, hunch: true, glow: .2 } },
+  fenwyvern: { name: 'Fen Wyvern', hp: 64, dmg: [7, 11], speed: 1.3, r: .7, xp: 32, aggro: 8, plural: 'Fen Wyverns', base: 1.4, look: { skin: 0x4a7a4a, coat: 0x2a4a2e, coat2: 0x223a26, hood: 0x2a4a2e, legs: 0x223a26, boots: 0x182a1a, hunch: true, glow: .15, scale: 1.4 } },
   poacher: { name: 'Outlaw Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Outlaw Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
@@ -1097,8 +1191,9 @@ for (let t = 0; t < 6000 && CAMPS.length < 74 && !ATILE; t++) {
   else { const u = S(); kinds = u < .3 ? ['giant', 'ghost', 'ghost'] : u < .5 ? ['giant', 'giant'] : u < .68 ? ['veenlijk', 'veenlijk', 'veenlijk'] : u < .84 ? ['giant', 'witte', 'witte'] : ['giant', 'drowned', 'drowned', 'ghost']; }
   CAMPS.push({ x, z, lv: clamp(lv, Z.lv[0], Z.lv[1]), kinds, active: false, respawn: 0, members: [] });
 }
-// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart) and 3 Mirewight camps in Fenwood (bounties ask for them), then the rest at least 48 m from every camp kept
+// Millbrook is the first area: it keeps 17 of those camps, with one monster fewer (never under 2): first up to 6 of level 2-4 for new heroes (30 m apart) and 3 Mirewight camps in Fenwood (Wyrmlings once the brood takes them over below; bounties ask for those), then the rest at least 48 m from every camp kept
 { const keep = [], far = (c, d) => keep.every(k => Math.hypot(k.x - c.x, k.z - c.z) >= d); for (const c of CAMPS) if (c.lv <= 4 && keep.length < 6 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (c.kinds.every(k => k === 'ghost') && keep.filter(k => k.kinds.every(x => x === 'ghost')).length < 3 && far(c, 30)) keep.push(c); for (const c of CAMPS) if (keep.length < 17 && !keep.includes(c) && far(c, 48)) keep.push(c); for (const c of keep) if (c.kinds.length > 2) c.kinds.pop(); CAMPS.length = 0; CAMPS.push(...keep); }
+for (const c of CAMPS) c.kinds = c.kinds.map(k => k === 'drowned' || k === 'ghost' ? 'wyrmling' : k); // the wyvern brood holds Millbrook's open land (the crypts keep their dead)
 CAMPS.push({ x: ARENA.x, z: ARENA.z + 2, lv: 10, kinds: ['king'], active: false, respawn: 0, members: [], boss: true });
 DUN2.map.forEach((row, j) => [...row].forEach((c, i) => {
   if (c !== 'c' && c !== 'B') return; const [x, z] = dPos(i, j, DUN2);
@@ -1376,10 +1471,13 @@ function blockyMesh(kind) {
   const K = KINDS[kind], ghost = kind === 'ghost' || kind === 'witte';
   return ghost ? ghostMesh(kind === 'witte') : kind === 'king' ? kingMesh() : kind === 'barrowking' ? kingMesh({ skin: 0xb8c8c0, coat: 0x3a4a44, coat2: 0x2a3832, hood: 0x2a3430, shoulder: 0x8a948a, legs: 0x2a3430, cape: 0x1e3a2e, glow: .4, scale: 3 }, 0xd8e8d0) : kind === 'basiliskqueen' ? kingMesh({ skin: 0x8a9a6a, coat: 0x4a5a3a, coat2: 0x3a4a2e, hood: 0x3a4630, shoulder: 0x7a8a5a, legs: 0x2e3a26, cape: 0x5a6a2a, glow: .3, scale: 3 }, 0xe0d060) : kind === 'wyvernlord' ? kingMesh({ skin: 0x4a3a5a, coat: 0x2a2234, coat2: 0x1e1828, hood: 0x1a1422, shoulder: 0x5a4a6a, legs: 0x221a2a, cape: 0x3a1a4a, glow: .6, scale: 3.5 }, 0xc070ff) : kind === 'hart' ? hartMesh() : humanoid(K.look);
 }
+// the wyvern brood takes the colour of its land: fen-green (its own) in Millbrook and the marshes, stone-grey in the Iron Hills, fire-red in the Wild Marches
+const BROOD = RU.WILD.AREAS.includes(AREA) ? { tint: '#d88a5a', glow: .35, glowCol: '#ff7030' } : ATILE && /Iron Hills/.test(ATILE.name || '') ? { tint: '#a8a49a' } : null;
+const broodLook = kind => kind === 'wyrmling' || kind === 'fenwyvern' ? BROOD : null;
 function spawnEnemy(kind, x, z, lv, camp, rising) {
   const K = KINDS[kind], giant = !!K.big, ghost = kind === 'ghost' || kind === 'witte';
   const mk = monOn() && MD.monKey(kind); if (mk && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // the world builder's 3D body, once it is here
-  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size, kind) : blockyMesh(kind);
+  const h = mk && MD.monReady(mk) ? MD.makeMon(mk, K.base, undefined, K.size, kind, broodLook(kind)) : blockyMesh(kind);
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hp0 = RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: hp0, maxHp: hp0, dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
@@ -1399,7 +1497,7 @@ function upgradeMonsters() {
     if (e.dead || e.duel) continue; const mk = MD.monKey(e.kind), on = monOn(), want = !!(mk && on && MD.monReady(mk));
     if (mk && on && !MD.monReady(mk)) MD.loadMon(mk).then(D => { if (D) upgradeMonsters(); }); // models switched on before this kind's file was asked for
     if (want === !!e.h.mon) continue;
-    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size, e.kind) : blockyMesh(e.kind); if (!h) continue;
+    const K = KINDS[e.kind], old = e.h, h = want ? MD.makeMon(mk, K.base, undefined, K.size, e.kind, broodLook(e.kind)) : blockyMesh(e.kind); if (!h) continue;
     h.g.rotation.order = 'YXZ'; h.g.position.copy(old.g.position); h.g.rotation.copy(old.g.rotation); h.g.scale.copy(old.g.scale);
     scene.remove(old.g); MD.freeMon(old); scene.add(h.g); e.h = h;
   }
@@ -1981,7 +2079,7 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
 const KN = k => KINDS[k] || { name: 'Page Lord', plural: 'Page Lords' };
 const story = { i: 0, state: 'none', have: 0 };
@@ -2081,7 +2179,7 @@ function renderShop() {
     else if (!T && lvl < Q.lv) { txt = `This is no work for a beginner. Come back when you are level ${Q.lv}.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>Requires level ${Q.lv}</span></div>`; }
     else if (!T && tqOpen() >= TQ_MAX) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}<br><span>You already carry ${TQ_MAX} tasks. Finish one first.</span></div>`; }
     else if (!T) { txt = Q.text; body = `<div class="qbox"><b>TASK</b> ${Q.t}: slay ${Q.need} ${KINDS[Q.kind].plural}<br><span>${rew}</span></div><button class="wide" data-tq="accept">Accept</button>`; }
-    else if (T.s === 'active') { txt = `${Q.need - T.have} more to go. Be careful out there.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}: ${KINDS[Q.kind].plural} ${T.have} / ${Q.need}</div>`; }
+    else if (T.s === 'active') { const need = T.need || Q.need; txt = `${Math.max(0, need - T.have)} more to go. Be careful out there.`; body = `<div class="qbox"><b>TASK</b> ${Q.t}: ${KINDS[Q.kind].plural} ${T.have} / ${need}</div>`; }
     else if (T.s === 'done') { txt = Q.done || 'You did it. Thank you.'; body = `<div class="qbox done"><b>TASK COMPLETE</b> ${Q.t}<br><span>${rew}</span></div><button class="wide" data-tq="turnin">Collect reward</button>`; }
     else txt = 'You have my thanks, and the forest\'s. Safe roads to you.';
   } else if (n.id === 'trijntje') {
@@ -2431,6 +2529,7 @@ const SFX = (() => {
     orb() { if (ok('orb', 35)) tone('sine', 880 + Math.random() * 300, 1500, .09, .06); },
     loot(rar) { const base = [520, 660, 780, 990, 1170][Math.min(Math.max(rar | 0, 0), 4)]; [0, .07, .14, .21].slice(0, rar + 2).forEach((d, i) => tone('triangle', base * [1, 1.25, 1.5, 2][i], base * [1, 1.25, 1.5, 2][i], .25, .1, d)); },
     pickup() { tone('square', 660, 990, .08, .05); tone('square', 990, 1320, .08, .04, .06); },
+    roar() { if (!ok('roar', 20000)) return; noise('bandpass', 520, 170, 2.2, 1.7, .11); tone('sawtooth', 150, 62, 1.6, .045); tone('square', 96, 52, 1.3, .025, .1); noise('lowpass', 300, 80, .6, 1.2, .06, .35); },
     dodge() { noise('highpass', 3000, 900, .8, .2, .2); },
     level() { [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, .35, .12, i * .09)); },
     rise() { if (ok('ri', 300)) noise('lowpass', 200, 700, 1, .7, .12); },
@@ -3488,7 +3587,7 @@ function collide(o, r) {
   o.x = clamp(o.x, -EDGE, EDGE); o.z = clamp(o.z, -EDGE, EDGE);
 }
 let envDun = false, tpCool = 0;
-const NIGHT = new THREE.Color(0x7a8cae), DUSK = new THREE.Color(0x9a8aa0), FOGN = new THREE.Color(0x0c1118), FOGD = new THREE.Color(0x16141a);
+const HEATF = new THREE.Color(0x2a0a04), HEATH = new THREE.Color(0xc06a40), NIGHT = new THREE.Color(0x7a8cae), DUSK = new THREE.Color(0x9a8aa0), FOGN = new THREE.Color(0x0c1118), FOGD = new THREE.Color(0x16141a);
 function lightTick() {
   const d = inDun(player.x);
   if (d !== envDun) { envDun = d; grass.visible = reeds.visible = water.visible = !d; scene.fog.density = d ? .018 : .008; SFX.zone(zoneAt(player.x, player.z)); }
@@ -3496,6 +3595,7 @@ function lightTick() {
   // a slow night: deep blue midnight, then a mauve hour before dawn, and back (one cycle every 16 minutes)
   const k = (Math.sin(now / 960 * Math.PI * 2) + 1) / 2;
   moon.intensity = lerp(2.8, 3.6, k); hemi.intensity = lerp(2.3, 3, k); hemi.color.lerpColors(NIGHT, DUSK, k); scene.fog.color.lerpColors(FOGN, FOGD, k);
+  if (SCORCH) { const h = 1 - smooth(SCORCH.r * .6, SCORCH.r * 1.3, Math.hypot(player.x - SCORCH.x, player.z - SCORCH.z)); if (h > 0) { scene.fog.color.lerp(HEATF, h * .85); hemi.color.lerp(HEATH, h * .45); } } // Morvrax's crater: the air is hot and red
 }
 function slamAt(ex, ez, rr, dmg, src, king, e, mlv) {
   ring(ex, ez, rr, 0xff5030, 1.1, 0); ring(ex, ez, rr / 2, 0xff5030, 1.1, 0);
@@ -3581,7 +3681,7 @@ function enemyAttack(e, d, T) {
   return 0;
 }
 function update(dt) {
-  uTime.value = now;
+  uTime.value = uHeat.value = now;
   // player movement
   let mx = 0, mz = 0;
   if (!player.dead) {
@@ -3873,6 +3973,46 @@ function autoQuality() {
   if (qLevel === 2) { reflOn = false; renderer.setRenderTarget(rtRefl); renderer.clear(); }
   if (qLevel === 3) { grass.count = Math.floor(grassFull * .3); moon.castShadow = false; if (m3dMode === 'auto' && m3dOn) { m3dOn = false; buildHero(cls); applyLook(); upgradePeers(); upgradeMonsters(); } }
 }
+// the living sky: 1-3 Fen Wyverns of the land's colour fly over the open land, their shadows sweeping the ground, now and then a roar far off
+// only a picture: no server, no hitbox, nothing to click; not in the crypts, not on the lowest quality, not without 3D monsters
+// the camera hangs 19 m over the hero and looks steeply down, so a wyvern circling high would never be seen: each one sweeps low over you
+// (5-7.5 m up, 9-11 m/s, on a gentle curve) and then wheels away out of sight for 12-35 s before it comes back from another side
+const SKY = { list: [], n: 1 + [...AREA].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7) % 3, roarT: 25 + Math.random() * 30, on: false };
+const SKY_SHADOW = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.6, 'rgba(0,0,0,.25)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+function skyMake(i) {
+  const K = KINDS.fenwyvern, h = MD.makeMon('fenwyvern', K.base, undefined, 1, 'fenwyvern', broodLook('fenwyvern')); if (!h) return null;
+  h.g.rotation.order = 'YXZ'; h.g.scale.setScalar(K.base * 1.3); h.g.traverse(o => { o.castShadow = false; }); h.g.visible = false; scene.add(h.g);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: SKY_SHADOW, transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.renderOrder = 1; sh.visible = false; scene.add(sh);
+  return { h, sh, t: 0, dur: 0, wait: 3 + i * 9 + Math.random() * 6, p0: null, p1: null, c: null, H: 7 };
+}
+// a new pass: in from 45 m away, over a point just in front of the hero, out 45 m on the other side, bending a little
+function skyPass(s) {
+  const a = Math.random() * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a), mx = player.x + (Math.random() - .5) * 8, mz = player.z + 1 + Math.random() * 4, bend = (Math.random() - .5) * 24;
+  s.p0 = [mx - ux * 45, mz - uz * 45]; s.p1 = [mx + ux * 45, mz + uz * 45]; s.c = [mx - uz * bend, mz + ux * bend];
+  s.H = 5 + Math.random() * 2.5; s.t = 0; s.dur = 90 / (9 + Math.random() * 2);
+}
+function sky(dt) {
+  const on = monOn() && qLevel < 3 && !inDun(player.x) && !envDun;
+  if (on && !SKY.list.length) { if (!MD.monReady('fenwyvern')) MD.loadMon('fenwyvern'); else for (let i = 0; i < SKY.n; i++) { const s = skyMake(i); if (s) SKY.list.push(s); } }
+  if (on !== SKY.on) { SKY.on = on; if (!on) for (const s of SKY.list) { s.h.g.visible = s.sh.visible = false; s.dur = 0; s.wait = 5 + Math.random() * 10; } }
+  if (!on || !SKY.list.length) return;
+  for (const s of SKY.list) {
+    if (!s.dur) { s.wait -= dt; if (s.wait > 0) continue; skyPass(s); s.h.g.visible = s.sh.visible = true; }
+    s.t += dt; const u = s.t / s.dur;
+    if (u >= 1) { s.dur = 0; s.wait = 12 + Math.random() * 23; s.h.g.visible = s.sh.visible = false; continue; }
+    const q = 1 - u, x = q * q * s.p0[0] + 2 * q * u * s.c[0] + u * u * s.p1[0], z = q * q * s.p0[1] + 2 * q * u * s.c[1] + u * u * s.p1[1];
+    const tx = q * (s.c[0] - s.p0[0]) + u * (s.p1[0] - s.c[0]), tz = q * (s.c[1] - s.p0[1]) + u * (s.p1[1] - s.c[1]);
+    const turn = (s.p0[0] - 2 * s.c[0] + s.p1[0]) * tz - (s.p0[1] - 2 * s.c[1] + s.p1[1]) * tx, gy = Math.max(heightAt(x, z), WL);
+    s.h.g.position.set(x, gy + s.H + Math.sin(u * Math.PI) * -1.5, z); s.h.g.rotation.y = Math.atan2(tx, tz); s.h.g.rotation.z = clamp(turn * -.0004, -.4, .4); s.h.g.rotation.x = .06;
+    MD.animateFly(s.h, dt);
+    const span = 5 * s.h.g.scale.x / KINDS.fenwyvern.base; s.sh.position.set(x, gy + .06, z); s.sh.scale.set(span, span * .7, 1); s.sh.rotation.z = s.h.g.rotation.y;
+  }
+  SKY.roarT -= dt; if (SKY.roarT <= 0) { SKY.roarT = 60 + Math.random() * 60; SFX.roar(); }
+}
 function frame() {
   const t = performance.now(), raw = Math.min(.05, (t - last) / 1000); last = t;
   let dt = raw;
@@ -3881,6 +4021,7 @@ function frame() {
   now += dt;
   frames++; if (t - fpsT > 500) { fps = Math.round(frames * 1000 / (t - fpsT)); frames = 0; fpsT = t; autoQuality(); }
   update(dt);
+  sky(dt);
   for (let i = dmgs.length - 1; i >= 0; i--) { const d = dmgs[i]; d.t += dt; if (d.t > .9) { d.el.remove(); dmgs.splice(i, 1); continue; } const p = project(d.x + d.dx * d.t, d.y + d.t * 2.2 - d.t * d.t * 1.8, d.z); const sc = d.big ? (d.t < .15 ? 1 + (.15 - d.t) * 12 : 1.15) : d.t < .08 ? 1 + (.08 - d.t) * 14 : 1; /* a crit pops bigger and stays larger */ d.el.style.left = p.x + 'px'; d.el.style.top = p.y + 'px'; d.el.style.opacity = 1 - Math.max(0, d.t - .5) * 2.5; d.el.style.transform = `translate(-50%,-50%) scale(${sc})`; }
   if (reflOn && !envDun) renderReflection();
   renderer.setRenderTarget(null); renderer.render(scene, camera);
@@ -3957,4 +4098,4 @@ MD.setOnTier(() => { if (player.h.rig) applyLook(); for (const P of NET.peers.va
 requestAnimationFrame(frame);
 loadIcons();
 startScreen();
-window.__v3 = { get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
+window.__v3 = { SKY, get moveTarget() { return moveTarget; }, set aim(e) { aimEnemy = e; }, get embers() { return embers; }, reeveIn, buyEmber, wildTick, DU, peerMenu, duelQuit, peerMsg: (id, d) => netMsg(TOP + 'p/' + id, JSON.stringify(d)), GATES, dodge, blinkTo, toastLoot, NODES, sk, mats, buffs, ground: { heightAt, pondDepth, pathD, freeAt, WL }, stats, cook, useMat, eat, nearFire, startWork, craft, upgrade, toggleSkl, get work() { return work; }, worldDump, worldV, get srvWorld() { return srvWorld(); }, ENT2, DUN2, toggleSet, cloudSave, cloudLoad, get tut() { return tut; }, setQuality, CAMPS_: 0, say: (t) => say(t), ENT, DEXIT, DUN, useSkill, basicShot, leap, nova, shot, volley, story, storyAct, STORY, NET, say, joy, get cls() { return cls; }, get hasChar() { return hasChar; }, info: renderer.info, hurtEnemy, hurtPlayer, player, bag, gear, stats, drops, makeItem, equip, toggleInv, spawnDrop, enemies, swing, castBolt, sweep, NPCS, openNpc, closeNpc, quest, questAct, buy, buyItem, buySet, unequip, setModels, MD, pots, drink, readScroll, teleport, CAMPS, toggleMap, toggleTal, learn, tal, gainXp, get lvl() { return lvl; }, get gold() { return gold; }, set gold(v) { gold = v; }, get fps() { return fps; }, get portal() { return portal; }, get talkTo() { return talkTo; } };
