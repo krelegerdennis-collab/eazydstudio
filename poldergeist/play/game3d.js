@@ -1128,10 +1128,13 @@ if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.ab
   NPCS.push({ id: 't' + t.id, tid: t.id | 0, name: tx(t.name).slice(0, 40), role: tx(t.role || 'Villager').slice(0, 30), x: t.x, z: t.z, quest: Q, shop: t.shop === 'embers' ? 'embers' : null, look: Object.hasOwn(LOOKS, t.role) ? LOOKS[t.role] : LOOKS._ });
 }
 // a toll-keeper beside every gate to another area: he opens that road for you, for gold (rules.js ROAD_LV, roadCost)
-for (const G of GATES) if (G.open && G.to !== '0_0' && Object.hasOwn(RU.ROAD_LV, G.to)) {
-  const ax = Math.cos(G.rot), az = -Math.sin(G.rot), L = Math.hypot(G.x, G.z) || 1;
-  NPCS.push({ id: 'toll' + G.to, name: 'Toll-keeper', role: 'Road to ' + G.n, toll: G, x: G.x + ax * 3.8 - G.x / L * 2.5, z: G.z + az * 3.8 - G.z / L * 2.5, look: LOOKS.Toll });
-}
+// he stands beside the gate, on the first free and dry spot (either side, a little further in if a rock or a wall is in the way)
+GATES.forEach((G, gi) => { if (!G.open || G.to === '0_0' || !Object.hasOwn(RU.ROAD_LV, G.to)) return;
+  const ax = Math.cos(G.rot), az = -Math.sin(G.rot), L = Math.hypot(G.x, G.z) || 1, ix = -G.x / L, iz = -G.z / L;
+  let at = null; for (const inw of [2.5, 4, 6, 8]) for (const al of [3.8, -3.8, 5.5, -5.5]) { const x = G.x + ax * al + ix * inw, z = G.z + az * al + iz * inw; if (!at && freeAt(x, z, .9) && pondDepth(x, z) < .05) at = { x, z }; }
+  at ||= freeSpot(G.x + ix * 4, G.z + iz * 4);
+  NPCS.push({ id: `toll${gi}`, name: 'Toll-keeper', role: 'Road to ' + G.n, toll: G, x: at.x, z: at.z, look: LOOKS.Toll });
+});
 roadsShow(); // the gate labels and bars as the roads stand (a saved or a server hero shows them again when it loads)
 for (const n of NPCS) {
   const [x, z] = n.tid !== undefined || n.toll ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
