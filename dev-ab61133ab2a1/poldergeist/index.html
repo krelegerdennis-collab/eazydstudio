@@ -156,6 +156,8 @@
   .is{-webkit-touch-callout:none}.is.hold::after{content:'';position:absolute;left:0;bottom:0;height:3px;background:#e8c060;animation:holdbar .65s linear forwards}@keyframes holdbar{from{width:0}to{width:100%}}
   #cstats div{display:flex;justify-content:space-between;padding:1px 0;border-bottom:1px dotted #222}#cstats span{color:#8a8678}#cstats b{font-weight:normal;color:#ddd}
   .jb{margin-top:6px;width:100%;background:#151515;border:1px solid var(--line);color:#bbb;font:10px var(--mono);padding:4px;cursor:pointer}
+  .jb[data-a="wear"]:not(:disabled){color:#9fe08a;border-color:#4f7a44}.jb:disabled{opacity:.45;cursor:default}
+  @media (pointer:coarse){.jb{padding:9px 4px;font-size:12px}}
   #tip{position:fixed;display:none;z-index:12;pointer-events:none;padding:6px 9px;max-width:260px;font-size:11px;line-height:1.45}
   #tip .tn{font-weight:bold;font-size:12px}#tip .tt{color:#8a8678;margin-bottom:3px}#tip .st{color:#9ab8ff}#tip .tv{color:#a08a50;margin-top:3px}#tip .tc{color:#888;border-top:1px solid #333;margin-top:4px;padding-top:3px}#tip .th{color:#5a5850;margin-top:3px}
   #invbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
@@ -308,7 +310,7 @@
 <div id="inv" class="box">
   <div class="ih"><b></b><button data-a="close">✕</button></div>
   <div class="ic1"><div class="sec">EQUIPPED</div><div id="gear"></div><div class="sec">CHARACTER</div><div id="cstats"></div></div>
-  <div class="ic2"><div class="sec">BAG <span class="hint" id="baghint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="junk">Sell all common</button></div>
+  <div class="ic2"><div class="sec">BAG <span class="hint" id="baghint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="wear">Wear better ▲</button><button class="jb" data-a="junk">Sell all common</button></div>
 </div>
 <div id="tip" class="box"></div>
 <div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
