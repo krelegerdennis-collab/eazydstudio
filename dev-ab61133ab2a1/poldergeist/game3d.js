@@ -3464,7 +3464,7 @@ function helpHTML() {
   const keys = t ? [['stick', 'walk'], ['map', 'tap the minimap to walk there'], ['tap', 'fight a monster, talk to a villager, work a spot, pick up loot'], ['1 2 3 4', `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], ['!', 'healing draught · blue ! mana'], ['♨', 'eat cooked food'], ['§', 'Scroll of Return: a portal home and back'], ['»', 'dodge'], ['☰', 'menu: bag ▣ · talents ✦ · skills ⚒ · help ? · wiki 📖 · world map ◎ · sound ♪ · settings ⚙'], ['bag', 'tap an item to see it, tap again to wear it, hold to sell it (rare and up: at a shop)']]
     : [[`${K('up')}${K('left')}${K('down')}${K('right')} / click`, 'walk'], ['minimap', 'click it to walk there'], [`click / ${K('swing')}`, `fight (${K('swing')} swings at what is near)`], [`${K('s1')} ${K('s2')} ${K('s3')} ${K('s4')}`, `${S.map((s, i) => `${s.n}${s.lv ? ` (level ${s.lv})` : ''}`).join(' · ')}`], [`${K('hp')} · ${K('mp')}`, 'healing draught · mana draught'], [K('food'), 'eat cooked food'], [K('ret'), 'Scroll of Return: a portal home and back'], [K('dodge'), 'dodge'], [K('talk'), 'talk to a villager'], [`${K('inv')} · ${K('tal')} · ${K('skl')} · ${K('map')}`, 'bag · talents · skills · world map'], [K('set'), 'settings, your save code, quality, your own keys'], ['Enter', 'chat'], [`${K('zout')} / ${K('zin')}`, 'zoom']];
   return `<div class="sec">${t ? 'BUTTONS' : 'KEYS'}</div>${keys.map(([k, d]) => row(k, d)).join('')}<div class="sec">WHAT TO DO</div>` +
-    row('fight', 'Monster camps outside the village; the further out, the stronger. Sheriff Thomas pays bounties.') + row('gear', 'Monsters drop gear and class sets; Armsmaster Godric sells sets of your class.') +
+    row('fight', 'Monster camps outside the village; the further out, the stronger. Sheriff Thomas pays bounties.') + row('red ring', 'a blow is coming: step out of it, or dodge') + row('gear', 'Monsters drop gear and class sets; Armsmaster Godric sells sets of your class.') +
     row('skills', 'Gather out in the wild, cook at a fire, brew at Healer Helen, forge at Armsmaster Godric.') + row('Greywood', 'The road west leads through a gate to Greywood (monster level 10–20).') + row('save', 'Online, the realm keeps your hero. Your save code is under settings.') + row('wiki', 'Areas, monsters, bosses and quests: the 📖 button, or the wiki link at the top of this panel.');
 }
 function toggleHelp(force) { const el = $('#help'), on = force ?? el.style.display !== 'block'; closePanels(on ? 'help' : null); el.style.display = on ? 'block' : 'none'; if (on) $('#helplist').innerHTML = helpHTML(); }
@@ -3483,7 +3483,15 @@ const TUT_SKILLS = 5; // the first skills tip
 let newsDone = false; function newsSeen() { if (newsDone) return; newsDone = true; try { localStorage.setItem('pg.news.skills', '1'); } catch (e) {} } // seen the skills tips: no 'new' banner later
 function tutShow() { const el = $('#tut'), T = TUT[tut]; if (!T) { el.style.display = 'none'; return; } el.style.display = 'block'; el.innerHTML = `<b>TIP ${tut + 1}/${TUT.length}</b> ${T.t()} <button>skip</button>`; }
 function tutTick() { const T = TUT[tut]; if (!T) return; if (tut >= TUT_SKILLS) newsSeen(); if (lvl >= 6 && tut < TUT_SKILLS) { tut = TUT_SKILLS; tutShow(); save(); return; } if (T.done()) { tut++; SFX.coin(); tutShow(); save(); } }
-$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button')) { tut = 99; newsSeen(); tutShow(); save(); } });
+// the red-ring hint: once per browser, the first time a blow from a red ring (a wind-up or a big slam) lands on you; it borrows the tip box for a while
+let ringTipSeen = (() => { try { return localStorage.getItem('pg.tip.ring') === '1'; } catch (e) { return false; } })(), ringTipT = 0;
+function ringTip() {
+  if (ringTipSeen || player.dead || now < player.iframe) return; ringTipSeen = true; try { localStorage.setItem('pg.tip.ring', '1'); } catch (e) {}
+  const el = $('#tut'); el.style.display = 'block';
+  el.innerHTML = `<b>TIP</b> A red ring means a blow is coming: step out of it, or dodge with ${TOUCH() ? '»' : K('dodge')}.${cls === 'turf' && finisher === 'smash' ? ' Your heavy third blow (Smash) breaks it.' : ''} <button data-ring="1">ok</button>`;
+  clearTimeout(ringTipT); ringTipT = setTimeout(tutShow, 9000);
+}
+$('#tut').addEventListener('pointerdown', ev => { ev.stopPropagation(); if (ev.target.closest('button[data-ring]')) { clearTimeout(ringTipT); tutShow(); return; } if (ev.target.closest('button')) { tut = 99; newsSeen(); tutShow(); save(); } });
 // ---------- start screen: continue, or make a new character ----------
 function startScreen() {
   const St = $('#start'); let pick = cls; $('#boot')?.remove();
@@ -3599,7 +3607,7 @@ function lightTick() {
 }
 function slamAt(ex, ez, rr, dmg, src, king, e, mlv) {
   ring(ex, ez, rr, 0xff5030, 1.1, 0); ring(ex, ez, rr / 2, 0xff5030, 1.1, 0);
-  setTimeout(() => { if (e && e.dead) return; if (Math.hypot(player.x - ex, player.z - ez) < 40) { shake = king ? .8 : .5; SFX.slam(); buzz(70); } flattenGrass(ex, ez, rr + .4); emit(ex, .3, ez, { n: king ? 260 : 160, color: [.7, .65, .5], size: 18, life: .8, speed: king ? 8 : 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < rr + .2) hurtPlayer(dmg, src, mlv); }, 1100);
+  setTimeout(() => { if (e && e.dead) return; if (Math.hypot(player.x - ex, player.z - ez) < 40) { shake = king ? .8 : .5; SFX.slam(); buzz(70); } flattenGrass(ex, ez, rr + .4); emit(ex, .3, ez, { n: king ? 260 : 160, color: [.7, .65, .5], size: 18, life: .8, speed: king ? 8 : 6, up: .4 }); if (Math.hypot(player.x - ex, player.z - ez) < rr + .2) { ringTip(); hurtPlayer(dmg, src, mlv); } }, 1100);
 }
 // a boss's cone (the Basilisk Queen's stony gaze, the Wyvern Lord's fire breath): it stops, marks the ground ahead, then it lands
 function bossCone(e) {
@@ -3673,7 +3681,7 @@ function enemyAttack(e, d, T) {
     e.cd = now + 1.3; e.atkT = now + WINDUP + .05; const gh = e.ghost; windupFx(e);
     e.wuTimer = setTimeout(() => {
       e.wuTimer = null; e.wuFx = null; if (e.dead) return;
-      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name), e.lv); if (stats.thorns) hurtEnemy(e, RU.HIT.thorns.flat, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
+      if (T.me) { if (Math.hypot(player.x - e.x, player.z - e.z) < 1.8 + e.r) { ringTip(); hurtPlayer(ri(e.dmg[0], e.dmg[1]), aName(e.name), e.lv); if (stats.thorns) hurtEnemy(e, RU.HIT.thorns.flat, null, 'Thorns'); if (gh) emit(player.x, 1.2, player.z, { n: 40, color: [.6, .85, 1], size: 14, life: .7, speed: 2.5 }); } }
       else { const P = NET.peers.get(T.id); if (P && Math.hypot(P.tx - e.x, P.tz - e.z) < 2.4 + e.r) { netPub({ t: 'h', to: T.id, d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name), lv: e.lv }); emit(P.x, 1.2, P.z, { n: 20, color: gh ? [.6, .85, 1] : [1, .4, .3], size: 12, life: .5, speed: 2.5 }); } }
     }, WINDUP * 1000);
     if (e.camp && !e.camp.pup && NET.id) netPub({ t: 'wu', c: e.camp.i, j: e.camp.members.indexOf(e) });
