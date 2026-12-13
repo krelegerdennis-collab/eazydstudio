@@ -1746,9 +1746,10 @@ function pickUp(d, i) {
   if (d.it && bag.filter(Boolean).length >= BAG_N) { if (!d.fullT || now - d.fullT > 3) { d.fullT = now; toast(`Your bag is full (${TOUCH() ? '☰ then ▣' : K('inv')})`); } return; }
   scene.remove(d.g); if (d.label) d.label.remove(); drops.splice(i, 1);
   if (d.did) srvAct({ a: 'pick', d: d.did });
-  if (d.it) { bag[bag.indexOf(null)] = d.it; renderInv(); save(); $('#invbtn').classList.add('new'); }
+  let wear = -1; if (d.it) { const fi = bag.indexOf(null); bag[fi] = d.it; if (!gear[d.it.slot] && !RU.wearBlock(d.it, cls, lvl)) wear = fi; /* an empty slot is filled at once, below */ else { renderInv(); save(); $('#invbtn').classList.add('new'); } }
   if (d.rar < 0) { gold += d.gold; save(); log(`You pick up ${d.gold} gold.`, 'loot'); dmgText(player.x, 2.6, player.z, '+' + d.gold + 'g', '#ffd060'); SFX.orb(); }
   else { log(`You pick up ${d.name}.`, 'loot'); toastLoot(d); SFX.pickup(); buzz(15); emit(d.x, .8, d.z, { n: 30, color: d.info.glyph, size: 14, life: .6, speed: 3 }); }
+  if (wear >= 0) equip(wear);
 }
 function toastLoot(d) { const el = $('#lootmsg'); el.innerHTML = (d.it ? itemIconHTML(d.it, 'lic') : '') + '<span></span>'; el.lastChild.textContent = `${RARITY[d.rar].n}: ${d.name}` + (better(d.it) ? '  ▲' : ''); el.style.color = d.info.css; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 function updateDrops(dt) {
@@ -1844,6 +1845,7 @@ function renderInv() {
   $('#inv .ih b').textContent = `${player.name} · ${CLASSES[cls].n}`.toUpperCase();
   const mm = (1 + stats.dmgPct / 100) * lvlMul();
   $('#gear').innerHTML = Object.keys(SLOTS).map(s => slotHTML(gear[s], 'gear', s)).join('');
+  const wb = $('#inv [data-a="wear"]'), bn = betterN(); if (wb) { wb.disabled = !bn; wb.textContent = bn ? `Wear better ▲ (${bn})` : 'Wear better ▲'; }
   $('#bag').innerHTML = bag.map((it, i) => slotHTML(it, 'bag', i)).join('');
   const tp = TOUCH() ? 'tap twice' : 'click';
   $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
@@ -1863,6 +1865,13 @@ function equip(i) {
 }
 function unequip(s) { const it = gear[s]; if (!it) return; const fi = bag.indexOf(null); if (fi < 0) { toast('Your bag is full'); return; } bag[fi] = it; delete gear[s]; srvAct({ a: 'unequip', s }); recalc(); renderInv(); save(); hideTip(); applyLook(); if (s === 'weapon') toast('No weapon: you fight with your fists'); }
 function sell(i) { const it = bag[i]; if (!it) return; gold += itemValue(it); bag[i] = null; srvAct({ a: 'sell', i }); log(`You sell ${it.name} for ${itemValue(it)} gold.`, 'loot'); SFX.coin(); renderInv(); renderShop(); save(); hideTip(); }
+// for each slot, the item in the bag that beats what is worn, the biggest gain first
+const betterN = () => new Set(bag.filter(better).map(it => it.slot)).size;
+function wearBetter() {
+  let n = 0;
+  for (let k = 0; k < 20; k++) { let bi = -1, bg = -1; bag.forEach((it, i) => { if (!better(it)) return; const g = score(it) - (gear[it.slot] ? score(gear[it.slot]) : 0); if (g > bg) { bg = g; bi = i; } }); if (bi < 0) break; equip(bi); n++; }
+  toast(n ? `You put on ${n} better item${n > 1 ? 's' : ''}` : 'Nothing better in your bag');
+}
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
@@ -3472,7 +3481,7 @@ const TUT = [
   { t: () => matchMedia('(pointer:coarse)').matches ? 'Drag the stick (bottom left) or tap the ground to walk.' : `Walk with ${K('up')}${K('left')}${K('down')}${K('right')}, or click the ground.`, done: () => Math.hypot(player.x, player.z - 5) > 2.5 },
   { t: () => `Talk to Sheriff Thomas (the ! on the plaza): ${TOUCH() ? 'tap him' : `click him or press ${K('talk')}`}.`, done: () => quest.state !== 'none' || lvl >= 5 },
   { t: () => cls === 'poach' ? (matchMedia('(pointer:coarse)').matches ? `Leave the village and fight. Tap a monster to throw a knife at it; ${CLASSES[cls].skills[0].n} and ${CLASSES[cls].skills[1].n} are the buttons next to the big one.` : `Leave the village and fight. Click a monster to throw a knife at it, or hold the right mouse button to throw where you aim. ${CLASSES[cls].skills[0].n} is on ${K('s1')}, ${CLASSES[cls].skills[1].n} on ${K('s2')}.`) : `Leave the village and fight. Click a monster or press ${K('swing')}; ${CLASSES[cls].skills[0].n} is on ${K('s1')}, ${CLASSES[cls].skills[1].n} on ${K('s2')}.`, done: () => kills > 0 },
-  { t: () => TOUCH() ? 'Monsters drop gear. Open your bag (☰ then ▣) to wear it; the red ! potion heals.' : `Monsters drop gear. Open your bag (${K('inv')} or ▣) to wear it; red ! potions heal (${K('hp')}).`, done: () => $('#inv').style.display === 'grid' || kills > 4 },
+  { t: () => TOUCH() ? 'Monsters drop gear. Open your bag (☰ then ▣) to wear it; the red ! potion heals.' : `Monsters drop gear. Open your bag (${K('inv')} or ▣) to wear it; red ! potions heal (${K('hp')}).`, done: () => $('#inv').style.display === 'grid' || (kills > 4 && !bag.some(better)) },
   { t: () => `Every level gives a talent point (${TOUCH() ? '☰ then ✦' : `${K('tal')} or ✦`}). Storyteller Sophia has a story when you reach level 4.`, done: () => lvl >= 3 && $('#tal').style.display === 'block' || lvl >= 5 },
   // skills: these come after the fighting tips, also for heroes past level 6
   { t: () => `Out in the wild you can gather: ${TOUCH() ? 'tap' : 'click'} a peat bank, herb patch, snare run or fishing spot. Your skills are under ${TOUCH() ? '☰ then ⚒' : `${K('skl')} (⚒)`}.`, done: () => ['dig', 'forage', 'trap', 'fish'].some(k => sk[k] > 0) },
@@ -4048,7 +4057,7 @@ function frame() {
   inv.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); }); // a finger 'leaves' as it lifts: keep its tooltip
   let lastTap = { it: null, t: 0 }, hold = null; const HOLD_MS = 650;
   inv.addEventListener('pointerdown', ev => {
-    ev.stopPropagation(); const el = hit(ev); if (!el) { hideTip(); if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
+    ev.stopPropagation(); const el = hit(ev); if (!el) { hideTip(); if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'wear') wearBetter(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
     const it = itOf(el); if (!it) { hideTip(); return; }
     if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts, holding a bag item sells it
       if (el.dataset.w === 'bag' && shopOpen !== 'kist' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
