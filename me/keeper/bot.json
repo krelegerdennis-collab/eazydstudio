@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-13T18:20:30Z",
+ "updated_utc": "2026-12-13T22:23:08Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 148.1,
- "value_at_last_round_usd": 138.08,
+ "value_usd": 142.52,
+ "value_at_last_round_usd": 130.48,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -235,6 +235,10 @@
   [
    "2026-12-13T16:00:00Z",
    138.08
+  ],
+  [
+   "2026-12-13T20:00:00Z",
+   130.48
   ]
  ],
  "save_only": [
@@ -243,38 +247,38 @@
    1000.0
   ],
   [
-   "2026-12-13T18:20:30Z",
+   "2026-12-13T22:23:08Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "ZZZ",
+   "coin": "PRIORS",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T16:00:00Z",
-   "entry_usd": 0.004036441697369629,
-   "price_usd": 0.00400432568647396,
-   "pnl_pct": -0.8
+   "since_utc": "2026-12-13T20:00:00Z",
+   "entry_usd": 0.0020393735161989197,
+   "price_usd": 0.0020642579988261996,
+   "pnl_pct": 1.22
   },
   {
-   "coin": "DELTA",
+   "coin": "STARSHIP",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T16:00:00Z",
-   "entry_usd": 0.0029972172337354897,
-   "price_usd": 0.00283550741779833,
-   "pnl_pct": -5.4
+   "since_utc": "2026-12-13T20:00:00Z",
+   "entry_usd": 0.0034148085445784198,
+   "price_usd": 0.00345375596469348,
+   "pnl_pct": 1.14
   },
   {
-   "coin": "INU",
+   "coin": "MOO",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T04:00:00Z",
-   "entry_usd": 0.000297729996593944,
-   "price_usd": 0.00031661729494959095,
-   "pnl_pct": 6.34
+   "since_utc": "2026-12-13T20:00:00Z",
+   "entry_usd": 0.000656300927144495,
+   "price_usd": 0.0006483197278137909,
+   "pnl_pct": -1.22
   },
   {
    "coin": "STRATEGY",
@@ -282,8 +286,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T12:00:00Z",
    "entry_usd": 0.0017883369715485198,
-   "price_usd": 0.0017564922834079498,
-   "pnl_pct": -1.78
+   "price_usd": 0.0018645590353233597,
+   "pnl_pct": 4.26
   },
   {
    "coin": "YIELD",
@@ -291,8 +295,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T08:00:00Z",
    "entry_usd": 0.0193103041646893,
-   "price_usd": 0.025041756154394395,
-   "pnl_pct": 29.68
+   "price_usd": 0.0256749376261038,
+   "pnl_pct": 32.96
   },
   {
    "coin": "TENDIES",
@@ -300,11 +304,56 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-13T00:00:00Z",
    "entry_usd": 0.00225013099595807,
-   "price_usd": 0.0025989355996327897,
-   "pnl_pct": 15.5
+   "price_usd": 0.00263243408193997,
+   "pnl_pct": 16.99
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-13T20:00:00Z",
+   "coin": "INU",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.00032103379253847097,
+   "pnl_pct": -0.47
+  },
+  {
+   "time_utc": "2026-12-13T20:00:00Z",
+   "coin": "DELTA",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0028242580611692195,
+   "pnl_pct": -13.02
+  },
+  {
+   "time_utc": "2026-12-13T20:00:00Z",
+   "coin": "ZZZ",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00398304633149923,
+   "pnl_pct": -8.91
+  },
+  {
+   "time_utc": "2026-12-13T20:00:00Z",
+   "coin": "MOO",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.000656300927144495
+  },
+  {
+   "time_utc": "2026-12-13T20:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0034148085445784198
+  },
+  {
+   "time_utc": "2026-12-13T20:00:00Z",
+   "coin": "PRIORS",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0020393735161989197
+  },
   {
    "time_utc": "2026-12-13T16:00:00Z",
    "coin": "STARSHIP",
@@ -414,7 +463,7 @@
   {
    "time_utc": "2026-12-13T04:00:00Z",
    "coin": "INU",
-   "bucket": "long",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.000297729996593944
   },
@@ -447,52 +496,6 @@
    "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.00225013099595807
-  },
-  {
-   "time_utc": "2026-12-13T00:00:00Z",
-   "coin": "DELTA",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.00280184751891966
-  },
-  {
-   "time_utc": "2026-12-12T20:00:00Z",
-   "coin": "HINE",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0011507413918262698,
-   "pnl_pct": -8.51
-  },
-  {
-   "time_utc": "2026-12-12T20:00:00Z",
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0145237757703087
-  },
-  {
-   "time_utc": "2026-12-12T16:00:00Z",
-   "coin": "CHUMP",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.00113092775185416,
-   "pnl_pct": -11.19
-  },
-  {
-   "time_utc": "2026-12-12T16:00:00Z",
-   "coin": "DELTA",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.00262460843392768,
-   "pnl_pct": -9.49
-  },
-  {
-   "time_utc": "2026-12-12T16:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.0036787793520899298,
-   "pnl_pct": -6.59
   }
  ],
  "rule": {
@@ -528,15 +531,15 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "ZZZ",
-    "DELTA"
+    "PRIORS",
+    "STARSHIP"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "INU",
+    "MOO",
     "STRATEGY"
    ],
    "cash_pct": 0.0
