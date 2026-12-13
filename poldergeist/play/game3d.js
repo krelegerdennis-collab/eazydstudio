@@ -2092,11 +2092,15 @@ const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of
 const STORY = RU.STORY;
 // bounty help: the nearest camp of a kind that suits the hero (camp level at most one above), and where it lies from here
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], DIRS_S = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-function fits(c, kind) { return !c.boss && !c.dun && c.kinds.includes(kind) && c.lv <= lvl + 1; }
+/* same space as the hero (open land, or the crypt the hero is in), not a boss, not just cleared */
+function here(c, kind) { return !c.boss && c.kinds.includes(kind) && (inDun(player.x) ? !!c.dun && inDun(c.x) && dunOf(c.x) === dunOf(player.x) : !c.dun); }
+function fits(c, kind) { return here(c, kind) && c.lv <= lvl + 1 && !(!c.active && now < c.respawn); }
 function fitCamp(kind) { let best = null, bd = 1e9; for (const c of CAMPS) { if (!fits(c, kind)) continue; const d = Math.hypot(c.x - player.x, c.z - player.z); if (d < bd) { bd = d; best = c; } } return best; }
-function campZone(c) { if (ATILE) return ATILE.name; const i = zoneAt(c.x, c.z); return (ZONES[i] || ZONE_X[i] || {}).n || 'the wild'; }
+function campZone(c) { if (inDun(c.x)) return (ZONE_X[zoneAt(c.x, c.z)] || {}).n || 'the crypt'; if (ATILE) return ATILE.name; const i = zoneAt(c.x, c.z); return (ZONES[i] || ZONE_X[i] || {}).n || 'the wild'; }
 function fitLine(kind, short) {
-  const c = fitCamp(kind); if (!c) return short ? 'No pack your level here' : 'There is no pack of them your level near here: take care.';
+  const c = fitCamp(kind);
+  if (!c && !CAMPS.some(k => here(k, kind))) return short ? 'None near here' : 'None of them gather near here.';
+  if (!c) return short ? 'No pack your level here' : 'There is no pack of them your level near here: take care.';
   const dx = c.x - player.x, dz = c.z - player.z, d = Math.round(Math.hypot(dx, dz)), i = ((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8; /* north is -z, as on the map */
   return short ? `Lv ${c.lv} · ${d} m ${DIRS_S[i]}` : `The nearest pack for you is in ${campZone(c)}, ${d} m ${DIRS[i]} of here (level ${c.lv}).`;
 }
@@ -2468,8 +2472,8 @@ const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(camera); return { x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H, vis: v3.z < 1 }; }
 const dmgs = [];
 function dmgText(x, y, z, txt, col, big) { const el = document.createElement('div'); el.className = 'dmg' + (big ? ' crit' : ''); el.textContent = txt; el.style.color = col || '#fff'; $('#labels').appendChild(el); dmgs.push({ el, x, y, z, t: 0, dx: (R() - .5) * 1.2, big }); }
-// a monster's level colour follows the level gap (rules.js): white while it changes nothing, then yellow, orange, red when it is out of your league; grey far below you
-const lvCol = l => l - lvl >= 3 ? '#ff4a3a' : l - lvl >= 2 ? '#ff9a3a' : lvl - l >= 5 ? '#8a8a8a' : '#e8e8e8'; /* red: 3+ levels above you, orange: 2 above, grey: far below */
+// a monster's level colour warns before a fight: orange at 2 levels above you, red at 3 or more; grey far below you
+const lvCol = l => l - lvl >= 3 ? '#ff4a3a' : l - lvl >= 2 ? '#ff9a3a' : lvl - l >= 5 ? '#8a8a8a' : '#e8e8e8';
 
 // ---------- sound: everything synthesized with WebAudio, no sound files ----------
 const SFX = (() => {
