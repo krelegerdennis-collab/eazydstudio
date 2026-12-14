@@ -397,7 +397,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         else if (o.v === 'mats') addMats(h, Object.fromEntries(RU.MAT_IDS.map(k => [k, 25])));
         else if (o.v === 'pots') for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = 20;
         else if (o.v === 'embers') h.embers = Math.min(RU.EMBER_MAX, (h.embers || 0) + 50);
-        else if (o.v === 'hours') for (const a in h.homes || {}) h.homes[a].t -= Math.max(0, Math.min(48, n)) * 3600; // the houses fill as if n hours went by
+        else if (o.v === 'hours') for (const a in h.homes || {}) h.homes[a].t -= Math.max(0, Math.min(48, n)) * 3600; /* the houses fill as if n hours went by */
         else if (o.v === 'respawn') { H.nodes.clear(); respawn((P && P.a) || '0_0'); } // your gathering spots grow back, the camps of this area wake again
         else return no();
         break;
@@ -411,7 +411,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         if (!P || !Q || hyp(P.x - Q.x, P.z - Q.z) > RU.HOME_R) return no(Q ? `Stand by ${Q.who}` : 'Nobody here builds a house');
         h.homes ||= {}; h.mats ||= {}; const w = RU.homeWhyNot(h.homes, h.roads, a, h.gold, h.mats); if (w) return no(w);
         const L = RU.homeLv(h.homes, a), N = Q.lv[L], t = clock();
-        h.gold -= N.gold; RU.takeMats(h.mats, N.need); h.homes[a] = { lv: L + 1, t, got: L ? RU.homeStore(a, h.homes[a], t, true) : {} }; break; // what waited stays in store
+        h.gold -= N.gold; RU.takeMats(h.mats, N.need); h.homes[a] = { lv: L + 1, t, got: L ? RU.homeStore(a, h.homes[a], t, true) : {} }; break; /* what waited stays in store */
       }
       case 'collect': { // the Storehouse in Millbrook: what your houses sent, as much as the pouch holds (the rest stays in store)
         if (!inTown) return no('The Storehouse is in Millbrook');

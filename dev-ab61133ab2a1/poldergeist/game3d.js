@@ -357,12 +357,12 @@ function addStatic(geo, m, col, flat, glow) {
   g.dispose();
 }
 function bake(g) { if (MUTE) return; g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) addStatic(o.geometry, o.matrixWorld, o.material.color, o.material.flatShading, o.material.isMeshBasicMaterial); }); }
-function buildStatic() {
+function buildStatic(to = scene) { // the baked meshes go into `to` (the scene, or a group that can be taken away again)
   const sm = new THREE.MeshLambertMaterial({ vertexColors: true }), gm = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const b of SB.values()) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-    const m = new THREE.Mesh(g, b.glow ? gm : sm); if (!b.glow) m.castShadow = m.receiveShadow = true; scene.add(m);
+    const m = new THREE.Mesh(g, b.glow ? gm : sm); if (!b.glow) m.castShadow = m.receiveShadow = true; to.add(m);
   }
   SB.clear();
 }
@@ -2187,13 +2187,13 @@ function homeModel(L) {
     return g;
   }
   const H = L >= 2 ? 2.6 : 2.2, cot = houseGroup(4.6, 3.6, H, 0x9a8a6a, { roof: 0x7a6a3a, chimney: L >= 2 }); g.add(cot);
-  if (L >= 2) for (let k = 0; k < 5; k++) g.add(box(.18, .4, .18, herbs[k % 2], -1.8 + k * .9, H - .1, 2.05)); // bundles drying under the eaves
+  if (L >= 2) for (let k = 0; k < 5; k++) g.add(box(.18, .4, .18, herbs[k % 2], -1.8 + k * .9, H - .1, 2.05)); /* bundles drying under the eaves */
   if (L >= 3) { // a drying shed on the right: posts, a sloped roof, racks of herbs
     for (const [x, z] of [[2.7, -1.5], [2.7, 1.5], [4.7, -1.5], [4.7, 1.5]]) g.add(box(.16, 2, .16, wood, x, 1, z));
     const rf = box(2.4, .12, 3.6, lam(0x6a5a34), 3.7, 2.05, 0); rf.rotation.z = -.18; g.add(rf);
     for (const y of [.8, 1.4]) { g.add(box(1.8, .06, .06, wood, 3.7, y, 0)); for (let k = 0; k < 4; k++) g.add(box(.16, .3, .16, herbs[(k + (y > 1 ? 1 : 0)) % 2], 3.05 + k * .45, y - .2, 0)); }
   }
-  if (L >= 4) { const c = box(2.2, 1.5, 2.6, stone, -3.5, .75, -.2); g.add(c, box(2.5, .2, 2.9, lam(0x5a5a54), -3.5, 1.6, -.2), box(.7, 1.1, .08, wood, -3.5, .55, 1.12)); } // a stone cellar on the left
+  if (L >= 4) { const c = box(2.2, 1.5, 2.6, stone, -3.5, .75, -.2); g.add(c, box(2.5, .2, 2.9, lam(0x5a5a54), -3.5, 1.6, -.2), box(.7, 1.1, .08, wood, -3.5, .55, 1.12)); } /* a stone cellar on the left */
   if (L >= 5) { // the still for the sharp herbs, and nightshade by the door
     const st = new THREE.Mesh(new THREE.CylinderGeometry(.35, .45, .9, 10), lam(0xb06a3a)); st.position.set(1.6, .45, 2.6); g.add(st, box(.12, .12, .7, lam(0xb06a3a), 1.6, 1, 2.3), box(.2, .2, .2, glowM(0xffb050), 1.6, 1.2, 2.6));
     for (let k = 0; k < 3; k++) g.add(box(.3, .35, .3, herbs[2], -1.4 - k * .5, .18, 2.5));
@@ -2204,19 +2204,21 @@ let homeG = null, homeShown = -1;
 function homesShow() { // the house of this area as it stands for you now (offline: the plot)
   const Q = RU.HOMES[AREA]; if (!Q || !homeTick.done) return;
   const L = heroMode() ? RU.homeLv(homes, AREA) : 0; if (L === homeShown) return; homeShown = L;
-  if (homeG) scene.remove(homeG);
-  const [hx, hz] = Q.house; homeG = homeModel(L); homeG.position.set(hx, heightAt(hx, hz), hz); /* the door faces south, to the camera and to her */ homeG.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(homeG);
+  if (homeG) { scene.remove(homeG); homeG.traverse(o => o.geometry && o.geometry.dispose()); }
+  const [hx, hz] = Q.house, m = homeModel(L); m.position.set(hx, heightAt(hx, hz), hz); /* the door faces south, to the camera and to her */
+  homeG = new THREE.Group(); bake(m); buildStatic(homeG); scene.add(homeG); /* baked into a few meshes: a few draw calls, whatever the level */
 }
 function homeTick() {
-  if (homeTick.done) return; homeTick.done = true;
+  if (homeTick.done) { if (talkTo && talkTo.id === 'pakhuis' && heroMode()) { const k = Object.keys(homes).map(a => JSON.stringify(RU.homeStore(a, homes[a], homeNow()))).join(); if (k !== homeTick.k) { homeTick.k = k; renderShop(); } } return; } /* the Storehouse panel follows the store, a whole piece at a time */
+  homeTick.done = true;
   if (RU.HOMES[AREA]) { const [hx, hz] = RU.HOMES[AREA].house; addBlocker({ x: hx, z: hz, hw: 5.9, hd: 2.4 }); homesShow(); }
   const P = NPCS.find(n => n.id === 'pakhuis'); if (!P) return;
-  const g = new THREE.Group(), wood = lam(0x4a3422), crate = lam(0x8a6a3e), [sx, sz] = polar(SHOPS.pakhuis, 14.5); // an open shed with crates and barrels at the back
+  const g = new THREE.Group(), wood = lam(0x4a3422), crate = lam(0x8a6a3e), [sx, sz] = polar(SHOPS.pakhuis, 14.5); /* an open shed with crates and barrels at the back */
   for (const [x, z] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 1.6], [2.6, 1.6]]) g.add(box(.2, 2.8, .2, wood, x, 1.4, z));
   const rf = box(6, .14, 4, lam(0x5a4a30), 0, 2.9, 0); rf.rotation.x = -.12; g.add(rf);
   for (const [x, y, s] of [[-1.8, .4, .8], [-.9, .4, .8], [-1.4, 1.2, .7], [1.6, .4, .8], [.8, .35, .7]]) g.add(box(s, s, s, crate, x, y, -1.1));
   for (const x of [-2.1, 2.2]) { const br = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, .9, 10), lam(0x6a4a2a)); br.position.set(x, .45, .4); g.add(br); }
-  g.position.set(sx, heightAt(sx, sz), sz); g.rotation.y = P.face; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g);
+  g.position.set(sx, heightAt(sx, sz), sz); g.rotation.y = P.face; bake(g); buildStatic(); /* baked like the other plaza props */
   g.updateMatrixWorld(true); for (const x of [-1.4, 1.2]) { const v = new THREE.Vector3(x, 0, -1.1).applyMatrix4(g.matrixWorld); addBlocker({ x: v.x, z: v.z, hw: .9, hd: .9 }); }
 }
 // build the house here, or make it a level bigger; collect at the Storehouse. Only the server does it: the hero it sends back shows it
@@ -2225,7 +2227,7 @@ function homeCollect() { if (!heroMode()) return toast('The Storehouse works onl
 function homeGot(got) { log(`From the Storehouse: ${Object.entries(got).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ')}.`, 'loot'); SFX.coin(); }
 function homesSet(h, srvNow) { // the houses from the server; a level that went up is news
   const old = homes; homes = h && typeof h === 'object' ? h : {}; if (Number.isFinite(srvNow)) homeOff = srvNow - nowS();
-  for (const a in homes) if (RU.HOMES[a] && RU.homeLv(homes, a) > RU.homeLv(old, a)) { const L = RU.homeLv(homes, a), Q = RU.HOMES[a]; if (Object.keys(old).length || L > 1 || homesSet.seen) { log(L === 1 ? `${Q.who} has a roof again: from now on her herbs go to the Storehouse in Millbrook.` : `${Q.n} is level ${L} now: ${rateTxt(RU.homeRate(a, L))} an hour.`, 'loot'); SFX.coin(); } }
+  for (const a in homes) if (RU.HOMES[a] && RU.homeLv(homes, a) > RU.homeLv(old, a)) { const L = RU.homeLv(homes, a), Q = RU.HOMES[a]; if (homesSet.seen) { /* not on the first hero message of a page: a load is no news */ log(L === 1 ? `${Q.who} has a roof again: from now on her herbs go to the Storehouse in Millbrook.` : `${Q.n} is level ${L} now: ${rateTxt(RU.homeRate(a, L))} an hour.`, 'loot'); SFX.coin(); } }
   homesSet.seen = true; homesShow();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; salvSure = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }

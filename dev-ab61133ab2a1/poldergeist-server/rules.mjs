@@ -525,7 +525,7 @@ export function roadWhyNot(roads, from, to, lvl, gold) {
 // x, z: where the resident stands in the area; house: the middle of the house (the game draws it); HOME_R: how close to the resident you stand to build (m).
 export const HOME_MAX = 5, HOME_FULL = 20, HOME_R = 8;
 export const HOMES = {
-  '-1_0': { who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -9, house: [141, -15],
+  '-1_0': { who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
     lv: [{ gold: 1500, need: {}, rate: { marigold: 1 } }, { gold: 2500, need: { silverleaf: 10 }, rate: { marigold: 2 } },
       { gold: 4000, need: { silverleaf: 20 }, rate: { marigold: 2, silverleaf: 1 } }, { gold: 6000, need: { nightshade: 10 }, rate: { marigold: 2, silverleaf: 2 } },
       { gold: 9000, need: { nightshade: 20 }, rate: { marigold: 2, silverleaf: 2, nightshade: 1 } }],
