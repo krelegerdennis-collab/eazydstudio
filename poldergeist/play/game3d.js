@@ -2118,6 +2118,7 @@ function teleport(x, z) { work = null; pend.length = 0; // delayed casts never f
 }
 
 // ---------- shops & the bounty board ----------
+const NPC_EAT = { t: -1e9, wait: false, until: -1, down: new Set() }; /* npcGuard (see the panel's click listener) */
 let shopOpen = null, talkTo = null, stock = [], stockLvl = 0, stockT = -999;
 const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null };
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
@@ -2170,7 +2171,7 @@ function storyAct(a) {
   renderShop(); renderQuest(); save();
 }
 function openNpc(n) {
-  openNpc.t = performance.now(); /* the click of the tap that opened the panel must not land on a button in it (npcGuard) */
+  NPC_EAT.t = performance.now(); if (NPC_EAT.down.size) NPC_EAT.wait = true; /* opened while a finger or button is still down: its click must not land on a button in the panel (npcGuard) */
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.id === 'pakhuis' || n.tid !== undefined || n.toll || n.res ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest && !n.board) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   if (n.board) { MKT.pick = -1; if (mkOn()) mkSee(); }
@@ -2229,7 +2230,7 @@ function mineModel(L) { // a miner's hut by a mine mouth in the hillside; door t
     return g;
   }
   const hut = houseGroup(3.6, 3, 2.1, 0x7a746a, { roof: 0x4a4440, chimney: L >= 4 }); hut.position.set(1.8, 0, .6); g.add(hut);
-  if (L >= 2) g.add(box(.25, 2, .25, wood, -3.4, 1, -.85), box(.25, 2, .25, wood, -1.6, 1, -.85), box(2.3, .25, .3, wood, -2.5, 2.05, -.85)); /* props in the mouth */
+  if (L >= 2) g.add(box(.25, 2, .25, wood, -3.4, 1, -.95), box(.25, 2, .25, wood, -1.6, 1, -.95), box(2.3, .25, .3, wood, -2.5, 2.05, -.95)); /* props in the mouth */
   if (L >= 3) { // rails out of the mouth, and a cart
     for (const x of [-2.8, -2.2]) g.add(box(.08, .08, 2.9, iron, x, .06, .75));
     for (let k = 0; k < 5; k++) g.add(box(.9, .06, .18, wood, -2.5, .03, -.5 + k * .6));
@@ -4503,7 +4504,11 @@ function frame() {
   inv.addEventListener('pointerup', ev => { const H = hold; endHold(); if (H && ev.timeStamp - H.t >= HOLD_MS && bag[H.i] === H.it) { lastTap = { it: null, t: 0 }; buzz(25); sell(H.i); } });
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
-  npc.addEventListener('click', ev => { if (performance.now() - (openNpc.t || 0) < 400) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true); /* npcGuard: a tap that opens a panel never also presses what opens under the finger */
+  // npcGuard: a tap (or click) that opens a panel never also presses what opens under the finger, however long the finger stays down or
+  // however busy the page is: the click of a pointer that was down when the panel opened is eaten (for up to 3 s), and so is any click made within 400 ms
+  addEventListener('pointerdown', ev => NPC_EAT.down.add(ev.pointerId), true);
+  for (const k of ['pointerup', 'pointercancel']) addEventListener(k, ev => { NPC_EAT.down.clear(); if (NPC_EAT.wait && !NPC_EAT.down.size) { NPC_EAT.wait = false; NPC_EAT.until = ev.timeStamp + 150; } }, true);
+  npc.addEventListener('click', ev => { if (NPC_EAT.wait && ev.timeStamp - NPC_EAT.t < 3000 || ev.timeStamp <= NPC_EAT.until || ev.timeStamp - NPC_EAT.t < 400) { NPC_EAT.until = 0; ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
   npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } const hb = ev.target.closest('[data-home],[data-collect]'); if (hb && !hb.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (homeBuild.t || 0) > 600) { homeBuild.t = performance.now(); if (hb.dataset.home) homeBuild(); else homeCollect(); } } const rd = ev.target.closest('[data-road]'); if (rd && !rd.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (buyRoad.t || 0) > 600) { buyRoad.t = performance.now(); buyRoad(rd.dataset.road); } } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
