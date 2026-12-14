@@ -24,7 +24,7 @@ const AREA_RE = /^-?\d{1,2}_-?\d{1,2}$/;
 let AREA = (() => { try { const q = new URLSearchParams(location.search).get('area'); if (q && AREA_RE.test(q)) return q; const d = JSON.parse(localStorage.getItem('pg.save2') || 'null'); return d && typeof d.ar === 'string' && AREA_RE.test(d.ar) ? d.ar : '0_0'; } catch (e) { return '0_0'; } })();
 // toll roads: the areas this hero opened at a toll-keeper (Millbrook is always open). AREA_ASKED: the page was opened for one area
 // (?area=, a test): offline it may stay there; online the server decides
-let roads = []; const AREA_ASKED = new URLSearchParams(location.search).has('area');
+let roads = [], homes = {}, homeOff = 0; /* homes: the houses the server keeps for this hero (rules.js HOMES); homeOff: the server's clock minus ours */ const AREA_ASKED = new URLSearchParams(location.search).has('area');
 const cleanRoads = r => Array.isArray(r) ? [...new Set(r.filter(a => typeof a === 'string' && Object.hasOwn(RU.ROAD_LV, a)))].slice(0, RU.ROADS_MAX) : [];
 const ATILE = AREA === '0_0' ? null : await (async () => {
   try {
@@ -357,12 +357,12 @@ function addStatic(geo, m, col, flat, glow) {
   g.dispose();
 }
 function bake(g) { if (MUTE) return; g.updateMatrixWorld(true); g.traverse(o => { if (o.isMesh) addStatic(o.geometry, o.matrixWorld, o.material.color, o.material.flatShading, o.material.isMeshBasicMaterial); }); }
-function buildStatic() {
+function buildStatic(to = scene) { // the baked meshes go into `to` (the scene, or a group that can be taken away again)
   const sm = new THREE.MeshLambertMaterial({ vertexColors: true }), gm = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const b of SB.values()) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-    const m = new THREE.Mesh(g, b.glow ? gm : sm); if (!b.glow) m.castShadow = m.receiveShadow = true; scene.add(m);
+    const m = new THREE.Mesh(g, b.glow ? gm : sm); if (!b.glow) m.castShadow = m.receiveShadow = true; to.add(m);
   }
   SB.clear();
 }
@@ -443,8 +443,9 @@ function placeHouse(g, x, z, L, D) {
 // ---------- Zwartveen: the village on its terp ----------
 MUTE = !!ATILE;
 const polar = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
-const SHOPS = { aaltje: -41, wubbe: 93, jelte: -127, trijntje: 28, kist: -27 }; // angles (deg) around the plaza, between the roads
+const SHOPS = { aaltje: -41, wubbe: 93, jelte: -127, trijntje: 28, kist: -27, pakhuis: -155 }; // angles (deg) around the plaza, between the roads
 for (const S of RU.CSET_SHOPS) SHOPS[S.id] = S.a; // the class shops (rules.js: the server knows where they stand)
+SHOPS.markt = RU.MARKET_A; /* the Market Board (rules.js) */
 const LAMPS = [];
 {
   // the three shops face the plaza
@@ -1110,16 +1111,19 @@ const NPCS = [
   { id: 'wubbe', name: 'Armsmaster Godric', role: 'Arms & Armour', look: { skin: 0xb88a6a, coat: 0x3a3430, coat2: 0x2a2420, shoulder: 0x5a4a3a, sleeve: 0xb88a6a, legs: 0x2a2420, skirt: false, glow: .3, scale: 1.55 } },
   { id: 'jelte', name: 'Sheriff Thomas', role: 'Bounties', look: { skin: 0xc09a80, coat: 0x2a3a4a, coat2: 0x223040, hood: 0x1e2a36, legs: 0x1e2a36, cape: 0x2a3a4a, glow: .3, scale: 1.4 } },
   { id: 'kist', name: 'Storage Chest', role: 'Storage', chest: true },
+  { id: 'pakhuis', name: 'Keeper Aldwin', role: 'Storehouse', look: { skin: 0xc4a07e, coat: 0x5a4630, coat2: 0x4a3a28, hood: 0x3a3a3a, legs: 0x2e2820, boots: 0x1e1812, glow: .3, scale: 1.35 } },
   { id: 'trijntje', name: 'Storyteller Sophia', role: 'Tales', look: { skin: 0xc8a898, coat: 0x2a2a3a, coat2: 0x222230, hood: 0x5a5a6a, legs: 0x1a1a22, hunch: true, staff: true, glow: .3, scale: 1.25 } },
 ];
 { const LK = { turf: { skin: 0xc0987a, coat: 0x5a5048, coat2: 0x3e3830, shoulder: 0x8a8478, sleeve: 0x5a5048, legs: 0x3a3228, cape: 0x8a2a22, glow: .3, scale: 1.45 },
     herb: { skin: 0xd0aa90, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, legs: 0x2a2a20, staff: true, glow: .3, scale: 1.3 },
     poach: { skin: 0xb89070, coat: 0x3a4a2a, coat2: 0x2e3a22, hood: 0x2a2a1e, legs: 0x2a2418, boots: 0x1e1610, cape: 0x3a4a2a, glow: .3, scale: 1.35 } };
   for (const S of RU.CSET_SHOPS) NPCS.push({ id: S.id, name: S.who, role: S.n, shop: 'cset', cls: S.cls, look: LK[S.cls] }); }
+NPCS.push({ id: 'markt', name: 'The Market Board', role: 'Market', board: true });
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 // people who live out in the wild come with their map tile; some of them have a task for you
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
   Reeve: { skin: 0xb8907a, coat: 0x6a2a1e, coat2: 0x52201a, hood: 0x2a1e18, legs: 0x2a2018, boots: 0x1e1612, cape: 0x4a1a14, glow: .35, scale: 1.45 },
+  HerbWife: { skin: 0xc8a088, coat: 0x4a5a2e, coat2: 0x3a4a24, hood: 0x6a4a5a, legs: 0x2e2a1e, boots: 0x2a1e14, hunch: true, staff: true, glow: .3, scale: 1.25 },
   Toll: { skin: 0xc4a084, coat: 0x6a4a1e, coat2: 0x52381a, hood: 0x3a2a18, legs: 0x2e2418, boots: 0x1e1610, cape: 0x8a3a22, glow: .3, scale: 1.4 },
   _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
 if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
@@ -1135,9 +1139,19 @@ GATES.forEach((G, gi) => { if (!G.open || G.to === '0_0' || !Object.hasOwn(RU.RO
   at ||= freeSpot(G.x + ix * 4, G.z + iz * 4);
   NPCS.push({ id: `toll${gi}`, name: 'Toll-keeper', role: 'Road to ' + G.n, toll: G, x: at.x, z: at.z, look: LOOKS.Toll });
 });
+// the resident of this area (rules.js HOMES): builds you a house and sends what they gather to the Storehouse in Millbrook
+if (ATILE && Object.hasOwn(RU.HOMES, AREA)) { const Q = RU.HOMES[AREA]; NPCS.push({ id: 'res', res: AREA, name: Q.who, role: Q.role, x: Q.x, z: Q.z, look: LOOKS.HerbWife }); }
 roadsShow(); // the gate labels and bars as the roads stand (a saved or a server hero shows them again when it loads)
 for (const n of NPCS) {
-  const [x, z] = n.tid !== undefined || n.toll ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
+  const [x, z] = n.tid !== undefined || n.toll || n.res ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
+  if (n.board) {
+    const g = new THREE.Group(), wd = lam(0x4a3422), dk = lam(0x2e2216);
+    g.add(box(.14, 2.5, .14, dk, -1.2, 1.25, 0), box(.14, 2.5, .14, dk, 1.2, 1.25, 0), box(2.8, .1, .5, dk, 0, 2.52, 0), box(2.3, 1.3, .08, wd, 0, 1.55, 0), box(.5, .3, .35, lam(0x5a4028), .8, .6, .25), box(.18, .06, .18, glowM(0xe8c060), .8, .78, .25));
+    [0xd8d8d0, 0x6a9aff, 0xffd84a, 0xff9a3a, 0x5ae05a, 0xd8d8d0, 0x6a9aff].forEach((c, k) => g.add(box(.34, .42, .02, glowM(c), -.82 + (k % 4) * .54, 1.82 - Math.floor(k / 4) * .56 + (k % 2) * .06, .05)));
+    g.position.set(x, heightAt(x, z), z); g.rotation.y = n.face; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); n.h = { g };
+    n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
+    continue;
+  }
   if (n.chest) {
     const g = new THREE.Group(), wd = lam(0x5a3a22), ir = lam(0x4a4a48);
     g.add(box(1.3, .7, .8, wd, 0, .35, 0), box(1.36, .22, .86, wd, 0, .8, 0), box(1.4, .08, .1, ir, 0, .5, .41), box(1.4, .08, .1, ir, 0, .5, -.41), box(.16, .2, .06, glowM(0xe8c060), 0, .62, .44));
@@ -1149,7 +1163,7 @@ for (const n of NPCS) {
   if (n.id === 'wubbe') { const hm = new THREE.Group(), hdl = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .55, 5), new THREE.MeshLambertMaterial({ color: 0x4a3420 })), head = new THREE.Mesh(new THREE.BoxGeometry(.24, .13, .13), new THREE.MeshLambertMaterial({ color: 0x6a6a6a })); hdl.position.y = -.2; head.position.y = -.47; hm.add(hdl, head); hm.position.set(0, -.55, .05); n.h.armR.add(hm); }
   n.h.g.position.set(x, heightAt(x, z), z); n.h.g.rotation.y = n.face; scene.add(n.h.g);
   n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
-  if (!n.toll) addBlocker({ x, z, r: .5 }); /* a toll-keeper is no blocker: the world the server checks (worldV) stays the same */
+  if (!n.toll && !n.res && n.id !== 'pakhuis') addBlocker({ x, z, r: .5 }); /* a toll-keeper, a resident and the Storehouse keeper are no blockers: the world the server checks (worldV) stays the same */
   if (n.id === 'trijntje') {
     const g = new THREE.Group(), wd = lam(0x4a3a2a), [bx, bz] = polar(SHOPS.trijntje + 9, 11.6);
     g.add(box(2, .1, .55, wd, 0, .5, 0), box(.1, .5, .5, wd, -.85, .25, 0), box(.1, .5, .5, wd, .85, .25, 0), box(2, .5, .08, wd, 0, .85, -.25));
@@ -1184,6 +1198,11 @@ const KINDS = {
   // (a test: four times as big, as tough and as strong, his breath and fire four times as wide)
   morvrax: { name: 'Morvrax', hp: 1600, dmg: [160, 192], speed: 1.5, r: 6, xp: 330, aggro: 28, plural: 'Morvraxes', base: 12, size: 4, big: true, boss: true,
     cone: { every: 9, wind: 1.2, deg: 50, r: 40, dmg: .7, col: 0xff6020, n: 'brimstone breath' }, fire: { every: 12, n: 5, r: 9.6, wind: 1, dur: 6, dmg: .2, col: 0xff5010 },
+    // his own moves (rules.js bossMove): rush = Charge (target past min m, every s: a strip len x w m marked for wind s, run in run s, dmg x his hit, push m aside),
+    // leap (past min m: a ring of r m where the target stood, wind s, then he lands: dmg, slow s at slowK speed), gust (a hero at min-max m: wind s,
+    // then every hero within max m is drawn pull m to him, no damage), rage (at that share of his life: a roar of roar s, then speed, every wait x cd)
+    rush: { every: 8, min: 14, wind: 1, len: 30, w: 5, run: .8, dmg: .6, push: 4, col: 0xff7a30 }, leap: { every: 15, min: 20, wind: 1.4, r: 8, dmg: .8, slow: 2, slowK: .6, col: 0xff4020 },
+    gust: { every: 12, min: 12, max: 25, wind: 1.2, pull: 6, col: 0xd8b080 }, rage: { at: .5, roar: 1.5, speed: 2.2, cd: .75 },
     look: { skin: 0x6a3a2a, coat: 0x3a1e16, coat2: 0x2a1610, hood: 0x2a1610, shoulder: 0x7a4a30, legs: 0x2a1610, boots: 0x1e100c, cape: 0x5a1a0a, hunch: true, glow: .5, scale: 12 } },
   // the wyvern brood (3D models from the world builder): the Wyrmling took the Wildmen's and Mirewights' places (between the two in strength), the Fen Wyvern most Barghests' (as strong)
   wyrmling: { name: 'Wyrmling', hp: 30, dmg: [4, 6], speed: 2, r: .45, xp: 22, aggro: 10, plural: 'Wyrmlings', base: 1, look: { skin: 0x6a9a5a, coat: 0x3a5a34, coat2: 0x2e4a2a, hood: 0x3a5a34, legs: 0x2e4a2a, boots: 0x22361e, hunch: true, glow: .2 } },
@@ -1509,7 +1528,7 @@ function spawnEnemy(kind, x, z, lv, camp, rising) {
   scene.add(h.g); h.g.rotation.order = 'YXZ'; // turn first, then lean: a stagger or a fall tips the body in its own frame
   const hp0 = RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
   const e = { kind, x, z, h, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp: hp0, maxHp: hp0, dmg: K.dmg.map(v => Math.round(v * dm)), xp: Math.round(K.xp * (1 + (lv - 1) * .4)),
-    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!(K.boss && camp && camp.boss), ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive, drift: !!K.drift };
+    speed: K.speed, r: K.r, cd: 0, slamCd: 2, sumT: 0, rise: rising ? 0 : 1, flash: 0, dead: 0, name: K.name, face: 0, atkT: -9, kx: 0, kz: 0, base: K.base, big: giant, boss: !!(K.boss && camp && camp.boss), ghost, ranged: !!K.ranged, flee: !!K.flee, passive: !!K.passive, drift: !!K.drift, wph: Math.abs(x * 1.7 + z * 2.3) % 6.28 };
   e.label = document.createElement('div'); e.label.className = 'lbl' + (giant ? ' boss' : '');
   e.label.innerHTML = `<span class="nm">${e.name}</span> <span class="lv">${lv}</span><div class="hb"><i></i></div>`; $('#labels').appendChild(e.label);
   enemies.push(e); return e;
@@ -1876,7 +1895,7 @@ function renderInv() {
   const wb = $('#inv [data-a="wear"]'), bn = betterN(); if (wb) { wb.disabled = !bn; wb.textContent = bn ? `Wear better ▲ (${bn})` : 'Wear better ▲'; }
   $('#bag').innerHTML = bag.map((it, i) => slotHTML(it, 'bag', i)).join('');
   const tp = TOUCH() ? 'tap twice' : 'click';
-  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
+  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen === 'markt' ? `${tp}: offer it on the board` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
@@ -1903,7 +1922,7 @@ function wearBetter() {
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
-  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'link' ? 'Linked in Trade' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' && shopOpen === 'markt' ? `${c}: offer it on the board` : where === 'mk' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'link' ? 'Linked in Trade' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
@@ -2116,7 +2135,7 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', cultist: 'at their altars in Greywood, Kingshaven Fields, The King\'s Chase, on the Chalk Downs, Gallows Heath and The Reeve\'s Ditch', flamecaller: 'at their altars in Greywood, Kingshaven Fields, The King\'s Chase, on the Chalk Downs, the Saltmarsh Coast, Gallows Heath and The Reeve\'s Ditch', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', cultist: 'at their altars in Greywood, Kingshaven Fields, The King\'s Chase, on the Chalk Downs, Gallows Heath and The Reeve\'s Ditch', flamecaller: 'at their altars in Greywood, Kingshaven Fields, on the Chalk Downs, the Saltmarsh Coast, Gallows Heath and The Reeve\'s Ditch', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
 // bounty help: the nearest camp of a kind that suits the hero (camp level at most one above), and where it lies from here
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], DIRS_S = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -2163,8 +2182,9 @@ function storyAct(a) {
   renderShop(); renderQuest(); save();
 }
 function openNpc(n) {
-  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined || n.toll ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
-  if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
+  talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.id === 'pakhuis' || n.tid !== undefined || n.toll || n.res ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
+  if (!n.chest && !n.board) n.face = Math.atan2(player.x - n.x, player.z - n.z);
+  if (n.board) { MKT.pick = -1; if (mkOn()) mkSee(); }
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
   if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
   if (n.shop === 'cset') renderShop.tier = 0;
@@ -2184,6 +2204,67 @@ function roadTick() {
   if (now < roadT || travel.go) return;
   if (!roadTick.said && lvl >= 5 && !roads.length) { roadTick.said = true; try { if (localStorage.getItem('pg.tollnote') !== '1') { localStorage.setItem('pg.tollnote', '1'); log('News from the king: the roads out of Millbrook ask a toll now. Pay the toll-keeper at a gate once, and that road stays open to you for good.', 'sys'); } } catch (e) {} }
   if (AREA !== '0_0' && !RU.roadOpen(roads, AREA) && (NET.hero ? !NET.dev : !AREA_ASKED)) { toast('This road is not open to you: back to Millbrook'); travel('0_0', 4, 4.5, 'Millbrook'); }
+}
+// ---- homes (rules.js HOMES): a resident's house in 6 looks (0: the bare plot, then levels 1 to 5), and the Storehouse shed in Millbrook.
+// Both come in on the first frame, after the camps and spots are placed, and block with boxes only: the world the server checks stays the same.
+const homeNow = () => nowS() + homeOff, rateTxt = r => Object.entries(r).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ');
+function homeModel(L) {
+  const g = new THREE.Group(), wood = lam(0x4a3422), stone = lam(0x7a766a), herbs = [lam(0xe0a040), lam(0xb8d0c8), lam(0x8a5ab0)];
+  if (!L) { // the plot: corner stones, a broken wall, beams waiting
+    for (const [x, z] of [[-2.4, -1.9], [2.4, -1.9], [-2.4, 1.9], [2.4, 1.9]]) g.add(box(.6, .5, .6, stone, x, .25, z));
+    g.add(box(3, .7, .4, stone, -.6, .35, 1.9), box(3.2, .25, .3, wood, .4, .15, -.6), box(3, .25, .3, wood, .3, .42, -.5), box(2.6, .25, .3, wood, .5, .15, -1.1));
+    return g;
+  }
+  const H = L >= 2 ? 2.6 : 2.2, cot = houseGroup(4.6, 3.6, H, 0x9a8a6a, { roof: 0x7a6a3a, chimney: L >= 2 }); g.add(cot);
+  if (L >= 2) for (let k = 0; k < 5; k++) g.add(box(.18, .4, .18, herbs[k % 2], -1.8 + k * .9, H - .1, 2.05)); /* bundles drying under the eaves */
+  if (L >= 3) { // a drying shed on the right: posts, a sloped roof, racks of herbs
+    for (const [x, z] of [[2.7, -1.5], [2.7, 1.5], [4.7, -1.5], [4.7, 1.5]]) g.add(box(.16, 2, .16, wood, x, 1, z));
+    const rf = box(2.4, .12, 3.6, lam(0x6a5a34), 3.7, 2.05, 0); rf.rotation.z = -.18; g.add(rf);
+    for (const y of [.8, 1.4]) { g.add(box(1.8, .06, .06, wood, 3.7, y, 0)); for (let k = 0; k < 4; k++) g.add(box(.16, .3, .16, herbs[(k + (y > 1 ? 1 : 0)) % 2], 3.05 + k * .45, y - .2, 0)); }
+  }
+  if (L >= 4) { const c = box(2.2, 1.5, 2.6, stone, -3.5, .75, -.2); g.add(c, box(2.5, .2, 2.9, lam(0x5a5a54), -3.5, 1.6, -.2), box(.7, 1.1, .08, wood, -3.5, .55, 1.12)); } /* a stone cellar on the left */
+  if (L >= 5) { // the still for the sharp herbs, and nightshade by the door
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(.35, .45, .9, 10), lam(0xb06a3a)); st.position.set(1.6, .45, 2.6); g.add(st, box(.12, .12, .7, lam(0xb06a3a), 1.6, 1, 2.3), box(.2, .2, .2, glowM(0xffb050), 1.6, 1.2, 2.6));
+    for (let k = 0; k < 3; k++) g.add(box(.3, .35, .3, herbs[2], -1.4 - k * .5, .18, 2.5));
+  }
+  return g;
+}
+let homeG = null, homeShown = -1, homeBox = null;
+// the box each look blocks (around the middle of the house: dx, dz its offset, hw, hd half its sides), so no level walls off more than it shows
+const HOME_BOX = [{ dx: 0, dz: 0, hw: 2.8, hd: 2.3 }, { dx: 0, dz: 0, hw: 2.4, hd: 1.9 }, { dx: 0, dz: 0, hw: 2.4, hd: 2.2 }, { dx: 1.25, dz: 0, hw: 3.65, hd: 2.2 }, { dx: .05, dz: 0, hw: 4.85, hd: 2.2 }, { dx: .05, dz: .6, hw: 4.85, hd: 2.55 }];
+function blockerSwap(old, b) { /* take one box out of the blockers (if any) and put another in */
+  if (old) { const i = blockers.indexOf(old); if (i >= 0) blockers.splice(i, 1); for (const [k, l] of bgrid) { const j = l.indexOf(old); if (j >= 0) { l.splice(j, 1); if (!l.length) bgrid.delete(k); } } }
+  if (b) addBlocker(b); return b;
+}
+function homesShow() { // the house of this area as it stands for you now (offline: the plot)
+  const Q = RU.HOMES[AREA]; if (!Q || !homeTick.done) return;
+  const L = heroMode() ? RU.homeLv(homes, AREA) : 0; if (L === homeShown) return; homeShown = L;
+  if (homeG) { scene.remove(homeG); homeG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+  const [hx, hz] = Q.house, m = homeModel(L); m.position.set(hx, heightAt(hx, hz), hz); /* the door faces south, to the camera and to her */
+  homeG = new THREE.Group(); bake(m); buildStatic(homeG); scene.add(homeG); /* baked into a few meshes: a few draw calls, whatever the level */
+  const B = HOME_BOX[L]; homeBox = blockerSwap(homeBox, { x: hx + B.dx, z: hz + B.dz, hw: B.hw, hd: B.hd });
+}
+function homeTick() {
+  if (homeTick.done) { if (talkTo && talkTo.id === 'pakhuis' && heroMode()) { const k = Object.keys(homes).map(a => JSON.stringify(RU.homeStore(a, homes[a], homeNow()))).join(); if (k !== homeTick.k) { homeTick.k = k; renderShop(); } } return; } /* the Storehouse panel follows the store, a whole piece at a time */
+  homeTick.done = true;
+  if (RU.HOMES[AREA]) homesShow();
+  const P = NPCS.find(n => n.id === 'pakhuis'); if (!P) return;
+  const g = new THREE.Group(), wood = lam(0x4a3422), crate = lam(0x8a6a3e), [sx, sz] = polar(SHOPS.pakhuis, 14.5); /* an open shed with crates and barrels at the back */
+  for (const [x, z] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 1.6], [2.6, 1.6]]) g.add(box(.2, 2.8, .2, wood, x, 1.4, z));
+  const rf = box(6, .14, 4, lam(0x5a4a30), 0, 2.9, 0); rf.rotation.x = -.12; g.add(rf);
+  for (const [x, y, s] of [[-1.8, .4, .8], [-.9, .4, .8], [-1.4, 1.2, .7], [1.6, .4, .8], [.8, .35, .7]]) g.add(box(s, s, s, crate, x, y, -1.1));
+  for (const x of [-2.1, 2.2]) { const br = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, .9, 10), lam(0x6a4a2a)); br.position.set(x, .45, .4); g.add(br); }
+  g.position.set(sx, heightAt(sx, sz), sz); g.rotation.y = P.face; bake(g); buildStatic(); /* baked like the other plaza props */
+  g.updateMatrixWorld(true); for (const x of [-1.4, 1.2]) { const v = new THREE.Vector3(x, 0, -1.1).applyMatrix4(g.matrixWorld); addBlocker({ x: v.x, z: v.z, hw: .9, hd: .9 }); }
+}
+// build the house here, or make it a level bigger; collect at the Storehouse. Only the server does it: the hero it sends back shows it
+function homeBuild() { const w = heroMode() ? RU.homeWhyNot(homes, roads, AREA, gold, mats) : 'Only for a hero the realm keeps'; if (w) return toast(w); srvAct({ a: 'home' }); }
+function homeCollect() { if (!heroMode()) return toast('The Storehouse works only online'); srvAct({ a: 'collect' }); }
+function homeGot(got) { log(`From the Storehouse: ${Object.entries(got).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ')}.`, 'loot'); SFX.coin(); }
+function homesSet(h, srvNow) { // the houses from the server; a level that went up is news
+  const old = homes; homes = h && typeof h === 'object' ? h : {}; if (Number.isFinite(srvNow)) homeOff = srvNow - nowS();
+  for (const a in homes) if (RU.HOMES[a] && RU.homeLv(homes, a) > RU.homeLv(old, a)) { const L = RU.homeLv(homes, a), Q = RU.HOMES[a]; if (homesSet.seen) { /* not on the first hero message of a page: a load is no news */ log(L === 1 ? `${Q.who} has a roof again: from now on her herbs go to the Storehouse in Millbrook.` : `${Q.n} is level ${L} now: ${rateTxt(RU.homeRate(a, L))} an hour.`, 'loot'); SFX.coin(); } }
+  homesSet.seen = true; homesShow();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; salvSure = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
 function closePanels(keep) { if (keep !== 'set') $('#set').style.display = 'none'; if (keep !== 'npc') closeNpc(); if (keep !== 'tal') $('#tal').style.display = 'none'; if (keep !== 'skl') $('#skl').style.display = 'none'; if (keep !== 'map') $('#wmap').style.display = 'none'; if (keep !== 'help' && $('#help')) $('#help').style.display = 'none'; if (keep !== 'dev' && $('#devp')) $('#devp').style.display = 'none'; }
@@ -2211,6 +2292,7 @@ function salvageHTML() {
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
+  const mkFoc = !!(document.activeElement && document.activeElement.id === 'mkp');
   const gl = `<div class="gold">You have <b>${gold}</b> gold</div>`;
   let txt = '', body = '';
   if (n.id === 'aaltje') {
@@ -2229,6 +2311,18 @@ function renderShop() {
     if (RU.roadOpen(roads, a)) txt = `The road to ${n.toll.n} is yours. Walk on, and mind the beasts: out there they are level ${lv} and up.`;
     else { txt = `The king's road to ${n.toll.n}. Pay the toll once and it stays open to you for good. Out there the beasts are level ${lv} and up.`;
       body = `<button class="wide" data-road="${a}"${why ? ' disabled' : ''}>Open the road · ${RU.roadCost(a)} gold</button>` + (why ? `<div class="dim2">${why}</div>` : ''); }
+  } else if (n.res) {
+    const Q = RU.HOMES[n.res], on = heroMode(), L = on ? RU.homeLv(homes, n.res) : 0, N = Q.lv[L], w = on ? RU.homeWhyNot(homes, roads, n.res, gold, mats) : 'Only for a hero the realm keeps';
+    txt = on ? Q.tale[L] : 'I only build for heroes the realm keeps, dear. Come back when you play online.';
+    body = `<div class="qbox"><b>${Q.n.toUpperCase()} · LEVEL ${L} / ${RU.HOME_MAX}</b><br><span>${L ? `Sends ${rateTxt(RU.homeRate(n.res, L))} an hour to the Storehouse in Millbrook; its store holds ${RU.HOME_FULL} hours.` : 'No house yet: only a plot and a pile of beams.'}</span></div>`
+      + (N && on ? `<div class="row">${matIconHTML(Object.keys(N.rate).at(-1))}<div class="nm">${L ? `Level ${L + 1}` : 'Build the cottage'}<small>then ${rateTxt(N.rate)} an hour${Object.keys(N.need).length ? ' · costs ' + needHTML(N.need) : ''}</small></div><b class="pr">${N.gold}g</b></div><button class="wide" data-home="1"${w ? ' disabled' : ''}>${L ? `Make it level ${L + 1}` : 'Build the cottage'} · ${N.gold} gold</button>` + (w ? `<div class="dim2">${w}</div>` : '') : '');
+  } else if (n.id === 'pakhuis') {
+    const on = heroMode(), t = homeNow(), list = Object.keys(homes).filter(a => RU.HOMES[a] && RU.homeLv(homes, a));
+    txt = !on ? 'Only online, friend: the Storehouse keeps what residents send to heroes the realm keeps.' : list.length ? 'Your goods came in by cart. Take them, and leave me the baskets.' : `Nothing for you here yet. Out in the Greywood, ${RU.HOMES['-1_0'].who} needs a roof: build her a cottage, and her herbs come in here every hour.`;
+    body = on ? list.map(a => { const Q = RU.HOMES[a], H = homes[a], s = RU.homeStore(a, H, t), f = Math.min(100, Math.round(RU.homeFull(a, H, t) * 100));
+      return `<div class="row">${matIconHTML(Object.keys(RU.homeRate(a, H.lv))[0])}<div class="nm">${Q.who} · level ${RU.homeLv(homes, a)}<small>${Object.keys(s).length ? Object.entries(s).map(([m, n]) => `<span style="color:${RU.MATS[m].css}">${n} ${RU.MATS[m].n}</span>`).join(', ') : 'nothing whole yet'} · store ${f}% full${f >= 100 ? ': nothing more comes in until you collect' : ''}</small></div></div>`; }).join('')
+      + (list.length ? `<button class="wide" data-collect="1"${list.some(a => Object.keys(RU.homeStore(a, homes[a], t)).length) ? '' : ' disabled'}>Collect all</button>` : '') : '';
+  } else if (n.board) { [txt, body] = mkPanel();
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     const N = RU.STASH_ADD, tabs = stash.length / N, tv = stashTab = Math.min(stashTab, tabs - 1), next = RU.STASH_BUY[(stash.length - RU.STASH_N) / N], T = TOUCH() ? 'Tap' : 'Click';
@@ -2277,7 +2371,50 @@ function renderShop() {
     if (quest.done) txt += ` <i>(bounties collected: ${quest.done})</i>`;
     if (!roads.length && lvl >= 5) txt += ' And mind this: the roads out of Millbrook ask a toll now. The toll-keeper at each gate opens one for you, for good.';
   }
-  $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
+  $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' && shopOpen !== 'markt' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
+  if (n.board && mkFoc) { const I = $('#mkp'); if (I) { I.focus(); I.setSelectionRange(I.value.length, I.value.length); } } /* a redraw while you type a price keeps the box */
+}
+// ---------- the Market Board (rules.js MARKET_*; the server keeps the board and the mailboxes): buy, offer up to 5 bag items, pick up the mail
+const MKT = { tab: 'buy', f: { s: '', r: -1, lo: 1, hi: RU.MAXLV, u: 0 }, v: null, pick: -1, pickIt: null, price: '' };
+const mkEsc = t => String(t).replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
+const mkLeft = s => s >= 3600 ? `${Math.floor(s / 3600)}h left` : `${Math.max(1, Math.ceil(s / 60))}m left`;
+const mkOn = () => !!(NET.hero && NET.up); /* the server keeps your hero (a slow world heartbeat does not close the board; the server checks every step) */
+const mkAct = o => { if (mkOn()) NET.c.publish(TOP + 'srv', JSON.stringify({ id: NET.id, t: 'act', a: 'mk', f: MKT.f, ...o })); }, mkSee = () => mkAct({ v: 'see' });
+function mkMsg(o) {
+  const okL = L => L && Number.isInteger(L.k) && Number.isFinite(L.p) && L.it && typeof L.it === 'object' && RARITY[L.it.rar] && typeof L.it.name === 'string';
+  MKT.v = { list: Array.isArray(o.list) ? o.list.filter(okL) : [], mine: Array.isArray(o.mine) ? o.mine.filter(okL) : [], more: o.more | 0, mail: { g: (o.mail && o.mail.g) | 0, n: (o.mail && o.mail.n) | 0 } };
+  if (talkTo && talkTo.board) renderShop();
+}
+function mkPick(i) { if (!bag[i]) return; MKT.pick = i; MKT.pickIt = bag[i]; MKT.tab = 'sell'; hideTip(); renderShop(); }
+function mkRow(L, btn) {
+  const it = L.it, up = it.up ? ` +${it.up}` : '';
+  return `<div class="row" data-mkk="${L.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${mkEsc(it.name.replace(/ \+\d+$/, ''))}${up}<small>${SLOTS[it.slot] || ''} · item level ${it.ilvl | 0}${L.n ? ' · ' + mkEsc(L.n) : ''} · ${mkLeft(L.left)}</small></div><b class="pr">${L.p}g</b>${btn}</div>`;
+}
+function mkPanel() {
+  if (!mkOn()) return ['Notes are pinned here by heroes the realm keeps. Play online to buy and sell on the board.', ''];
+  const V = MKT.v, T = TOUCH() ? 'Tap' : 'Click', tabs = `<div class="sec">MARKET ${[['buy', 'Buy'], ['sell', 'Sell'], ['mail', `Mail${V && (V.mail.g || V.mail.n) ? ' ●' : ''}`]].map(([k, t]) => `<button class="stab${MKT.tab === k ? ' on' : ''}" data-mt="${k}">${t}</button>`).join('')}</div>`;
+  if (!V) return ['Reading the notes on the board…', tabs];
+  if (MKT.tab === 'buy') {
+    const F = MKT.f, sel = (k, opts) => `<select class="mf" data-mf="${k}">${opts.map(([v, t]) => `<option value="${v}"${String(F[k]) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    const lv = [[1, 50, 'Any level'], [1, 10, 'Level 1-10'], [11, 20, 'Level 11-20'], [21, 30, 'Level 21-30'], [31, 40, 'Level 31-40'], [41, 50, 'Level 41-50']];
+    const filt = `<div class="mfs">${sel('s', [['', 'Any slot'], ...Object.entries(SLOTS)])}${sel('r', [[-1, 'Any rarity'], ...RARITY.map((R, k) => [k, R.n])])}<select class="mf" data-mf="lv">${lv.map(([a, b, t]) => `<option value="${a}-${b}"${F.lo === a && F.hi === b ? ' selected' : ''}>${t}</option>`).join('')}</select>${sel('u', [[0, 'Forged or not'], [1, 'Forged +1 and up'], [5, '+5 and up'], [10, '+10 and up']])}</div>`;
+    return ['Heroes pin what they sell here. Pay the price and the item is yours; the seller picks up the gold later.', tabs + filt + (V.list.length ? V.list.map(L => mkRow(L, `<button data-mkbuy="${L.k}" data-mkp="${L.p}"${gold < L.p ? ' disabled' : ''}>Buy</button>`)).join('') : '<div class="dim2">Nothing on the board matches.</div>') + (V.more ? `<div class="dim2">${V.more} more: narrow your search.</div>` : '')];
+  }
+  if (MKT.tab === 'sell') {
+    if (MKT.pick >= 0) { const b0 = bag[MKT.pick]; if (b0 && MKT.pickIt && b0.id === MKT.pickIt.id) MKT.pickIt = b0; else MKT.pick = -1; } /* the server's hero brings new objects: the same item (id) stays picked */
+    const it = MKT.pick >= 0 ? bag[MKT.pick] : null, p = Math.floor(Number(MKT.price)), okP = Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX, full = V.mine.length >= RU.MARKET_N;
+    const pick = full ? `<div class="dim2">You have ${RU.MARKET_N} items on the board: that is the most.</div>` : !it ? `<div class="dim2">${T} an item in your bag to offer it here.</div>`
+      : mkRow({ k: -1, it, p: '?', left: RU.MARKET_H * 3600 }, '') + `<div class="mkp">Price <input id="mkp" type="text" inputmode="numeric" maxlength="8" autocomplete="off" value="${mkEsc(MKT.price)}"> gold</div><div class="dim2" id="mkfee">${mkFeeTxt(p)}</div><button class="wide" data-mklist="1"${okP && gold >= RU.marketFee(p) ? '' : ' disabled'}>Pin it to the board</button>`;
+    return [`Offer up to ${RU.MARKET_N} items for ${RU.MARKET_H} hours. Pinning one costs 1% of the price (at least ${RU.MARKET_FEE_MIN} gold); when it sells, the board keeps 5%.`, tabs + pick + `<div class="sec">YOUR OFFERS ${V.mine.length}/${RU.MARKET_N}</div>` + (V.mine.length ? V.mine.map(L => mkRow({ ...L, n: '' }, `<button data-mkback="${L.k}">Take back</button>`)).join('') + '<div class="dim2">Taken back or not sold in time: it waits in your mail. The pinning fee is not returned.</div>' : '<div class="dim2">None yet.</div>')];
+  }
+  const M = V.mail;
+  return ['Gold from what you sold, and items taken back or not sold in time, wait here for you.', tabs + `<div class="qbox"><b>MAIL</b> ${M.g} gold · ${M.n} item${M.n === 1 ? '' : 's'}<br><span>Items that do not fit in your bag stay here.</span></div><button class="wide" data-mkmail="1"${M.g || M.n ? '' : ' disabled'}>Pick it all up</button>`];
+}
+const mkFeeTxt = p => Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX ? `Pinning costs ${RU.marketFee(p)} gold. Sold, you get ${p - RU.marketTax(p)} gold.` : `Ask 1 to ${RU.MARKET_MAX.toLocaleString('en')} gold.`;
+function mkList() {
+  const i = MKT.pick, it = bag[i], p = Math.floor(Number(MKT.price)); if (!it || !MKT.pickIt || it.id !== MKT.pickIt.id || !Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return;
+  const fee = RU.marketFee(p); if (gold < fee) return toast(`Pinning it costs ${fee} gold`);
+  gold -= fee; bag[i] = null; MKT.pick = -1; MKT.price = ''; mkAct({ v: 'list', i, p }); SFX.coin(); log(`You pin ${it.name} to the Market Board for ${p} gold (fee ${fee}).`, 'loot'); renderInv(); renderShop();
 }
 const stash = Array(RU.STASH_N).fill(null); let stashTab = 0;
 const stashFit = n => { const o = stash.length; if (n < o) return; stash.length = n; for (let i = o; i < n; i++) stash[i] = null; }; // the chest only grows
@@ -2429,7 +2566,7 @@ const hotShot = src => Object.values(KINDS).some(K => K.bolt === 'fire' && (aNam
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name), lv: e.lv }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src, lv: b.lv }); }
 function updateEshots(dt) {
-  updateFires(dt);
+  updateFires(dt); updateMoves(dt);
   for (let i = eshots.length - 1; i >= 0; i--) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
     const col = (b.hot ??= hotShot(b.src)) ? [1, .5, .15] : [1, .92, .8];
@@ -2460,7 +2597,7 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
     const i = (py * SIZE * 2 + px) * 4; im.data[i] = c[0] * v; im.data[i + 1] = c[1] * v; im.data[i + 2] = c[2] * v; im.data[i + 3] = 255;
   }
   mx.putImageData(im, 0, 0);
-  mx.fillStyle = '#5a5850'; for (const b of blockers) { mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
+  mx.fillStyle = '#5a5850'; for (const b of blockers) { if (b.r === undefined) { mx.fillRect((b.x - b.hw + HALF) * 2, (b.z - b.hd + HALF) * 2, b.hw * 4, b.hd * 4); continue; } mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
 }
 const mmc = $('#mm canvas'), mmx = mmc.getContext('2d'), MMS = 3.2; // minimap: canvas pixels per metre
 function mapMarks(ctx, tx, tz, sc) {
@@ -3050,7 +3187,7 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 // what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
-  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}), ...(K.fire ? { fire: K.fire } : {}), ...(K.drift ? { drift: true } : {}) }])),
+  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}), ...(K.fire ? { fire: K.fire } : {}), ...(K.rush ? { rush: K.rush } : {}), ...(K.leap ? { leap: K.leap } : {}), ...(K.gust ? { gust: K.gust } : {}), ...(K.rage ? { rage: K.rage } : {}), ...(K.drift ? { drift: true } : {}) }])),
   npcs: NPCS.filter(n => n.tid !== undefined && (n.quest || n.shop)).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
@@ -3069,7 +3206,7 @@ async function heroHello() {
   } catch (e) {}
 }
 function applyHero(h, st, srvNow) {
-  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX); roads = cleanRoads(h.roads); roadsShow();
+  lvl = h.lvl; xp = h.xp; gold = h.gold; kills = h.kills; itemId = h.itemId; embers = clamp(h.embers | 0, 0, RU.EMBER_MAX); roads = cleanRoads(h.roads); roadsShow(); homesSet(h.homes, srvNow);
   for (let i = 0; i < BAG_N; i++) bag[i] = h.bag[i] || null;
   stash.length = h.stash.length; for (let i = 0; i < stash.length; i++) stash[i] = h.stash[i] || null; // the server's chest, also when it is smaller than ours (a purchase it refused or never got)
   for (const k in gear) delete gear[k]; Object.assign(gear, h.gear);
@@ -3085,11 +3222,14 @@ function heroMsg(o) {
   if (o.t === 'hero' && o.h) { if (!NET.hero) log('The realm keeps your hero now: loot and gold are safe on the server.', 'sys'); NET.hero = true; if (NET.dev !== !!o.dev) { NET.dev = !!o.dev; devUi(); } applyHero(o.h, o.stock, o.now); if (DEV.ask && $('#devp') && $('#devp').style.display === 'block') { DEV.ask = false; renderDev(); } } // only after a dev action: a panel rebuilt on every kill would eat clicks
   else if (o.t === 'kill') { if (num(o.em, 100) && o.em > 0) { log(`+${o.em} Brimstone Ember${o.em > 1 ? 's' : ''}`, 'loot'); dmgText(player.x, 2.8, player.z, `+${o.em} ✦`, RU.MATS.ember.css); } kills++; log(`${o.name} is destroyed. +${o.xp} XP`, 'kill'); gainXp(o.xp); questKill({ kind: o.kind, elite: o.elite ? 1 : undefined }); serverDrops(o.ds); }
   else if (o.t === 'gift') serverDrops(o.ds);
+  else if (o.t === 'homegot' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) homeGot(o.got);
   else if (o.t === 'got' && o.got && typeof o.got === 'object' && NODES[o.n] && RU.SKILLS[o.sk] && num(o.xp, 1e4)) gotMats(o.n, o.got, o.sk, o.xp);
   else if (o.t === 'cooked' && RU.RECIPES.some(C => C.id === o.k && C.at) && num(o.ok, 99) && num(o.burnt, 99)) cooked(o.k, o.ok, o.burnt);
   else if (o.t === 'salvaged' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) salvaged(typeof o.name === 'string' ? o.name.slice(0, 60) : '', o.got);
   else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
   else if (o.t === 'tr') tradeMsg(o);
+  else if (o.t === 'mkt') mkMsg(o);
+  else if (o.t === 'mkn' && typeof o.m === 'string') { const m = o.m.slice(0, 160); log(m, 'loot'); toast(m); }
   else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m === 'offline') offlineAsk(o); else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
@@ -3137,6 +3277,10 @@ function monMsg(o) {
   else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 50) && num(o.w, 3) && num(o.d, 5000) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'fp' && num(o.x, 3000) && num(o.z, 3000) && Array.isArray(o.p) && o.p.length && o.p.length <= 8 && o.p.every(q => Array.isArray(q) && num(q[0], 3000) && num(q[1], 3000) && Math.hypot(q[0] - o.x, q[1] - o.z) < 25) && num(o.r, 12) && num(o.w, 3) && num(o.u, 12) && num(o.d, 5000) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) fireAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 30) && num(o.d, 5000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k, null, o.lv);
+  else if (o.t === 'ru' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 7) && num(o.l, 41) && num(o.w, 12) && num(o.wd, 3) && num(o.u, 3) && num(o.d, 5000) && num(o.p, 10) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 80) rushAt({ ...o, wd: Math.max(o.wd, 1), u: Math.max(o.u, .1), s: mvName(o) });
+  else if (o.t === 'lp' && num(o.x, 3000) && num(o.z, 3000) && num(o.x1, 3000) && num(o.z1, 3000) && Math.hypot(o.x1 - o.x, o.z1 - o.z) < 60 && num(o.r, 15) && num(o.wd, 3) && num(o.d, 5000) && num(o.sl, 5) && num(o.k, 1.01) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 80) leapAt({ ...o, wd: Math.max(o.wd, 1), s: mvName(o) });
+  else if (o.t === 'gu' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 30) && num(o.p, 10) && num(o.wd, 3) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 80) gustAt({ ...o, wd: Math.max(o.wd, 1), s: mvName(o) });
+  else if (o.t === 'rg' && num(o.x, 3000) && num(o.z, 3000) && num(o.u, 4) && Math.hypot(o.x - player.x, o.z - player.z) < 80) rageAt({ ...o, s: mvName(o) });
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40), lv: o.lv }); SFX.wail(); }
   else if (srv && (o.t === 'dI' || o.t === 'ds' || o.t === 'ph' || o.t === 'de') && typeof o.a === 'string' && typeof o.b === 'string') duelMsg(o);
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
@@ -3738,7 +3882,14 @@ function collide(o, r) {
   const cx = Math.floor(o.x / BG), cz = Math.floor(o.z / BG);
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
     const l = bgrid.get((cx + i) * 4096 + cz + j); if (!l) continue;
-    for (const b of l) { const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), m = b.r + r; if (d < m && d > 1e-4) { o.x = b.x + dx / d * m; o.z = b.z + dz / d * m; } }
+    for (const b of l) {
+      if (b.r === undefined) { /* a box (hw, hd: half its sides): out to r from its nearest point, or out by the nearest side from inside */
+        const px = clamp(o.x, b.x - b.hw, b.x + b.hw), pz = clamp(o.z, b.z - b.hd, b.z + b.hd), dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz);
+        if (d >= r) continue; if (d > 1e-4) { o.x = px + dx / d * r; o.z = pz + dz / d * r; continue; }
+        const ex = b.hw - Math.abs(o.x - b.x), ez = b.hd - Math.abs(o.z - b.z);
+        if (ex < ez) o.x = b.x + Math.sign(o.x - b.x || 1) * (b.hw + r); else o.z = b.z + Math.sign(o.z - b.z || 1) * (b.hd + r); continue;
+      }
+      const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), m = b.r + r; if (d < m && d > 1e-4) { o.x = b.x + dx / d * m; o.z = b.z + dz / d * m; } }
   }
   if (inDun(o.x)) {
     const D = dunOf(o.x), T = D.T, ci = Math.floor((o.x - D.x0) / T), cj = Math.floor((o.z - D.z0) / T);
@@ -3767,7 +3918,7 @@ function slamAt(ex, ez, rr, dmg, src, king, e, mlv) {
 }
 // a boss's cone (the Basilisk Queen's stony gaze, the Wyvern Lord's fire breath): it stops, marks the ground ahead, then it lands
 function bossCone(e) {
-  const C = KINDS[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
+  const C = KINDS[e.kind].cone; e.coneT = now + C.every * RU.bossCdK(KINDS[e.kind], e); e.atkT = now + C.wind + .3;
   const o = { t: 'cn', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name };
   coneAt(o, e); netPub(o); return 0;
 }
@@ -3781,13 +3932,13 @@ function coneAt(o, e) {
     const dx = player.x - o.x, dz = player.z - o.z, dd = Math.hypot(dx, dz), da = Math.abs(((Math.atan2(dx, dz) - o.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     emit(o.x + Math.sin(o.a) * o.r * .5, .8, o.z + Math.cos(o.a) * o.r * .5, { n: 120, color: o.d ? [1, .5, .15] : [1, .9, .4], size: 18, life: .7, speed: 5 });
     if (player.dead || dd > o.r || (dd > 1 && da > o.h)) return;
-    if (o.sl) { player.slowT = now + o.sl; toast(`${o.s}'s gaze turns your legs to stone!`); emit(player.x, 1, player.z, { n: 30, color: [.7, .7, .6], size: 12, life: .6, speed: 2 }); }
+    if (o.sl) { player.slowT = now + o.sl; player.slowK = .4; toast(`${o.s}'s gaze turns your legs to stone!`); emit(player.x, 1, player.z, { n: 30, color: [.7, .7, .6], size: 12, life: .6, speed: 2 }); }
     if (o.d) { log(`${o.s} breathes fire on you!`, 'dmg-in'); hurtPlayer(o.d, o.s, o.lv); }
   }, o.w * 1000);
 }
 // a boss's fire on the ground (Morvrax): marks under the heroes near it and around it, then they burn for a while; standing in one hurts
 function bossFire(e) {
-  const F = KINDS[e.kind].fire; e.fireT = now + F.every; e.atkT = now + F.wind + .3;
+  const F = KINDS[e.kind].fire; e.fireT = now + F.every * RU.bossCdK(KINDS[e.kind], e); e.atkT = now + F.wind + .3;
   const pts = [[player.x, player.z, player.dead], ...[...NET.peers.values()].filter(P => now - P.seen < 3 && !inTown(P.tx, P.tz)).map(P => [P.tx, P.tz, P.dead])]
     .filter(([x, z, dead]) => !dead && Math.hypot(x - e.x, z - e.z) < 22).slice(0, F.n).map(([x, z]) => [x, z]);
   while (pts.length < F.n) { const a = R() * Math.PI * 2, r = 3 + R() * 7; pts.push([e.x + Math.cos(a) * r, e.z + Math.sin(a) * r]); }
@@ -3814,6 +3965,113 @@ function updateFires(dt) {
     if (left <= 0) { for (const m of F.ms) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } fires.splice(i, 1); }
   }
 }
+// a boss's own moves (Morvrax; rules.js bossMove, the server's rush, leap, gust and roar): a mark on the ground for at least 1 s, then each
+// player checks itself, and a roll or dash in time dodges it. The boss follows its move (B.mv, rules.js bossActPos) on every screen alike.
+const moves = [];
+const mvName = o => String(o.s || 'a monster').slice(0, 40);
+const bossAt = (o, e) => e || enemies.find(q => q.boss && !q.dead && Math.hypot(q.x - o.x, q.z - o.z) < 9);
+const dodged = () => now < player.iframe; // a roll or dash at that moment (hurtPlayer then says 'dodge')
+const shove = (dx, dz) => { player.shove = { vx: dx / .25, vz: dz / .25, t: .25 }; }; // thrown aside or drawn in over .25 s
+function markMesh(g, x, z, c, op) {
+  drape(g, x, z); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.position.set(x, heightAt(x, z) + .1, z); m.renderOrder = 5; scene.add(m); return m;
+}
+function rushAt(o, e) {
+  const B = bossAt(o, e), x1 = o.x + Math.sin(o.a) * o.l, z1 = o.z + Math.cos(o.a) * o.l;
+  if (B) { B.mv = { k: 'rush', t0: now, wd: o.wd, u: o.u, x: o.x, z: o.z, x1, z1, end: now + o.wd + o.u }; B.face = o.a; if (B.h.mon) MD.monPlay(B.h, 'Charge', o.wd); }
+  const m = markMesh(new THREE.PlaneGeometry(o.w, o.l, 1, Math.max(2, Math.round(o.l / 2))).rotateX(-Math.PI / 2).translate(0, 0, o.l / 2).rotateY(o.a), o.x, o.z, o.c, .25);
+  moves.push({ o, k: 'rush', t0: now, m, end: now + o.wd + o.u + .25, B, step: 0, hit: false });
+  if (Math.hypot(o.x - player.x, o.z - player.z) < 45) emit(o.x, 1, o.z, { n: 40, color: [.6, .45, .3], size: 16, life: .8, speed: 3, up: .3 }); // he paws the ground
+}
+function leapAt(o, e) {
+  const B = bossAt(o, e);
+  if (B) { B.mv = { k: 'leap', t0: now, wd: o.wd, u: 0, x: o.x, z: o.z, x1: o.x1, z1: o.z1, end: now + o.wd + .4 }; if (Math.hypot(o.x1 - o.x, o.z1 - o.z) > .5) B.face = Math.atan2(o.x1 - o.x, o.z1 - o.z); if (B.h.mon) MD.monPlay(B.h, 'Leap', o.wd); }
+  const m = markMesh(new THREE.CircleGeometry(o.r, 36).rotateX(-Math.PI / 2), o.x1, o.z1, o.c, .2); ring(o.x1, o.z1, o.r, o.c, o.wd, 0);
+  moves.push({ o, k: 'leap', t0: now, m, end: now + o.wd, B });
+}
+function gustAt(o, e) {
+  const B = bossAt(o, e); if (B) { B.mv = { k: 'gust', t0: now, end: now + o.wd + .3 }; if (B.h.mon) MD.monPlay(B.h, 'Gust', o.wd); }
+  ring(o.x, o.z, o.r, o.c, o.wd, 0);
+  moves.push({ o, k: 'gust', t0: now, end: now + o.wd, B });
+}
+function rageAt(o, e) {
+  const B = bossAt(o, e); if (B) { B.rage = true; B.mv = { k: 'roar', t0: now, end: now + o.u }; if (B.h.mon) MD.monPlay(B.h, 'Roar', 0); }
+  emit(o.x, 4, o.z, { n: 220, color: [1, .35, .1], size: 22, life: 1.2, speed: 7 });
+  if (Math.hypot(o.x - player.x, o.z - player.z) < 60) { shake = Math.max(shake, .9); SFX.roar(); buzz(120); toast(`${o.s} is enraged!`); log(`${o.s} is enraged!`, 'dmg-in'); }
+}
+function updateMoves(dt) {
+  for (let i = moves.length - 1; i >= 0; i--) {
+    const M = moves[i], o = M.o, k = (now - M.t0) / o.wd, gone = M.B && M.B.dead;
+    if (M.k === 'rush') {
+      const run = (now - M.t0 - o.wd) / o.u;
+      M.m.material.opacity = run < 0 ? .2 + .2 * k + Math.sin(now * 18) * .05 : .4 * Math.max(0, 1 - run);
+      if (run >= 0 && !gone) {
+        const done = o.l * Math.min(1, run);
+        // his footfalls: dust and a shake every .2 s of the run
+        if (run < 1 && run * o.u >= M.step * .2) { M.step++; const fx = o.x + Math.sin(o.a) * done, fz = o.z + Math.cos(o.a) * done; emit(fx, heightAt(fx, fz) + .3, fz, { n: 50, color: [.55, .45, .35], size: 18, life: .7, speed: 5, up: .4 }); if (Math.hypot(fx - player.x, fz - player.z) < 40) { shake = Math.max(shake, .35); SFX.slam(); } }
+        if (!M.hit && !player.dead && RU.inRush(o, player.x, player.z, done)) {
+          M.hit = true; const sd = Math.sign((player.x - o.x) * Math.cos(o.a) - (player.z - o.z) * Math.sin(o.a)) || 1;
+          if (!dodged()) { shove(Math.cos(o.a) * sd * o.p, -Math.sin(o.a) * sd * o.p); log(`${o.s} charges into you!`, 'dmg-in'); }
+          hurtPlayer(o.d, o.s, o.lv);
+        }
+      }
+    } else if (M.k === 'leap') {
+      M.m.material.opacity = .18 + .22 * Math.min(1, k) + Math.sin(now * 14) * .04;
+      if (now >= M.end) {
+        if (!gone) {
+          if (M.B && M.B.h.mon) MD.monPlay(M.B.h, 'Land', 0);
+          flattenGrass(o.x1, o.z1, o.r); emit(o.x1, heightAt(o.x1, o.z1) + .3, o.z1, { n: 260, color: [.6, .5, .38], size: 20, life: .9, speed: 9, up: .35 });
+          if (Math.hypot(o.x1 - player.x, o.z1 - player.z) < 45) { shake = Math.max(shake, .8); SFX.slam(); buzz(70); }
+          if (!player.dead && Math.hypot(player.x - o.x1, player.z - o.z1) < o.r) {
+            if (!dodged()) { player.slowK = player.slowT > now ? Math.min(player.slowK || .4, o.k) : o.k; player.slowT = Math.max(player.slowT || 0, now + o.sl); log(`${o.s} lands on you!`, 'dmg-in'); }
+            hurtPlayer(o.d, o.s, o.lv);
+          }
+        }
+        scene.remove(M.m); M.m.geometry.dispose(); M.m.material.dispose(); moves.splice(i, 1); continue;
+      }
+    } else if (M.k === 'gust') {
+      // dust blows in toward him while his wings beat
+      if (!gone && R() < dt * 40) { const a = R() * Math.PI * 2, r = 8 + R() * (o.r - 8), x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r; emit(x, heightAt(x, z) + .4 + R(), z, { n: 2, color: [.75, .65, .5], size: 14, life: .9, speed: .3, vx: -Math.cos(a) * 9, vz: -Math.sin(a) * 9, drag: 0 }); }
+      if (now >= M.end) {
+        const dx = player.x - o.x, dz = player.z - o.z, d = Math.hypot(dx, dz) || 1, pull = Math.min(o.p, d - (M.B ? M.B.r + 2 : 3));
+        if (!gone && !player.dead && d < o.r && pull > 0) {
+          if (dodged()) dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff');
+          else { shove(-dx / d * pull, -dz / d * pull); log(`${o.s}'s wings draw you in!`, 'dmg-in'); emit(player.x, 1, player.z, { n: 30, color: [.75, .65, .5], size: 14, life: .6, speed: 2 }); }
+        }
+        if (Math.hypot(o.x - player.x, o.z - player.z) < 40) shake = Math.max(shake, .3);
+        moves.splice(i, 1); continue;
+      }
+    }
+    if (now >= M.end) { if (M.m) { scene.remove(M.m); M.m.geometry.dispose(); M.m.material.dispose(); } moves.splice(i, 1); }
+  }
+}
+// the same moves when this game runs the boss (offline, or a camp only we see): the same numbers and picks as the server
+const heroDists = e => [...(player.dead || inTown(player.x, player.z) ? [] : [Math.hypot(player.x - e.x, player.z - e.z)]), ...[...NET.peers.values()].filter(P => !P.dead && now - P.seen < 3 && !inTown(P.tx, P.tz)).map(P => Math.hypot(P.tx - e.x, P.tz - e.z))];
+function bossRush(e) {
+  const K = KINDS[e.kind], C = K.rush, a = e.face, len = RU.rushLen(e.hx, e.hz, e.x, e.z, a, C.len);
+  if (len < 8) { e.rushT = now + 1; return 0; }
+  e.rushT = now + C.every * RU.bossCdK(K, e); e.newT = now + C.wind + C.run + RU.BOSS_GAP;
+  const o = { t: 'ru', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +a.toFixed(3), l: +len.toFixed(1), w: C.w, wd: C.wind, u: C.run, d: Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg), p: C.push, c: C.col, s: e.name };
+  rushAt(o, e); netPub(o); return 0;
+}
+function bossLeap(e, T) {
+  const K = KINDS[e.kind], C = K.leap, [x1, z1] = RU.leashPt(e.hx, e.hz, T.x, T.z);
+  e.leapT = now + C.every * RU.bossCdK(K, e); e.newT = now + C.wind + .4 + RU.BOSS_GAP;
+  const o = { t: 'lp', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), x1: +x1.toFixed(1), z1: +z1.toFixed(1), r: C.r, wd: C.wind, d: Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg), sl: C.slow, k: C.slowK, c: C.col, s: e.name };
+  leapAt(o, e); netPub(o); return 0;
+}
+function bossGust(e) {
+  const K = KINDS[e.kind], C = K.gust; e.gustT = now + C.every * RU.bossCdK(K, e); e.newT = now + C.wind + .3 + RU.BOSS_GAP;
+  const o = { t: 'gu', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: C.max, p: C.pull, wd: C.wind, c: C.col, s: e.name };
+  gustAt(o, e); netPub(o); return 0;
+}
+function bossRoar(e) {
+  const K = KINDS[e.kind]; e.speed = K.rage.speed;
+  const o = { t: 'rg', x: +e.x.toFixed(1), z: +e.z.toFixed(1), u: K.rage.roar, s: e.name };
+  rageAt(o, e); e.rage = true; netPub(o); return 0;
+}
+// a leaping boss in the air: highest halfway, higher for a longer leap
+const leapLift = e => { const A = e.mv; if (!A || A.k !== 'leap' || now > A.t0 + A.wd) return 0; return Math.sin(Math.PI * RU.bossActPos(A, now)[2]) * (2 + Math.hypot(A.x1 - A.x, A.z1 - A.z) * .2); };
 // a monster's blow: it winds up for WINDUP s with a red ring on the ground where it lands, so you can step out (or break it with a heavy blow)
 const WINDUP = .45;
 // the wind-up: a red disc fills out to the edge ring until the blow lands; drawn over the grass so it is never hidden
@@ -3828,7 +4086,7 @@ function wuEnd(e) { wuStop(e); dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060');
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, k = Math.max(1, e.r / 1.5), reach = (king ? 5 : 3.4) * k; // k: a very big beast (wider than 1.5 m) slams from further and wider
   if (big && d < reach && now > e.slamCd) {
-    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = (king ? 4.6 : 3.2) * k, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : aName(e.name);
+    e.slamCd = now + (king ? 3.2 : 4.5) * RU.bossCdK(KINDS[e.kind], e); e.atkT = now + 1.1; const rr = (king ? 4.6 : 3.2) * k, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : aName(e.name);
     slamAt(e.x, e.z, rr, dmg, src, king, e, e.lv); netPub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: rr, d: dmg, s: src, k: king ? 1 : 0, lv: e.lv });
     return 0;
   }
@@ -3875,8 +4133,9 @@ function update(dt) {
     if (cls === 'turf' && R() < dt * 50) emit(player.x, .2, player.z, { n: 1, color: [.6, .55, .45], size: 14, life: .5, speed: 1, up: .3 }); }
   shadeTick(dt); slashTick(dt); pendTick();
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
+  const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? player.slowK || .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
+  if (player.shove) { const S = player.shove, k = Math.min(dt, S.t); player.x += S.vx * k; player.z += S.vz * k; if ((S.t -= dt) <= 0) player.shove = null; } // thrown aside or drawn in by a boss
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
@@ -3917,7 +4176,7 @@ function update(dt) {
     else if (d < 3.4 && G.bar && !RU.roadOpen(roads, G.to) && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} asks a toll: talk to the toll-keeper`); }
     else if (d < 3.4 && !G.open && now > (G.said || 0)) { G.said = now + 6; toast(`The road to ${G.n} is not open yet`); }
   }
-  roadTick();
+  roadTick(); homeTick();
   if (town && R() < dt * .35) SFX.note();
   if (envDun && R() < dt * .5) SFX.drip();
   if (player.food) { if (now < player.food.until) player.hp = Math.min(player.maxHp, player.hp + player.food.rate * dt); else player.food = null; }
@@ -3937,11 +4196,13 @@ function update(dt) {
     if (e.rise < 1) { if (e.rise === 0 && Math.hypot(e.x - player.x, e.z - player.z) < 14) SFX.rise(); e.rise = Math.min(1, e.rise + dt * .5); if (!ghost && R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
     const hd = Math.hypot(e.hx - e.x, e.hz - e.z), pup = e.camp && e.camp.pup;
     let spd = 0, tx = 0, tz = 0;
-    if (pup) {
+    const busy = e.mv && now < e.mv.end, runs = e.mv && (e.mv.k === 'rush' || e.mv.k === 'leap') && now < e.mv.end + .3; // a boss's move under way: it follows the move, not the snapshots
+    if (runs) { const [x, z] = RU.bossActPos(e.mv, now); e.x = x; e.z = z; e.pspd = 0; }
+    else if (pup) {
       const px = e.px ?? e.x, pz = e.pz ?? e.z, ox = e.x, oz = e.z, k = Math.min(1, dt * 8);
       e.x = lerp(e.x, px, k); e.z = lerp(e.z, pz, k); if (Math.hypot(px - e.x, pz - e.z) > 12) { e.x = px; e.z = pz; }
       e.pspd = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3);
-    } else {
+    } else if (busy) {} else {
     if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null, hd);
     else if (e.state === 'idle') {
       const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null;
@@ -3956,24 +4217,25 @@ function update(dt) {
       let T = playerById(e.tg); if (!T) { T = nearestPlayer(e.x, e.z, 22); if (T) e.tg = T.id; }
       const leash = e.kind === 'king' ? !T || Math.hypot(T.x - ARENA.x, T.z - ARENA.z) > ARENA.r + 9 : hd > 28;
       if (!T || leash) { e.state = 'return'; e.tg = null; }
-      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else if (KINDS[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + KINDS[e.kind].fire.every * .4)) spd = bossFire(e); else if (KINDS[e.kind].cone && e.boss && now > e.atkT && now > (e.coneT ??= now + KINDS[e.kind].cone.every * .6)) spd = bossCone(e); else spd = enemyAttack(e, d, T); }
+      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; let mv; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else if (e.boss && RU.bossRage(KINDS[e.kind], e)) spd = bossRoar(e); else if (e.boss && now > e.atkT && (mv = RU.bossMove(KINDS[e.kind], e, now, d, heroDists(e)))) spd = mv === 'leap' ? bossLeap(e, T) : mv === 'rush' ? bossRush(e) : bossGust(e); else if (KINDS[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + KINDS[e.kind].fire.every * .4)) spd = bossFire(e); else if (KINDS[e.kind].cone && e.boss && now > e.atkT && now > (e.coneT ??= now + KINDS[e.kind].cone.every * .6)) spd = bossCone(e); else spd = enemyAttack(e, d, T); }
     }
     if (e.state === 'return') {
       const rx = e.hx - e.x, rz = e.hz - e.z;
-      if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; e.bleed = 0; }
+      if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; e.bleed = 0; e.rage = false; e.speed = KINDS[e.kind].speed; e.leapT = e.rushT = e.gustT = e.coneT = e.fireT = undefined; } // home and whole again: calm, its moves wait anew
       else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
     }
     }
     if (e.root > now) spd = 0;
-    if (spd) { const wob = ghost && e.state === 'chase' ? Math.sin(now * 2.3 + e.h.phase) * .9 : 0; e.x += (tx - tz * wob) * spd * dt; e.z += (tz + tx * wob) * spd * dt; }
+    if (spd) { const wob = ghost && e.state === 'chase' ? Math.sin(now * 2.3 + (e.ghost ? e.h.phase : e.wph)) * .9 : 0; e.x += (tx - tz * wob) * spd * dt; e.z += (tz + tx * wob) * spd * dt; }
     e.x += e.kx * dt * 4; e.z += e.kz * dt * 4; e.kx *= Math.max(0, 1 - dt * 6); e.kz *= Math.max(0, 1 - dt * 6);
     if (!ghost) collide(e, e.r);
     else if (R() < dt * 6) emit(e.x, 1 + R() * .6, e.z, { n: 1, color: e.ghost ? [.55, .8, 1] : [1, .5, .15], size: 9, life: .9, speed: .3, vy: .4 });
     // enemies never wander into the village
     const er = Math.hypot(e.x, e.z); if (er < 30 && !ATILE) { e.x *= 30 / er; e.z *= 30 / er; }
     for (const o of enemies) if (o !== e && !o.dead) { const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
-    const ey = ghost ? Math.max(heightAt(e.x, e.z), WL) + .25 : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
-    e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
+    const ey = ghost ? Math.max(heightAt(e.x, e.z), WL) + .25 - (e.ghost ? 0 : (1 - e.rise) * 2.2) : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
+    e.h.g.position.set(e.x, ey + leapLift(e), e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * (runs ? 14 : 8)));
+    if (e.boss && e.h.mon) { const T = e.state === 'chase' ? nearestPlayer(e.x, e.z, 45) : null; e.h.look = T ? clamp(((Math.atan2(T.x - e.x, T.z - e.z) - e.h.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7) : 0; } // a boss's head turns to its target (40 degrees at most)
     stagger(e, dt);
     const big = e.big;
     const ak = pup ? e.pak || 0 : e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0; e.ak = ak;
@@ -3988,7 +4250,7 @@ function update(dt) {
   }
   // villagers: idle, turn to face you, the smith hammers away
   for (const n of NPCS) {
-    if (n.chest) continue;
+    if (n.chest || n.board) continue;
     const d = Math.hypot(player.x - n.x, player.z - n.z), want = d < 7 ? Math.atan2(player.x - n.x, player.z - n.z) : n.home;
     n.h.g.rotation.y = lerpAngle(n.h.g.rotation.y, want, Math.min(1, dt * 4));
     const hammer = n.id === 'wubbe' && talkTo !== n ? (now * .7) % 1 : 0;
@@ -4101,7 +4363,7 @@ function hud() {
   }
   const mk = quest.state === 'none' ? '!' : '?', mc = quest.state === 'active' ? '#8a8a8a' : '#ffd84a';
   for (const n of NPCS) {
-    const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : 3.1, n.z);
+    const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : n.board ? 2.9 : 3.1, n.z);
     n.label.style.left = p.x + 'px'; n.label.style.top = p.y + 'px'; n.label.style.display = p.vis && d < 40 ? '' : 'none';
     if (n.id === 'jelte') { const m = n.label.firstChild; if (m.textContent !== mk) m.textContent = mk; m.style.color = mc; }
     if (n.shop === 'embers') { const m = n.label.firstChild, k = mats.ember > 0 ? '✦' : ''; if (m.textContent !== k) { m.textContent = k; m.style.color = RU.MATS.ember.css; } }
@@ -4207,12 +4469,13 @@ function frame() {
     const it = itOf(el); if (!it) { hideTip(); return; }
     if (ev.shiftKey || TCH.pick) { ev.preventDefault(); hideTip(); linkPick(it); return; } /* shift-click (or the Link button) links the item in Trade */
     if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts, holding a bag item sells it
-      if (el.dataset.w === 'bag' && shopOpen !== 'kist' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
+      if (el.dataset.w === 'bag' && shopOpen !== 'kist' && shopOpen !== 'markt' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
       if (lastTap.it !== it || performance.now() - lastTap.t > 1500) { lastTap = { it, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
       endHold();
       lastTap = { it: null, t: 0 };
     }
     if (el.dataset.w === 'bag' && shopOpen === 'kist') { stashPut(+el.dataset.i); return; }
+    if (el.dataset.w === 'bag' && shopOpen === 'markt') { mkPick(+el.dataset.i); return; }
     if (el.dataset.w === 'bag' && (ev.button === 2 || shopOpen)) { sell(+el.dataset.i); return; }
     el.dataset.w === 'bag' ? equip(+el.dataset.i) : unequip(el.dataset.i);
   });
@@ -4223,7 +4486,7 @@ function frame() {
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
-  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } const rd = ev.target.closest('[data-road]'); if (rd && !rd.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (buyRoad.t || 0) > 600) { buyRoad.t = performance.now(); buyRoad(rd.dataset.road); } } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
+  npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } const hb = ev.target.closest('[data-home],[data-collect]'); if (hb && !hb.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (homeBuild.t || 0) > 600) { homeBuild.t = performance.now(); if (hb.dataset.home) homeBuild(); else homeCollect(); } } const rd = ev.target.closest('[data-road]'); if (rd && !rd.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (buyRoad.t || 0) > 600) { buyRoad.t = performance.now(); buyRoad(rd.dataset.road); } } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
     ev.stopPropagation(); const b = ev.target.closest('button'), row = ev.target.closest('[data-stock]'), sti = ev.target.closest('.is[data-w="stash"]');
     if (sti) { stashTake(+sti.dataset.i); return; }
@@ -4235,6 +4498,20 @@ function frame() {
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
+  npc.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || b.disabled || !talkTo || !talkTo.board) return; const d = b.dataset;
+    if (d.mt) { MKT.tab = d.mt; renderShop(); if (d.mt !== 'sell') mkSee(); }
+    else if (d.mkbuy) { mkAct({ v: 'buy', k: +d.mkbuy, p: +d.mkp }); b.disabled = true; SFX.coin(); } /* the button is off until the board answers; a second buy of one offer is refused there */
+    else if (d.mkback) { mkAct({ v: 'back', k: +d.mkback }); b.disabled = true; }
+    else if (d.mkmail) { mkAct({ v: 'mail' }); b.disabled = true; SFX.coin(); }
+    else if (d.mklist) mkList(); });
+  npc.addEventListener('change', ev => { const s = ev.target.closest('select[data-mf]'); if (!s) return; const k = s.dataset.mf, F = MKT.f;
+    if (k === 'lv') { const [a, b] = s.value.split('-').map(Number); F.lo = a; F.hi = b; } else if (k === 's') F.s = s.value; else F[k] = +s.value; s.blur(); mkSee(); }); /* blur: game keys go back to the game, never to the list */
+  npc.addEventListener('input', ev => { if (ev.target.id !== 'mkp') return; ev.target.value = ev.target.value.replace(/\D/g, ''); MKT.price = ev.target.value; const p = +MKT.price, b = $('#npc [data-mklist]');
+    $('#mkfee').textContent = mkFeeTxt(p); if (b) b.disabled = !(Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX && gold >= RU.marketFee(p)); });
+  npc.addEventListener('keydown', ev => { if (ev.target.matches && ev.target.matches('select.mf')) { ev.stopPropagation(); return; } if (ev.target.id !== 'mkp') return; ev.stopPropagation(); if (ev.key === 'Enter') { const b = $('#npc [data-mklist]'); if (b && !b.disabled) mkList(); } if (ev.key === 'Escape') ev.target.blur(); });
+  { const mkIt = ev => { const r = ev.target.closest('[data-mkk]'), V = MKT.v; if (!r || !V) return null; const k = +r.dataset.mkk; return k < 0 ? (bag[MKT.pick] || null) : ([...V.list, ...V.mine].find(L => L.k === k) || {}).it || null; };
+    npc.addEventListener('pointermove', ev => { if (ev.pointerType === 'touch' || !talkTo || !talkTo.board) return; const it = mkIt(ev); if (it && !ev.target.closest('button,select,input')) showTip(it, ev.clientX, ev.clientY, 'mk'); });
+    npc.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch' || !talkTo || !talkTo.board || ev.target.closest('button,select,input')) return; const it = mkIt(ev); if (it) showTip(it, ev.clientX, ev.clientY, 'mk'); }); }
   { const lnk = ev => { const s = ev.target.closest && ev.target.closest('.lnk'), L = s && s.parentElement._its; return L ? L[+s.dataset.k] : null; };
     $('#log').addEventListener('pointerdown', ev => { const it = lnk(ev); if (it) { ev.stopPropagation(); showTip(it, ev.clientX, ev.clientY, 'link'); TCH.tip = true; return; } if (TOUCH()) $('#chat').classList.toggle('open'); });
     addEventListener('pointerdown', ev => { if (TCH.tip && !(ev.target.closest && ev.target.closest('.lnk'))) { TCH.tip = false; hideTip(); } }, { capture: true }); /* a link's tooltip closes on the next tap anywhere else */

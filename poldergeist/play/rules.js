@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 33;
+export const RULES_V = 36;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -67,6 +67,13 @@ export const CSET_SHOPS = [{ cls: 'turf', id: 'cs_turf', n: 'Man-at-Arms Hall', 
 export const CSET_D = 10.6, CSET_R = 8, CSET_OTHER = 1.25;
 export const csetPos = S => [Math.cos(S.a * Math.PI / 180) * CSET_D, Math.sin(S.a * Math.PI / 180) * CSET_D];
 export const csetNear = (cls, x, z) => { const S = CSET_SHOPS.find(S => S.cls === cls), [sx, sz] = S ? csetPos(S) : [0, 0]; return !!S && Math.hypot(x - sx, z - sz) <= CSET_R; };
+// the Market Board on Millbrook's plaza (MARKET_A deg around the well, at CSET_D m; you trade within CSET_R m of it): a hero offers up to MARKET_N
+// bag items for at most MARKET_H hours, at 1 to MARKET_MAX gold. Listing costs marketFee (MARKET_FEE of the price, at least MARKET_FEE_MIN), a sale
+// marketTax (MARKET_TAX of the price): both leave the game. Sold gold and items taken back or not sold wait in the seller's mailbox (at most MARKET_MAIL items)
+export const MARKET_A = -105, MARKET_N = 5, MARKET_H = 48, MARKET_MAX = 1e7, MARKET_FEE = .01, MARKET_FEE_MIN = 10, MARKET_TAX = .05, MARKET_MAIL = 25;
+export const marketFee = p => Math.max(MARKET_FEE_MIN, Math.ceil(p * MARKET_FEE));
+export const marketTax = p => Math.ceil(p * MARKET_TAX);
+export const marketNear = (x, z) => Math.hypot(x - Math.cos(MARKET_A * Math.PI / 180) * CSET_D, z - Math.sin(MARKET_A * Math.PI / 180) * CSET_D) <= CSET_R;
 // what one piece of a tier-t set made for class setCls costs a hero of class heroCls
 export const setPrice = (t, setCls, heroCls) => Math.round(SET_PRICE[t - 1] * (setCls === heroCls ? 1 : CSET_OTHER));
 export const CSET_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand'];
@@ -457,6 +464,47 @@ export const BOSS_HP = { turfgraver: 5.2, king: 5.3, klok: 6.2, barrowking: 15, 
 export const monHp = (hp, kind, kBoss, inBossCamp, lv) => Math.round(hp * (1 + (lv - 1) * .32) * (kBoss ? inBossCamp && BOSS_HP[kind] || 1.5 : 1));
 export const bossHitCap = maxHp => Math.max(1, Math.ceil(maxHp * BOSS_HIT));
 
+// ---- a boss's own moves (Morvrax): Charge (rush), Leap and Gust, and its rage from half its life. The numbers are in its kind
+// (KINDS rush, leap, gust, rage, the same in the server's world.json); the game and the server pick, aim and move them with these.
+// Each move marks the ground first (at least 1 s); each player checks whether it was hit, and a roll or dash still dodges it.
+export const BOSS_GAP = 3, BOSS_LEASH = 28; // after a new move no other new move for BOSS_GAP s; a boss turns home past BOSS_LEASH m from it
+// enraged, every wait of the boss is shorter
+export const bossCdK = (K, e) => e.rage && K.rage ? K.rage.cd : 1;
+// time to rage: once, at K.rage.at of its life
+export const bossRage = (K, e) => !!K.rage && !e.rage && e.hp > 0 && e.hp <= e.maxHp * K.rage.at;
+// which new move now, or null: d = distance to its target, near = the distance of every hero it can see.
+// The first wait of each move starts when the fight does (a share of its own wait).
+export function bossMove(K, e, now, d, near) {
+  if (!K.rush && !K.leap && !K.gust) return null;
+  const k = bossCdK(K, e);
+  if (K.leap) e.leapT ??= now + K.leap.every * .5 * k; if (K.rush) e.rushT ??= now + K.rush.every * .4 * k; if (K.gust) e.gustT ??= now + K.gust.every * .5 * k;
+  if (now < (e.newT || 0)) return null;
+  if (K.leap && d > K.leap.min && now >= e.leapT) return 'leap';
+  if (K.rush && d > K.rush.min && now >= e.rushT) return 'rush';
+  if (K.gust && now >= e.gustT && near.some(x => x >= K.gust.min && x <= K.gust.max)) return 'gust';
+  return null;
+}
+// a spot the boss may go to: at most BOSS_LEASH - 1 m from home (hx, hz)
+export function leashPt(hx, hz, x, z) { const dx = x - hx, dz = z - hz, d = Math.hypot(dx, dz), m = BOSS_LEASH - 1; return d <= m ? [x, z] : [hx + dx / d * m, hz + dz / d * m]; }
+// how far a rush from (x, z) along angle a (0 = +z, the game's face) may run: len, or less where it would leave the leash
+export function rushLen(hx, hz, x, z, a, len) {
+  const ux = Math.sin(a), uz = Math.cos(a), rx = x - hx, rz = z - hz, m = BOSS_LEASH - 1, b = rx * ux + rz * uz, c = rx * rx + rz * rz - m * m;
+  if (c > 0) return 0; return Math.max(0, Math.min(len, -b + Math.sqrt(Math.max(0, b * b - c))));
+}
+// a move under way: { k: 'rush' | 'leap', t0, wd (wind-up s), u (run s), x, z (start), x1, z1 (end) }. Where the boss is at time t:
+// a rush stands for its wind-up, then runs its strip in u s; a leap crouches for 45% of its wind-up, then flies to its landing spot
+export function bossActPos(A, t) {
+  const s = A.k === 'rush' ? A.t0 + A.wd : A.t0 + A.wd * .45, len = A.k === 'rush' ? A.u : A.wd * .55, u = Math.max(0, Math.min(1, (t - s) / len));
+  return [A.x + (A.x1 - A.x) * u, A.z + (A.z1 - A.z) * u, u];
+}
+// is (px, pz) where the rushing boss is now: in the strip (from x, z along angle a, w wide), within his body length (RUSH_BODY m) behind the
+// `done` metres he has run (so a hero who stepped out and walks back in behind him is not hit)
+export const RUSH_BODY = 8;
+export function inRush(o, px, pz, done) {
+  const ux = Math.sin(o.a), uz = Math.cos(o.a), rx = px - o.x, rz = pz - o.z, along = rx * ux + rz * uz;
+  return along >= Math.max(-1, done - RUSH_BODY) && along <= done && Math.abs(rx * uz - rz * ux) <= o.w / 2;
+}
+
 // ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
 // till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
 export const GAP_FREE = 2;
@@ -515,6 +563,47 @@ export function roadWhyNot(roads, from, to, lvl, gold) {
   if (!roadOpen(roads, from) || !roadNext(from, to)) return 'That road does not start here';
   if (lvl < ROAD_LV[to] - ROAD_UNDER) return `The toll-keeper lets you through from level ${ROAD_LV[to] - ROAD_UNDER}`;
   if (gold < roadCost(to)) return `The toll is ${roadCost(to)} gold`;
+  return null;
+}
+// ---- homes: one resident in an area builds a house for a hero, HOME_MAX levels, each paid to the resident (gold and materials) while
+// the road there is open. The house sends what the resident gathers to the Storehouse (the warehouse) in Millbrook, per hour by level; its
+// store holds HOME_FULL hours of that. Only the server counts it, so only a hero the realm keeps has houses. h.homes[ar] = { lv, t, got }:
+// t is when the counting starts (seconds), got what was waiting at t (parts of one too, so collecting often loses nothing).
+// Prices: building is about an hour of play at level 12 in the Greywood (measured: about 1,700 gold an hour there), each later level more.
+// x, z: where the resident stands in the area; house: the middle of the house (the game draws it); HOME_R: how close to the resident you stand to build (m).
+export const HOME_MAX = 5, HOME_FULL = 20, HOME_R = 8;
+export const HOMES = {
+  '-1_0': { who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
+    lv: [{ gold: 1500, need: {}, rate: { marigold: 1 } }, { gold: 2500, need: { silverleaf: 10 }, rate: { marigold: 2 } },
+      { gold: 4000, need: { silverleaf: 20 }, rate: { marigold: 2, silverleaf: 1 } }, { gold: 6000, need: { nightshade: 10 }, rate: { marigold: 2, silverleaf: 2 } },
+      { gold: 9000, need: { nightshade: 20 }, rate: { marigold: 2, silverleaf: 2, nightshade: 1 } }],
+    tale: ['The autumn gales took my roof, dear, and I sleep under the oaks now. Build me a cottage, and every hour I will send a basket of herbs down the road to the Storehouse in Millbrook.',
+      'A roof again! The marigold dries on the beams now. Bring me silverleaf for a loft, and I can pick twice as much.',
+      'The loft smells of summer. Give me a drying shed and I will send silverleaf as well: I know where it grows thickest by the brook.',
+      'Silverleaf dries best in the dark, and now I have the dark for it. With a cellar of stone I could keep nightshade too. Carefully.',
+      'Nightshade sulks in the light. One more room, a still for the sharp herbs, and you will have nightshade from me every hour.',
+      'Look at it: a proper herb-house. The whole forest comes through my door now, and the best of it goes to you.'] },
+};
+export const HOME_IDS = Object.keys(HOMES);
+export const homeLv = (homes, ar) => Math.max(0, Math.min(HOME_MAX, (homes && homes[ar] && homes[ar].lv) | 0));
+export const homeRate = (ar, lv) => (HOMES[ar] && lv > 0 && HOMES[ar].lv[lv - 1].rate) || {};
+// what waits in the store of the house in area ar at time now (seconds): whole pieces, or with raw the parts of one too
+export function homeStore(ar, home, now, raw) {
+  const out = {}; if (!home) return out;
+  const r = homeRate(ar, home.lv), hrs = Math.max(0, (now - home.t) / 3600);
+  for (const m in r) { const v = Math.min(r[m] * HOME_FULL, ((home.got && home.got[m]) || 0) + r[m] * hrs), n = raw ? Math.floor(v * 1000) / 1000 : Math.floor(v); if (n > 0) out[m] = n; }
+  return out;
+}
+// how full the store is (0 to 1): the fullest of its materials
+export const homeFull = (ar, home, now) => { const r = homeRate(ar, home && home.lv), s = homeStore(ar, home, now, true); return Math.max(0, ...Object.keys(r).map(m => (s[m] || 0) / (r[m] * HOME_FULL))); };
+export const needText = need => Object.entries(need).map(([m, n]) => `${n} ${MATS[m].n}`).join(' and ');
+// why a hero cannot build (or raise) the house in area ar now (null: it can)
+export function homeWhyNot(homes, roads, ar, gold, mats) {
+  const H = HOMES[ar]; if (!H) return 'Nobody here builds a house';
+  if (!roadOpen(roads, ar)) return 'This road is not open to you';
+  const N = H.lv[homeLv(homes, ar)]; if (!N) return 'The house is as big as it gets';
+  if (gold < N.gold) return `You need ${N.gold} gold`;
+  if (!hasMats(mats || {}, N.need)) return `You need ${needText(N.need)}`;
   return null;
 }
 export const WILD = { AREAS: ['3_-2', '3_-1', '4_-1', '4_-2'], X0: 900, SPAN: 720, MAX: 45 };
