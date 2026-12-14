@@ -3262,10 +3262,11 @@ function duelMsg(o) {
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
 }
 // the realm did not keep this hero (played offline, after the move to the server closed): it is never replaced without the player's choice
+const pinvHide = () => { const e = $('#pinv'); if (e.dataset.k !== 'offline') e.style.display = 'none'; }; // the realm's question stays until the player answers it
 function offlineAsk(o) {
   NET.noHero = true; const el = $('#pinv'), n = String(o.name || player.name).replace(/[^A-Za-z0-9 '\-\u00c0-\u017f]/g, '').slice(0, 14) || 'Your hero', L = o.lvl | 0 || lvl; el.style.display = 'block'; el.dataset.k = 'offline';
   el.innerHTML = `<div>The realm does not know ${n} (Lv ${L}): this hero was played offline.</div><div class="dim">Keep playing here without the server, or start a new level-1 hero in the realm. That replaces ${n} in this browser.</div><button data-pa="keep">Keep playing here</button><button data-pa="new">New hero in the realm</button>`;
-  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none';
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; el.dataset.k = '';
     if (b.dataset.pa === 'keep') { try { localStorage.setItem('pg.online', '0'); } catch (e) {} log(`${n} stays offline: your progress is kept in this browser.`, 'sys'); }
     else if (b.dataset.pa === 'new') { try { localStorage.setItem('pg.save2.offline', JSON.stringify(saveData())); } catch (e) {} NET.noHero = false; NET.wantFresh = true; NET.freshSent = false; NET.helloT = 0; heroHello(); } };
 }
@@ -3626,8 +3627,8 @@ const cv = renderer.domElement;
 cv.addEventListener('pointerdown', ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (ev.pointerType === 'mouse') aimXY = { clientX: ev.clientX, clientY: ev.clientY };
-  if (ev.button === 2 && cls === 'poach') { rightHeld = true; cv.setPointerCapture(ev.pointerId); $('#pinv').style.display = 'none'; basicShot(cursorDir()); return; }
-  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; work = null; $('#pinv').style.display = 'none';
+  if (ev.button === 2 && cls === 'poach') { rightHeld = true; cv.setPointerCapture(ev.pointerId); pinvHide(); basicShot(cursorDir()); return; }
+  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; work = null; pinvHide();
   if (p.peer) { mouseDown = false; peerMenu(p.peer); return; }
   if (p.e) { chase = p.e; moveTarget = null; walkTo = null; } else if (p.n) { walkTo = p.n; chase = null; moveTarget = null; } else { chase = null; walkTo = null; moveTarget = p.p; }
 });
@@ -3641,7 +3642,7 @@ mmc.addEventListener('pointerdown', ev => {
   ev.preventDefault(); ev.stopPropagation(); if (player.dead || travel.go) return;
   const r = mmc.getBoundingClientRect(); if (!r.width || !r.height) return;
   const x = player.x + ((ev.clientX - r.left) / r.width * mmc.width - mmc.width / 2) / MMS, z = player.z + ((ev.clientY - r.top) / r.height * mmc.height - mmc.height / 2) / MMS;
-  chase = null; walkTo = null; channel = null; work = null; $('#pinv').style.display = 'none';
+  chase = null; walkTo = null; channel = null; work = null; pinvHide();
   moveTarget = envDun ? { x, z } : { x: clamp(x, -EDGE, EDGE), z: clamp(z, -EDGE, EDGE) }; // dungeons lie far out (x 1000+); their walls hold you in
 });
 $('#wikibtn').addEventListener('click', () => $('#menu').classList.remove('open'));
