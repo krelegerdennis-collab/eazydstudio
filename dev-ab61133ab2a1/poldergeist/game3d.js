@@ -445,6 +445,7 @@ MUTE = !!ATILE;
 const polar = (a, r) => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
 const SHOPS = { aaltje: -41, wubbe: 93, jelte: -127, trijntje: 28, kist: -27 }; // angles (deg) around the plaza, between the roads
 for (const S of RU.CSET_SHOPS) SHOPS[S.id] = S.a; // the class shops (rules.js: the server knows where they stand)
+SHOPS.markt = RU.MARKET_A; /* the Market Board (rules.js) */
 const LAMPS = [];
 {
   // the three shops face the plaza
@@ -1116,6 +1117,7 @@ const NPCS = [
     herb: { skin: 0xd0aa90, coat: 0x3a4a2a, coat2: 0x2a3820, hood: 0x4a3a5a, legs: 0x2a2a20, staff: true, glow: .3, scale: 1.3 },
     poach: { skin: 0xb89070, coat: 0x3a4a2a, coat2: 0x2e3a22, hood: 0x2a2a1e, legs: 0x2a2418, boots: 0x1e1610, cape: 0x3a4a2a, glow: .3, scale: 1.35 } };
   for (const S of RU.CSET_SHOPS) NPCS.push({ id: S.id, name: S.who, role: S.n, shop: 'cset', cls: S.cls, look: LK[S.cls] }); }
+NPCS.push({ id: 'markt', name: 'The Market Board', role: 'Market', board: true });
 if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 // people who live out in the wild come with their map tile; some of them have a task for you
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
@@ -1138,6 +1140,14 @@ GATES.forEach((G, gi) => { if (!G.open || G.to === '0_0' || !Object.hasOwn(RU.RO
 roadsShow(); // the gate labels and bars as the roads stand (a saved or a server hero shows them again when it loads)
 for (const n of NPCS) {
   const [x, z] = n.tid !== undefined || n.toll ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
+  if (n.board) {
+    const g = new THREE.Group(), wd = lam(0x4a3422), dk = lam(0x2e2216);
+    g.add(box(.14, 2.5, .14, dk, -1.2, 1.25, 0), box(.14, 2.5, .14, dk, 1.2, 1.25, 0), box(2.8, .1, .5, dk, 0, 2.52, 0), box(2.3, 1.3, .08, wd, 0, 1.55, 0), box(.5, .3, .35, lam(0x5a4028), .8, .6, .25), box(.18, .06, .18, glowM(0xe8c060), .8, .78, .25));
+    [0xd8d8d0, 0x6a9aff, 0xffd84a, 0xff9a3a, 0x5ae05a, 0xd8d8d0, 0x6a9aff].forEach((c, k) => g.add(box(.34, .42, .02, glowM(c), -.82 + (k % 4) * .54, 1.82 - Math.floor(k / 4) * .56 + (k % 2) * .06, .05)));
+    g.position.set(x, heightAt(x, z), z); g.rotation.y = n.face; g.traverse(o => { o.castShadow = o.receiveShadow = true; }); scene.add(g); n.h = { g };
+    n.label = document.createElement('div'); n.label.className = 'lbl npc'; n.label.innerHTML = `<b class="mk"></b>${n.name}<div class="role">&lt;${n.role}&gt;</div>`; $('#labels').appendChild(n.label);
+    continue;
+  }
   if (n.chest) {
     const g = new THREE.Group(), wd = lam(0x5a3a22), ir = lam(0x4a4a48);
     g.add(box(1.3, .7, .8, wd, 0, .35, 0), box(1.36, .22, .86, wd, 0, .8, 0), box(1.4, .08, .1, ir, 0, .5, .41), box(1.4, .08, .1, ir, 0, .5, -.41), box(.16, .2, .06, glowM(0xe8c060), 0, .62, .44));
@@ -1863,7 +1873,7 @@ function renderInv() {
   const wb = $('#inv [data-a="wear"]'), bn = betterN(); if (wb) { wb.disabled = !bn; wb.textContent = bn ? `Wear better ▲ (${bn})` : 'Wear better ▲'; }
   $('#bag').innerHTML = bag.map((it, i) => slotHTML(it, 'bag', i)).join('');
   const tp = TOUCH() ? 'tap twice' : 'click';
-  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
+  $('#baghint').textContent = shopOpen === 'kist' ? `${tp}: put in the chest` : shopOpen === 'markt' ? `${tp}: offer it on the board` : shopOpen ? `${tp}: sell · shop is open` : TOUCH() ? 'tap twice: equip · hold: sell (rare and up: at a shop)' : 'click: equip · right-click: sell';
   $('#cstats').innerHTML = [
     ['Level', lvl], ['Life', `${Math.ceil(player.hp)} / ${player.maxHp}`], ['Mana', `${Math.floor(player.mp)} / ${player.maxMp}`],
     bare() ? ['Fists', `${Math.round((FIST_DMG[0] + stats.dmg) * mm * (1 + rank('spade') * .06))}–${Math.round((FIST_DMG[1] + stats.dmg) * mm * (1 + rank('spade') * .06))}`] : ['Melee', `${Math.round((12 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}–${Math.round((19 + stats.dmg) * mm * CLASSES[cls].melee * (1 + rank('spade') * .06))}`],
@@ -1890,7 +1900,7 @@ function wearBetter() {
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
-  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'link' ? 'Linked in Trade' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' && shopOpen === 'markt' ? `${c}: offer it on the board` : where === 'mk' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'link' ? 'Linked in Trade' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
@@ -2151,7 +2161,8 @@ function storyAct(a) {
 }
 function openNpc(n) {
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined || n.toll ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
-  if (!n.chest) n.face = Math.atan2(player.x - n.x, player.z - n.z);
+  if (!n.chest && !n.board) n.face = Math.atan2(player.x - n.x, player.z - n.z);
+  if (n.board) { MKT.pick = -1; if (heroMode()) mkSee(); }
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
   if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
   if (n.shop === 'cset') renderShop.tier = 0;
@@ -2216,6 +2227,7 @@ function renderShop() {
     if (RU.roadOpen(roads, a)) txt = `The road to ${n.toll.n} is yours. Walk on, and mind the beasts: out there they are level ${lv} and up.`;
     else { txt = `The king's road to ${n.toll.n}. Pay the toll once and it stays open to you for good. Out there the beasts are level ${lv} and up.`;
       body = `<button class="wide" data-road="${a}"${why ? ' disabled' : ''}>Open the road · ${RU.roadCost(a)} gold</button>` + (why ? `<div class="dim2">${why}</div>` : ''); }
+  } else if (n.board) { [txt, body] = mkPanel();
   } else if (n.id === 'kist') {
     txt = 'An old iron-bound chest that belongs to the whole village. Whatever you leave here stays safe.';
     const N = RU.STASH_ADD, tabs = stash.length / N, tv = stashTab = Math.min(stashTab, tabs - 1), next = RU.STASH_BUY[(stash.length - RU.STASH_N) / N], T = TOUCH() ? 'Tap' : 'Click';
@@ -2264,7 +2276,48 @@ function renderShop() {
     if (quest.done) txt += ` <i>(bounties collected: ${quest.done})</i>`;
     if (!roads.length && lvl >= 5) txt += ' And mind this: the roads out of Millbrook ask a toll now. The toll-keeper at each gate opens one for you, for good.';
   }
-  $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
+  $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' && shopOpen !== 'markt' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
+}
+// ---------- the Market Board (rules.js MARKET_*; the server keeps the board and the mailboxes): buy, offer up to 5 bag items, pick up the mail
+const MKT = { tab: 'buy', f: { s: '', r: -1, lo: 1, hi: RU.MAXLV, u: 0 }, v: null, pick: -1, pickIt: null, price: '' };
+const mkEsc = t => String(t).replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
+const mkLeft = s => s >= 3600 ? `${Math.floor(s / 3600)}h left` : `${Math.max(1, Math.ceil(s / 60))}m left`;
+const mkSee = () => srvAct({ a: 'mk', v: 'see', f: MKT.f });
+function mkMsg(o) {
+  const okL = L => L && Number.isInteger(L.k) && Number.isFinite(L.p) && L.it && typeof L.it === 'object' && RARITY[L.it.rar] && typeof L.it.name === 'string';
+  MKT.v = { list: Array.isArray(o.list) ? o.list.filter(okL) : [], mine: Array.isArray(o.mine) ? o.mine.filter(okL) : [], more: o.more | 0, mail: { g: (o.mail && o.mail.g) | 0, n: (o.mail && o.mail.n) | 0 } };
+  if (talkTo && talkTo.board) renderShop();
+}
+function mkPick(i) { if (!bag[i]) return; MKT.pick = i; MKT.pickIt = bag[i]; MKT.tab = 'sell'; hideTip(); renderShop(); }
+function mkRow(L, btn) {
+  const it = L.it, up = it.up ? ` +${it.up}` : '';
+  return `<div class="row" data-mkk="${L.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${mkEsc(it.name.replace(/ \+\d+$/, ''))}${up}<small>${SLOTS[it.slot] || ''} · item level ${it.ilvl | 0}${L.n ? ' · ' + mkEsc(L.n) : ''} · ${mkLeft(L.left)}</small></div><b class="pr">${L.p}g</b>${btn}</div>`;
+}
+function mkPanel() {
+  if (!heroMode()) return ['Notes are pinned here by heroes the realm keeps. Play online to buy and sell on the board.', ''];
+  const V = MKT.v, T = TOUCH() ? 'Tap' : 'Click', tabs = `<div class="sec">MARKET ${[['buy', 'Buy'], ['sell', 'Sell'], ['mail', `Mail${V && (V.mail.g || V.mail.n) ? ' ●' : ''}`]].map(([k, t]) => `<button class="stab${MKT.tab === k ? ' on' : ''}" data-mt="${k}">${t}</button>`).join('')}</div>`;
+  if (!V) return ['Reading the notes on the board…', tabs];
+  if (MKT.tab === 'buy') {
+    const F = MKT.f, sel = (k, opts) => `<select class="mf" data-mf="${k}">${opts.map(([v, t]) => `<option value="${v}"${String(F[k]) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    const lv = [[1, 50, 'Any level'], [1, 10, 'Level 1-10'], [11, 20, 'Level 11-20'], [21, 30, 'Level 21-30'], [31, 40, 'Level 31-40'], [41, 50, 'Level 41-50']];
+    const filt = `<div class="mfs">${sel('s', [['', 'Any slot'], ...Object.entries(SLOTS)])}${sel('r', [[-1, 'Any rarity'], ...RARITY.map((R, k) => [k, R.n])])}<select class="mf" data-mf="lv">${lv.map(([a, b, t]) => `<option value="${a}-${b}"${F.lo === a && F.hi === b ? ' selected' : ''}>${t}</option>`).join('')}</select>${sel('u', [[0, 'Forged or not'], [1, 'Forged +1 and up'], [5, '+5 and up'], [10, '+10 and up']])}</div>`;
+    return ['Heroes pin what they sell here. Pay the price and the item is yours; the seller picks up the gold later.', tabs + filt + (V.list.length ? V.list.map(L => mkRow(L, `<button data-mkbuy="${L.k}" data-mkp="${L.p}"${gold < L.p ? ' disabled' : ''}>Buy</button>`)).join('') : '<div class="dim2">Nothing on the board matches.</div>') + (V.more ? `<div class="dim2">${V.more} more: narrow your search.</div>` : '')];
+  }
+  if (MKT.tab === 'sell') {
+    if (MKT.pick >= 0 && bag[MKT.pick] !== MKT.pickIt) MKT.pick = -1;
+    const it = MKT.pick >= 0 ? bag[MKT.pick] : null, p = Math.floor(Number(MKT.price)), okP = Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX, full = V.mine.length >= RU.MARKET_N;
+    const pick = full ? `<div class="dim2">You have ${RU.MARKET_N} items on the board: that is the most.</div>` : !it ? `<div class="dim2">${T} an item in your bag to offer it here.</div>`
+      : mkRow({ k: -1, it, p: '?', left: RU.MARKET_H * 3600 }, '') + `<div class="mkp">Price <input id="mkp" type="text" inputmode="numeric" maxlength="8" autocomplete="off" value="${mkEsc(MKT.price)}"> gold</div><div class="dim2" id="mkfee">${mkFeeTxt(p)}</div><button class="wide" data-mklist="1"${okP && gold >= RU.marketFee(p) ? '' : ' disabled'}>Pin it to the board</button>`;
+    return [`Offer up to ${RU.MARKET_N} items for ${RU.MARKET_H} hours. Pinning one costs 1% of the price (at least ${RU.MARKET_FEE_MIN} gold); when it sells, the board keeps 5%.`, tabs + pick + `<div class="sec">YOUR OFFERS ${V.mine.length}/${RU.MARKET_N}</div>` + (V.mine.length ? V.mine.map(L => mkRow({ ...L, n: '' }, `<button data-mkback="${L.k}">Take back</button>`)).join('') + '<div class="dim2">Taken back or not sold in time: it waits in your mail. The pinning fee is not returned.</div>' : '<div class="dim2">None yet.</div>')];
+  }
+  const M = V.mail;
+  return ['Gold from what you sold, and items taken back or not sold in time, wait here for you.', tabs + `<div class="qbox"><b>MAIL</b> ${M.g} gold · ${M.n} item${M.n === 1 ? '' : 's'}<br><span>Items that do not fit in your bag stay here.</span></div><button class="wide" data-mkmail="1"${M.g || M.n ? '' : ' disabled'}>Pick it all up</button>`];
+}
+const mkFeeTxt = p => Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX ? `Pinning costs ${RU.marketFee(p)} gold. Sold, you get ${p - RU.marketTax(p)} gold.` : `Ask 1 to ${RU.MARKET_MAX.toLocaleString('en')} gold.`;
+function mkList() {
+  const i = MKT.pick, it = bag[i], p = Math.floor(Number(MKT.price)); if (!it || it !== MKT.pickIt || !Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return;
+  const fee = RU.marketFee(p); if (gold < fee) return toast(`Pinning it costs ${fee} gold`);
+  gold -= fee; bag[i] = null; MKT.pick = -1; MKT.price = ''; srvAct({ a: 'mk', v: 'list', i, p, f: MKT.f }); SFX.coin(); log(`You pin ${it.name} to the Market Board for ${p} gold (fee ${fee}).`, 'loot'); renderInv(); renderShop();
 }
 const stash = Array(RU.STASH_N).fill(null); let stashTab = 0;
 const stashFit = n => { const o = stash.length; if (n < o) return; stash.length = n; for (let i = o; i < n; i++) stash[i] = null; }; // the chest only grows
@@ -3075,6 +3128,8 @@ function heroMsg(o) {
   else if (o.t === 'salvaged' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) salvaged(typeof o.name === 'string' ? o.name.slice(0, 60) : '', o.got);
   else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
   else if (o.t === 'tr') tradeMsg(o);
+  else if (o.t === 'mkt') mkMsg(o);
+  else if (o.t === 'mkn' && typeof o.m === 'string') { const m = o.m.slice(0, 160); log(m, 'loot'); toast(m); }
   else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m === 'offline') offlineAsk(o); else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
@@ -3973,7 +4028,7 @@ function update(dt) {
   }
   // villagers: idle, turn to face you, the smith hammers away
   for (const n of NPCS) {
-    if (n.chest) continue;
+    if (n.chest || n.board) continue;
     const d = Math.hypot(player.x - n.x, player.z - n.z), want = d < 7 ? Math.atan2(player.x - n.x, player.z - n.z) : n.home;
     n.h.g.rotation.y = lerpAngle(n.h.g.rotation.y, want, Math.min(1, dt * 4));
     const hammer = n.id === 'wubbe' && talkTo !== n ? (now * .7) % 1 : 0;
@@ -4086,7 +4141,7 @@ function hud() {
   }
   const mk = quest.state === 'none' ? '!' : '?', mc = quest.state === 'active' ? '#8a8a8a' : '#ffd84a';
   for (const n of NPCS) {
-    const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : 3.1, n.z);
+    const d = Math.hypot(n.x - player.x, n.z - player.z), p = project(n.x, n.chest ? 1.6 : n.board ? 2.9 : 3.1, n.z);
     n.label.style.left = p.x + 'px'; n.label.style.top = p.y + 'px'; n.label.style.display = p.vis && d < 40 ? '' : 'none';
     if (n.id === 'jelte') { const m = n.label.firstChild; if (m.textContent !== mk) m.textContent = mk; m.style.color = mc; }
     if (n.shop === 'embers') { const m = n.label.firstChild, k = mats.ember > 0 ? '✦' : ''; if (m.textContent !== k) { m.textContent = k; m.style.color = RU.MATS.ember.css; } }
@@ -4192,12 +4247,13 @@ function frame() {
     const it = itOf(el); if (!it) { hideTip(); return; }
     if (ev.shiftKey || TCH.pick) { ev.preventDefault(); hideTip(); linkPick(it); return; } /* shift-click (or the Link button) links the item in Trade */
     if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts, holding a bag item sells it
-      if (el.dataset.w === 'bag' && shopOpen !== 'kist' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
+      if (el.dataset.w === 'bag' && shopOpen !== 'kist' && shopOpen !== 'markt' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
       if (lastTap.it !== it || performance.now() - lastTap.t > 1500) { lastTap = { it, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
       endHold();
       lastTap = { it: null, t: 0 };
     }
     if (el.dataset.w === 'bag' && shopOpen === 'kist') { stashPut(+el.dataset.i); return; }
+    if (el.dataset.w === 'bag' && shopOpen === 'markt') { mkPick(+el.dataset.i); return; }
     if (el.dataset.w === 'bag' && (ev.button === 2 || shopOpen)) { sell(+el.dataset.i); return; }
     el.dataset.w === 'bag' ? equip(+el.dataset.i) : unequip(el.dataset.i);
   });
@@ -4220,6 +4276,20 @@ function frame() {
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
+  npc.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || b.disabled || !talkTo || !talkTo.board) return; const d = b.dataset;
+    if (d.mt) { MKT.tab = d.mt; renderShop(); if (d.mt !== 'sell') mkSee(); }
+    else if (d.mkbuy) { srvAct({ a: 'mk', v: 'buy', k: +d.mkbuy, p: +d.mkp, f: MKT.f }); b.disabled = true; SFX.coin(); } /* the button is off until the board answers; a second buy of one offer is refused there */
+    else if (d.mkback) { srvAct({ a: 'mk', v: 'back', k: +d.mkback, f: MKT.f }); b.disabled = true; }
+    else if (d.mkmail) { srvAct({ a: 'mk', v: 'mail', f: MKT.f }); b.disabled = true; SFX.coin(); }
+    else if (d.mklist) mkList(); });
+  npc.addEventListener('change', ev => { const s = ev.target.closest('select[data-mf]'); if (!s) return; const k = s.dataset.mf, F = MKT.f;
+    if (k === 'lv') { const [a, b] = s.value.split('-').map(Number); F.lo = a; F.hi = b; } else if (k === 's') F.s = s.value; else F[k] = +s.value; mkSee(); });
+  npc.addEventListener('input', ev => { if (ev.target.id !== 'mkp') return; ev.target.value = ev.target.value.replace(/\D/g, ''); MKT.price = ev.target.value; const p = +MKT.price, b = $('#npc [data-mklist]');
+    $('#mkfee').textContent = mkFeeTxt(p); if (b) b.disabled = !(Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX && gold >= RU.marketFee(p)); });
+  npc.addEventListener('keydown', ev => { if (ev.target.id !== 'mkp') return; ev.stopPropagation(); if (ev.key === 'Enter') { const b = $('#npc [data-mklist]'); if (b && !b.disabled) mkList(); } if (ev.key === 'Escape') ev.target.blur(); });
+  { const mkIt = ev => { const r = ev.target.closest('[data-mkk]'), V = MKT.v; if (!r || !V) return null; const k = +r.dataset.mkk; return k < 0 ? (bag[MKT.pick] || null) : ([...V.list, ...V.mine].find(L => L.k === k) || {}).it || null; };
+    npc.addEventListener('pointermove', ev => { if (ev.pointerType === 'touch' || !talkTo || !talkTo.board) return; const it = mkIt(ev); if (it && !ev.target.closest('button,select,input')) showTip(it, ev.clientX, ev.clientY, 'mk'); });
+    npc.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch' || !talkTo || !talkTo.board || ev.target.closest('button,select,input')) return; const it = mkIt(ev); if (it) showTip(it, ev.clientX, ev.clientY, 'mk'); }); }
   { const lnk = ev => { const s = ev.target.closest && ev.target.closest('.lnk'), L = s && s.parentElement._its; return L ? L[+s.dataset.k] : null; };
     $('#log').addEventListener('pointerdown', ev => { const it = lnk(ev); if (it) { ev.stopPropagation(); showTip(it, ev.clientX, ev.clientY, 'link'); TCH.tip = true; return; } if (TOUCH()) $('#chat').classList.toggle('open'); });
     addEventListener('pointerdown', ev => { if (TCH.tip && !(ev.target.closest && ev.target.closest('.lnk'))) { TCH.tip = false; hideTip(); } }, { capture: true }); /* a link's tooltip closes on the next tap anywhere else */

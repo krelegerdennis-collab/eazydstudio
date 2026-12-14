@@ -10,6 +10,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   const send = (id, o) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {});
   const heroes = new Map();   // code -> { h, code, dirty, ids: Set, drops: Map, stock, stockLvl, stockT }
   const sessions = new Map(); // player id -> hero record
+  const MK = require('./market')({ RU, DATA }); // the Market Board: offers and mailboxes (DATA/market.json)
+  setInterval(() => { try { MK.tick(clock()); } catch (e) { console.log('market tick failed', e.message); } }, 60000).unref(); /* offers past their time go back to the mailbox */
   const fileOf = code => path.join(DATA, 'saves', code + '.json');
   const okCode = c => /^[a-z0-9]{16,40}$/.test(c || '');
   const clock = () => Date.now() / 1000;
@@ -157,6 +159,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     // a developer's key (DEV_KEYS on the server, never in the game): this hero gets the test tools while it plays with it
     const dev = typeof o.dev === 'string' && devKeys.has(o.dev); if (dev && !H.dev) console.log('dev tools on for', H.h.name); H.dev = dev;
     send(id, heroMsg(H));
+    try { MK.tick(clock()); const B = MK.peek(tag(H.code)); if (B.g || B.n) send(id, { t: 'mkn', m: `The Market Board holds ${B.g} gold${B.n ? ` and ${B.n} item${B.n > 1 ? 's' : ''}` : ''} for you` }); } catch (e) { console.log('market peek failed', e.message); } /* sold while you were away */
   }
   function bye(id) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); trAsks.delete(id); for (const [k, q] of trAsks) if (q.to === id) trAsks.delete(k); const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
   function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
@@ -393,6 +396,37 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         else return no();
         break;
       }
+      case 'mk': { // the Market Board (market.js, rules MARKET_*), only standing by it in Millbrook. An item always leaves where it was first: the hero is
+        // written before the board when it offers (a crash loses an offer, never makes two), the board before the hero when it sells or hands out mail
+        if (!inTown || !RU.marketNear(P.x, P.z)) return no('Stand by the Market Board');
+        const sid = tag(H.code), now = clock(), v = o.v;
+        try {
+          MK.tick(now);
+          if (v === 'see') return send(id, MK.view(sid, o.f, now));
+          if (v === 'list') {
+            const it = h.bag[i], p = o.p; if (!it) return no();
+            if (!Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return no('Ask 1 to 10,000,000 gold');
+            if (MK.mine(sid).length >= RU.MARKET_N) return no(`You already have ${RU.MARKET_N} items on the board`);
+            if (MK.peek(sid).n >= RU.MARKET_MAIL) return no('Pick up your mail at the board first');
+            const fee = RU.marketFee(p); if (h.gold < fee) return no(`Offering it costs ${fee} gold`);
+            h.gold -= fee; h.bag[i] = null; H.dirty = true; write(H); MK.list(sid, h.name, safeItem(it), p, now);
+          } else if (v === 'buy') {
+            const L = Number.isInteger(o.k) ? MK.get(o.k) : null, f = free();
+            if (!L) return no('That offer is gone: someone bought it, or it was taken back');
+            if (L.sid === sid) return no('That is your own offer');
+            if (L.p !== o.p) return no('The price is not what you saw');
+            if (h.gold < L.p) return no('Not enough gold');
+            if (f < 0) return no('Your bag is full');
+            const got = MK.sold(L, sid); h.gold -= L.p; h.bag[f] = { ...safeItem(L.it), id: h.itemId++ }; H.dirty = true; write(H);
+            for (const [pid, S] of sessions) if (S !== H && tag(S.code) === L.sid) send(pid, { t: 'mkn', m: `${L.it.name} sold on the Market Board: ${got} gold waits for you there` });
+          } else if (v === 'back') {
+            const L = Number.isInteger(o.k) ? MK.get(o.k) : null; if (!L || L.sid !== sid) return no('That offer is gone'); MK.back(L);
+          } else if (v === 'mail') {
+            const got = MK.collect(sid, h.bag.filter(x => !x).length); h.gold += got.g; for (const it of got.its) h.bag[free()] = { ...safeItem(it), id: h.itemId++ }; H.dirty = true; write(H);
+          } else return;
+        } catch (e) { console.log('market failed', e.message); return no('The Market Board is closed for a moment'); }
+        send(id, MK.view(sid, o.f, now)); break;
+      }
       case 'road': { // the toll-keeper by a gate opens the road to area o.to for good (from the area you stand in, next to it on the map)
         const to = typeof o.to === 'string' ? o.to : '', w = P ? RU.roadWhyNot(h.roads, P.a || '0_0', to, h.lvl, h.gold) : 'Stand by the toll-keeper'; if (w) return no(w);
         h.gold -= RU.roadCost(to); (h.roads ||= []).push(to); break;
@@ -405,5 +439,5 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
 
   const heroOf = id => { const H = sessions.get(id); return H ? H.h : null; }; // the hero a player plays, to check their hits
   const isDev = id => { const H = sessions.get(id); return !!(H && H.dev); };
-  return { hello, act, bye, forget, onKill, flushAll, heroOf, isDev, owns: code => heroes.has(code), count: () => heroes.size };
+  return { hello, act, bye, forget, onKill, flushAll, heroOf, isDev, owns: code => heroes.has(code), count: () => heroes.size, market: MK };
 };
