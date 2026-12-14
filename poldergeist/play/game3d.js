@@ -2514,7 +2514,7 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
     const i = (py * SIZE * 2 + px) * 4; im.data[i] = c[0] * v; im.data[i + 1] = c[1] * v; im.data[i + 2] = c[2] * v; im.data[i + 3] = 255;
   }
   mx.putImageData(im, 0, 0);
-  mx.fillStyle = '#5a5850'; for (const b of blockers) { mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
+  mx.fillStyle = '#5a5850'; for (const b of blockers) { if (b.r === undefined) { mx.fillRect((b.x - b.hw + HALF) * 2, (b.z - b.hd + HALF) * 2, b.hw * 4, b.hd * 4); continue; } mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
 }
 const mmc = $('#mm canvas'), mmx = mmc.getContext('2d'), MMS = 3.2; // minimap: canvas pixels per metre
 function mapMarks(ctx, tx, tz, sc) {
@@ -3793,7 +3793,14 @@ function collide(o, r) {
   const cx = Math.floor(o.x / BG), cz = Math.floor(o.z / BG);
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
     const l = bgrid.get((cx + i) * 4096 + cz + j); if (!l) continue;
-    for (const b of l) { const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), m = b.r + r; if (d < m && d > 1e-4) { o.x = b.x + dx / d * m; o.z = b.z + dz / d * m; } }
+    for (const b of l) {
+      if (b.r === undefined) { /* a box (hw, hd: half its sides): out to r from its nearest point, or out by the nearest side from inside */
+        const px = clamp(o.x, b.x - b.hw, b.x + b.hw), pz = clamp(o.z, b.z - b.hd, b.z + b.hd), dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz);
+        if (d >= r) continue; if (d > 1e-4) { o.x = px + dx / d * r; o.z = pz + dz / d * r; continue; }
+        const ex = b.hw - Math.abs(o.x - b.x), ez = b.hd - Math.abs(o.z - b.z);
+        if (ex < ez) o.x = b.x + Math.sign(o.x - b.x || 1) * (b.hw + r); else o.z = b.z + Math.sign(o.z - b.z || 1) * (b.hd + r); continue;
+      }
+      const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz), m = b.r + r; if (d < m && d > 1e-4) { o.x = b.x + dx / d * m; o.z = b.z + dz / d * m; } }
   }
   if (inDun(o.x)) {
     const D = dunOf(o.x), T = D.T, ci = Math.floor((o.x - D.x0) / T), cj = Math.floor((o.z - D.z0) / T);
