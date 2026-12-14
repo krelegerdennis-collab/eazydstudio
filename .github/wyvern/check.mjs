@@ -210,7 +210,8 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   h.embers = 70; h.mats.ward = 0; delete h.mats.ward; HS.act('f1', { a: 'buyward' }); const w1 = h.mats.ward, e1 = h.embers; HS.act('f1', { a: 'buyward' });
   ok(w1 === 1 && e1 === 10 && h.mats.ward === 1 && h.embers === 10, `the Reeve sells a Wardstone for ${RU.WARD_COST} stored embers (ward ${w1}, embers left ${e1}), not without them`);
   const tok = 'd'.repeat(24); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ name: 'Old', cls: 'turf', lvl: 10, xp: 0, gold: 0, kills: 0, bag: [RU.classSetPiece(null, 'turf', 1, 'head', 5, 3)], gear: {}, stash: [], mats: { ward: 9 }, dmgv: 1 }));
-  HS.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HS.heroOf('f2');
+  const HSo = startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: Infinity }); /* an old cloud save only moves over while the move is open */
+  HSo.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HSo.heroOf('f2');
   const coat = RU.emberItem('reeves-coat', 30, 12), coat15 = RU.upgradeItem(coat, 15);
   ok(coat.stats.pvpDef > 0 && coat15.stats.pvpDef === coat.stats.pvpDef && coat15.stats.armor > coat.stats.armor, `the Forge leaves hero-against-hero stats alone (pvpDef ${coat.stats.pvpDef} at +0 and +15)`);
   h.bag[0] = RU.upgradeItem(RU.makeItem(R, 0, 10, 80), 3); h.bag[1] = RU.makeItem(R, 0, 10, 81); HS.act('f1', { a: 'junk' });
@@ -449,5 +450,39 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (!o || o.ar !== '0_0' || o.x !== 4 || o.portal || !Array.isArray(o.roads) || o.roads.length) B.push('an old hero in a closed area');
   ok(!B.length, `server toll roads: first road ${RU.roadCost('0_-1')} gold, Greywood ${RU.roadCost('-1_0')}, Castle Wyvernrest ${RU.roadCost('3_2')}; refused without gold, twice, not next door, below the level, from a closed area; closed areas give no kills or gathering${B.length ? ': wrong for ' + B.join(', ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
+// 19. a save written from outside (PUT /save/<code>) can never pass for a hero the server keeps: a body that marks itself srv,
+// a code the server holds, or a file already marked srv is refused; a plain cloud save still goes through; server.js asks the guard
+{ const { saveRefused } = createRequire(import.meta.url)(`../../${SRV}/saveguard.js`), B = [], RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), fs = await import('node:fs'), os = await import('node:os');
+  const forged = JSON.stringify({ srv: 1, name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['-1_0', '3_2'] }), plain = JSON.stringify({ name: 'Wat', cls: 'turf', lvl: 3, gold: 40 });
+  if (saveRefused(false, null, forged) !== 409) B.push('a new save that marks itself srv');
+  if (saveRefused(false, null, JSON.stringify({ srv: 0, lvl: 1 })) !== 409) B.push('a save with srv: 0');
+  if (saveRefused(false, plain, forged) !== 409) B.push('an old plain save overwritten with srv');
+  if (saveRefused(true, null, plain) !== 409) B.push('a code the server holds');
+  if (saveRefused(false, JSON.stringify({ srv: 1, lvl: 9 }), plain) !== 409) B.push('a file marked srv');
+  if (saveRefused(false, null, plain) !== 0 || saveRefused(false, plain, plain) !== 0) B.push('a plain cloud save is refused');
+  if (saveRefused(false, null, '[1]') !== 400 || saveRefused(false, null, '{"lvl":"x"}') !== 400 || saveRefused(false, null, 'nope') !== 400) B.push('a broken body');
+  const sv = text(`${SRV}/server.js`), put = sv.slice(sv.indexOf("req.method === 'PUT'"), sv.indexOf("req.method === 'DELETE'"));
+  if (!/saveRefused\([^\n]*, body\)[\s\S]*fs\.writeFile\(/.test(put)) B.push('server.js does not ask the guard before it writes');
+  if (/saveData = \(\) => \(\{[^\n]*\bsrv\b/.test(text(`${DEV}/game3d.js`))) B.push('the game sends srv in its cloud save');
+  { const g = text(`${DEV}/game3d.js`); /* every other panel that opens #pinv first asks askOpen(), so the realm's offline question is never replaced */
+    for (const m of g.matchAll(/el\.dataset\.k = '(\w+)'/g)) { if (m[1] === 'offline') continue; const fn = g.lastIndexOf('\nfunction ', m.index); if (!g.slice(fn, m.index).includes('askOpen()')) B.push(`the ${m[1]} panel can replace the offline question`); }
+    for (const m of g.matchAll(/\$\('#pinv'\)\.style\.display = 'none'/g)) { const ln = g.slice(g.lastIndexOf('\n', m.index), g.indexOf('\n', m.index)); if (!ln.includes("'offline'")) B.push('#pinv is hidden without sparing the offline question: ' + ln.trim().slice(0, 60)); } }
+  { const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+    const out = [], mk = until => createRequire(import.meta.url)(`../../${SRV}/hero.js`)({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: until });
+    const cheat = { name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['3_2'] }, t1 = 'p'.repeat(24), t2 = 'q'.repeat(24), t3 = 'r'.repeat(24), t4 = 's'.repeat(24), f = t => join(tmp, 'saves', t + '.json');
+    if (saveRefused(false, null, JSON.stringify(cheat)) !== 0) B.push('the plain cheat save is not even written (test setup)');
+    fs.writeFileSync(f(t1), JSON.stringify(cheat)); fs.writeFileSync(f(t2), JSON.stringify(cheat));
+    const after = mk(0); out.length = 0; after.hello('g1', { tok: t1 }, '127.0.0.1');
+    if (after.heroOf('g1') || !out.some(m => m.t === 'herr' && m.m === 'offline' && m.lvl === 50 && m.name === 'Cheat') || JSON.parse(fs.readFileSync(f(t1), 'utf8')).srv) B.push('after the move window a plain file with progress is not left alone with an "offline" answer');
+    out.length = 0; after.hello('g3', { tok: t3, save: { name: 'Off', cls: 'turf', lvl: 20, gold: 5000 } }, '127.0.0.1');
+    if (after.heroOf('g3') || !out.some(m => m.m === 'offline') || fs.existsSync(f(t3))) B.push('after the move window a browser save with progress becomes a hero or a file');
+    after.hello('g1', { tok: t1, fresh: { name: 'Cheat', cls: 'turf' } }, '127.0.0.1'); const a = after.heroOf('g1');
+    if (!a || a.lvl !== 1 || a.gold !== 0 || a.roads.length || !JSON.parse(fs.readFileSync(f(t1), 'utf8')).srv) B.push(`"start over" after the offline answer gives lvl ${a && a.lvl}, gold ${a && a.gold}`);
+    after.hello('g4', { tok: t4, save: { name: 'Newbie', cls: 'turf', lvl: 1, gold: 0 } }, '127.0.0.1'); const n4 = after.heroOf('g4');
+    if (!n4 || n4.lvl !== 1 || n4.name !== 'Newbie') B.push('a new player without progress gets no hero after the move window');
+    const during = mk(Infinity); during.hello('g2', { tok: t2 }, '127.0.0.1'); const d = during.heroOf('g2');
+    if (!d || d.lvl !== 50) B.push('while the move is open an old cloud save still moves over');
+    fs.rmSync(tmp, { recursive: true, force: true }); }
+  ok(!B.length, `save guard: a forged srv save (level 50, 9,999,999 gold, roads) is refused; a plain cloud save goes through; after the move window a hero the server did not keep is left alone (the player chooses: keep it offline or start over at level 1)${B.length ? ': ' + B.join('; ') : ''}`); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

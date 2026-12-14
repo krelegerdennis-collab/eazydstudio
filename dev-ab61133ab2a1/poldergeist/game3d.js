@@ -3035,11 +3035,11 @@ function srvAct(o) { if (heroMode()) NET.c.publish(TOP + 'srv', JSON.stringify({
 // the developer's key only goes to our own server (PG_SERVER), or to one on this computer for testing: a link with ?srv= or ?mq= could point anywhere
 const devKeyOk = () => { const q = new URLSearchParams(location.search), s = q.get('srv'); return !!DEVKEY && !q.has('mq') && (s === null ? !!window.PG_SERVER && SRV === String(window.PG_SERVER).replace(/\/$/, '') : /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SRV)); };
 async function heroHello() {
-  if (NET.hero || NET.rv !== RU.RULES_V || !SRV || noCloud() || (NET.helloT && Date.now() - NET.helloT < 10000)) return;
+  if (NET.hero || NET.noHero || NET.rv !== RU.RULES_V || !SRV || noCloud() || (NET.helloT && Date.now() - NET.helloT < 10000)) return;
   NET.helloT = Date.now();
   try {
     const tok = await cloudToken(), o = { id: NET.id, t: 'hello', tok, save: saveData(), ...(devKeyOk() ? { dev: DEVKEY } : {}) };
-    if (fresh && !NET.freshSent) { o.fresh = { name: player.name, cls }; NET.freshSent = true; }
+    if ((fresh || NET.wantFresh) && !NET.freshSent) { o.fresh = { name: player.name, cls }; NET.freshSent = true; }
     NET.c.publish(TOP + 'srv', JSON.stringify(o));
   } catch (e) {}
 }
@@ -3065,7 +3065,7 @@ function heroMsg(o) {
   else if (o.t === 'salvaged' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) salvaged(typeof o.name === 'string' ? o.name.slice(0, 60) : '', o.got);
   else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
   else if (o.t === 'tr') tradeMsg(o);
-  else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
+  else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m === 'offline') offlineAsk(o); else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
@@ -3127,6 +3127,7 @@ function netSnap() {
 }
 // parties: invite by clicking a wanderer or with /invite name
 function partyAsk(P, pid) {
+  if (askOpen()) return log(`${P.nm} invites you to a party: answer the realm's question first.`, 'party');
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'party';
   el.innerHTML = `<div>${P.nm} invites you to a party.</div><button data-pa="yes">Join</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes') { NET.pid = pid; netPub({ t: 'join', pid }); log(`You join ${P.nm}'s party. Kills nearby count for everyone.`, 'party'); NET.sendT = 0; } };
@@ -3147,6 +3148,7 @@ function tradeAsk(P) {
   srvAct({ a: 'tr', v: 'ask', to: P.id });
 }
 function tradeAskUI(from, nm) {
+  if (askOpen()) return log(`${nm} wants to trade: answer the realm's question first.`, 'party');
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'trade';
   el.innerHTML = `<div>${nm} wants to trade with you.</div><button data-pa="yes">Trade</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; TRD.ask = null;
@@ -3212,6 +3214,7 @@ function tradeSet(is, g) { const S = TRD.st; if (!S) return; srvAct({ a: 'tr', v
       if (ev.key === 'Escape') { ev.target.blur && ev.target.blur(); srvAct({ a: 'tr', v: 'x' }); tradeClose(); } });
   } }
 function peerMenu(P) {
+  if (askOpen()) return log("Answer the realm's question first.", 'sys');
   if (DU.inv && DU.inv.id === P.id && now - DU.inv.t < 30) return duelAskUI(P); // they challenged you: answer that first
   if (TRD.ask && TRD.ask.from === P.id && now - TRD.ask.t < RU.TRADE.ASK) return tradeAskUI(P.id, TRD.ask.name); // they offered a trade: answer that first
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'menu';
@@ -3251,7 +3254,7 @@ function duelMsg(o) {
     const mx = o.a === me ? o.hb : o.ha;
     DU.me = DU.mxMe = o.a === me ? o.ha : o.hb; DU.go = now + o.go; DU.cd = -1;
     DU.foe = { duel: 1, id: other, peer: P, name: nm, lv: P.lv || 1, hp: mx, maxHp: mx, x: P.x, z: P.z, h: P.h, r: .5, rise: 1, dead: 0, kx: 0, kz: 0, base: 1, kind: 'duel', state: 'chase', hx: P.x, hz: P.z, label: document.createElement('div') };
-    enemies.push(DU.foe); DU.inv = null; if ($('#pinv').dataset.k !== 'party') $('#pinv').style.display = 'none';
+    enemies.push(DU.foe); DU.inv = null; if (!['party', 'offline'].includes($('#pinv').dataset.k)) $('#pinv').style.display = 'none';
     if (num(o.cx, 3000) && num(o.cz, 3000) && num(o.r, 100) && o.r > 2) duelRingMake(o.cx, o.cz, o.r);
     const AR = ARENA_RINGS.find(m => Math.hypot(m.x - o.cx, m.z - o.cz) < .5);
     log(`A duel with ${nm} begins${AR ? ' in ' + AR.n : ''}: down to 1 HP wins. Stay inside the ring: whoever leaves it loses. /yield gives up.`, 'party'); toast('Stay inside the ring');
@@ -3261,7 +3264,18 @@ function duelMsg(o) {
     else { DU.foe.hp = o.hp; const F = DU.foe, c = o.c === 1; dmgText(F.x, 2.4, F.z, c ? o.d + '!' : o.d, c ? '#ffcf3a' : '#ffe9a0', c); }
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
 }
+// the realm did not keep this hero (played offline, after the move to the server closed): it is never replaced without the player's choice
+const askOpen = () => { const e = $('#pinv'); return e.dataset.k === 'offline' && e.style.display === 'block'; }; // every other panel waits while the realm asks
+const pinvHide = () => { const e = $('#pinv'); if (e.dataset.k !== 'offline') e.style.display = 'none'; }; // the realm's question stays until the player answers it
+function offlineAsk(o) {
+  NET.noHero = true; const el = $('#pinv'), n = String(o.name || player.name).replace(/[^A-Za-z0-9 '\-\u00c0-\u017f]/g, '').slice(0, 14) || 'Your hero', L = o.lvl | 0 || lvl; el.style.display = 'block'; el.dataset.k = 'offline';
+  el.innerHTML = `<div>The realm does not know ${n} (Lv ${L}): this hero was played offline.</div><div class="dim">Keep playing here without the server, or start a new level-1 hero in the realm. That replaces ${n} in this browser.</div><button data-pa="keep">Keep playing here</button><button data-pa="new">New hero in the realm</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; el.dataset.k = '';
+    if (b.dataset.pa === 'keep') { try { localStorage.setItem('pg.online', '0'); } catch (e) {} log(`${n} stays offline: your progress is kept in this browser.`, 'sys'); }
+    else if (b.dataset.pa === 'new') { try { localStorage.setItem('pg.save2.offline', JSON.stringify(saveData())); } catch (e) {} NET.noHero = false; NET.wantFresh = true; NET.freshSent = false; NET.helloT = 0; heroHello(); } };
+}
 function duelAskUI(P) {
+  if (askOpen()) return log(`${P.nm} challenges you to a duel: answer the realm's question first.`, 'party');
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'duel';
   el.innerHTML = `<div>${P.nm} (Lv ${P.lv || 1}) challenges you to a duel.</div><div class="dim">To 1 HP: nobody dies or loses anything.</div><button data-pa="yes">Accept</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; DU.inv = null;
@@ -3618,8 +3632,8 @@ const cv = renderer.domElement;
 cv.addEventListener('pointerdown', ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (ev.pointerType === 'mouse') aimXY = { clientX: ev.clientX, clientY: ev.clientY };
-  if (ev.button === 2 && cls === 'poach') { rightHeld = true; cv.setPointerCapture(ev.pointerId); $('#pinv').style.display = 'none'; basicShot(cursorDir()); return; }
-  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; work = null; $('#pinv').style.display = 'none';
+  if (ev.button === 2 && cls === 'poach') { rightHeld = true; cv.setPointerCapture(ev.pointerId); pinvHide(); basicShot(cursorDir()); return; }
+  mouseDown = true; cv.setPointerCapture(ev.pointerId); const p = pick(ev); if (!p) return; channel = null; work = null; pinvHide();
   if (p.peer) { mouseDown = false; peerMenu(p.peer); return; }
   if (p.e) { chase = p.e; moveTarget = null; walkTo = null; } else if (p.n) { walkTo = p.n; chase = null; moveTarget = null; } else { chase = null; walkTo = null; moveTarget = p.p; }
 });
@@ -3633,7 +3647,7 @@ mmc.addEventListener('pointerdown', ev => {
   ev.preventDefault(); ev.stopPropagation(); if (player.dead || travel.go) return;
   const r = mmc.getBoundingClientRect(); if (!r.width || !r.height) return;
   const x = player.x + ((ev.clientX - r.left) / r.width * mmc.width - mmc.width / 2) / MMS, z = player.z + ((ev.clientY - r.top) / r.height * mmc.height - mmc.height / 2) / MMS;
-  chase = null; walkTo = null; channel = null; work = null; $('#pinv').style.display = 'none';
+  chase = null; walkTo = null; channel = null; work = null; pinvHide();
   moveTarget = envDun ? { x, z } : { x: clamp(x, -EDGE, EDGE), z: clamp(z, -EDGE, EDGE) }; // dungeons lie far out (x 1000+); their walls hold you in
 });
 $('#wikibtn').addEventListener('click', () => $('#menu').classList.remove('open'));
