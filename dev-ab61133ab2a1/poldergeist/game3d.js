@@ -1894,13 +1894,13 @@ function wearBetter() {
 function sellJunk() { srvAct({ a: 'junk' }); let n = 0, g = 0; bag.forEach((it, i) => { if (it && it.rar === 0 && !it.up) { g += itemValue(it); bag[i] = null; n++; } }); /* a forged item is never junk */ gold += g; if (n) { log(`You sell ${n} common items for ${g} gold.`, 'loot'); SFX.coin(); } renderInv(); renderShop(); save(); }
 function showTip(it, x, y, where, price) {
   const T = TOUCH(), c = T ? 'Tap again' : 'Click';
-  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
+  const hint = where === 'stash' ? `${T ? 'Tap' : 'Click'}: take it out` : where === 'bag' && shopOpen === 'kist' ? `${c}: put in the chest` : where === 'bag' ? (shopOpen ? `${c}: sell for ${itemValue(it)} gold` : T ? (it.rar < 2 ? `Tap again: equip · Hold: sell for ${itemValue(it)} gold` : 'Tap again: equip · Sell it at a shop') : `Click: equip · Right-click: sell for ${itemValue(it)} gold`) : where === 'trb' ? `${c}: offer it, or take it back` : where === 'trm' ? `${c}: take it back` : where === 'trt' ? 'Their offer' : where === 'link' ? 'Linked in Trade' : where === 'shop' ? `${T ? 'Tap' : 'Click'} Buy to purchase` : `${c}: take off`;
   const t = $('#tip'); t.innerHTML = tipHTML(it, where !== 'gear' ? gear[it.slot] : null, price) + `<div class="th">${hint}</div>`;
   t.style.display = 'block'; const r = t.getBoundingClientRect();
   t.style.left = clamp(x + 14, 4, innerWidth - r.width - 4) + 'px'; t.style.top = clamp(y - r.height / 2, 4, innerHeight - r.height - 4) + 'px';
 }
 function hideTip() { $('#tip').style.display = 'none'; }
-function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else hideTip(); }
+function toggleInv(force) { const el = $('#inv'), on = force ?? el.style.display !== 'grid'; el.style.display = on ? 'grid' : 'none'; if (on) { renderInv(); $('#invbtn').classList.remove('new'); } else { hideTip(); linkMode(false); } }
 // the hero's look follows the gear: legendary items tint the cape
 // the attack button without a weapon: a small fist (four knuckles, a thumb), drawn in the button's text colour
 const FIST_SVG = '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5V6.2a1.6 1.6 0 0 1 3.2 0V8 6a1.6 1.6 0 0 1 3.2 0v2-1.6a1.6 1.6 0 0 1 3.2 0V8.5 7.4a1.6 1.6 0 0 1 3.2 0v4.4c0 3.3-2.4 5.7-5.6 5.7H9.6C6.5 17.5 4 15.2 4 12.2z"/><path d="M4 11.2h4.6a1.5 1.5 0 0 0 0-3H4"/></svg>'; // no weapon: you fight with your fists (about a third of a weapon swing)
@@ -2554,7 +2554,17 @@ const meBub = document.createElement('div'); meBub.className = 'lbl'; meBub.inne
 let kills = 0, toastT = 0, xp = 0, lvl = 1;
 const MAXLV = RU.MAXLV;
 const xpNeed = () => RU.xpNeed(lvl);
-function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); while (L.children.length > 12) L.firstChild.remove(); }
+function log(msg, cls) { const el = document.createElement('div'); el.textContent = msg; if (cls) el.className = cls; const L = $('#log'); L.appendChild(el); trimLog(L, /\btrade\b/.test(cls || ''), 12); if (/\b(chat|party)\b/.test(cls || '') && !/\btrade\b/.test(cls)) chNew('g'); }
+// the chat has two tabs: General (everything) and Trade (offers only); each keeps its own last lines
+function trimLog(L, tr, max) { const a = [...L.children].filter(e => e.classList.contains('trade') === tr); for (let k = 0; k < a.length - (tr ? 20 : max); k++) a[k].remove(); }
+const chOn = () => $('#chat').classList.contains('tt') ? 't' : 'g';
+function chNew(ch) { if (chOn() !== ch) { const b = document.querySelector(`#chat .tabs b[data-ch="${ch}"]`); if (b) b.classList.add('new'); } }
+function chTab(ch) {
+  const C = $('#chat'); C.classList.toggle('tt', ch === 't');
+  for (const b of C.querySelectorAll('.tabs b[data-ch]')) { b.classList.toggle('on', b.dataset.ch === ch); if (b.dataset.ch === ch) b.classList.remove('new'); }
+  $('#chat .say span').textContent = ch === 't' ? 'Offer:' : 'Say:';
+  $('#say').placeholder = ch === 't' ? (TOUCH() ? 'tap to write an offer' : 'Enter: offer · shift-click an item: link it') : TOUCH() ? 'tap to chat' : 'press Enter to chat';
+}
 function gainXp(n) {
   if (lvl >= MAXLV) return; xp += n;
   while (xp >= xpNeed() && lvl < MAXLV) { xp -= xpNeed(); lvl++; toast(`Level up! You are now level ${lvl} · ${TOUCH() ? '☰ then ✦' : K('tal')}: spend your talent point`); SFX.level(); buzz([30, 30, 30]); log(`You reached level ${lvl}. You gain a talent point (${TOUCH() ? '☰ then ✦' : K('tal')}).`, 'sys'); recalc(); player.hp = player.maxHp; player.mp = player.maxMp; renderInv(); renderTal(); ring(player.x, player.z, .5, 0xffd84a, .8, 6); emit(player.x, 1, player.z, { n: 120, color: [1, .85, .4], size: 16, life: 1.2, speed: 3, vy: 2 }); }
@@ -3046,7 +3056,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'Escape') { if (TRD.st) { srvAct({ a: 'tr', v: 'x' }); tradeClose(); } toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
   if ((e.ctrlKey || e.metaKey) && !/^(Control|Meta)/.test(keyNorm(e.code))) return; // Ctrl+R reloads, it does not drink
-  const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge, food: eat,
+  const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge: () => { if (!document.querySelector('#inv:hover')) dodge(); } /* over the bag, Shift is shift-click (link an item in Trade) */, food: eat,
     talk: () => { const n = nearNpc(3.6); if (n) openNpc(n); }, mute: muteToggle, inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), help: () => toggleHelp(), map: () => toggleMap(), set: () => toggleSet() };
   if (a && A[a]) A[a]();
 });
@@ -3479,7 +3489,7 @@ function netStart() {
   const go = () => {
     try {
       const c = NET.c = mqtt.connect(NET.url, { clientId: 'pg_' + NET.id, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 10000, clean: true, will: { topic: TOP + 'p/' + NET.id, payload: '{"bye":1}', qos: 0, retain: false } });
-      c.on('connect', () => { if (TRD.st) tradeClose(); TRD.ask = null; NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
+      c.on('connect', () => { if (TRD.st) tradeClose(); TRD.ask = null; NET.hero = false; NET.helloT = 0; if (!NET.up) log('Connected. Other wanderers in the realm can see you (Enter to chat).', 'sys'); NET.up = true; c.subscribe([TOP + 'p/+', TOP + 'chat', TOP + 'trade', MT, TOP + 'u/' + NET.id]); NET.sendT = 0; onlineTab(); });
       c.on('close', () => { if (TRD.st) tradeClose(); if (NET.up) log('Lost the connection to the other wanderers; retrying…', 'sys'); NET.up = false; onlineTab(); });
       c.on('error', () => {});
       c.on('message', (t, m) => { try { netMsg(t, m.toString()); } catch (e) {} });
@@ -3488,10 +3498,11 @@ function netStart() {
   if (window.mqtt) return go();
   const sc = document.createElement('script'); sc.src = 'lib/mqtt.min.js'; sc.onload = go; sc.onerror = () => log('Could not load the network library; playing offline.', 'sys'); document.head.appendChild(sc);
 }
-function onlineTab() { const el = $('#onl'); if (el) el.textContent = NET.up ? `Online: ${NET.peers.size + 1}` : NET.c ? 'Connecting…' : 'Offline'; }
+function onlineTab() { const el = $('#onl'); if (el) el.innerHTML = NET.up ? `<i>Online: </i>${NET.peers.size + 1}` : NET.c ? '<i>Connecting</i>…' : '<i>Offline</i><s>–</s>'; } /* a narrow phone shows only the number (the words are <i>) */
 const fin = (v, m) => Number.isFinite(v) && Math.abs(v) < m;
 function netMsg(t, raw) {
   if (t === TOP + 'u/' + NET.id) return raw.length < 70000 && heroMsg(JSON.parse(raw));
+  if (t === TOP + 'trade') return raw.length <= TRADE_MAX && offerMsg(JSON.parse(raw));
   if (raw.length > 6000 || (t !== MT && raw.length > 400)) return;
   if (t === MT) return monMsg(JSON.parse(raw));
   if (t === TOP + 'chat') { const d = JSON.parse(raw); if (!d || d.id === NET.id || typeof d.t !== 'string') return; const n = cleanName(d.n) || 'Wanderer', txt = String(d.t).slice(0, 120); log(`${n}: ${txt}`, 'chat'); const P = NET.peers.get(d.id); if (P) { P.bub.textContent = txt; P.bubT = now + 6; } return; }
@@ -3542,15 +3553,67 @@ function netTick(dt) {
 }
 function say(txt) {
   txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!txt) return;
-  if (txt[0] === '/') return command(txt);
+  if (txt[0] === '/') { if (chOn() === 't') chTab('g'); return command(txt); } /* a command answers in General */
+  if (chOn() === 't') return sayTrade(txt);
   if (now - NET.chatT < 1.2) { log('You are speaking too fast.', 'sys'); return; }
   NET.chatT = now; log(`${player.name}: ${txt}`, 'chat me'); meBub.textContent = txt; meBub.t = now + 6;
   if (NET.up) NET.c.publish(TOP + 'chat', JSON.stringify({ id: NET.id, n: player.name, t: txt })); else log('(nobody hears you: you are playing offline)', 'sys');
 }
 addEventListener('pagehide', () => { if (NET.up) NET.c.publish(TOP + 'p/' + NET.id, '{"bye":1}'); });
+// ---------- the Trade tab: offers on their own channel (TOP + 'trade'), one per TRADE_GAP seconds a player (the server drops faster ones too),
+// with up to LINK_MAX items linked by shift-click or the bag's Link button; a link shows the item's tooltip
+const TRADE_GAP = 10, LINK_MAX = 3, TRADE_MAX = 2500, TCH = { links: [], pick: false, seen: new Map(), tip: false };
+function sayTrade(txt) {
+  if (!NET.up) { log('(nobody sees your offer: you are playing offline)', 'sys trade'); return 'keep'; }
+  const w = TRADE_GAP - (now - (NET.tradeT ?? -99)); if (w > 0) { log(`You can post in Trade again in ${Math.ceil(w)} s.`, 'sys trade'); return 'keep'; }
+  const its = TCH.links.filter(L => txt.includes(L.tag)).map(L => L.it), msg = JSON.stringify({ id: NET.id, n: player.name, t: txt, it: its.length ? its : undefined });
+  if (new TextEncoder().encode(msg).length > TRADE_MAX) { log('That offer is too long: link fewer items.', 'sys trade'); return 'keep'; }
+  NET.tradeT = now; tradeLine(player.name, txt, its, true); NET.c.publish(TOP + 'trade', msg);
+}
+function offerMsg(d) {
+  if (!d || typeof d !== 'object' || typeof d.id !== 'string' || d.id === NET.id || typeof d.t !== 'string') return;
+  const last = TCH.seen.get(d.id); if (last !== undefined && now - last < TRADE_GAP - 1) return; if (TCH.seen.size > 500) TCH.seen.clear(); TCH.seen.set(d.id, now);
+  const txt = d.t.replace(/\s+/g, ' ').trim().slice(0, 120); if (!txt) return;
+  tradeLine(cleanName(d.n) || 'Wanderer', txt, (Array.isArray(d.it) ? d.it.slice(0, LINK_MAX) : []).map(linkItem).filter(Boolean), false);
+}
+// one Trade line: the text, each [item] in it a link (an item not found in the text is linked at the end)
+function tradeLine(n, txt, its, me) {
+  const el = document.createElement('div'); el.className = 'chat trade' + (me ? ' me' : ''); el._its = its; el.append(n + ': ');
+  const lnk = k => { const s = document.createElement('span'); s.className = 'lnk'; s.dataset.k = k; s.textContent = `[${its[k].name}]`; s.style.color = RARITY[its[k].rar].css; return s; };
+  const left = its.map((_, k) => k); let rest = txt;
+  for (;;) { let bi = -1, bk = -1; for (const k of left) { const i = rest.indexOf(`[${its[k].name}]`); if (i >= 0 && (bi < 0 || i < bi)) { bi = i; bk = k; } } if (bk < 0) break; el.append(rest.slice(0, bi), lnk(bk)); rest = rest.slice(bi + its[bk].name.length + 2); left.splice(left.indexOf(bk), 1); }
+  el.append(rest); for (const k of left) el.append(' ', lnk(k));
+  const L = $('#log'); L.appendChild(el); trimLog(L, true); if (!me) chNew('t');
+}
+// a linked item from another player: only what a tooltip shows, rebuilt from the rules where it can be (class sets, ember gear);
+// a name keeps only letters, digits and a few marks, so nothing from the message ever lands in the page as markup
+function linkItem(it) {
+  if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
+  const int = (v, lo, hi) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo, up = int(it.up, 0, RU.FORGE_MAX);
+  const CS = RU.CLASS_SETS.find(S => S.id === it.set); if (CS) return RU.classSetPiece(null, CS.cls, CS.t, it.slot, 0, up);
+  if (it.em !== undefined) { const e = RU.emberItem(String(it.em), int(it.ilvl, 1, RU.MAXLV), 0); return e && e.slot === it.slot ? (up ? RU.upgradeItem(e, up) : e) : null; }
+  const st = o => { const s = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (RU.STAT_KEYS.includes(k) && Number.isFinite(o[k]) && o[k] > 0) s[k] = RU.FLAGS.includes(k) ? 1 : Math.min(400, Math.round(o[k])); return s; };
+  const o = { id: 0, name: String(it.name || '').replace(/ \+\d+$/, '').replace(/[^A-Za-z0-9 '\-,.:\u00C0-\u017F]/g, '').trim().slice(0, 60) || 'Item', slot: it.slot, g: String(it.g || '?').slice(0, 2), rar: int(it.rar, 0, 4), ilvl: int(it.ilvl, 1, RU.MAXLV), stats: st(it.stats) };
+  if (typeof it.set === 'string' && RU.setById(it.set)) o.set = it.set;
+  if (typeof it.cls === 'string' && Object.hasOwn(CLASSES, it.cls)) o.cls = it.cls;
+  if (it.req) o.req = int(it.req, 1, RU.MAXLV);
+  if (!up) return o;
+  const bs = st(it.bs); return Object.keys(bs).length ? RU.upgradeItem({ ...o, stats: bs }, up) : { ...o, name: o.name + ' +' + up, up };
+}
+// link an item of your own: its name goes into the Trade box, the item rides along with the offer
+function linkPick(it) {
+  linkMode(false); if (!it) return;
+  const I = $('#say'), tag = `[${it.name}]`;
+  if (TCH.links.length >= LINK_MAX) { toast(`At most ${LINK_MAX} items in one offer`); return; }
+  if (I.value.length + tag.length + 1 > 120) { toast('No room for another item in this offer'); return; }
+  const { id, ...x } = it; TCH.links.push({ tag, it: x }); chTab('t');
+  I.value = (I.value && !I.value.endsWith(' ') ? I.value + ' ' : I.value) + tag + ' '; I.focus(); setTimeout(() => I.focus(), 0); /* the click that linked it would take the focus back */
+}
+function linkMode(on) { TCH.pick = on; const b = document.querySelector('#inv [data-a="link"]'); if (b) { b.classList.toggle('on', on); b.textContent = on ? (TOUCH() ? 'Tap an item to link it (tap here to stop)' : 'Click an item to link it (click here to stop)') : 'Link an item in Trade'; } }
 {
   const I = $('#say'); if (matchMedia('(pointer:coarse)').matches) I.placeholder = 'tap to chat';
-  I.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { say(I.value); I.value = ''; I.blur(); } if (e.key === 'Escape') { I.value = ''; I.blur(); } });
+  I.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { if (say(I.value) !== 'keep') { I.value = ''; TCH.links = []; I.blur(); } } if (e.key === 'Escape') { I.value = ''; TCH.links = []; I.blur(); } });
+  $('#chat .tabs').addEventListener('pointerdown', e => { const b = e.target.closest('b[data-ch]'); if (!b) return; e.stopPropagation(); chTab(b.dataset.ch); });
   I.addEventListener('pointerdown', e => e.stopPropagation());
 }
 // ---------- settings ----------
@@ -4195,8 +4258,9 @@ function frame() {
   inv.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); }); // a finger 'leaves' as it lifts: keep its tooltip
   let lastTap = { it: null, t: 0 }, hold = null; const HOLD_MS = 650;
   inv.addEventListener('pointerdown', ev => {
-    ev.stopPropagation(); const el = hit(ev); if (!el) { hideTip(); if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'wear') wearBetter(); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
+    ev.stopPropagation(); const el = hit(ev); if (!el) { hideTip(); if (ev.target.dataset.a === 'junk') sellJunk(); if (ev.target.dataset.a === 'wear') wearBetter(); if (ev.target.dataset.a === 'link') linkMode(!TCH.pick); if (ev.target.dataset.a === 'close') toggleInv(false); return; }
     const it = itOf(el); if (!it) { hideTip(); return; }
+    if (ev.shiftKey || TCH.pick) { ev.preventDefault(); hideTip(); linkPick(it); return; } /* shift-click (or the Link button) links the item in Trade */
     if (ev.pointerType === 'touch') { // touch: first tap shows the tooltip, second tap acts, holding a bag item sells it
       if (el.dataset.w === 'bag' && shopOpen !== 'kist' && it.rar < 2) { hold = { el, i: +el.dataset.i, it, t: ev.timeStamp }; el.classList.add('hold'); }
       if (lastTap.it !== it || performance.now() - lastTap.t > 1500) { lastTap = { it, t: performance.now() }; showTip(it, ev.clientX, ev.clientY, el.dataset.w); return; }
@@ -4226,7 +4290,11 @@ function frame() {
   });
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
-  $('#log').addEventListener('pointerdown', () => { if (TOUCH()) $('#chat').classList.toggle('open'); });
+  { const lnk = ev => { const s = ev.target.closest && ev.target.closest('.lnk'), L = s && s.parentElement._its; return L ? L[+s.dataset.k] : null; };
+    $('#log').addEventListener('pointerdown', ev => { const it = lnk(ev); if (it) { ev.stopPropagation(); showTip(it, ev.clientX, ev.clientY, 'link'); TCH.tip = true; return; } if (TOUCH()) $('#chat').classList.toggle('open'); });
+    addEventListener('pointerdown', ev => { if (TCH.tip && !(ev.target.closest && ev.target.closest('.lnk'))) { TCH.tip = false; hideTip(); } }, { capture: true }); /* a link's tooltip closes on the next tap anywhere else */
+    $('#log').addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const it = lnk(ev); if (it) showTip(it, ev.clientX, ev.clientY, 'link'); else hideTip(); });
+    $('#log').addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); }); }
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
   $('#skl').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleSkl(false); else if (b.dataset.a === 'allm') { renderSkl.all = !renderSkl.all; renderSkl(); } else if (b.dataset.cook) cook(b.dataset.cook, +b.dataset.n || 1); else if (b.dataset.use) useMat(b.dataset.use); });
   $('#tal').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; if (b.dataset.a === 'close') toggleTal(false); else if (b.dataset.tal) learn(b.dataset.tal); else if (b.dataset.fin && FIN[b.dataset.fin]) { finisher = b.dataset.fin; try { localStorage.setItem('pg.fin', finisher); } catch (e) {} renderTal(); } });
