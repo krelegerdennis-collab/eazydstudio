@@ -64,6 +64,7 @@ async function begin(b, phone, url) {
     ok(/^TIP 1\//.test(await p.evaluate(() => document.querySelector('#tut').innerText)), 'first tutorial tip shows');
     await p.keyboard.press('KeyH'); await sleep(400);
     ok(await p.evaluate(() => document.querySelectorAll('#help .hr').length) >= 10, 'help screen opens with H');
+    { const bad = await p.evaluate(() => { const V = window.__v3, T = V.NPCS.filter(n => n.toll); return T.length ? T.filter(n => !V.ground.freeAt(n.x, n.z, .5) || V.ground.pondDepth(n.x, n.z) >= .05).map(n => `${n.role} (${n.x.toFixed(1)}, ${n.z.toFixed(1)})`) : ['no toll-keepers']; }); ok(!bad.length, `every toll-keeper in Millbrook stands on a free, dry spot${bad.length ? ': ' + bad.join('; ') : ''}`); }
     await p.keyboard.press('KeyH');
     const pos = () => p.evaluate(() => document.querySelector('#stats').textContent.replace(/^.*·\s*/, ''));
     // software rendering in CI can run at a few frames per second: hold D until the hero has moved (max 40 s)
@@ -102,6 +103,7 @@ async function begin(b, phone, url) {
     await sleep(1500);
     const zone = await p.waitForFunction(() => /Greywood/.test(document.querySelector('#mm').innerText), { timeout: 20000 }).then(() => true, () => false);
     ok(zone, 'Greywood loads on a phone');
+    { const bad = await p.evaluate(() => { const V = window.__v3, T = V.NPCS.filter(n => n.toll); return T.length ? T.filter(n => !V.ground.freeAt(n.x, n.z, .5) || V.ground.pondDepth(n.x, n.z) >= .05).map(n => `${n.role} (${n.x.toFixed(1)}, ${n.z.toFixed(1)})`) : ['no toll-keepers']; }); ok(!bad.length, `every toll-keeper in Greywood stands on a free, dry spot${bad.length ? ': ' + bad.join('; ') : ''}`); }
     ok(await p.evaluate(() => getComputedStyle(document.querySelector('#joy')).display !== 'none'), 'touch joystick shows on a phone');
     ok(!errs.length, `no JS errors on phone${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   } catch (e) { ok(false, 'smoke test crashed: ' + e.message); }

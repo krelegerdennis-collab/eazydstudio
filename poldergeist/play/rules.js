@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 31;
+export const RULES_V = 32;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -498,6 +498,25 @@ export const duelBudget = (h, t) => Math.floor(DUEL.DPS * Math.max(0, ...Object.
 // Wild 1 at X0 (the west edge of the Marches), Wild MAX at X0 + SPAN (the far east). Monsters slain there drop Brimstone Embers
 // (emberDrop: a material in the pouch); the Reeve at the gate (a tile person with shop: 'embers', never inside the Marches,
 // check.mjs checks that) keeps them as stored embers and sells ember gear for stored embers only.
+// toll roads: a hero opens every area but Millbrook for good, for gold, at the toll-keeper by a gate. An area can be opened from an
+// open area next to it on the map grid, from level ROAD_LV - ROAD_UNDER. ROAD_LV: the lowest monster level there (a town: 1; check.mjs
+// keeps it equal to world.json). A road costs what a new hero has earned by the time it may open it (measured: about 470 gold at level 8,
+// the level for the first forest roads), and grows with the level there.
+export const ROAD_LV = { '-1_-2': 21, '0_-2': 20, '1_-2': 6, '2_-2': 9, '3_-2': 15, '4_-2': 33, '-2_-1': 26, '-1_-1': 25, '0_-1': 1, '1_-1': 15, '2_-1': 20, '3_-1': 15, '4_-1': 32, '-2_0': 13, '-1_0': 10, '1_0': 15, '2_0': 20, '3_0': 36, '-2_1': 16, '-1_1': 13, '0_1': 10, '1_1': 17, '2_1': 31, '3_1': 35, '-1_2': 15, '0_2': 14, '1_2': 32, '2_2': 33, '3_2': 40 };
+export const ROAD_UNDER = 2, ROAD_GOLD = 150, ROAD_FIRST = 150, ROADS_MAX = 64;
+export const roadCost = a => ROAD_LV[a] <= 1 ? ROAD_FIRST : Math.round(ROAD_GOLD * (1 + ROAD_LV[a] * .25) / 50) * 50;
+export const roadOpen = (roads, a) => a === '0_0' || (Array.isArray(roads) && roads.includes(a));
+const gridXZ = a => a.split('_').map(Number);
+export const roadNext = (a, b) => { const [x, z] = gridXZ(a), [u, v] = gridXZ(b); return Math.abs(x - u) + Math.abs(z - v) === 1; };
+// why a hero cannot open the road from area `from` to `to` now (null: it can)
+export function roadWhyNot(roads, from, to, lvl, gold) {
+  if (!Object.hasOwn(ROAD_LV, to)) return 'There is no road there';
+  if (roadOpen(roads, to)) return 'That road is open to you already';
+  if (!roadOpen(roads, from) || !roadNext(from, to)) return 'That road does not start here';
+  if (lvl < ROAD_LV[to] - ROAD_UNDER) return `The toll-keeper lets you through from level ${ROAD_LV[to] - ROAD_UNDER}`;
+  if (gold < roadCost(to)) return `The toll is ${roadCost(to)} gold`;
+  return null;
+}
 export const WILD = { AREAS: ['3_-2', '3_-1', '4_-1', '4_-2'], X0: 900, SPAN: 720, MAX: 45 };
 export const TILE_M = 360;
 // the Wild level at local x in area ar (0 = not in the Wild Marches)
