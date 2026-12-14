@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 34;
+export const RULES_V = 35;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -67,6 +67,13 @@ export const CSET_SHOPS = [{ cls: 'turf', id: 'cs_turf', n: 'Man-at-Arms Hall', 
 export const CSET_D = 10.6, CSET_R = 8, CSET_OTHER = 1.25;
 export const csetPos = S => [Math.cos(S.a * Math.PI / 180) * CSET_D, Math.sin(S.a * Math.PI / 180) * CSET_D];
 export const csetNear = (cls, x, z) => { const S = CSET_SHOPS.find(S => S.cls === cls), [sx, sz] = S ? csetPos(S) : [0, 0]; return !!S && Math.hypot(x - sx, z - sz) <= CSET_R; };
+// the Market Board on Millbrook's plaza (MARKET_A deg around the well, at CSET_D m; you trade within CSET_R m of it): a hero offers up to MARKET_N
+// bag items for at most MARKET_H hours, at 1 to MARKET_MAX gold. Listing costs marketFee (MARKET_FEE of the price, at least MARKET_FEE_MIN), a sale
+// marketTax (MARKET_TAX of the price): both leave the game. Sold gold and items taken back or not sold wait in the seller's mailbox (at most MARKET_MAIL items)
+export const MARKET_A = -105, MARKET_N = 5, MARKET_H = 48, MARKET_MAX = 1e7, MARKET_FEE = .01, MARKET_FEE_MIN = 10, MARKET_TAX = .05, MARKET_MAIL = 25;
+export const marketFee = p => Math.max(MARKET_FEE_MIN, Math.ceil(p * MARKET_FEE));
+export const marketTax = p => Math.ceil(p * MARKET_TAX);
+export const marketNear = (x, z) => Math.hypot(x - Math.cos(MARKET_A * Math.PI / 180) * CSET_D, z - Math.sin(MARKET_A * Math.PI / 180) * CSET_D) <= CSET_R;
 // what one piece of a tier-t set made for class setCls costs a hero of class heroCls
 export const setPrice = (t, setCls, heroCls) => Math.round(SET_PRICE[t - 1] * (setCls === heroCls ? 1 : CSET_OTHER));
 export const CSET_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'weapon', 'offhand'];
