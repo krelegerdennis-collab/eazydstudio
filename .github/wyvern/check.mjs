@@ -505,7 +505,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const f = linkItem({ name: 'Sharp Gravedigger +5', slot: 'weapon', g: '/', rar: 2, ilvl: 12, up: 5, stats: { dmg: 400 }, bs: { dmg: 10 } });
   if (!f || f.up !== 5 || f.name !== 'Sharp Gravedigger +5' || f.stats.dmg !== RU.upgradeItem({ name: 'x', stats: { dmg: 10 } }, 5).stats.dmg) B.push('a forged link is not rebuilt from its stats before the Forge: ' + JSON.stringify(f));
   ok(!B.length, `Trade tab: own channel with a 10 s gap (server: own id, 9.5 s, 2,500 bytes, the rest dropped); a linked item is cleaned (markup, unknown set/class/stat, caps) and class-set, ember and forged links are rebuilt from the rules${B.length ? ': ' + B.join('; ') : ''}`); }
-// 21. the Wyvern Herald's cult: a Wyvern Cultist is exactly as strong as a Wolf-Man and a Flamecaller as a Hedge Hag (also ranged), in the game and in
+// 21. the Wyvern Herald's cult: a Wyvern Cultist is exactly as strong as a Wolf-Man and a Flamecaller as a Hedge Hag (also ranged, and drifting as she does), in the game and in
 // world.json; the server counts both; a cult camp holds only the cult and its wyverns, never a kind a villager of its tile asks for, and a tile
 // gives the cult at most 15% of its monsters (plus one camp); the bounty asks for Cultists from level 10, when there is a camp at most level 11
 { const W = JSON.parse(text(`${SRV}/world.json`)), K = W.kinds, B = [], RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url));
@@ -513,8 +513,9 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const same = (a, b, f) => f.every(k => JSON.stringify(K[a][k]) === JSON.stringify(K[b][k]));
   if (!K.cultist || !K.flamecaller) B.push('world.json lacks the cult kinds');
   else { const F = ['hp', 'dmg', 'speed', 'aggro', 'xp', 'ranged', 'big', 'boss'];
-    if (!same('cultist', 'nekker', F)) B.push('a Cultist is not a Wolf-Man in strength'); if (!same('flamecaller', 'witte', F) || !K.flamecaller.ranged) B.push('a Flamecaller is not a Hedge Hag in strength'); }
+    if (!same('cultist', 'nekker', F)) B.push('a Cultist is not a Wolf-Man in strength'); if (!same('flamecaller', 'witte', F) || !K.flamecaller.ranged || !K.flamecaller.drift) B.push('a Flamecaller is not a Hedge Hag in strength or movement'); }
   for (const k of ['cultist', 'flamecaller']) if (!HK.includes(k)) B.push(`hero.js does not count ${k}`);
+  if (!/ghost: kind === 'ghost' \|\| kind === 'witte' \|\| !!W\.kinds\[kind\]\.drift/.test(text(`${SRV}/world.js`)) || !/ghost = e\.ghost \|\| e\.drift/.test(text(`${DEV}/game3d.js`))) B.push('game or server does not move a drifting kind as a Hedge Hag');
   const CULT = ['cultist', 'flamecaller'], OK = [...CULT, 'wyrmling', 'fenwyvern', 'wyvern'], low = [];
   for (const t of readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`))) {
     const T = JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)), asked = (T.npcs || []).filter(n => n.quest).map(n => n.quest.kind), camps = (T.camps || []).filter(c => !c.boss);
