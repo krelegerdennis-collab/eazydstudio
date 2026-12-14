@@ -518,7 +518,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     const near = Math.min(...(W[a] && W[a].camps || []).map(c => Math.hypot(c.x - Q.x, c.z - Q.z))); if (near < 40) bad.push(`${Q.who} stands ${near.toFixed(0)} m from a camp`);
     const [hx, hz] = Q.house; if (Math.abs(Q.x - hx) < 5.9 + 1 && Math.abs(Q.z - hz) < 2.4 + 1) bad.push(`${Q.who} stands in her house`);
     for (const P of JSON.parse(text(`${DEV}/tiles/${a}/tile.json`)).props || []) if (Math.abs(P.x - hx) < 7.5 && Math.abs(P.z - hz) < 4.5 || Math.hypot(P.x - Q.x, P.z - Q.z) < 2) bad.push(`a ${P.t} (prop ${P.id}) stands in the house or on ${Q.who}`); }
-  const g = text(`${DEV}/game3d.js`); if (!/NPCS\.push\(\{ id: 'res', res: AREA/.test(g) || !/id: 'pakhuis'/.test(g) || !/hw: 5\.9, hd: 2\.4/.test(g)) bad.push('the game has no resident, Storehouse or house box');
+  const g = text(`${DEV}/game3d.js`); if (!/NPCS\.push\(\{ id: 'res', res: AREA/.test(g) || !/id: 'pakhuis'/.test(g) || !/const HOME_BOX = \[/.test(g)) bad.push('the game has no resident, Storehouse or house box');
   if (!/function collide\(o, r\) \{[\s\S]{0,300}b\.r === undefined/.test(g)) bad.push('collide() does not stop a hero at a box (house, shed)');
   ok(!bad.length, `homes: ${Object.values(RU.HOMES).map(Q => Q.who).join(', ')}, ${RU.HOME_MAX} levels each, dearer and bigger every level, clear of the camps and of the trees and props of the tile${bad.length ? ': ' + bad.join('; ') : ''}`);
   const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));

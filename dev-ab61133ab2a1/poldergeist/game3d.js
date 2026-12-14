@@ -2200,18 +2200,25 @@ function homeModel(L) {
   }
   return g;
 }
-let homeG = null, homeShown = -1;
+let homeG = null, homeShown = -1, homeBox = null;
+// the box each look blocks (around the middle of the house: dx, dz its offset, hw, hd half its sides), so no level walls off more than it shows
+const HOME_BOX = [{ dx: 0, dz: 0, hw: 2.8, hd: 2.3 }, { dx: 0, dz: 0, hw: 2.4, hd: 1.9 }, { dx: 0, dz: 0, hw: 2.4, hd: 2.2 }, { dx: 1.25, dz: 0, hw: 3.65, hd: 2.2 }, { dx: .05, dz: 0, hw: 4.85, hd: 2.2 }, { dx: .05, dz: .6, hw: 4.85, hd: 2.55 }];
+function blockerSwap(old, b) { /* take one box out of the blockers (if any) and put another in */
+  if (old) { const i = blockers.indexOf(old); if (i >= 0) blockers.splice(i, 1); for (const [k, l] of bgrid) { const j = l.indexOf(old); if (j >= 0) { l.splice(j, 1); if (!l.length) bgrid.delete(k); } } }
+  if (b) addBlocker(b); return b;
+}
 function homesShow() { // the house of this area as it stands for you now (offline: the plot)
   const Q = RU.HOMES[AREA]; if (!Q || !homeTick.done) return;
   const L = heroMode() ? RU.homeLv(homes, AREA) : 0; if (L === homeShown) return; homeShown = L;
-  if (homeG) { scene.remove(homeG); homeG.traverse(o => o.geometry && o.geometry.dispose()); }
+  if (homeG) { scene.remove(homeG); homeG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
   const [hx, hz] = Q.house, m = homeModel(L); m.position.set(hx, heightAt(hx, hz), hz); /* the door faces south, to the camera and to her */
   homeG = new THREE.Group(); bake(m); buildStatic(homeG); scene.add(homeG); /* baked into a few meshes: a few draw calls, whatever the level */
+  const B = HOME_BOX[L]; homeBox = blockerSwap(homeBox, { x: hx + B.dx, z: hz + B.dz, hw: B.hw, hd: B.hd });
 }
 function homeTick() {
   if (homeTick.done) { if (talkTo && talkTo.id === 'pakhuis' && heroMode()) { const k = Object.keys(homes).map(a => JSON.stringify(RU.homeStore(a, homes[a], homeNow()))).join(); if (k !== homeTick.k) { homeTick.k = k; renderShop(); } } return; } /* the Storehouse panel follows the store, a whole piece at a time */
   homeTick.done = true;
-  if (RU.HOMES[AREA]) { const [hx, hz] = RU.HOMES[AREA].house; addBlocker({ x: hx, z: hz, hw: 5.9, hd: 2.4 }); homesShow(); }
+  if (RU.HOMES[AREA]) homesShow();
   const P = NPCS.find(n => n.id === 'pakhuis'); if (!P) return;
   const g = new THREE.Group(), wood = lam(0x4a3422), crate = lam(0x8a6a3e), [sx, sz] = polar(SHOPS.pakhuis, 14.5); /* an open shed with crates and barrels at the back */
   for (const [x, z] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 1.6], [2.6, 1.6]]) g.add(box(.2, 2.8, .2, wood, x, 1.4, z));
