@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 34;
+export const RULES_V = 35;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -563,6 +563,47 @@ export function roadWhyNot(roads, from, to, lvl, gold) {
   if (!roadOpen(roads, from) || !roadNext(from, to)) return 'That road does not start here';
   if (lvl < ROAD_LV[to] - ROAD_UNDER) return `The toll-keeper lets you through from level ${ROAD_LV[to] - ROAD_UNDER}`;
   if (gold < roadCost(to)) return `The toll is ${roadCost(to)} gold`;
+  return null;
+}
+// ---- homes: one resident in an area builds a house for a hero, HOME_MAX levels, each paid to the resident (gold and materials) while
+// the road there is open. The house sends what the resident gathers to the Storehouse (the warehouse) in Millbrook, per hour by level; its
+// store holds HOME_FULL hours of that. Only the server counts it, so only a hero the realm keeps has houses. h.homes[ar] = { lv, t, got }:
+// t is when the counting starts (seconds), got what was waiting at t (parts of one too, so collecting often loses nothing).
+// Prices: building is about an hour of play at level 12 in the Greywood (measured: about 1,700 gold an hour there), each later level more.
+// x, z: where the resident stands in the area; house: the middle of the house (the game draws it); HOME_R: how close to the resident you stand to build (m).
+export const HOME_MAX = 5, HOME_FULL = 20, HOME_R = 8;
+export const HOMES = {
+  '-1_0': { who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
+    lv: [{ gold: 1500, need: {}, rate: { marigold: 1 } }, { gold: 2500, need: { silverleaf: 10 }, rate: { marigold: 2 } },
+      { gold: 4000, need: { silverleaf: 20 }, rate: { marigold: 2, silverleaf: 1 } }, { gold: 6000, need: { nightshade: 10 }, rate: { marigold: 2, silverleaf: 2 } },
+      { gold: 9000, need: { nightshade: 20 }, rate: { marigold: 2, silverleaf: 2, nightshade: 1 } }],
+    tale: ['The autumn gales took my roof, dear, and I sleep under the oaks now. Build me a cottage, and every hour I will send a basket of herbs down the road to the Storehouse in Millbrook.',
+      'A roof again! The marigold dries on the beams now. Bring me silverleaf for a loft, and I can pick twice as much.',
+      'The loft smells of summer. Give me a drying shed and I will send silverleaf as well: I know where it grows thickest by the brook.',
+      'Silverleaf dries best in the dark, and now I have the dark for it. With a cellar of stone I could keep nightshade too. Carefully.',
+      'Nightshade sulks in the light. One more room, a still for the sharp herbs, and you will have nightshade from me every hour.',
+      'Look at it: a proper herb-house. The whole forest comes through my door now, and the best of it goes to you.'] },
+};
+export const HOME_IDS = Object.keys(HOMES);
+export const homeLv = (homes, ar) => Math.max(0, Math.min(HOME_MAX, (homes && homes[ar] && homes[ar].lv) | 0));
+export const homeRate = (ar, lv) => (HOMES[ar] && lv > 0 && HOMES[ar].lv[lv - 1].rate) || {};
+// what waits in the store of the house in area ar at time now (seconds): whole pieces, or with raw the parts of one too
+export function homeStore(ar, home, now, raw) {
+  const out = {}; if (!home) return out;
+  const r = homeRate(ar, home.lv), hrs = Math.max(0, (now - home.t) / 3600);
+  for (const m in r) { const v = Math.min(r[m] * HOME_FULL, ((home.got && home.got[m]) || 0) + r[m] * hrs), n = raw ? Math.floor(v * 1000) / 1000 : Math.floor(v); if (n > 0) out[m] = n; }
+  return out;
+}
+// how full the store is (0 to 1): the fullest of its materials
+export const homeFull = (ar, home, now) => { const r = homeRate(ar, home && home.lv), s = homeStore(ar, home, now, true); return Math.max(0, ...Object.keys(r).map(m => (s[m] || 0) / (r[m] * HOME_FULL))); };
+export const needText = need => Object.entries(need).map(([m, n]) => `${n} ${MATS[m].n}`).join(' and ');
+// why a hero cannot build (or raise) the house in area ar now (null: it can)
+export function homeWhyNot(homes, roads, ar, gold, mats) {
+  const H = HOMES[ar]; if (!H) return 'Nobody here builds a house';
+  if (!roadOpen(roads, ar)) return 'This road is not open to you';
+  const N = H.lv[homeLv(homes, ar)]; if (!N) return 'The house is as big as it gets';
+  if (gold < N.gold) return `You need ${N.gold} gold`;
+  if (!hasMats(mats || {}, N.need)) return `You need ${needText(N.need)}`;
   return null;
 }
 export const WILD = { AREAS: ['3_-2', '3_-1', '4_-1', '4_-2'], X0: 900, SPAN: 720, MAX: 45 };
