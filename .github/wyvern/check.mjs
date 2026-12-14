@@ -508,7 +508,8 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
 // 21. the Market Board (the real hero.js and market.js): offering costs marketFee and needs the board, a price of 1 to MARKET_MAX and at
 // most MARKET_N offers; a buyer pays the price, the seller's mailbox gets it less marketTax; two buyers of one offer: only the first gets it;
 // taken back or past MARKET_H hours: the item waits in the mailbox; an offline seller hears of the sale when they come back and picks it up
-// at the board; 600 random actions over three heroes make no item and no gold (gold only leaves as fees and taxes); the board outlives a restart
+// at the board; a board file that cannot be written changes nothing; 600 random actions over three heroes make no item and no gold (gold only
+// leaves as fees and taxes); the board outlives a restart; broken offers in market.json are left out (the file kept aside); no secret code in its files
 { const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs'), B = [];
   const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
   const out = [], players = new Map(), mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
@@ -548,6 +549,13 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (!note || !/3800 gold and 4 items/.test(note[1].m)) B.push('an offline seller is not told at login: ' + (note && note[1].m));
   const gA = H('A').gold; act('A', { v: 'mail' }); if (H('A').gold !== gA + 950 + 2850 || Object.keys(M().mail).length) B.push('picking up the mail');
   const l1 = ledger(); if (l1.its !== L0.its || l1.g !== L0.g - burnt) B.push(`after the walk-through: items ${l1.its === L0.its}, gold ${l1.g} vs ${L0.g - burnt}`);
+  // the board's file cannot be written (a folder in the way of market.json.tmp): offering, buying, taking back and picking up change nothing at all
+  { act('A', { v: 'list', i: 11, p: 500 }); burnt += RU.marketFee(500); act('C', { v: 'list', i: 0, p: 300 }); burnt += RU.marketFee(300); fs.mkdirSync(join(tmp, 'market.json.tmp'));
+    const g0 = ledger(), snap = JSON.stringify(M()), hA = JSON.stringify(H('A')), hB = JSON.stringify(H('B')), kA = M().ls.find(L => L.p === 500).id;
+    act('B', { v: 'buy', k: kA, p: 500 }); act('A', { v: 'back', k: kA }); act('B', { v: 'list', i: 3, p: 900 }); let threw = false; try { HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5); } catch (e) { threw = true; } if (!threw) B.push('a tick that cannot write says nothing');
+    const gB = H('B').gold; act('A', { v: 'mail' });
+    if (JSON.stringify(M()) !== snap || JSON.stringify(H('A')) !== hA || JSON.stringify(H('B')) !== hB || ledger().g !== g0.g || ledger().its !== g0.its || !/closed/.test(err('B'))) B.push('a board that cannot be written still changed something');
+    fs.rmdirSync(join(tmp, 'market.json.tmp')); }
   // 600 random actions: nothing made, gold leaves only as fees and taxes, ids stay one per hero
   for (let n = 0; n < 600 && !B.length; n++) {
     const k = 'ABC'[ri(3)], v = ['see', 'list', 'list', 'buy', 'buy', 'back', 'mail', 'tick'][ri(8)], h = H(k), g0 = [...'ABC'].reduce((a, q) => a + H(q).gold, 0) + Object.values(M().mail).reduce((a, x) => a + x.g, 0);
@@ -564,6 +572,10 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const l2 = ledger(); if (l2.its !== L0.its || l2.g !== L0.g - burnt) B.push(`after 600 random actions: items ${l2.its === L0.its}, gold ${l2.g} vs ${L0.g - burnt}`);
   // the board outlives a restart; a broken market.json is moved aside, never overwritten
   HS.flushAll(); const before = JSON.stringify(M()); HS = mk(); if (JSON.stringify(HS.market.all()) !== before) B.push('the board is not the same after a restart');
+  if (/m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.json'), 'utf8'))) B.push('market.json holds a secret code');
+  { const j = JSON.parse(fs.readFileSync(join(tmp, 'market.json'), 'utf8')), n0 = j.ls.length; j.ls.push({ id: 'x' }, { id: 99999, sid: 'zz', it: null, p: 5, t1: 9e9 }); fs.writeFileSync(join(tmp, 'market.json'), JSON.stringify(j)); HS = mk();
+    if (HS.market.all().ls.length !== n0 || !fs.readdirSync(tmp).some(f => f.startsWith('market.json.bad-'))) B.push('broken offers in market.json are not left out with the file kept aside');
+    for (const f of fs.readdirSync(tmp)) if (f.startsWith('market.json.bad-')) fs.rmSync(join(tmp, f)); }
   fs.writeFileSync(join(tmp, 'market.json'), '{broken'); HS = mk(); if (HS.market.all().ls.length || !fs.readdirSync(tmp).some(f => f.startsWith('market.json.bad-'))) B.push('a broken market.json is not moved aside');
   const logN = fs.readFileSync(join(tmp, 'market.log'), 'utf8').trim().split('\n').length; if (logN < 10 || /m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.log'), 'utf8') + fs.readFileSync(join(tmp, 'market.json.' + fs.readdirSync(tmp).find(f => f.startsWith('market.json.bad-')).slice(12)), 'utf8'))) B.push('market.log is missing or holds a secret code');
   fs.rmSync(tmp, { recursive: true, force: true });

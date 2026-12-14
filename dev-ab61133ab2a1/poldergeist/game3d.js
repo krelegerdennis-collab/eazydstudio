@@ -2162,7 +2162,7 @@ function storyAct(a) {
 function openNpc(n) {
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.tid !== undefined || n.toll ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest && !n.board) n.face = Math.atan2(player.x - n.x, player.z - n.z);
-  if (n.board) { MKT.pick = -1; if (heroMode()) mkSee(); }
+  if (n.board) { MKT.pick = -1; if (mkOn()) mkSee(); }
   $('#npc').style.display = 'block'; $('#npcname').innerHTML = `${n.name} <span>&lt;${n.role}&gt;</span>`;
   if (n.id === 'wubbe') { if (heroMode()) srvAct({ a: 'shop' }); else if (lvl !== stockLvl || now - stockT > 240) restock(); }
   if (n.shop === 'cset') renderShop.tier = 0;
@@ -2282,7 +2282,8 @@ function renderShop() {
 const MKT = { tab: 'buy', f: { s: '', r: -1, lo: 1, hi: RU.MAXLV, u: 0 }, v: null, pick: -1, pickIt: null, price: '' };
 const mkEsc = t => String(t).replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
 const mkLeft = s => s >= 3600 ? `${Math.floor(s / 3600)}h left` : `${Math.max(1, Math.ceil(s / 60))}m left`;
-const mkSee = () => srvAct({ a: 'mk', v: 'see', f: MKT.f });
+const mkOn = () => !!(NET.hero && NET.up); /* the server keeps your hero (a slow world heartbeat does not close the board; the server checks every step) */
+const mkAct = o => { if (mkOn()) NET.c.publish(TOP + 'srv', JSON.stringify({ id: NET.id, t: 'act', a: 'mk', f: MKT.f, ...o })); }, mkSee = () => mkAct({ v: 'see' });
 function mkMsg(o) {
   const okL = L => L && Number.isInteger(L.k) && Number.isFinite(L.p) && L.it && typeof L.it === 'object' && RARITY[L.it.rar] && typeof L.it.name === 'string';
   MKT.v = { list: Array.isArray(o.list) ? o.list.filter(okL) : [], mine: Array.isArray(o.mine) ? o.mine.filter(okL) : [], more: o.more | 0, mail: { g: (o.mail && o.mail.g) | 0, n: (o.mail && o.mail.n) | 0 } };
@@ -2294,7 +2295,7 @@ function mkRow(L, btn) {
   return `<div class="row" data-mkk="${L.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${mkEsc(it.name.replace(/ \+\d+$/, ''))}${up}<small>${SLOTS[it.slot] || ''} · item level ${it.ilvl | 0}${L.n ? ' · ' + mkEsc(L.n) : ''} · ${mkLeft(L.left)}</small></div><b class="pr">${L.p}g</b>${btn}</div>`;
 }
 function mkPanel() {
-  if (!heroMode()) return ['Notes are pinned here by heroes the realm keeps. Play online to buy and sell on the board.', ''];
+  if (!mkOn()) return ['Notes are pinned here by heroes the realm keeps. Play online to buy and sell on the board.', ''];
   const V = MKT.v, T = TOUCH() ? 'Tap' : 'Click', tabs = `<div class="sec">MARKET ${[['buy', 'Buy'], ['sell', 'Sell'], ['mail', `Mail${V && (V.mail.g || V.mail.n) ? ' ●' : ''}`]].map(([k, t]) => `<button class="stab${MKT.tab === k ? ' on' : ''}" data-mt="${k}">${t}</button>`).join('')}</div>`;
   if (!V) return ['Reading the notes on the board…', tabs];
   if (MKT.tab === 'buy') {
@@ -2317,7 +2318,7 @@ const mkFeeTxt = p => Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX ? `Pin
 function mkList() {
   const i = MKT.pick, it = bag[i], p = Math.floor(Number(MKT.price)); if (!it || it !== MKT.pickIt || !Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return;
   const fee = RU.marketFee(p); if (gold < fee) return toast(`Pinning it costs ${fee} gold`);
-  gold -= fee; bag[i] = null; MKT.pick = -1; MKT.price = ''; srvAct({ a: 'mk', v: 'list', i, p, f: MKT.f }); SFX.coin(); log(`You pin ${it.name} to the Market Board for ${p} gold (fee ${fee}).`, 'loot'); renderInv(); renderShop();
+  gold -= fee; bag[i] = null; MKT.pick = -1; MKT.price = ''; mkAct({ v: 'list', i, p }); SFX.coin(); log(`You pin ${it.name} to the Market Board for ${p} gold (fee ${fee}).`, 'loot'); renderInv(); renderShop();
 }
 const stash = Array(RU.STASH_N).fill(null); let stashTab = 0;
 const stashFit = n => { const o = stash.length; if (n < o) return; stash.length = n; for (let i = o; i < n; i++) stash[i] = null; }; // the chest only grows
@@ -4278,9 +4279,9 @@ function frame() {
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || b.disabled || !talkTo || !talkTo.board) return; const d = b.dataset;
     if (d.mt) { MKT.tab = d.mt; renderShop(); if (d.mt !== 'sell') mkSee(); }
-    else if (d.mkbuy) { srvAct({ a: 'mk', v: 'buy', k: +d.mkbuy, p: +d.mkp, f: MKT.f }); b.disabled = true; SFX.coin(); } /* the button is off until the board answers; a second buy of one offer is refused there */
-    else if (d.mkback) { srvAct({ a: 'mk', v: 'back', k: +d.mkback, f: MKT.f }); b.disabled = true; }
-    else if (d.mkmail) { srvAct({ a: 'mk', v: 'mail', f: MKT.f }); b.disabled = true; SFX.coin(); }
+    else if (d.mkbuy) { mkAct({ v: 'buy', k: +d.mkbuy, p: +d.mkp }); b.disabled = true; SFX.coin(); } /* the button is off until the board answers; a second buy of one offer is refused there */
+    else if (d.mkback) { mkAct({ v: 'back', k: +d.mkback }); b.disabled = true; }
+    else if (d.mkmail) { mkAct({ v: 'mail' }); b.disabled = true; SFX.coin(); }
     else if (d.mklist) mkList(); });
   npc.addEventListener('change', ev => { const s = ev.target.closest('select[data-mf]'); if (!s) return; const k = s.dataset.mf, F = MKT.f;
     if (k === 'lv') { const [a, b] = s.value.split('-').map(Number); F.lo = a; F.hi = b; } else if (k === 's') F.s = s.value; else F[k] = +s.value; mkSee(); });

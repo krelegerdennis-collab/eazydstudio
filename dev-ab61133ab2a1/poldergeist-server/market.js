@@ -10,11 +10,18 @@ module.exports = function startMarket({ RU, DATA }) {
   let M = { next: 1, ls: [], mail: {} };
   if (fs.existsSync(F)) {
     try { const j = JSON.parse(fs.readFileSync(F, 'utf8')); if (!j || !Array.isArray(j.ls) || !j.mail || typeof j.mail !== 'object') throw new Error('not a board');
-      M = { next: Math.max(1, Number.isInteger(j.next) ? j.next : 1, ...j.ls.map(L => L.id + 1)), ls: j.ls, mail: Object.assign(Object.create(null), j.mail) };
+      // an offer or a mailbox that is not whole is left out; the file as it was is kept aside (market.json.bad-<time>) so nothing is lost for good
+      const okIt = it => it && typeof it === 'object' && RU.SLOT_KEYS.includes(it.slot) && typeof it.name === 'string';
+      const ls = j.ls.filter(L => L && Number.isInteger(L.id) && typeof L.sid === 'string' && okIt(L.it) && Number.isFinite(L.p) && Number.isFinite(L.t1));
+      const mail = Object.create(null); for (const [k, B] of Object.entries(j.mail)) if (B && Number.isFinite(B.g) && Array.isArray(B.its) && B.its.every(okIt)) mail[k] = B;
+      if (ls.length !== j.ls.length || Object.keys(mail).length !== Object.keys(j.mail).length) { const bad = F + '.bad-' + Date.now(); fs.copyFileSync(F, bad); console.log('market.json had broken entries, the file as it was is in', bad); }
+      M = { next: Math.max(1, Number.isInteger(j.next) ? j.next : 1, ...ls.map(L => L.id + 1)), ls, mail };
     } catch (e) { const bad = F + '.bad-' + Date.now(); try { fs.renameSync(F, bad); } catch (e2) {} console.log('market.json unreadable, moved to', bad, e.message); }
   }
   M.mail = Object.assign(Object.create(null), M.mail);
   const save = () => { const tmp = F + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(M)); fs.renameSync(tmp, F); };
+  // a change happens whole or not at all: if the file cannot be written, the board goes back to how it was and the caller sees the error
+  const commit = fn => { const was = JSON.stringify(M); try { const r = fn(); save(); return r; } catch (e) { const o = JSON.parse(was); M = { next: o.next, ls: o.ls, mail: Object.assign(Object.create(null), o.mail) }; throw e; } };
   const note = o => { try { fs.appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), ...o }) + '\n'); } catch (e) { console.log('market log failed', e.message); } };
   const box = sid => M.mail[sid] || (M.mail[sid] = { g: 0, its: [] });
   const get = k => M.ls.find(L => L.id === k) || null;
@@ -23,25 +30,25 @@ module.exports = function startMarket({ RU, DATA }) {
   // offers past their time go back to their seller's mailbox
   function tick(now) {
     const old = M.ls.filter(L => L.t1 <= now); if (!old.length) return 0;
-    for (const L of old) { drop(L); box(L.sid).its.push(L.it); note({ a: 'expire', k: L.id, s: L.sid, it: L.it, p: L.p }); }
-    save(); return old.length;
+    commit(() => { for (const L of old) { drop(L); box(L.sid).its.push(L.it); } });
+    for (const L of old) note({ a: 'expire', k: L.id, s: L.sid, it: L.it, p: L.p }); return old.length;
   }
   function list(sid, name, it, p, now) {
-    const L = { id: M.next++, sid, n: name, it, p, t0: now, t1: now + RU.MARKET_H * 3600 };
-    M.ls.push(L); save(); note({ a: 'list', k: L.id, s: sid, n: name, it, p, fee: RU.marketFee(p) }); return L;
+    const L = { id: M.next, sid, n: name, it, p, t0: now, t1: now + RU.MARKET_H * 3600 };
+    commit(() => { M.ls.push(L); M.next++; }); note({ a: 'list', k: L.id, s: sid, n: name, it, p, fee: RU.marketFee(p) }); return L;
   }
   // a sale: the item leaves the board, the price less the tax goes to the seller's mailbox
   function sold(L, buyer) {
-    const tax = RU.marketTax(L.p); drop(L); box(L.sid).g += L.p - tax; save();
+    const tax = RU.marketTax(L.p); commit(() => { drop(L); box(L.sid).g += L.p - tax; });
     note({ a: 'sold', k: L.id, s: L.sid, b: buyer, it: L.it, p: L.p, tax }); return L.p - tax;
   }
-  function back(L) { drop(L); box(L.sid).its.push(L.it); save(); note({ a: 'back', k: L.id, s: L.sid, it: L.it, p: L.p }); }
+  function back(L) { commit(() => { drop(L); box(L.sid).its.push(L.it); }); note({ a: 'back', k: L.id, s: L.sid, it: L.it, p: L.p }); }
   // pick up the mailbox: all gold, and items while there is room (room = how many free bag slots)
   function collect(sid, room) {
-    const B = M.mail[sid]; if (!B) return { g: 0, its: [] };
-    const out = { g: B.g, its: B.its.slice(0, Math.max(0, room)) };
-    B.g = 0; B.its = B.its.slice(out.its.length); if (!B.g && !B.its.length) delete M.mail[sid];
-    save(); if (out.g || out.its.length) note({ a: 'mail', s: sid, g: out.g, its: out.its }); return out;
+    const B0 = M.mail[sid]; if (!B0) return { g: 0, its: [] };
+    const out = { g: B0.g, its: B0.its.slice(0, Math.max(0, room)) };
+    commit(() => { const B = M.mail[sid]; B.g = 0; B.its = B.its.slice(out.its.length); if (!B.its.length) delete M.mail[sid]; });
+    if (out.g || out.its.length) note({ a: 'mail', s: sid, g: out.g, its: out.its }); return out;
   }
   const peek = sid => { const B = M.mail[sid]; return { g: B ? B.g : 0, n: B ? B.its.length : 0 }; };
   // what a hero sees at the board: others' offers that match the search (cheapest first, at most 40), their own offers and mailbox

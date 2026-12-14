@@ -409,7 +409,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
             if (MK.mine(sid).length >= RU.MARKET_N) return no(`You already have ${RU.MARKET_N} items on the board`);
             if (MK.peek(sid).n >= RU.MARKET_MAIL) return no('Pick up your mail at the board first');
             const fee = RU.marketFee(p); if (h.gold < fee) return no(`Offering it costs ${fee} gold`);
-            h.gold -= fee; h.bag[i] = null; H.dirty = true; write(H); MK.list(sid, h.name, safeItem(it), p, now);
+            h.gold -= fee; h.bag[i] = null; H.dirty = true; write(H);
+            try { MK.list(sid, h.name, safeItem(it), p, now); } catch (e) { h.gold += fee; h.bag[i] = it; write(H); throw e; } /* the board could not keep it: the hero gets it back */
           } else if (v === 'buy') {
             const L = Number.isInteger(o.k) ? MK.get(o.k) : null, f = free();
             if (!L) return no('That offer is gone: someone bought it, or it was taken back');
