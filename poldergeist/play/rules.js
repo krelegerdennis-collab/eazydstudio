@@ -490,10 +490,12 @@ export function bossActPos(A, t) {
   const s = A.k === 'rush' ? A.t0 + A.wd : A.t0 + A.wd * .45, len = A.k === 'rush' ? A.u : A.wd * .55, u = Math.max(0, Math.min(1, (t - s) / len));
   return [A.x + (A.x1 - A.x) * u, A.z + (A.z1 - A.z) * u, u];
 }
-// is (px, pz) in a rush strip (from x, z along angle a, w wide) within the first `done` metres of it
+// is (px, pz) where the rushing boss is now: in the strip (from x, z along angle a, w wide), within his body length (RUSH_BODY m) behind the
+// `done` metres he has run (so a hero who stepped out and walks back in behind him is not hit)
+export const RUSH_BODY = 8;
 export function inRush(o, px, pz, done) {
   const ux = Math.sin(o.a), uz = Math.cos(o.a), rx = px - o.x, rz = pz - o.z, along = rx * ux + rz * uz;
-  return along >= -1 && along <= done && Math.abs(rx * uz - rz * ux) <= o.w / 2;
+  return along >= Math.max(-1, done - RUSH_BODY) && along <= done && Math.abs(rx * uz - rz * ux) <= o.w / 2;
 }
 
 // ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,

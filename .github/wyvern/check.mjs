@@ -510,7 +510,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
 // never past the leash, a Gust only with a hero at gust.min-gust.max m, every mark at least 1 s, never two new moves within BOSS_GAP s.
 // A bot that keeps 22 m away (within 26 m of his home, so he does not turn back on his leash) is reached (in slam reach, or caught by a Charge or Leap) within 10 s every time; a bot that steps out of every
 // mark (and rolls, 4.5 m with .38 s of dodge, where walking is not enough) is never hit or drawn in. At half his life he roars once, runs at
-// rage.speed and waits rage.cd as long; home and whole again he is calm. The game has the same numbers and handles every new message.
+// rage.speed and waits rage.cd as long; home and whole again he is calm. The game has the same numbers and handles every new message; only the server may send a boss's moves.
 { const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), W = JSON.parse(text(`${SRV}/world.json`)), K = W.kinds.morvrax, fs = await import('node:fs');
   const startWorld = createRequire(import.meta.url)(`../../${SRV}/world.js`), B = [], g3 = text(`${DEV}/game3d.js`);
   const area = Object.keys(W.areas).find(a => W.areas[a].camps.some(c => c.boss && c.kinds.includes('morvrax'))), home = W.areas[area].camps.find(c => c.boss && c.kinds.includes('morvrax'));
@@ -569,6 +569,7 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   for (const k of ['rush', 'leap', 'gust', 'rage']) { const m = g3.match(new RegExp(`morvrax: \\{[\\s\\S]*?\\n\\s+look:`)), want = JSON.stringify(K[k]); if (!m) { B.push('game3d.js has no Morvrax'); break; }
     const got = m[0].match(new RegExp(`\\b${k}: (\\{[^}]*\\})`)); let o = null; try { o = got && Function('return ' + got[1])(); } catch (x) {} if (!o || JSON.stringify(o) !== want) B.push(`the game's ${k} is not world.json's`); }
   for (const t of ['ru', 'lp', 'gu', 'rg']) if (!g3.includes(`o.t === '${t}'`)) B.push(`the game ignores '${t}'`);
+  const so = text(`${SRV}/server.js`).match(/const SERVER_ONLY = new Set\(\[([^\]]*)\]/); for (const t of ['cn', 'fp', 'ru', 'lp', 'gu', 'rg']) if (!so || !so[1].includes(`'${t}'`)) B.push(`a player may send '${t}' (server.js SERVER_ONLY)`);
   fs.rmSync(tmp, { recursive: true, force: true });
   ok(!B.length, `Morvrax's moves (kite bot: ${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts in 300 s, longest unreached ${worst.toFixed(1)} s; dodge bot: ${dodge.length} moves, ${dHits} hits, ${dPulls} pulls; ${rage} roar at half life)${B.length ? ': ' + [...new Set(B)].slice(0, 6).join('; ') : ''}`); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
