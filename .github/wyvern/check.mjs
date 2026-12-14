@@ -465,15 +465,21 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (!/saveRefused\([^\n]*, body\)[\s\S]*fs\.writeFile\(/.test(put)) B.push('server.js does not ask the guard before it writes');
   if (/saveData = \(\) => \(\{[^\n]*\bsrv\b/.test(text(`${DEV}/game3d.js`))) B.push('the game sends srv in its cloud save');
   { const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
-    const mk = until => createRequire(import.meta.url)(`../../${SRV}/hero.js`)({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: until });
-    const cheat = { name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['3_2'] }, t1 = 'p'.repeat(24), t2 = 'q'.repeat(24);
+    const out = [], mk = until => createRequire(import.meta.url)(`../../${SRV}/hero.js`)({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: until });
+    const cheat = { name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['3_2'] }, t1 = 'p'.repeat(24), t2 = 'q'.repeat(24), t3 = 'r'.repeat(24), t4 = 's'.repeat(24), f = t => join(tmp, 'saves', t + '.json');
     if (saveRefused(false, null, JSON.stringify(cheat)) !== 0) B.push('the plain cheat save is not even written (test setup)');
-    fs.writeFileSync(join(tmp, 'saves', t1 + '.json'), JSON.stringify(cheat)); fs.writeFileSync(join(tmp, 'saves', t2 + '.json'), JSON.stringify(cheat));
-    const after = mk(0); after.hello('g1', { tok: t1 }, '127.0.0.1'); const a = after.heroOf('g1');
-    if (!a || a.lvl !== 1 || a.gold !== 0 || a.roads.length || a.name !== 'Cheat') B.push(`a plain file after the move window gives lvl ${a && a.lvl}, gold ${a && a.gold}`);
+    fs.writeFileSync(f(t1), JSON.stringify(cheat)); fs.writeFileSync(f(t2), JSON.stringify(cheat));
+    const after = mk(0); out.length = 0; after.hello('g1', { tok: t1 }, '127.0.0.1');
+    if (after.heroOf('g1') || !out.some(m => m.t === 'herr' && m.m === 'offline' && m.lvl === 50 && m.name === 'Cheat') || JSON.parse(fs.readFileSync(f(t1), 'utf8')).srv) B.push('after the move window a plain file with progress is not left alone with an "offline" answer');
+    out.length = 0; after.hello('g3', { tok: t3, save: { name: 'Off', cls: 'turf', lvl: 20, gold: 5000 } }, '127.0.0.1');
+    if (after.heroOf('g3') || !out.some(m => m.m === 'offline') || fs.existsSync(f(t3))) B.push('after the move window a browser save with progress becomes a hero or a file');
+    after.hello('g1', { tok: t1, fresh: { name: 'Cheat', cls: 'turf' } }, '127.0.0.1'); const a = after.heroOf('g1');
+    if (!a || a.lvl !== 1 || a.gold !== 0 || a.roads.length || !JSON.parse(fs.readFileSync(f(t1), 'utf8')).srv) B.push(`"start over" after the offline answer gives lvl ${a && a.lvl}, gold ${a && a.gold}`);
+    after.hello('g4', { tok: t4, save: { name: 'Newbie', cls: 'turf', lvl: 1, gold: 0 } }, '127.0.0.1'); const n4 = after.heroOf('g4');
+    if (!n4 || n4.lvl !== 1 || n4.name !== 'Newbie') B.push('a new player without progress gets no hero after the move window');
     const during = mk(Infinity); during.hello('g2', { tok: t2 }, '127.0.0.1'); const d = during.heroOf('g2');
     if (!d || d.lvl !== 50) B.push('while the move is open an old cloud save still moves over');
     fs.rmSync(tmp, { recursive: true, force: true }); }
-  ok(!B.length, `save guard: a forged srv save (level 50, 9,999,999 gold, roads) is refused; a plain cloud save goes through; after the move window a plain file gives a new level-1 hero with 0 gold${B.length ? ': ' + B.join('; ') : ''}`); }
+  ok(!B.length, `save guard: a forged srv save (level 50, 9,999,999 gold, roads) is refused; a plain cloud save goes through; after the move window a hero the server did not keep is left alone (the player chooses: keep it offline or start over at level 1)${B.length ? ': ' + B.join('; ') : ''}`); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

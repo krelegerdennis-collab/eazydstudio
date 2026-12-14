@@ -3035,11 +3035,11 @@ function srvAct(o) { if (heroMode()) NET.c.publish(TOP + 'srv', JSON.stringify({
 // the developer's key only goes to our own server (PG_SERVER), or to one on this computer for testing: a link with ?srv= or ?mq= could point anywhere
 const devKeyOk = () => { const q = new URLSearchParams(location.search), s = q.get('srv'); return !!DEVKEY && !q.has('mq') && (s === null ? !!window.PG_SERVER && SRV === String(window.PG_SERVER).replace(/\/$/, '') : /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(SRV)); };
 async function heroHello() {
-  if (NET.hero || NET.rv !== RU.RULES_V || !SRV || noCloud() || (NET.helloT && Date.now() - NET.helloT < 10000)) return;
+  if (NET.hero || NET.noHero || NET.rv !== RU.RULES_V || !SRV || noCloud() || (NET.helloT && Date.now() - NET.helloT < 10000)) return;
   NET.helloT = Date.now();
   try {
     const tok = await cloudToken(), o = { id: NET.id, t: 'hello', tok, save: saveData(), ...(devKeyOk() ? { dev: DEVKEY } : {}) };
-    if (fresh && !NET.freshSent) { o.fresh = { name: player.name, cls }; NET.freshSent = true; }
+    if ((fresh || NET.wantFresh) && !NET.freshSent) { o.fresh = { name: player.name, cls }; NET.freshSent = true; }
     NET.c.publish(TOP + 'srv', JSON.stringify(o));
   } catch (e) {}
 }
@@ -3065,7 +3065,7 @@ function heroMsg(o) {
   else if (o.t === 'salvaged' && o.got && typeof o.got === 'object' && Object.entries(o.got).every(([m, n]) => RU.MATS[m] && num(n, RU.MAT_MAX + 1) && n >= 1)) salvaged(typeof o.name === 'string' ? o.name.slice(0, 60) : '', o.got);
   else if (o.t === 'forged' && num(o.n, RU.FORGE_MAX + 1) && o.n >= 1) forged(o.n | 0, !!o.ok, !!o.broke, !!o.ward, typeof o.name === 'string' ? o.name.slice(0, 60) : '', num(o.xp, 1e5) ? o.xp : 0);
   else if (o.t === 'tr') tradeMsg(o);
-  else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
+  else if (o.t === 'herr') { DU.out = 0; forgeWait = 0; if (o.m === 'gone') NET.hero = false; else if (o.m === 'offline') offlineAsk(o); else if (o.m) toast(o.m); } // a challenge that did not go out (or a no) no longer holds the scroll
 }
 function monMsg(o) {
   if (!o || typeof o.id !== 'string' || o.id === NET.id) return;
@@ -3260,6 +3260,14 @@ function duelMsg(o) {
     if (o.b === me) { DU.me = o.hp; dmgText(player.x, 2.3, player.z, '-' + o.d, '#ff9a6a'); flash(player.h, .9); setTimeout(() => flash(player.h, 0), 120); SFX.hurt(); buzz(30); shake = Math.max(shake, .2); log(`${nm} hits you for ${o.d} (duel)`, 'dmg-in'); }
     else { DU.foe.hp = o.hp; const F = DU.foe, c = o.c === 1; dmgText(F.x, 2.4, F.z, c ? o.d + '!' : o.d, c ? '#ffcf3a' : '#ffe9a0', c); }
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
+}
+// the realm did not keep this hero (played offline, after the move to the server closed): it is never replaced without the player's choice
+function offlineAsk(o) {
+  NET.noHero = true; const el = $('#pinv'), n = String(o.name || player.name).replace(/[^A-Za-z0-9 '\-\u00c0-\u017f]/g, '').slice(0, 14) || 'Your hero', L = o.lvl | 0 || lvl; el.style.display = 'block'; el.dataset.k = 'offline';
+  el.innerHTML = `<div>The realm does not know ${n} (Lv ${L}): this hero was played offline.</div><div class="dim">Keep playing here without the server, or start a new level-1 hero in the realm. That replaces ${n} in this browser.</div><button data-pa="keep">Keep playing here</button><button data-pa="new">New hero in the realm</button>`;
+  el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none';
+    if (b.dataset.pa === 'keep') { try { localStorage.setItem('pg.online', '0'); } catch (e) {} log(`${n} stays offline: your progress is kept in this browser.`, 'sys'); }
+    else if (b.dataset.pa === 'new') { try { localStorage.setItem('pg.save2.offline', JSON.stringify(saveData())); } catch (e) {} NET.noHero = false; NET.wantFresh = true; NET.freshSent = false; NET.helloT = 0; heroHello(); } };
 }
 function duelAskUI(P) {
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'duel';

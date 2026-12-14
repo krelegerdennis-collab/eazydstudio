@@ -102,7 +102,7 @@ const server = http.createServer((req, res) => {
       if (big) return;
       let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch (e) {}
       const no = saveRefused(!!(WORLD && WORLD.heroes && WORLD.heroes.owns(m[1])), old, body); if (no) { res.writeHead(no); return res.end(); }
-      const tmp = f + '.put.tmp'; fs.writeFile(tmp, body, err => { if (err) { res.writeHead(500); return res.end(); } fs.rename(tmp, f, err2 => { if (err2) { res.writeHead(500); return res.end(); } if (isNew) saveCount++; res.writeHead(204); res.end(); }); }); /* its own tmp name: the server's hero writes use another */
+      const tmp = f + '.put.tmp'; fs.writeFile(tmp, body, err => { if (err) { res.writeHead(500); return res.end(); } if (WORLD && WORLD.heroes && WORLD.heroes.owns(m[1])) { fs.unlink(tmp, () => {}); res.writeHead(409); return res.end(); } /* the hero logged in while this was written */ fs.rename(tmp, f, err2 => { if (err2) { res.writeHead(500); return res.end(); } if (isNew) saveCount++; res.writeHead(204); res.end(); }); }); /* its own tmp name: the server's hero writes use another */
     });
   } else if (req.method === 'DELETE') {
     if (!allowWrite(ipOf(req), false)) { res.writeHead(429); return res.end(); }
