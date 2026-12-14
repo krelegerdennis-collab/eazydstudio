@@ -2170,6 +2170,7 @@ function storyAct(a) {
   renderShop(); renderQuest(); save();
 }
 function openNpc(n) {
+  openNpc.t = performance.now(); /* the click of the tap that opened the panel must not land on a button in it (npcGuard) */
   talkTo = n; shopOpen = n.id === 'jelte' || n.id === 'trijntje' || n.id === 'pakhuis' || n.tid !== undefined || n.toll || n.res ? null : n.id; closePanels('npc'); $('#npctxt').dataset.end = '';
   if (!n.chest && !n.board) n.face = Math.atan2(player.x - n.x, player.z - n.z);
   if (n.board) { MKT.pick = -1; if (mkOn()) mkSee(); }
@@ -2228,13 +2229,13 @@ function mineModel(L) { // a miner's hut by a mine mouth in the hillside; door t
     return g;
   }
   const hut = houseGroup(3.6, 3, 2.1, 0x7a746a, { roof: 0x4a4440, chimney: L >= 4 }); hut.position.set(1.8, 0, .6); g.add(hut);
-  if (L >= 2) g.add(box(.25, 2, .25, wood, -3.4, 1, -.65), box(.25, 2, .25, wood, -1.6, 1, -.65), box(2.3, .25, .3, wood, -2.5, 2.05, -.65)); /* props in the mouth */
+  if (L >= 2) g.add(box(.25, 2, .25, wood, -3.4, 1, -.85), box(.25, 2, .25, wood, -1.6, 1, -.85), box(2.3, .25, .3, wood, -2.5, 2.05, -.85)); /* props in the mouth */
   if (L >= 3) { // rails out of the mouth, and a cart
     for (const x of [-2.8, -2.2]) g.add(box(.08, .08, 2.9, iron, x, .06, .75));
     for (let k = 0; k < 5; k++) g.add(box(.9, .06, .18, wood, -2.5, .03, -.5 + k * .6));
     g.add(box(1, .6, 1.2, iron, -2.5, .55, 1.4), box(.9, .12, 1.1, lam(0x8a5a3a), -2.5, .86, 1.4));
   }
-  if (L >= 4) { const f = new THREE.Mesh(new THREE.CylinderGeometry(.55, .75, 2.2, 10), lam(0x6a5a4a)); f.position.set(4.2, 1.1, .2); g.add(f, box(.5, .4, .1, fire, 4.2, .5, .92), box(.35, .9, .35, lam(0x4a3a30), 4.2, 2.6, .2)); } /* a furnace */
+  if (L >= 4) { const f = new THREE.Mesh(new THREE.CylinderGeometry(.55, .75, 2.2, 10), lam(0x6a5a4a)); f.position.set(4.45, 1.1, .2); g.add(f, box(.5, .4, .1, fire, 4.45, .5, .92), box(.35, .9, .35, lam(0x4a3a30), 4.45, 2.6, .2)); } /* a furnace */
   if (L >= 5) { // a winch over the mouth for the old star-pit, and a lantern by the door
     g.add(box(.18, 2.2, .18, wood, -3.3, 3.2, -1.2), box(.18, 2.2, .18, wood, -1.7, 3.2, -1.2), box(1.9, .15, .15, wood, -2.5, 4.25, -1.2), box(.04, 2.3, .04, lam(0xb8a070), -2.5, 3, -.9));
     const d = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, 1.2, 10), wood); d.rotation.z = Math.PI / 2; d.position.set(-2.5, 4.05, -1.2); g.add(d, box(.2, .26, .2, glowM(0xffd080), .9, 1.9, 2.2));
@@ -2245,13 +2246,16 @@ const homeModel = (kind, L) => kind === 'mine' ? mineModel(L) : herbModel(L);
 let homeG = null, homeShown = -1, homeBox = [];
 // the boxes each look blocks, one per part (around the middle of the house: dx, dz its offset, hw, hd half its sides), so no level walls off more than it shows
 const HB = (dx, dz, hw, hd) => ({ dx, dz, hw, hd }), HERB_SHED = HB(3.7, 0, 1.25, 1.85), HERB_CELLAR = HB(-3.5, -.2, 1.25, 1.45), MINE_HILL = HB(0, -1.6, 4.5, .8), MINE_HUT = HB(1.8, .6, 1.85, 1.55);
-const HOME_BOX = { herb: [[HB(0, 0, 2.8, 2.3)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 2.2)], [HB(0, 0, 2.4, 2.2), HERB_SHED], [HB(0, 0, 2.4, 2.2), HERB_SHED, HERB_CELLAR], [HB(0, 0, 2.4, 2.2), HERB_SHED, HERB_CELLAR, HB(1.6, 2.6, .5, .5)]],
-  mine: [[MINE_HILL, HB(-2.5, -.15, .95, .65)], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.2, .2, .75, .75)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.2, .2, .75, .75)]] };
+const HOME_BOX = { herb: [[HB(0, 0, 2.8, 2.3)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 1.9), HERB_SHED], [HB(0, 0, 2.4, 1.9), HERB_SHED, HERB_CELLAR], [HB(0, 0, 2.4, 1.9), HERB_SHED, HERB_CELLAR, HB(1.6, 2.6, .5, .5)]],
+  mine: [[MINE_HILL, HB(-2.5, -.15, .95, .65)], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.45, .2, .75, .75)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.45, .2, .75, .75)]] };
 function blockerSwap(old, add) { /* take boxes out of the blockers and put others in; returns the new ones */
+  for (const b of [...old].reverse()) mapUnbox(b);
   const gone = new Set(old); if (gone.size) { for (let i = blockers.length - 1; i >= 0; i--) if (gone.has(blockers[i])) blockers.splice(i, 1); for (const [k, l] of bgrid) { const r = l.filter(b => !gone.has(b)); if (r.length) bgrid.set(k, r); else bgrid.delete(k); } }
   for (const b of add) { addBlocker(b); mapBox(b); } return add;
 }
-const mapBox = b => { const mx = MAPC.getContext('2d'); mx.fillStyle = '#5a5850'; mx.fillRect((b.x - b.hw + HALF) * 2, (b.z - b.hd + HALF) * 2, b.hw * 4, b.hd * 4); }; /* on the minimap and the world map */
+const mapRect = b => [Math.floor((b.x - b.hw + HALF) * 2), Math.floor((b.z - b.hd + HALF) * 2), Math.ceil(b.hw * 4) + 1, Math.ceil(b.hd * 4) + 1];
+const mapBox = b => { const mx = MAPC.getContext('2d'), r = mapRect(b); b.under = mx.getImageData(...r); mx.fillStyle = '#5a5850'; mx.fillRect(...r); }; /* on the minimap and the world map; what was under it is kept */
+const mapUnbox = b => { if (b.under) MAPC.getContext('2d').putImageData(b.under, ...mapRect(b).slice(0, 2)); };
 function homesShow() { // the house of this area as it stands for you now (offline: the plot)
   const Q = RU.HOMES[AREA]; if (!Q || !homeTick.done) return;
   const L = heroMode() ? RU.homeLv(homes, AREA) : 0; if (L === homeShown) return; homeShown = L;
@@ -4499,6 +4503,7 @@ function frame() {
   inv.addEventListener('pointerup', ev => { const H = hold; endHold(); if (H && ev.timeStamp - H.t >= HOLD_MS && bag[H.i] === H.it) { lastTap = { it: null, t: 0 }; buzz(25); sell(H.i); } });
   inv.addEventListener('pointercancel', endHold);
   const npc = $('#npc');
+  npc.addEventListener('click', ev => { if (performance.now() - (openNpc.t || 0) < 400) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true); /* npcGuard: a tap that opens a panel never also presses what opens under the finger */
   const emberTip = (k, ev) => { const E = RU.EMBER_ITEMS.find(E => E.k === k); if (E) showTip(RU.emberItem(k, lvl, 0), ev.clientX, ev.clientY, 'shop', `${E.cost} stored embers`); };
   npc.addEventListener('click', ev => { const b = ev.target.closest('[data-salv]'); if (b) { ev.stopPropagation(); salvage(+b.dataset.salv); } const hb = ev.target.closest('[data-home],[data-collect]'); if (hb && !hb.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (homeBuild.t || 0) > 600) { homeBuild.t = performance.now(); if (hb.dataset.home) homeBuild(); else homeCollect(); } } const rd = ev.target.closest('[data-road]'); if (rd && !rd.disabled) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (buyRoad.t || 0) > 600) { buyRoad.t = performance.now(); buyRoad(rd.dataset.road); } } if (ev.target.closest('[data-stashbuy]')) { ev.stopPropagation(); if (ev.detail < 2 && performance.now() - (stashBuy.t || 0) > 600) { stashBuy.t = performance.now(); stashBuy(); } } }); // a double click buys one step, never two // Salvage and buying chest room on a full click only: a swipe to scroll never takes an item apart or spends gold
   npc.addEventListener('pointerdown', ev => {
