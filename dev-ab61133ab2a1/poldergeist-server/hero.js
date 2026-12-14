@@ -10,7 +10,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   const send = (id, o) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {});
   const heroes = new Map();   // code -> { h, code, dirty, ids: Set, drops: Map, stock, stockLvl, stockT }
   const sessions = new Map(); // player id -> hero record
-  const MK = require('./market')({ RU, DATA }); // the Market Board: offers and mailboxes (DATA/market.json)
+  const MK = require('./market')({ RU, DATA, onExpire: L => { for (const [pid, S] of sessions) if (tag(S.code) === L.sid) send(pid, { t: 'mkn', m: `${L.it.name} was not sold in time: it waits in your mail at the Market Board` }); } }); // the Market Board: offers and mailboxes (DATA/market.json)
   setInterval(() => { try { MK.tick(clock()); } catch (e) { console.log('market tick failed', e.message); } }, 60000).unref(); /* offers past their time go back to the mailbox */
   const fileOf = code => path.join(DATA, 'saves', code + '.json');
   const okCode = c => /^[a-z0-9]{16,40}$/.test(c || '');
@@ -424,6 +424,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
             const L = Number.isInteger(o.k) ? MK.get(o.k) : null; if (!L || L.sid !== sid) return no('That offer is gone'); MK.back(L);
           } else if (v === 'mail') {
             const got = MK.collect(sid, h.bag.filter(x => !x).length); h.gold += got.g; for (const it of got.its) h.bag[free()] = { ...safeItem(it), id: h.itemId++ }; H.dirty = true; write(H);
+            if (MK.peek(sid).n) send(id, { t: 'mkn', m: 'Your bag is full: the rest of your mail waits on the board' });
           } else return;
         } catch (e) { console.log('market failed', e.message); return no('The Market Board is closed for a moment'); }
         send(id, MK.view(sid, o.f, now)); break;

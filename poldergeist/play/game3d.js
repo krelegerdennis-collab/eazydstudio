@@ -2209,6 +2209,7 @@ function salvageHTML() {
 }
 function renderShop() {
   const n = talkTo; if (!n) return;
+  const mkFoc = !!(document.activeElement && document.activeElement.id === 'mkp');
   const gl = `<div class="gold">You have <b>${gold}</b> gold</div>`;
   let txt = '', body = '';
   if (n.id === 'aaltje') {
@@ -2277,6 +2278,7 @@ function renderShop() {
     if (!roads.length && lvl >= 5) txt += ' And mind this: the roads out of Millbrook ask a toll now. The toll-keeper at each gate opens one for you, for good.';
   }
   $('#npctxt').innerHTML = txt; $('#npcbody').innerHTML = body + (shopOpen && shopOpen !== 'kist' && shopOpen !== 'markt' ? '<button class="wide dim" data-a="sell">Sell from your bag</button>' : shopOpen ? '<button class="wide dim" data-a="sell">Open your bag</button>' : '') + (n.id === 'kist' ? '' : gl);
+  if (n.board && mkFoc) { const I = $('#mkp'); if (I) { I.focus(); I.setSelectionRange(I.value.length, I.value.length); } } /* a redraw while you type a price keeps the box */
 }
 // ---------- the Market Board (rules.js MARKET_*; the server keeps the board and the mailboxes): buy, offer up to 5 bag items, pick up the mail
 const MKT = { tab: 'buy', f: { s: '', r: -1, lo: 1, hi: RU.MAXLV, u: 0 }, v: null, pick: -1, pickIt: null, price: '' };
@@ -2305,7 +2307,7 @@ function mkPanel() {
     return ['Heroes pin what they sell here. Pay the price and the item is yours; the seller picks up the gold later.', tabs + filt + (V.list.length ? V.list.map(L => mkRow(L, `<button data-mkbuy="${L.k}" data-mkp="${L.p}"${gold < L.p ? ' disabled' : ''}>Buy</button>`)).join('') : '<div class="dim2">Nothing on the board matches.</div>') + (V.more ? `<div class="dim2">${V.more} more: narrow your search.</div>` : '')];
   }
   if (MKT.tab === 'sell') {
-    if (MKT.pick >= 0 && bag[MKT.pick] !== MKT.pickIt) MKT.pick = -1;
+    if (MKT.pick >= 0) { const b0 = bag[MKT.pick]; if (b0 && MKT.pickIt && b0.id === MKT.pickIt.id) MKT.pickIt = b0; else MKT.pick = -1; } /* the server's hero brings new objects: the same item (id) stays picked */
     const it = MKT.pick >= 0 ? bag[MKT.pick] : null, p = Math.floor(Number(MKT.price)), okP = Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX, full = V.mine.length >= RU.MARKET_N;
     const pick = full ? `<div class="dim2">You have ${RU.MARKET_N} items on the board: that is the most.</div>` : !it ? `<div class="dim2">${T} an item in your bag to offer it here.</div>`
       : mkRow({ k: -1, it, p: '?', left: RU.MARKET_H * 3600 }, '') + `<div class="mkp">Price <input id="mkp" type="text" inputmode="numeric" maxlength="8" autocomplete="off" value="${mkEsc(MKT.price)}"> gold</div><div class="dim2" id="mkfee">${mkFeeTxt(p)}</div><button class="wide" data-mklist="1"${okP && gold >= RU.marketFee(p) ? '' : ' disabled'}>Pin it to the board</button>`;
@@ -2316,7 +2318,7 @@ function mkPanel() {
 }
 const mkFeeTxt = p => Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX ? `Pinning costs ${RU.marketFee(p)} gold. Sold, you get ${p - RU.marketTax(p)} gold.` : `Ask 1 to ${RU.MARKET_MAX.toLocaleString('en')} gold.`;
 function mkList() {
-  const i = MKT.pick, it = bag[i], p = Math.floor(Number(MKT.price)); if (!it || it !== MKT.pickIt || !Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return;
+  const i = MKT.pick, it = bag[i], p = Math.floor(Number(MKT.price)); if (!it || !MKT.pickIt || it.id !== MKT.pickIt.id || !Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return;
   const fee = RU.marketFee(p); if (gold < fee) return toast(`Pinning it costs ${fee} gold`);
   gold -= fee; bag[i] = null; MKT.pick = -1; MKT.price = ''; mkAct({ v: 'list', i, p }); SFX.coin(); log(`You pin ${it.name} to the Market Board for ${p} gold (fee ${fee}).`, 'loot'); renderInv(); renderShop();
 }
@@ -4284,10 +4286,10 @@ function frame() {
     else if (d.mkmail) { mkAct({ v: 'mail' }); b.disabled = true; SFX.coin(); }
     else if (d.mklist) mkList(); });
   npc.addEventListener('change', ev => { const s = ev.target.closest('select[data-mf]'); if (!s) return; const k = s.dataset.mf, F = MKT.f;
-    if (k === 'lv') { const [a, b] = s.value.split('-').map(Number); F.lo = a; F.hi = b; } else if (k === 's') F.s = s.value; else F[k] = +s.value; mkSee(); });
+    if (k === 'lv') { const [a, b] = s.value.split('-').map(Number); F.lo = a; F.hi = b; } else if (k === 's') F.s = s.value; else F[k] = +s.value; s.blur(); mkSee(); }); /* blur: game keys go back to the game, never to the list */
   npc.addEventListener('input', ev => { if (ev.target.id !== 'mkp') return; ev.target.value = ev.target.value.replace(/\D/g, ''); MKT.price = ev.target.value; const p = +MKT.price, b = $('#npc [data-mklist]');
     $('#mkfee').textContent = mkFeeTxt(p); if (b) b.disabled = !(Number.isInteger(p) && p >= 1 && p <= RU.MARKET_MAX && gold >= RU.marketFee(p)); });
-  npc.addEventListener('keydown', ev => { if (ev.target.id !== 'mkp') return; ev.stopPropagation(); if (ev.key === 'Enter') { const b = $('#npc [data-mklist]'); if (b && !b.disabled) mkList(); } if (ev.key === 'Escape') ev.target.blur(); });
+  npc.addEventListener('keydown', ev => { if (ev.target.matches && ev.target.matches('select.mf')) { ev.stopPropagation(); return; } if (ev.target.id !== 'mkp') return; ev.stopPropagation(); if (ev.key === 'Enter') { const b = $('#npc [data-mklist]'); if (b && !b.disabled) mkList(); } if (ev.key === 'Escape') ev.target.blur(); });
   { const mkIt = ev => { const r = ev.target.closest('[data-mkk]'), V = MKT.v; if (!r || !V) return null; const k = +r.dataset.mkk; return k < 0 ? (bag[MKT.pick] || null) : ([...V.list, ...V.mine].find(L => L.k === k) || {}).it || null; };
     npc.addEventListener('pointermove', ev => { if (ev.pointerType === 'touch' || !talkTo || !talkTo.board) return; const it = mkIt(ev); if (it && !ev.target.closest('button,select,input')) showTip(it, ev.clientX, ev.clientY, 'mk'); });
     npc.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch' || !talkTo || !talkTo.board || ev.target.closest('button,select,input')) return; const it = mkIt(ev); if (it) showTip(it, ev.clientX, ev.clientY, 'mk'); }); }

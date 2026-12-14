@@ -5,9 +5,9 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-module.exports = function startMarket({ RU, DATA }) {
+module.exports = function startMarket({ RU, DATA, onExpire = () => {} }) {
   const F = path.join(DATA, 'market.json'), LOG = path.join(DATA, 'market.log');
-  let M = { next: 1, ls: [], mail: {} };
+  let M = { next: 1, ls: [], mail: {} }, stuck = false;
   if (fs.existsSync(F)) {
     try { const j = JSON.parse(fs.readFileSync(F, 'utf8')); if (!j || !Array.isArray(j.ls) || !j.mail || typeof j.mail !== 'object') throw new Error('not a board');
       // an offer or a mailbox that is not whole is left out; the file as it was is kept aside (market.json.bad-<time>) so nothing is lost for good
@@ -16,10 +16,10 @@ module.exports = function startMarket({ RU, DATA }) {
       const mail = Object.create(null); for (const [k, B] of Object.entries(j.mail)) if (B && Number.isFinite(B.g) && Array.isArray(B.its) && B.its.every(okIt)) mail[k] = B;
       if (ls.length !== j.ls.length || Object.keys(mail).length !== Object.keys(j.mail).length) { const bad = F + '.bad-' + Date.now(); fs.copyFileSync(F, bad); console.log('market.json had broken entries, the file as it was is in', bad); }
       M = { next: Math.max(1, Number.isInteger(j.next) ? j.next : 1, ...ls.map(L => L.id + 1)), ls, mail };
-    } catch (e) { const bad = F + '.bad-' + Date.now(); try { fs.renameSync(F, bad); } catch (e2) {} console.log('market.json unreadable, moved to', bad, e.message); }
+    } catch (e) { const bad = F + '.bad-' + Date.now(); try { fs.renameSync(F, bad); } catch (e2) { stuck = true; } /* it could not be moved aside: the board stays closed rather than write over it */ console.log('market.json unreadable, moved to', bad, e.message); }
   }
   M.mail = Object.assign(Object.create(null), M.mail);
-  const save = () => { const tmp = F + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(M)); fs.renameSync(tmp, F); };
+  const save = () => { if (stuck) throw new Error('market.json could not be moved aside'); const tmp = F + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(M)); fs.renameSync(tmp, F); };
   // a change happens whole or not at all: if the file cannot be written, the board goes back to how it was and the caller sees the error
   const commit = fn => { const was = JSON.stringify(M); try { const r = fn(); save(); return r; } catch (e) { const o = JSON.parse(was); M = { next: o.next, ls: o.ls, mail: Object.assign(Object.create(null), o.mail) }; throw e; } };
   const note = o => { try { fs.appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), ...o }) + '\n'); } catch (e) { console.log('market log failed', e.message); } };
@@ -31,7 +31,7 @@ module.exports = function startMarket({ RU, DATA }) {
   function tick(now) {
     const old = M.ls.filter(L => L.t1 <= now); if (!old.length) return 0;
     commit(() => { for (const L of old) { drop(L); box(L.sid).its.push(L.it); } });
-    for (const L of old) note({ a: 'expire', k: L.id, s: L.sid, it: L.it, p: L.p }); return old.length;
+    for (const L of old) { note({ a: 'expire', k: L.id, s: L.sid, it: L.it, p: L.p }); try { onExpire(L); } catch (e) {} } return old.length;
   }
   function list(sid, name, it, p, now) {
     const L = { id: M.next, sid, n: name, it, p, t0: now, t1: now + RU.MARKET_H * 3600 };
