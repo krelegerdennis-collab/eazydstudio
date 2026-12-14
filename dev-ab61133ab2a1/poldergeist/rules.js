@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 32;
+export const RULES_V = 33;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -456,6 +456,47 @@ export function hitMax(h, k, t, mlv) {
 export const BOSS_HP = { turfgraver: 5.2, king: 5.3, klok: 6.2, barrowking: 15, basiliskqueen: 29.6, wyvernlord: 30.5, morvrax: 7.8 }, BOSS_HIT = .04;
 export const monHp = (hp, kind, kBoss, inBossCamp, lv) => Math.round(hp * (1 + (lv - 1) * .32) * (kBoss ? inBossCamp && BOSS_HP[kind] || 1.5 : 1));
 export const bossHitCap = maxHp => Math.max(1, Math.ceil(maxHp * BOSS_HIT));
+
+// ---- a boss's own moves (Morvrax): Charge (rush), Leap and Gust, and its rage from half its life. The numbers are in its kind
+// (KINDS rush, leap, gust, rage, the same in the server's world.json); the game and the server pick, aim and move them with these.
+// Each move marks the ground first (at least 1 s); each player checks whether it was hit, and a roll or dash still dodges it.
+export const BOSS_GAP = 3, BOSS_LEASH = 28; // after a new move no other new move for BOSS_GAP s; a boss turns home past BOSS_LEASH m from it
+// enraged, every wait of the boss is shorter
+export const bossCdK = (K, e) => e.rage && K.rage ? K.rage.cd : 1;
+// time to rage: once, at K.rage.at of its life
+export const bossRage = (K, e) => !!K.rage && !e.rage && e.hp > 0 && e.hp <= e.maxHp * K.rage.at;
+// which new move now, or null: d = distance to its target, near = the distance of every hero it can see.
+// The first wait of each move starts when the fight does (a share of its own wait).
+export function bossMove(K, e, now, d, near) {
+  if (!K.rush && !K.leap && !K.gust) return null;
+  const k = bossCdK(K, e);
+  if (K.leap) e.leapT ??= now + K.leap.every * .5 * k; if (K.rush) e.rushT ??= now + K.rush.every * .4 * k; if (K.gust) e.gustT ??= now + K.gust.every * .5 * k;
+  if (now < (e.newT || 0)) return null;
+  if (K.leap && d > K.leap.min && now >= e.leapT) return 'leap';
+  if (K.rush && d > K.rush.min && now >= e.rushT) return 'rush';
+  if (K.gust && now >= e.gustT && near.some(x => x >= K.gust.min && x <= K.gust.max)) return 'gust';
+  return null;
+}
+// a spot the boss may go to: at most BOSS_LEASH - 1 m from home (hx, hz)
+export function leashPt(hx, hz, x, z) { const dx = x - hx, dz = z - hz, d = Math.hypot(dx, dz), m = BOSS_LEASH - 1; return d <= m ? [x, z] : [hx + dx / d * m, hz + dz / d * m]; }
+// how far a rush from (x, z) along angle a (0 = +z, the game's face) may run: len, or less where it would leave the leash
+export function rushLen(hx, hz, x, z, a, len) {
+  const ux = Math.sin(a), uz = Math.cos(a), rx = x - hx, rz = z - hz, m = BOSS_LEASH - 1, b = rx * ux + rz * uz, c = rx * rx + rz * rz - m * m;
+  if (c > 0) return 0; return Math.max(0, Math.min(len, -b + Math.sqrt(Math.max(0, b * b - c))));
+}
+// a move under way: { k: 'rush' | 'leap', t0, wd (wind-up s), u (run s), x, z (start), x1, z1 (end) }. Where the boss is at time t:
+// a rush stands for its wind-up, then runs its strip in u s; a leap crouches for 45% of its wind-up, then flies to its landing spot
+export function bossActPos(A, t) {
+  const s = A.k === 'rush' ? A.t0 + A.wd : A.t0 + A.wd * .45, len = A.k === 'rush' ? A.u : A.wd * .55, u = Math.max(0, Math.min(1, (t - s) / len));
+  return [A.x + (A.x1 - A.x) * u, A.z + (A.z1 - A.z) * u, u];
+}
+// is (px, pz) where the rushing boss is now: in the strip (from x, z along angle a, w wide), within his body length (RUSH_BODY m) behind the
+// `done` metres he has run (so a hero who stepped out and walks back in behind him is not hit)
+export const RUSH_BODY = 8;
+export function inRush(o, px, pz, done) {
+  const ux = Math.sin(o.a), uz = Math.cos(o.a), rx = px - o.x, rz = pz - o.z, along = rx * ux + rz * uz;
+  return along >= Math.max(-1, done - RUSH_BODY) && along <= done && Math.abs(rx * uz - rz * ux) <= o.w / 2;
+}
 
 // ---- the level gap (monster level minus hero level): up to 2 levels above you nothing changes; then you hit softer and it hits harder,
 // till at 10 above you do 30% and take 1.8x. Monsters below you give nothing extra (they already give less XP).
