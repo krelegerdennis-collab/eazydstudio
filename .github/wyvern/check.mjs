@@ -484,5 +484,26 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     if (!d || d.lvl !== 50) B.push('while the move is open an old cloud save still moves over');
     fs.rmSync(tmp, { recursive: true, force: true }); }
   ok(!B.length, `save guard: a forged srv save (level 50, 9,999,999 gold, roads) is refused; a plain cloud save goes through; after the move window a hero the server did not keep is left alone (the player chooses: keep it offline or start over at level 1)${B.length ? ': ' + B.join('; ') : ''}`); }
+// 20. the Trade tab: the game listens on TOP + 'trade' and posts at most once per TRADE_GAP (10 s); server.js relays that channel only
+// for the sender's own id, at most once per 9.5 s and up to 2,500 bytes, and quietly drops the rest. A linked item from another player
+// (linkItem, the game's own function) keeps no markup in its name, no unknown set, class or stat, and a class-set or ember piece is
+// rebuilt from the rules whatever stats the message claims
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), g = text(`${DEV}/game3d.js`), sv = text(`${SRV}/server.js`), B = [];
+  if (!/c\.subscribe\(\[[^\]]*TOP \+ 'trade'/.test(g)) B.push('the game does not subscribe to the Trade channel');
+  if (!/const TRADE_GAP = 10\b/.test(g) || !/NET\.c\.publish\(TOP \+ 'trade', msg\)/.test(g)) B.push('the game posts offers without the 10 s gap');
+  if (!/t === TOP \+ 'trade' \? 'trade'/.test(sv) || !/trade: 2500 \}, TRADE_MS = 9500/.test(sv)) B.push('server.js does not relay the Trade channel with its limits');
+  if (!/kind === 'trade'\) \{[^\n]*o\.id !== meOf\(client\) \|\| now - \(r\.trade \|\| 0\) < TRADE_MS\) packet\.topic = TOP \+ 'void'; else r\.trade = now;/.test(sv)) B.push('server.js does not drop a fast or forged Trade offer');
+  const s0 = g.indexOf('function linkItem('), src = g.slice(s0, g.indexOf('\n}\n', s0) + 2);
+  const linkItem = new Function('RU', 'CLASSES', src + '\nreturn linkItem;')(RU, Object.fromEntries(Object.keys(RU.CLASS_START).map(k => [k, {}])));
+  const evil = linkItem({ name: '<img src=x onerror=alert(1)>"&Blade', slot: 'weapon', g: '<b>', rar: 9, ilvl: 1e9, set: '__proto__', cls: '__proto__', req: -5, stats: { dmg: 1e9, constructor: 5, __proto__: { hp: 3 }, crit: -4, speed: 'x' } });
+  if (!evil || /[<>"&]/.test(evil.name) || evil.set || evil.cls || evil.rar !== 4 || evil.ilvl !== RU.MAXLV || evil.stats.dmg !== 400 || Object.keys(evil.stats).join() !== 'dmg' || evil.req !== 1) B.push('a hostile item is not cleaned: ' + JSON.stringify(evil));
+  if (linkItem({ name: 'x', slot: 'toString' }) || linkItem(null) || linkItem('[Sword]') || linkItem({ slot: 'ring', em: 'nope' })) B.push('a link without a real slot or ember key is kept');
+  const CS = RU.CLASS_SETS[0], P = CS.pieces[0], cs = linkItem({ name: 'Fake', slot: P.slot, set: CS.id, rar: 0, stats: { dmg: 400 }, up: 3 }), real = RU.classSetPiece(null, CS.cls, CS.t, P.slot, 0, 3);
+  if (JSON.stringify(cs) !== JSON.stringify(real)) B.push('a class-set link is not rebuilt from the rules');
+  const E = RU.EMBER_ITEMS[0], em = linkItem({ name: 'Fake', slot: E.slot, em: E.k, ilvl: 20, stats: { hp: 400 } });
+  if (JSON.stringify(em) !== JSON.stringify(RU.emberItem(E.k, 20, 0))) B.push('an ember link is not rebuilt from the rules');
+  const f = linkItem({ name: 'Sharp Gravedigger +5', slot: 'weapon', g: '/', rar: 2, ilvl: 12, up: 5, stats: { dmg: 400 }, bs: { dmg: 10 } });
+  if (!f || f.up !== 5 || f.name !== 'Sharp Gravedigger +5' || f.stats.dmg !== RU.upgradeItem({ name: 'x', stats: { dmg: 10 } }, 5).stats.dmg) B.push('a forged link is not rebuilt from its stats before the Forge: ' + JSON.stringify(f));
+  ok(!B.length, `Trade tab: own channel with a 10 s gap (server: own id, 9.5 s, 2,500 bytes, the rest dropped); a linked item is cleaned (markup, unknown set/class/stat, caps) and class-set, ember and forged links are rebuilt from the rules${B.length ? ': ' + B.join('; ') : ''}`); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
