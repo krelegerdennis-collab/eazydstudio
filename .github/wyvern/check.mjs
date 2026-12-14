@@ -449,5 +449,20 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (!o || o.ar !== '0_0' || o.x !== 4 || o.portal || !Array.isArray(o.roads) || o.roads.length) B.push('an old hero in a closed area');
   ok(!B.length, `server toll roads: first road ${RU.roadCost('0_-1')} gold, Greywood ${RU.roadCost('-1_0')}, Castle Wyvernrest ${RU.roadCost('3_2')}; refused without gold, twice, not next door, below the level, from a closed area; closed areas give no kills or gathering${B.length ? ': wrong for ' + B.join(', ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
+// 19. a save written from outside (PUT /save/<code>) can never pass for a hero the server keeps: a body that marks itself srv,
+// a code the server holds, or a file already marked srv is refused; a plain cloud save still goes through; server.js asks the guard
+{ const { saveRefused } = createRequire(import.meta.url)(`../../${SRV}/saveguard.js`), B = [];
+  const forged = JSON.stringify({ srv: 1, name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['-1_0', '3_2'] }), plain = JSON.stringify({ name: 'Wat', cls: 'turf', lvl: 3, gold: 40 });
+  if (saveRefused(false, null, forged) !== 409) B.push('a new save that marks itself srv');
+  if (saveRefused(false, null, JSON.stringify({ srv: 0, lvl: 1 })) !== 409) B.push('a save with srv: 0');
+  if (saveRefused(false, plain, forged) !== 409) B.push('an old plain save overwritten with srv');
+  if (saveRefused(true, null, plain) !== 409) B.push('a code the server holds');
+  if (saveRefused(false, JSON.stringify({ srv: 1, lvl: 9 }), plain) !== 409) B.push('a file marked srv');
+  if (saveRefused(false, null, plain) !== 0 || saveRefused(false, plain, plain) !== 0) B.push('a plain cloud save is refused');
+  if (saveRefused(false, null, '[1]') !== 400 || saveRefused(false, null, '{"lvl":"x"}') !== 400 || saveRefused(false, null, 'nope') !== 400) B.push('a broken body');
+  const sv = text(`${SRV}/server.js`), put = sv.slice(sv.indexOf("req.method === 'PUT'"), sv.indexOf("req.method === 'DELETE'"));
+  if (!/saveRefused\([^\n]*, body\)[\s\S]*fs\.writeFile\(/.test(put)) B.push('server.js does not ask the guard before it writes');
+  if (/saveData = \(\) => \(\{[^\n]*\bsrv\b/.test(text(`${DEV}/game3d.js`))) B.push('the game sends srv in its cloud save');
+  ok(!B.length, `save guard: a forged srv save (level 50, 9,999,999 gold, roads) is refused; a plain cloud save goes through${B.length ? ': ' + B.join('; ') : ''}`); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

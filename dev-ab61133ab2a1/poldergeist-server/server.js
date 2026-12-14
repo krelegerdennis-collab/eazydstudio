@@ -2,6 +2,7 @@
 // monsters (same protocol the game speaks to any MQTT broker), plus cloud saves over HTTP.
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { saveRefused } = require('./saveguard');
 const { WebSocketServer, createWebSocketStream } = require('ws');
 const aedes = require('aedes')();
 
@@ -89,16 +90,18 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET') {
     fs.readFile(f, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(buf); });
   } else if (req.method === 'PUT') {
-    const isNew = !fs.existsSync(f);
-    // a hero the server keeps can't be overwritten from outside
-    if (!isNew) { let srv = WORLD && WORLD.heroes && WORLD.heroes.owns(m[1]); try { srv = srv || !!JSON.parse(fs.readFileSync(f, 'utf8')).srv; } catch (e) {} if (srv) { res.writeHead(409); return res.end(); } }
+    const isNew = !fs.existsSync(f), owned = !!(WORLD && WORLD.heroes && WORLD.heroes.owns(m[1]));
+    // a hero the server keeps can't be overwritten from outside (checked again on the body below)
+    let was = null; if (!isNew) try { was = fs.readFileSync(f, 'utf8'); } catch (e) {}
+    if (owned || saveRefused(false, was, '{"lvl":1}')) { res.writeHead(409); return res.end(); }
     if (isNew && saveCount >= MAX_SAVES) { res.writeHead(507); return res.end(); }
     if (!allowWrite(ipOf(req), isNew)) { res.writeHead(429); return res.end(); }
     let body = '', big = false;
     req.on('data', c => { body += c; if (body.length > 64000) { big = true; req.destroy(); } });
     req.on('end', () => {
       if (big) return;
-      try { const d = JSON.parse(body); if (!d || typeof d !== 'object' || !Number.isFinite(d.lvl)) throw 0; } catch (e) { res.writeHead(400); return res.end(); }
+      let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch (e) {}
+      const no = saveRefused(!!(WORLD && WORLD.heroes && WORLD.heroes.owns(m[1])), old, body); if (no) { res.writeHead(no); return res.end(); }
       const tmp = f + '.tmp'; fs.writeFile(tmp, body, err => { if (err) { res.writeHead(500); return res.end(); } fs.rename(tmp, f, () => { if (isNew) saveCount++; res.writeHead(204); res.end(); }); });
     });
   } else if (req.method === 'DELETE') {
