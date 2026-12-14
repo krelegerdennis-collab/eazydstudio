@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-14T06:21:07Z",
+ "updated_utc": "2026-12-14T10:20:47Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 134.28,
- "value_at_last_round_usd": 125.64,
+ "value_usd": 129.51,
+ "value_at_last_round_usd": 121.45,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -247,6 +247,10 @@
   [
    "2026-12-14T04:00:00Z",
    125.64
+  ],
+  [
+   "2026-12-14T08:00:00Z",
+   121.45
   ]
  ],
  "save_only": [
@@ -255,7 +259,7 @@
    1000.0
   ],
   [
-   "2026-12-14T06:21:07Z",
+   "2026-12-14T10:20:47Z",
    1000.0
   ]
  ],
@@ -267,8 +271,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T00:00:00Z",
    "entry_usd": 0.00403415363188315,
-   "price_usd": 0.0042971334414539895,
-   "pnl_pct": 6.52
+   "price_usd": 0.00422322208019949,
+   "pnl_pct": 4.69
   },
   {
    "coin": "TSUKI",
@@ -276,26 +280,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T04:00:00Z",
    "entry_usd": 0.0029286967946972097,
-   "price_usd": 0.0029286967946972097,
-   "pnl_pct": 0.0
+   "price_usd": 0.00292895273776642,
+   "pnl_pct": 0.01
   },
   {
-   "coin": "MOO",
+   "coin": "MONITOR",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-13T20:00:00Z",
-   "entry_usd": 0.000656300927144495,
-   "price_usd": 0.0006345821889842179,
-   "pnl_pct": -3.31
+   "since_utc": "2026-12-14T08:00:00Z",
+   "entry_usd": 0.0006358879958557749,
+   "price_usd": 0.000623747973890812,
+   "pnl_pct": -1.91
   },
   {
-   "coin": "AI",
+   "coin": "ASTEROID",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-14T00:00:00Z",
-   "entry_usd": 0.0239276190635353,
-   "price_usd": 0.022684230744039895,
-   "pnl_pct": -5.2
+   "since_utc": "2026-12-14T08:00:00Z",
+   "entry_usd": 0.000644592506652231,
+   "price_usd": 0.0006137205106888059,
+   "pnl_pct": -4.79
   },
   {
    "coin": "YIELD",
@@ -303,8 +307,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-12T08:00:00Z",
    "entry_usd": 0.0193103041646893,
-   "price_usd": 0.0274199882546303,
-   "pnl_pct": 42.0
+   "price_usd": 0.02738489458274,
+   "pnl_pct": 41.81
   },
   {
    "coin": "NET",
@@ -312,11 +316,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T00:00:00Z",
    "entry_usd": 130.387952868695,
-   "price_usd": 132.03680397282398,
-   "pnl_pct": 1.26
+   "price_usd": null,
+   "pnl_pct": 0.0
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-14T08:00:00Z",
+   "coin": "AI",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.022684230744039895,
+   "pnl_pct": -12.49
+  },
+  {
+   "time_utc": "2026-12-14T08:00:00Z",
+   "coin": "MOO",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0006415298437721309,
+   "pnl_pct": -9.77
+  },
+  {
+   "time_utc": "2026-12-14T08:00:00Z",
+   "coin": "ASTEROID",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.000644592506652231
+  },
+  {
+   "time_utc": "2026-12-14T08:00:00Z",
+   "coin": "MONITOR",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0006358879958557749
+  },
   {
    "time_utc": "2026-12-14T04:00:00Z",
    "coin": "PRIORS",
@@ -380,7 +414,7 @@
   {
    "time_utc": "2026-12-13T20:00:00Z",
    "coin": "INU",
-   "bucket": "long",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.00032103379253847097,
    "pnl_pct": -0.47
@@ -474,36 +508,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.0017883369715485198
-  },
-  {
-   "time_utc": "2026-12-13T12:00:00Z",
-   "coin": "STARSHIP",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.00347143804647401
-  },
-  {
-   "time_utc": "2026-12-13T08:00:00Z",
-   "coin": "SPACEHOOD",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.00040701784222319095,
-   "pnl_pct": 11.42
-  },
-  {
-   "time_utc": "2026-12-13T08:00:00Z",
-   "coin": "DELTA",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.00268603293042649,
-   "pnl_pct": -11.51
-  },
-  {
-   "time_utc": "2026-12-13T08:00:00Z",
-   "coin": "ASTEROID",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.000509184255454729
   }
  ],
  "rule": {
@@ -547,8 +551,8 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "MOO",
-    "AI"
+    "MONITOR",
+    "ASTEROID"
    ],
    "cash_pct": 0.0
   },
