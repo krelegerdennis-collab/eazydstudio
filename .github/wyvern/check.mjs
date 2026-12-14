@@ -505,7 +505,6 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const f = linkItem({ name: 'Sharp Gravedigger +5', slot: 'weapon', g: '/', rar: 2, ilvl: 12, up: 5, stats: { dmg: 400 }, bs: { dmg: 10 } });
   if (!f || f.up !== 5 || f.name !== 'Sharp Gravedigger +5' || f.stats.dmg !== RU.upgradeItem({ name: 'x', stats: { dmg: 10 } }, 5).stats.dmg) B.push('a forged link is not rebuilt from its stats before the Forge: ' + JSON.stringify(f));
   ok(!B.length, `Trade tab: own channel with a 10 s gap (server: own id, 9.5 s, 2,500 bytes, the rest dropped); a linked item is cleaned (markup, unknown set/class/stat, caps) and class-set, ember and forged links are rebuilt from the rules${B.length ? ': ' + B.join('; ') : ''}`); }
-
 // 21. Morvrax's own moves (the real world.js on its own clock, one hero at level 48): a Charge only past rush.min m, a Leap only past leap.min m and
 // never past the leash, a Gust only with a hero at gust.min-gust.max m, every mark at least 1 s, never two new moves within BOSS_GAP s.
 // A bot that keeps 22 m away (within 26 m of his home, so he does not turn back on his leash) is reached (in slam reach, or caught by a Charge or Leap) within 10 s every time; a bot that steps out of every
@@ -572,7 +571,6 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const so = text(`${SRV}/server.js`).match(/const SERVER_ONLY = new Set\(\[([^\]]*)\]/); for (const t of ['cn', 'fp', 'ru', 'lp', 'gu', 'rg']) if (!so || !so[1].includes(`'${t}'`)) B.push(`a player may send '${t}' (server.js SERVER_ONLY)`);
   fs.rmSync(tmp, { recursive: true, force: true });
   ok(!B.length, `Morvrax's moves (kite bot: ${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts in 300 s, longest unreached ${worst.toFixed(1)} s; dodge bot: ${dodge.length} moves, ${dHits} hits, ${dPulls} pulls; ${rage} roar at half life)${B.length ? ': ' + [...new Set(B)].slice(0, 6).join('; ') : ''}`); }
-
 // 22. the Market Board (the real hero.js and market.js): offering costs marketFee and needs the board, a price of 1 to MARKET_MAX and at
 // most MARKET_N offers; a buyer pays the price, the seller's mailbox gets it less marketTax; two buyers of one offer: only the first gets it;
 // taken back or past MARKET_H hours: the item waits in the mailbox; an offline seller hears of the sale when they come back and picks it up
@@ -654,5 +652,57 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const logN = fs.readFileSync(join(tmp, 'market.log'), 'utf8').trim().split('\n').length; if (logN < 10 || /m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.log'), 'utf8') + fs.readFileSync(join(tmp, 'market.json.' + fs.readdirSync(tmp).find(f => f.startsWith('market.json.bad-')).slice(12)), 'utf8'))) B.push('market.log is missing or holds a secret code');
   fs.rmSync(tmp, { recursive: true, force: true });
   ok(!B.length, `Market Board: fee ${RU.marketFee(1000)} on 1,000 gold, 5 offers each, tax 5%, first buyer wins, back and timed out to the mailbox, an offline seller told at login, 600 random actions make nothing (${burnt} gold left as fees and taxes), the board outlives a restart${B.length ? ': ' + B.join('; ') : ''}`); }
+// 23. homes and the Storehouse: every resident lives in an area with a road, stands clear of the camps and of their house, and asks more for
+// each level; the real hero.js builds only by the resident, with the road open, for the gold and the materials, one level at a time;
+// the store fills by the hour up to HOME_FULL hours and keeps what waited when the house grows; the Storehouse gives it out only in Millbrook,
+// as much as the pouch holds, and collecting every quarter hour loses nothing; a forged save gets no houses it did not pay for
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs'), os = await import('node:os');
+  const W = JSON.parse(text(`${SRV}/world.json`)).areas, bad = [];
+  for (const [a, Q] of Object.entries(RU.HOMES)) {
+    if (!Object.hasOwn(RU.ROAD_LV, a) || !W[a]) bad.push(`${a} has no road`);
+    if (Q.lv.length !== RU.HOME_MAX || Q.tale.length !== RU.HOME_MAX + 1) bad.push(`${a}: ${Q.lv.length} levels, ${Q.tale.length} tales`);
+    Q.lv.forEach((N, i) => { const P = Q.lv[i - 1]; if (!(N.gold > 0) || Object.keys(N.need).some(m => !RU.MATS[m]) || Object.keys(N.rate).some(m => !RU.MATS[m]) || (P && (N.gold <= P.gold || Object.entries(P.rate).some(([m, r]) => (N.rate[m] || 0) < r) || Object.values(N.rate).reduce((x, y) => x + y) <= Object.values(P.rate).reduce((x, y) => x + y)))) bad.push(`${a} level ${i + 1}`); });
+    const near = Math.min(...(W[a] && W[a].camps || []).map(c => Math.hypot(c.x - Q.x, c.z - Q.z))); if (near < 40) bad.push(`${Q.who} stands ${near.toFixed(0)} m from a camp`);
+    const [hx, hz] = Q.house; if (Math.abs(Q.x - hx) < 5.9 + 1 && Math.abs(Q.z - hz) < 2.4 + 1) bad.push(`${Q.who} stands in her house`);
+    for (const P of JSON.parse(text(`${DEV}/tiles/${a}/tile.json`)).props || []) if (Math.abs(P.x - hx) < 7.5 && Math.abs(P.z - hz) < 4.5 || Math.hypot(P.x - Q.x, P.z - Q.z) < 2) bad.push(`a ${P.t} (prop ${P.id}) stands in the house or on ${Q.who}`); }
+  const g = text(`${DEV}/game3d.js`); if (!/NPCS\.push\(\{ id: 'res', res: AREA/.test(g) || !/id: 'pakhuis'/.test(g) || !/const HOME_BOX = \[/.test(g)) bad.push('the game has no resident, Storehouse or house box');
+  if (!/function collide\(o, r\) \{[\s\S]{0,300}b\.r === undefined/.test(g)) bad.push('collide() does not stop a hero at a box (house, shed)');
+  ok(!bad.length, `homes: ${Object.values(RU.HOMES).map(Q => Q.who).join(', ')}, ${RU.HOME_MAX} levels each, dearer and bigger every level, clear of the camps and of the trees and props of the tile${bad.length ? ': ' + bad.join('; ') : ''}`);
+  const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const A = '-1_0', Q = RU.HOMES[A], B = [], tok = 'w'.repeat(24);
+  HS.hello('w1', { tok, fresh: { name: 'Wenna', cls: 'herb' } }, '127.0.0.1'); const h = HS.heroOf('w1'), P = { a: A, x: Q.x + 1, z: Q.z }; players.set('w1', P);
+  const act = o => { out.length = 0; HS.act('w1', o); return out.find(m => m.t === 'herr'); }, H = () => h.homes[A], ago = hrs => { H().t -= hrs * 3600; };
+  if (!h.homes || Object.keys(h.homes).length) B.push('a new hero has houses');
+  h.gold = 1e6; if (!act({ a: 'home' }) || Object.keys(h.homes).length) B.push('built without the road');
+  h.roads.push(A); P.x = Q.x + RU.HOME_R + 1; if (!act({ a: 'home' }) || H()) B.push('built away from the resident');
+  P.x = Q.x + 1; P.a = '0_1'; h.roads.push('0_1'); if (!act({ a: 'home' }) || H()) B.push('built in another area'); P.a = A;
+  h.gold = Q.lv[0].gold - 1; if (!act({ a: 'home' }) || H() || h.gold !== Q.lv[0].gold - 1) B.push('built without the gold');
+  h.gold = 1e6; if (act({ a: 'home' }) || !H() || H().lv !== 1 || h.gold !== 1e6 - Q.lv[0].gold) B.push('the first level');
+  if (!act({ a: 'home' }) || H().lv !== 1) B.push('level 2 without its materials');
+  ago(2.5); const s1 = RU.homeStore(A, H(), Date.now() / 1000); if (s1.marigold !== 2) B.push(`2.5 hours at level 1 hold ${s1.marigold} marigold`);
+  if (!act({ a: 'collect' })) B.push('collected out of town');
+  P.a = '0_0'; P.x = 4; P.z = 4; const m0 = h.mats.marigold || 0; if (act({ a: 'collect' }) || h.mats.marigold !== m0 + 2 || !out.some(m => m.t === 'homegot' && m.got.marigold === 2)) B.push('the first collect');
+  if (!act({ a: 'collect' }) || h.mats.marigold !== m0 + 2) B.push('collected twice');
+  ago(.5); if (act({ a: 'collect' }) || h.mats.marigold !== m0 + 3) B.push('the half hour left over was lost');
+  ago(99); if (RU.homeStore(A, H(), Date.now() / 1000).marigold !== Q.lv[0].rate.marigold * RU.HOME_FULL) B.push('the store holds more than its hours');
+  h.mats.marigold = RU.MAT_MAX; if (act({ a: 'collect' }) !== undefined && (h.mats.marigold !== RU.MAT_MAX || RU.homeStore(A, H(), Date.now() / 1000).marigold !== 20)) B.push('a full pouch lost the store');
+  h.mats.marigold = 0; P.a = A; P.x = Q.x; P.z = Q.z; h.mats.silverleaf = 10; const w0 = RU.homeStore(A, H(), Date.now() / 1000, true).marigold;
+  if (act({ a: 'home' }) || H().lv !== 2 || h.mats.silverleaf || Math.abs(RU.homeStore(A, H(), Date.now() / 1000, true).marigold - w0) > .01) B.push('level 2 kept what waited and took the silverleaf');
+  for (let L = 2; L < RU.HOME_MAX; L++) { h.mats = { silverleaf: 99, nightshade: 99 }; if (act({ a: 'home' }) || H().lv !== L + 1) B.push(`level ${L + 1}`); }
+  h.mats = { silverleaf: 99, nightshade: 99 }; const gl = h.gold; if (!act({ a: 'home' }) || H().lv !== RU.HOME_MAX || h.gold !== gl) B.push('beyond the last level');
+  P.a = '0_0'; P.x = 4; P.z = 4; act({ a: 'collect' }); h.mats = {}; let got = 0; for (let k = 0; k < 40; k++) { ago(.25); act({ a: 'collect' }); } got = h.mats.nightshade || 0;
+  if (got < 9 || got > 10) B.push(`ten hours collected every quarter hour gave ${got} nightshade (1 an hour)`);
+  if (!act({ a: 'dev', v: 'hours', n: 10 }) || RU.homeStore(A, H(), Date.now() / 1000).nightshade) B.push('the hours tool without a dev key');
+  // a forged file: a house above the top, a start in the future, a store far too full, an unknown area
+  HS.forget(tok); const f = join(tmp, 'saves', tok + '.json'), F = JSON.parse(fs.readFileSync(f, 'utf8'));
+  F.homes = { [A]: { lv: 99, t: Date.now() / 1000 + 1e6, got: { nightshade: 9999, gold: 5 } }, '9_9': { lv: 3, t: 0 }, __proto__x: 1 }; fs.writeFileSync(f, JSON.stringify(F));
+  HS.hello('w2', { tok }, '127.0.0.1'); const h2 = HS.heroOf('w2'), H2 = h2.homes[A];
+  if (Object.keys(h2.homes).length !== 1 || H2.lv !== RU.HOME_MAX || H2.t > Date.now() / 1000 + 1 || H2.got.nightshade > RU.HOME_FULL || H2.got.gold) B.push('a forged file kept its houses: ' + JSON.stringify(h2.homes));
+  const imp = startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: Infinity });
+  imp.hello('w3', { tok: 'x'.repeat(24), save: { name: 'Mover', cls: 'turf', lvl: 20, gold: 10, homes: { [A]: { lv: 5, t: 0 } } } }, '127.0.0.1');
+  if (Object.keys(imp.heroOf('w3').homes || {}).length) B.push('a moved browser save brought houses');
+  ok(!B.length, `server homes: ${Q.who} builds for ${Q.lv.map(N => N.gold).join('/')} gold; only by her, with the road open, with the gold and materials, up to level ${RU.HOME_MAX}; the store holds ${RU.HOME_FULL} hours and survives a full pouch and a bigger house; collected only in Millbrook, a quarter hour at a time loses nothing; a forged save is cut back${B.length ? ': wrong for ' + B.join(', ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
