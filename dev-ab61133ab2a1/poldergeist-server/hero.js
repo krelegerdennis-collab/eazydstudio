@@ -82,7 +82,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
 
   // ---- saving
   function write(H) {
-    try { const f = fileOf(H.code), tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(H.h)); fs.renameSync(tmp, f); H.dirty = false; } catch (e) { console.log('hero save failed', e.message); }
+    try { const f = fileOf(H.code), tmp = f + '.h.tmp'; fs.writeFileSync(tmp, JSON.stringify(H.h)); fs.renameSync(tmp, f); H.dirty = false; } catch (e) { console.log('hero save failed', e.message); }
   }
   setInterval(() => { for (const H of heroes.values()) { if (H.dirty) write(H); if (!H.ids.size && clock() - H.seen > 600) heroes.delete(H.code); } }, 10000).unref();
   const flushAll = () => { for (const H of heroes.values()) if (H.dirty) write(H); };
@@ -142,8 +142,8 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
       else if (file && file.srv) { h = file; fitStash(h); RU.forgeMigrate(h); for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
-      else if (file) h = cleanHero(file);
-      else h = fresh(s && s.name, s && s.cls);
+      else if (file && clock() * 1000 < importUntil) h = cleanHero(file); // an old cloud save moves over the same way, only while the move is open
+      else { const o = s || file || {}; h = fresh(o.name, o.cls); } // after that a file the server did not write gives a new hero: only its name and class are taken
       h.roads = cleanRoads(h.roads); if (!RU.roadOpen(h.roads, h.ar || '0_0')) { h.ar = '0_0'; h.x = 4; h.z = 4.5; } if (h.portal && !RU.roadOpen(h.roads, h.portal.ar)) h.portal = null; // toll roads: a hero only stands in an area it opened
       h.srv = 1; h.xp = Math.max(0, Math.min(Number.isFinite(h.xp) ? h.xp : 0, RU.xpNeed(h.lvl) - 1)); // never more XP than the level holds (the curve can change)
       if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), nodes: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
