@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 35;
+export const RULES_V = 36;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -569,11 +569,12 @@ export function roadWhyNot(roads, from, to, lvl, gold) {
 // the road there is open. The house sends what the resident gathers to the Storehouse (the warehouse) in Millbrook, per hour by level; its
 // store holds HOME_FULL hours of that. Only the server counts it, so only a hero the realm keeps has houses. h.homes[ar] = { lv, t, got }:
 // t is when the counting starts (seconds), got what was waiting at t (parts of one too, so collecting often loses nothing).
-// Prices: building is about an hour of play at level 12 in the Greywood (measured: about 1,700 gold an hour there), each later level more.
-// x, z: where the resident stands in the area; house: the middle of the house (the game draws it); HOME_R: how close to the resident you stand to build (m).
+// Prices: building is about an hour of play at the level of the area (measured with a bot: about 1,700 gold an hour at level 12 in the
+// Greywood, about 42,500 at level 31 in the Iron Hills), each later level more.
+// kind: which house the game draws; x, z: where the resident stands in the area; house: the middle of the house; HOME_R: how close to the resident you stand to build (m).
 export const HOME_MAX = 5, HOME_FULL = 20, HOME_R = 8;
 export const HOMES = {
-  '-1_0': { who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
+  '-1_0': { kind: 'herb', who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
     lv: [{ gold: 1500, need: {}, rate: { marigold: 1 } }, { gold: 2500, need: { silverleaf: 10 }, rate: { marigold: 2 } },
       { gold: 4000, need: { silverleaf: 20 }, rate: { marigold: 2, silverleaf: 1 } }, { gold: 6000, need: { nightshade: 10 }, rate: { marigold: 2, silverleaf: 2 } },
       { gold: 9000, need: { nightshade: 20 }, rate: { marigold: 2, silverleaf: 2, nightshade: 1 } }],
@@ -583,6 +584,16 @@ export const HOMES = {
       'Silverleaf dries best in the dark, and now I have the dark for it. With a cellar of stone I could keep nightshade too. Carefully.',
       'Nightshade sulks in the light. One more room, a still for the sharp herbs, and you will have nightshade from me every hour.',
       'Look at it: a proper herb-house. The whole forest comes through my door now, and the best of it goes to you.'] },
+  '2_1': { kind: 'mine', who: 'Old Brannoc', role: 'Miner', n: 'Brannoc\'s Mine', x: -141, z: -39, house: [-143, -45],
+    lv: [{ gold: 40000, need: {}, rate: { iron: 2 } }, { gold: 65000, need: { blackiron: 10 }, rate: { iron: 4 } },
+      { gold: 100000, need: { blackiron: 20 }, rate: { iron: 4, blackiron: 1 } }, { gold: 150000, need: { starmetal: 10 }, rate: { iron: 4, blackiron: 2 } },
+      { gold: 225000, need: { starmetal: 20 }, rate: { iron: 4, blackiron: 2, starmetal: 1 } }],
+    tale: ['The hill came down on my mine, and on my hut with it. Forty years I dug here. Put a roof over me and clear the mouth, and I will send ore down to the Storehouse in Millbrook, every hour.',
+      'Dry again, and the mouth is open. Bog iron for now: the good seams are deeper. Bring me black iron for proper props, and I dare go further.',
+      'Good timber holds the hill. Down there the black iron runs like a river. A cart on rails, and I can send you some of that too.',
+      'The cart sings on the rails. If I had a furnace I could melt the black iron clean, twice as much. It wants starmetal for its belly, though.',
+      'That furnace roars like a wyvern. One thing more: a winch, to reach the old star-pit at the bottom. Nobody has been down there since my father.',
+      'The star-pit is ours again. Every hour a little starmetal comes up on the rope. Forty years, and I never thought I would see it shine.'] },
 };
 export const HOME_IDS = Object.keys(HOMES);
 export const homeLv = (homes, ar) => Math.max(0, Math.min(HOME_MAX, (homes && homes[ar] && homes[ar].lv) | 0));

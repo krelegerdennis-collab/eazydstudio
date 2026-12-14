@@ -1124,6 +1124,7 @@ if (ATILE) NPCS.length = 0; // the villagers live in Millbrook
 const LOOKS = { Forester: { skin: 0xc09a80, coat: 0x3a5a2a, coat2: 0x2e4a22, hood: 0x4a3a22, legs: 0x2a2a1a, boots: 0x2a1e14, glow: .3, scale: 1.35 },
   Reeve: { skin: 0xb8907a, coat: 0x6a2a1e, coat2: 0x52201a, hood: 0x2a1e18, legs: 0x2a2018, boots: 0x1e1612, cape: 0x4a1a14, glow: .35, scale: 1.45 },
   HerbWife: { skin: 0xc8a088, coat: 0x4a5a2e, coat2: 0x3a4a24, hood: 0x6a4a5a, legs: 0x2e2a1e, boots: 0x2a1e14, hunch: true, staff: true, glow: .3, scale: 1.25 },
+  Miner: { skin: 0xb8906e, coat: 0x4a4038, coat2: 0x3a3028, hood: 0x2a2620, legs: 0x2e2820, boots: 0x1e1812, hunch: true, glow: .3, scale: 1.3 },
   Toll: { skin: 0xc4a084, coat: 0x6a4a1e, coat2: 0x52381a, hood: 0x3a2a18, legs: 0x2e2418, boots: 0x1e1610, cape: 0x8a3a22, glow: .3, scale: 1.4 },
   _: { skin: 0xc8a088, coat: 0x5a4a38, coat2: 0x4a3c2e, hood: 0x6a5a44, legs: 0x3a3028, glow: .3, scale: 1.3 } };
 if (ATILE) for (const t of ATILE.npcs || []) if (Math.abs(t.x) < EDGE && Math.abs(t.z) < EDGE && t.name) {
@@ -1140,7 +1141,7 @@ GATES.forEach((G, gi) => { if (!G.open || G.to === '0_0' || !Object.hasOwn(RU.RO
   NPCS.push({ id: `toll${gi}`, name: 'Toll-keeper', role: 'Road to ' + G.n, toll: G, x: at.x, z: at.z, look: LOOKS.Toll });
 });
 // the resident of this area (rules.js HOMES): builds you a house and sends what they gather to the Storehouse in Millbrook
-if (ATILE && Object.hasOwn(RU.HOMES, AREA)) { const Q = RU.HOMES[AREA]; NPCS.push({ id: 'res', res: AREA, name: Q.who, role: Q.role, x: Q.x, z: Q.z, look: LOOKS.HerbWife }); }
+if (ATILE && Object.hasOwn(RU.HOMES, AREA)) { const Q = RU.HOMES[AREA]; NPCS.push({ id: 'res', res: AREA, name: Q.who, role: Q.role, x: Q.x, z: Q.z, look: Q.kind === 'mine' ? LOOKS.Miner : LOOKS.HerbWife }); }
 roadsShow(); // the gate labels and bars as the roads stand (a saved or a server hero shows them again when it loads)
 for (const n of NPCS) {
   const [x, z] = n.tid !== undefined || n.toll || n.res ? [n.x, n.z] : polar(SHOPS[n.id], 10.6); n.x = x; n.z = z; n.face = Math.atan2(-x, -z); n.home = n.face;
@@ -2194,8 +2195,10 @@ function roadTick() {
 }
 // ---- homes (rules.js HOMES): a resident's house in 6 looks (0: the bare plot, then levels 1 to 5), and the Storehouse shed in Millbrook.
 // Both come in on the first frame, after the camps and spots are placed, and block with boxes only: the world the server checks stays the same.
+const HOME_TXT = { herb: { plot: 'No house yet: only a plot and a pile of beams.', build: 'Build the cottage', off: 'I only build for heroes the realm keeps, dear. Come back when you play online.', first: 'what she picks' },
+  mine: { plot: 'No hut, and the mouth of the mine has fallen in.', build: 'Rebuild the hut', off: 'I only dig for heroes the realm keeps. Come back when you play online.', first: 'what he digs' } };
 const homeNow = () => nowS() + homeOff, rateTxt = r => Object.entries(r).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ');
-function homeModel(L) {
+function herbModel(L) {
   const g = new THREE.Group(), wood = lam(0x4a3422), stone = lam(0x7a766a), herbs = [lam(0xe0a040), lam(0xb8d0c8), lam(0x8a5ab0)];
   if (!L) { // the plot: corner stones, a broken wall, beams waiting
     for (const [x, z] of [[-2.4, -1.9], [2.4, -1.9], [-2.4, 1.9], [2.4, 1.9]]) g.add(box(.6, .5, .6, stone, x, .25, z));
@@ -2216,20 +2219,46 @@ function homeModel(L) {
   }
   return g;
 }
-let homeG = null, homeShown = -1, homeBox = null;
-// the box each look blocks (around the middle of the house: dx, dz its offset, hw, hd half its sides), so no level walls off more than it shows
-const HOME_BOX = [{ dx: 0, dz: 0, hw: 2.8, hd: 2.3 }, { dx: 0, dz: 0, hw: 2.4, hd: 1.9 }, { dx: 0, dz: 0, hw: 2.4, hd: 2.2 }, { dx: 1.25, dz: 0, hw: 3.65, hd: 2.2 }, { dx: .05, dz: 0, hw: 4.85, hd: 2.2 }, { dx: .05, dz: .6, hw: 4.85, hd: 2.55 }];
-function blockerSwap(old, b) { /* take one box out of the blockers (if any) and put another in */
-  if (old) { const i = blockers.indexOf(old); if (i >= 0) blockers.splice(i, 1); for (const [k, l] of bgrid) { const j = l.indexOf(old); if (j >= 0) { l.splice(j, 1); if (!l.length) bgrid.delete(k); } } }
-  if (b) addBlocker(b); return b;
+function mineModel(L) { // a miner's hut by a mine mouth in the hillside; door to the south
+  const g = new THREE.Group(), wood = lam(0x4a3422), rock = lam(0x5e5a52), dark = lam(0x14110e), iron = lam(0x3a3a3e), fire = glowM(0xff6a20);
+  g.add(box(9, 2.6, 1.6, rock, 0, 1.3, -1.6), box(6, 1.6, 1.2, rock, -.5, 3.3, -1.8), box(1.6, 1.8, .1, dark, -2.5, .9, -.78)); /* the hillside and the mouth */
+  if (!L) { // the mouth has fallen in: rubble and broken props
+    for (const [x, y, z, k] of [[-2.5, .45, -.35, .9], [-2, .3, .15, .6], [-3, .25, .2, .5], [-2.3, .95, -.45, .6]]) g.add(box(k, k, k, rock, x, y, z));
+    const b1 = box(2.2, .2, .2, wood, -2.4, .3, .4); b1.rotation.y = .4; g.add(b1, box(.2, .2, 1.8, wood, 1, .12, .5));
+    return g;
+  }
+  const hut = houseGroup(3.6, 3, 2.1, 0x7a746a, { roof: 0x4a4440, chimney: L >= 4 }); hut.position.set(1.8, 0, .6); g.add(hut);
+  if (L >= 2) g.add(box(.25, 2, .25, wood, -3.4, 1, -.65), box(.25, 2, .25, wood, -1.6, 1, -.65), box(2.3, .25, .3, wood, -2.5, 2.05, -.65)); /* props in the mouth */
+  if (L >= 3) { // rails out of the mouth, and a cart
+    for (const x of [-2.8, -2.2]) g.add(box(.08, .08, 2.9, iron, x, .06, .75));
+    for (let k = 0; k < 5; k++) g.add(box(.9, .06, .18, wood, -2.5, .03, -.5 + k * .6));
+    g.add(box(1, .6, 1.2, iron, -2.5, .55, 1.4), box(.9, .12, 1.1, lam(0x8a5a3a), -2.5, .86, 1.4));
+  }
+  if (L >= 4) { const f = new THREE.Mesh(new THREE.CylinderGeometry(.55, .75, 2.2, 10), lam(0x6a5a4a)); f.position.set(4.2, 1.1, .2); g.add(f, box(.5, .4, .1, fire, 4.2, .5, .92), box(.35, .9, .35, lam(0x4a3a30), 4.2, 2.6, .2)); } /* a furnace */
+  if (L >= 5) { // a winch over the mouth for the old star-pit, and a lantern by the door
+    g.add(box(.18, 2.2, .18, wood, -3.3, 3.2, -1.2), box(.18, 2.2, .18, wood, -1.7, 3.2, -1.2), box(1.9, .15, .15, wood, -2.5, 4.25, -1.2), box(.04, 2.3, .04, lam(0xb8a070), -2.5, 3, -.9));
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(.22, .22, 1.2, 10), wood); d.rotation.z = Math.PI / 2; d.position.set(-2.5, 4.05, -1.2); g.add(d, box(.2, .26, .2, glowM(0xffd080), .9, 1.9, 2.2));
+  }
+  return g;
 }
+const homeModel = (kind, L) => kind === 'mine' ? mineModel(L) : herbModel(L);
+let homeG = null, homeShown = -1, homeBox = [];
+// the boxes each look blocks, one per part (around the middle of the house: dx, dz its offset, hw, hd half its sides), so no level walls off more than it shows
+const HB = (dx, dz, hw, hd) => ({ dx, dz, hw, hd }), HERB_SHED = HB(3.7, 0, 1.25, 1.85), HERB_CELLAR = HB(-3.5, -.2, 1.25, 1.45), MINE_HILL = HB(0, -1.6, 4.5, .8), MINE_HUT = HB(1.8, .6, 1.85, 1.55);
+const HOME_BOX = { herb: [[HB(0, 0, 2.8, 2.3)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 2.2)], [HB(0, 0, 2.4, 2.2), HERB_SHED], [HB(0, 0, 2.4, 2.2), HERB_SHED, HERB_CELLAR], [HB(0, 0, 2.4, 2.2), HERB_SHED, HERB_CELLAR, HB(1.6, 2.6, .5, .5)]],
+  mine: [[MINE_HILL, HB(-2.5, -.15, .95, .65)], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.2, .2, .75, .75)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.2, .2, .75, .75)]] };
+function blockerSwap(old, add) { /* take boxes out of the blockers and put others in; returns the new ones */
+  const gone = new Set(old); if (gone.size) { for (let i = blockers.length - 1; i >= 0; i--) if (gone.has(blockers[i])) blockers.splice(i, 1); for (const [k, l] of bgrid) { const r = l.filter(b => !gone.has(b)); if (r.length) bgrid.set(k, r); else bgrid.delete(k); } }
+  for (const b of add) { addBlocker(b); mapBox(b); } return add;
+}
+const mapBox = b => { const mx = MAPC.getContext('2d'); mx.fillStyle = '#5a5850'; mx.fillRect((b.x - b.hw + HALF) * 2, (b.z - b.hd + HALF) * 2, b.hw * 4, b.hd * 4); }; /* on the minimap and the world map */
 function homesShow() { // the house of this area as it stands for you now (offline: the plot)
   const Q = RU.HOMES[AREA]; if (!Q || !homeTick.done) return;
   const L = heroMode() ? RU.homeLv(homes, AREA) : 0; if (L === homeShown) return; homeShown = L;
   if (homeG) { scene.remove(homeG); homeG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
-  const [hx, hz] = Q.house, m = homeModel(L); m.position.set(hx, heightAt(hx, hz), hz); /* the door faces south, to the camera and to her */
+  const [hx, hz] = Q.house, m = homeModel(Q.kind, L); m.position.set(hx, heightAt(hx, hz), hz); /* the door faces south, to the camera and to the resident */
   homeG = new THREE.Group(); bake(m); buildStatic(homeG); scene.add(homeG); /* baked into a few meshes: a few draw calls, whatever the level */
-  const B = HOME_BOX[L]; homeBox = blockerSwap(homeBox, { x: hx + B.dx, z: hz + B.dz, hw: B.hw, hd: B.hd });
+  homeBox = blockerSwap(homeBox, HOME_BOX[Q.kind][L].map(B => ({ x: hx + B.dx, z: hz + B.dz, hw: B.hw, hd: B.hd })));
 }
 function homeTick() {
   if (homeTick.done) { if (talkTo && talkTo.id === 'pakhuis' && heroMode()) { const k = Object.keys(homes).map(a => JSON.stringify(RU.homeStore(a, homes[a], homeNow()))).join(); if (k !== homeTick.k) { homeTick.k = k; renderShop(); } } return; } /* the Storehouse panel follows the store, a whole piece at a time */
@@ -2242,7 +2271,7 @@ function homeTick() {
   for (const [x, y, s] of [[-1.8, .4, .8], [-.9, .4, .8], [-1.4, 1.2, .7], [1.6, .4, .8], [.8, .35, .7]]) g.add(box(s, s, s, crate, x, y, -1.1));
   for (const x of [-2.1, 2.2]) { const br = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, .9, 10), lam(0x6a4a2a)); br.position.set(x, .45, .4); g.add(br); }
   g.position.set(sx, heightAt(sx, sz), sz); g.rotation.y = P.face; bake(g); buildStatic(); /* baked like the other plaza props */
-  g.updateMatrixWorld(true); for (const x of [-1.4, 1.2]) { const v = new THREE.Vector3(x, 0, -1.1).applyMatrix4(g.matrixWorld); addBlocker({ x: v.x, z: v.z, hw: .9, hd: .9 }); }
+  g.updateMatrixWorld(true); blockerSwap([], [-1.4, 1.2].map(x => { const v = new THREE.Vector3(x, 0, -1.1).applyMatrix4(g.matrixWorld); return { x: v.x, z: v.z, hw: .9, hd: .9 }; }));
 }
 // build the house here, or make it a level bigger; collect at the Storehouse. Only the server does it: the hero it sends back shows it
 function homeBuild() { const w = heroMode() ? RU.homeWhyNot(homes, roads, AREA, gold, mats) : 'Only for a hero the realm keeps'; if (w) return toast(w); srvAct({ a: 'home' }); }
@@ -2250,7 +2279,7 @@ function homeCollect() { if (!heroMode()) return toast('The Storehouse works onl
 function homeGot(got) { log(`From the Storehouse: ${Object.entries(got).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ')}.`, 'loot'); SFX.coin(); }
 function homesSet(h, srvNow) { // the houses from the server; a level that went up is news
   const old = homes; homes = h && typeof h === 'object' ? h : {}; if (Number.isFinite(srvNow)) homeOff = srvNow - nowS();
-  for (const a in homes) if (RU.HOMES[a] && RU.homeLv(homes, a) > RU.homeLv(old, a)) { const L = RU.homeLv(homes, a), Q = RU.HOMES[a]; if (homesSet.seen) { /* not on the first hero message of a page: a load is no news */ log(L === 1 ? `${Q.who} has a roof again: from now on her herbs go to the Storehouse in Millbrook.` : `${Q.n} is level ${L} now: ${rateTxt(RU.homeRate(a, L))} an hour.`, 'loot'); SFX.coin(); } }
+  for (const a in homes) if (RU.HOMES[a] && RU.homeLv(homes, a) > RU.homeLv(old, a)) { const L = RU.homeLv(homes, a), Q = RU.HOMES[a]; if (homesSet.seen) { /* not on the first hero message of a page: a load is no news */ log(L === 1 ? `${Q.who} has a roof again: from now on ${HOME_TXT[Q.kind].first} goes to the Storehouse in Millbrook.` : `${Q.n} is level ${L} now: ${rateTxt(RU.homeRate(a, L))} an hour.`, 'loot'); SFX.coin(); } }
   homesSet.seen = true; homesShow();
 }
 function closeNpc() { if (!talkTo) return; talkTo = null; shopOpen = null; salvSure = null; $('#npc').style.display = 'none'; hideTip(); renderInv(); }
@@ -2300,9 +2329,9 @@ function renderShop() {
       body = `<button class="wide" data-road="${a}"${why ? ' disabled' : ''}>Open the road · ${RU.roadCost(a)} gold</button>` + (why ? `<div class="dim2">${why}</div>` : ''); }
   } else if (n.res) {
     const Q = RU.HOMES[n.res], on = heroMode(), L = on ? RU.homeLv(homes, n.res) : 0, N = Q.lv[L], w = on ? RU.homeWhyNot(homes, roads, n.res, gold, mats) : 'Only for a hero the realm keeps';
-    txt = on ? Q.tale[L] : 'I only build for heroes the realm keeps, dear. Come back when you play online.';
-    body = `<div class="qbox"><b>${Q.n.toUpperCase()} · LEVEL ${L} / ${RU.HOME_MAX}</b><br><span>${L ? `Sends ${rateTxt(RU.homeRate(n.res, L))} an hour to the Storehouse in Millbrook; its store holds ${RU.HOME_FULL} hours.` : 'No house yet: only a plot and a pile of beams.'}</span></div>`
-      + (N && on ? `<div class="row">${matIconHTML(Object.keys(N.rate).at(-1))}<div class="nm">${L ? `Level ${L + 1}` : 'Build the cottage'}<small>then ${rateTxt(N.rate)} an hour${Object.keys(N.need).length ? ' · costs ' + needHTML(N.need) : ''}</small></div><b class="pr">${N.gold}g</b></div><button class="wide" data-home="1"${w ? ' disabled' : ''}>${L ? `Make it level ${L + 1}` : 'Build the cottage'} · ${N.gold} gold</button>` + (w ? `<div class="dim2">${w}</div>` : '') : '');
+    txt = on ? Q.tale[L] : HOME_TXT[Q.kind].off;
+    body = `<div class="qbox"><b>${Q.n.toUpperCase()} · LEVEL ${L} / ${RU.HOME_MAX}</b><br><span>${L ? `Sends ${rateTxt(RU.homeRate(n.res, L))} an hour to the Storehouse in Millbrook; its store holds ${RU.HOME_FULL} hours.` : HOME_TXT[Q.kind].plot}</span></div>`
+      + (N && on ? `<div class="row">${matIconHTML(Object.keys(N.rate).at(-1))}<div class="nm">${L ? `Level ${L + 1}` : HOME_TXT[Q.kind].build}<small>then ${rateTxt(N.rate)} an hour${Object.keys(N.need).length ? ' · costs ' + needHTML(N.need) : ''}</small></div><b class="pr">${N.gold}g</b></div><button class="wide" data-home="1"${w ? ' disabled' : ''}>${L ? `Make it level ${L + 1}` : HOME_TXT[Q.kind].build} · ${N.gold} gold</button>` + (w ? `<div class="dim2">${w}</div>` : '') : '');
   } else if (n.id === 'pakhuis') {
     const on = heroMode(), t = homeNow(), list = Object.keys(homes).filter(a => RU.HOMES[a] && RU.homeLv(homes, a));
     txt = !on ? 'Only online, friend: the Storehouse keeps what residents send to heroes the realm keeps.' : list.length ? 'Your goods came in by cart. Take them, and leave me the baskets.' : `Nothing for you here yet. Out in the Greywood, ${RU.HOMES['-1_0'].who} needs a roof: build her a cottage, and her herbs come in here every hour.`;
@@ -2582,7 +2611,7 @@ const MAPC = document.createElement('canvas'); MAPC.width = MAPC.height = SIZE *
     const i = (py * SIZE * 2 + px) * 4; im.data[i] = c[0] * v; im.data[i + 1] = c[1] * v; im.data[i + 2] = c[2] * v; im.data[i + 3] = 255;
   }
   mx.putImageData(im, 0, 0);
-  mx.fillStyle = '#5a5850'; for (const b of blockers) { if (b.r === undefined) { mx.fillRect((b.x - b.hw + HALF) * 2, (b.z - b.hd + HALF) * 2, b.hw * 4, b.hd * 4); continue; } mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
+  mx.fillStyle = '#5a5850'; for (const b of blockers) { if (b.r === undefined) continue; /* boxes come later and paint themselves (mapBox) */ mx.beginPath(); mx.arc((b.x + HALF) * 2, (b.z + HALF) * 2, Math.max(1.2, b.r * 1.6), 0, 7); mx.fill(); }
 }
 const mmc = $('#mm canvas'), mmx = mmc.getContext('2d'), MMS = 3.2; // minimap: canvas pixels per metre
 function mapMarks(ctx, tx, tz, sc) {
