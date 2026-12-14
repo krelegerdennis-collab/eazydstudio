@@ -3127,6 +3127,7 @@ function netSnap() {
 }
 // parties: invite by clicking a wanderer or with /invite name
 function partyAsk(P, pid) {
+  if (askOpen()) return log(`${P.nm} invites you to a party: answer the realm's question first.`, 'party');
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'party';
   el.innerHTML = `<div>${P.nm} invites you to a party.</div><button data-pa="yes">Join</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; if (b.dataset.pa === 'yes') { NET.pid = pid; netPub({ t: 'join', pid }); log(`You join ${P.nm}'s party. Kills nearby count for everyone.`, 'party'); NET.sendT = 0; } };
@@ -3147,6 +3148,7 @@ function tradeAsk(P) {
   srvAct({ a: 'tr', v: 'ask', to: P.id });
 }
 function tradeAskUI(from, nm) {
+  if (askOpen()) return log(`${nm} wants to trade: answer the realm's question first.`, 'party');
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'trade';
   el.innerHTML = `<div>${nm} wants to trade with you.</div><button data-pa="yes">Trade</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; TRD.ask = null;
@@ -3212,6 +3214,7 @@ function tradeSet(is, g) { const S = TRD.st; if (!S) return; srvAct({ a: 'tr', v
       if (ev.key === 'Escape') { ev.target.blur && ev.target.blur(); srvAct({ a: 'tr', v: 'x' }); tradeClose(); } });
   } }
 function peerMenu(P) {
+  if (askOpen()) return log("Answer the realm's question first.", 'sys');
   if (DU.inv && DU.inv.id === P.id && now - DU.inv.t < 30) return duelAskUI(P); // they challenged you: answer that first
   if (TRD.ask && TRD.ask.from === P.id && now - TRD.ask.t < RU.TRADE.ASK) return tradeAskUI(P.id, TRD.ask.name); // they offered a trade: answer that first
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'menu';
@@ -3251,7 +3254,7 @@ function duelMsg(o) {
     const mx = o.a === me ? o.hb : o.ha;
     DU.me = DU.mxMe = o.a === me ? o.ha : o.hb; DU.go = now + o.go; DU.cd = -1;
     DU.foe = { duel: 1, id: other, peer: P, name: nm, lv: P.lv || 1, hp: mx, maxHp: mx, x: P.x, z: P.z, h: P.h, r: .5, rise: 1, dead: 0, kx: 0, kz: 0, base: 1, kind: 'duel', state: 'chase', hx: P.x, hz: P.z, label: document.createElement('div') };
-    enemies.push(DU.foe); DU.inv = null; if ($('#pinv').dataset.k !== 'party') $('#pinv').style.display = 'none';
+    enemies.push(DU.foe); DU.inv = null; if (!['party', 'offline'].includes($('#pinv').dataset.k)) $('#pinv').style.display = 'none';
     if (num(o.cx, 3000) && num(o.cz, 3000) && num(o.r, 100) && o.r > 2) duelRingMake(o.cx, o.cz, o.r);
     const AR = ARENA_RINGS.find(m => Math.hypot(m.x - o.cx, m.z - o.cz) < .5);
     log(`A duel with ${nm} begins${AR ? ' in ' + AR.n : ''}: down to 1 HP wins. Stay inside the ring: whoever leaves it loses. /yield gives up.`, 'party'); toast('Stay inside the ring');
@@ -3262,6 +3265,7 @@ function duelMsg(o) {
   } else if (o.t === 'de') duelEnd(o.w === me ? 'win' : o.w ? 'lose' : 'draw', o.why);
 }
 // the realm did not keep this hero (played offline, after the move to the server closed): it is never replaced without the player's choice
+const askOpen = () => { const e = $('#pinv'); return e.dataset.k === 'offline' && e.style.display === 'block'; }; // every other panel waits while the realm asks
 const pinvHide = () => { const e = $('#pinv'); if (e.dataset.k !== 'offline') e.style.display = 'none'; }; // the realm's question stays until the player answers it
 function offlineAsk(o) {
   NET.noHero = true; const el = $('#pinv'), n = String(o.name || player.name).replace(/[^A-Za-z0-9 '\-\u00c0-\u017f]/g, '').slice(0, 14) || 'Your hero', L = o.lvl | 0 || lvl; el.style.display = 'block'; el.dataset.k = 'offline';
@@ -3271,6 +3275,7 @@ function offlineAsk(o) {
     else if (b.dataset.pa === 'new') { try { localStorage.setItem('pg.save2.offline', JSON.stringify(saveData())); } catch (e) {} NET.noHero = false; NET.wantFresh = true; NET.freshSent = false; NET.helloT = 0; heroHello(); } };
 }
 function duelAskUI(P) {
+  if (askOpen()) return log(`${P.nm} challenges you to a duel: answer the realm's question first.`, 'party');
   const el = $('#pinv'); el.style.display = 'block'; el.dataset.k = 'duel';
   el.innerHTML = `<div>${P.nm} (Lv ${P.lv || 1}) challenges you to a duel.</div><div class="dim">To 1 HP: nobody dies or loses anything.</div><button data-pa="yes">Accept</button><button data-pa="no">No thanks</button>`;
   el.onpointerdown = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b) return; el.style.display = 'none'; DU.inv = null;

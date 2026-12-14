@@ -464,6 +464,9 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const sv = text(`${SRV}/server.js`), put = sv.slice(sv.indexOf("req.method === 'PUT'"), sv.indexOf("req.method === 'DELETE'"));
   if (!/saveRefused\([^\n]*, body\)[\s\S]*fs\.writeFile\(/.test(put)) B.push('server.js does not ask the guard before it writes');
   if (/saveData = \(\) => \(\{[^\n]*\bsrv\b/.test(text(`${DEV}/game3d.js`))) B.push('the game sends srv in its cloud save');
+  { const g = text(`${DEV}/game3d.js`); /* every other panel that opens #pinv first asks askOpen(), so the realm's offline question is never replaced */
+    for (const m of g.matchAll(/el\.dataset\.k = '(\w+)'/g)) { if (m[1] === 'offline') continue; const fn = g.lastIndexOf('\nfunction ', m.index); if (!g.slice(fn, m.index).includes('askOpen()')) B.push(`the ${m[1]} panel can replace the offline question`); }
+    for (const m of g.matchAll(/\$\('#pinv'\)\.style\.display = 'none'/g)) { const ln = g.slice(g.lastIndexOf('\n', m.index), g.indexOf('\n', m.index)); if (!ln.includes("'offline'")) B.push('#pinv is hidden without sparing the offline question: ' + ln.trim().slice(0, 60)); } }
   { const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
     const out = [], mk = until => createRequire(import.meta.url)(`../../${SRV}/hero.js`)({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: until });
     const cheat = { name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['3_2'] }, t1 = 'p'.repeat(24), t2 = 'q'.repeat(24), t3 = 'r'.repeat(24), t4 = 's'.repeat(24), f = t => join(tmp, 'saves', t + '.json');
