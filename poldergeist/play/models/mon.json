@@ -50,9 +50,24 @@
     "Breath": {
       "hit": 0.4286
     },
+    "Roar": {
+      "hit": 0.2
+    },
+    "Charge": {
+      "hit": 0.5556
+    },
+    "Leap": {
+      "hit": 1
+    },
+    "Land": {
+      "hit": 0.0889
+    },
+    "Gust": {
+      "hit": 0.6667
+    },
     "v": {
-      "hi": "ce1a2f6b",
-      "lo": "9963563d"
+      "hi": "bbc93c8b",
+      "lo": "a0d133b0"
     }
   },
   "kinds": {
