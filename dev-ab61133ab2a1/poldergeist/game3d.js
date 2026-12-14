@@ -909,7 +909,7 @@ function humanoid(o) {
   }
   if (o.staff) {
     const sp = new THREE.Group(), sh = new THREE.Mesh(new THREE.CylinderGeometry(.025, .032, 1.7, 5), M(0x3a2a1c)); sh.position.y = -.2; sp.add(sh);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9aff7a })); tip.position.y = .68; sp.add(tip);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(.08, 8, 6), new THREE.MeshBasicMaterial({ color: o.staffCol ?? 0x9aff7a })); tip.position.y = .68; sp.add(tip);
     sp.position.set(0, -.55, .06); armR.add(sp); parts.blade = tip; parts.weapon = sp;
   }
   if (o.bow) { // the Outlaw Poachers' crossbow
@@ -1189,6 +1189,10 @@ const KINDS = {
   wyrmling: { name: 'Wyrmling', hp: 30, dmg: [4, 6], speed: 2, r: .45, xp: 22, aggro: 10, plural: 'Wyrmlings', base: 1, look: { skin: 0x6a9a5a, coat: 0x3a5a34, coat2: 0x2e4a2a, hood: 0x3a5a34, legs: 0x2e4a2a, boots: 0x22361e, hunch: true, glow: .2 } },
   fenwyvern: { name: 'Fen Wyvern', hp: 64, dmg: [7, 11], speed: 1.3, r: .7, xp: 32, aggro: 8, plural: 'Fen Wyverns', base: 1.4, look: { skin: 0x4a7a4a, coat: 0x2a4a2e, coat2: 0x223a26, hood: 0x2a4a2e, legs: 0x223a26, boots: 0x182a1a, hunch: true, glow: .15, scale: 1.4 } },
   poacher: { name: 'Outlaw Poacher', hp: 36, dmg: [7, 10], speed: 2.3, r: .42, xp: 36, aggro: 13, plural: 'Outlaw Poachers', base: 1.05, ranged: true, look: { skin: 0xb08a6a, coat: 0x3a4a28, coat2: 0x2e3a20, hood: 0x2f4a22, legs: 0x3a3020, boots: 0x2a2018, bow: true, glow: .12, scale: 1.05 } },
+  // the Wyvern Herald's cult (no 3D model: the people's body): a Wyvern Cultist is as strong as the Wolf-Man whose camp it took, a Flamecaller
+  // as the Hedge Hag (it throws fire from afar); their camps keep an altar (cult)
+  cultist: { name: 'Wyvern Cultist', hp: 48, dmg: [9, 13], speed: 2.6, r: .45, xp: 40, aggro: 11, plural: 'Wyvern Cultists', base: 1.05, cult: true, look: { skin: 0xb89a80, coat: 0x4a1a1a, coat2: 0x3a1414, hood: 0x2a0e0e, legs: 0x2a1a16, boots: 0x1a100c, cape: 0x6a1a10, knives: true, glow: .15, scale: 1.05 } },
+  flamecaller: { name: 'Cult Flamecaller', hp: 30, dmg: [6, 9], speed: 2.2, r: .45, xp: 34, aggro: 13, plural: 'Cult Flamecallers', base: 1.05, ranged: true, cult: true, bolt: 'fire', look: { skin: 0xb89a80, coat: 0x2a0e0e, coat2: 0x1e0a0a, hood: 0x6a1a10, legs: 0x1e0a0a, boots: 0x140a08, cape: 0x3a1010, staff: true, staffCol: 0xff7a2a, glow: .3, scale: 1.05 } },
   // the White Hart never fights: it runs from anyone who comes close, a little faster than you walk, but never far from its glade
   hart: { name: 'The White Hart', hp: 120, dmg: [0, 0], speed: 5, r: .6, xp: 120, aggro: 11, plural: 'White Harts', base: 1, passive: true, flee: true },
 };
@@ -1225,6 +1229,15 @@ if (ATILE) { CAMPS.length = 0; let k = 0; if (TDUN) DUN.map.forEach((row, j) => 
   if (c === 'B') CAMPS.push({ x, z, lv: TDUN.boss[1], kinds: [TDUN.boss[0]], active: false, respawn: 0, members: [], boss: true, dun: true });
   else CAMPS.push({ x, z, lv: Math.round(lerp(TDUN.lv[0], TDUN.lv[1], clamp((j - 1) / (DUN.map.length - 7), 0, 1))), kinds: TDUN.kinds[k++ % TDUN.kinds.length].slice(), active: false, respawn: 0, members: [], dun: true });
 })); for (const c of ATILE.camps) CAMPS.push({ x: c.x, z: c.z, lv: c.lv, kinds: c.kinds.slice(), active: false, respawn: 0, members: [], ...(c.boss ? { boss: true } : {}) }); }
+// the cult's altar at the heart of each of its camps: a stone table, a red cloth and a fire bowl (looks only: nothing to walk around)
+const ALTAR = { st: new THREE.MeshLambertMaterial({ color: 0x4a4644 }), cloth: new THREE.MeshLambertMaterial({ color: 0x7a1a12 }), fire: new THREE.MeshBasicMaterial({ color: 0xff7a2a }) };
+function addAltar(x, z) {
+  const g = new THREE.Group(), bowl = new THREE.Mesh(new THREE.CylinderGeometry(.16, .1, .14, 8), ALTAR.st), fire = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), ALTAR.fire);
+  bowl.position.set(.38, .71, 0); fire.position.set(.38, .8, 0); fire.scale.y = .6;
+  g.add(box(.9, .5, .6, ALTAR.st, 0, .25, 0), box(1.3, .14, .8, ALTAR.st, 0, .57, 0), box(.5, .03, .84, ALTAR.cloth, 0, .65, 0), bowl, fire);
+  g.position.set(x, heightAt(x, z), z); g.rotation.y = (Math.abs(x * 7 + z * 13)) % 6.28; scene.add(g); return g;
+}
+const ALTARS = MUTE ? [] : CAMPS.filter(c => !c.dun && !c.boss && c.kinds.some(k => KINDS[k].cult)).map(c => addAltar(c.x, c.z));
 // ---------- gathering spots: peat banks, herb patches and snare runs, tier by zone (the same for everyone: the server has them in world.json)
 const NODES = [];
 {
@@ -2103,7 +2116,7 @@ const quest = { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: nul
 function restock() { stock = RU.restockItems(R, lvl, () => itemId++); stockLvl = lvl; stockT = now; }
 const priceOf = RU.priceOf;
 const bountyOffer = () => RU.bountyOffer(R, lvl);
-const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
+const WHERE = { drowned: 'by the ponds of Greenmead', ghost: 'over the graves of Fenwood', giant: 'among the stones of Barrowhill', witte: 'in the mists of Fenwood and Barrowhill', veenlijk: 'among the stones of Barrowhill, and down in The Undercroft', turfgraver: 'at the bottom of The Undercroft: take the stair under the barrow by the west road', king: 'in The Herald\'s Ruins, far to the north', wyvern: 'in the Wild Marches: The Burnt Priory and The Brimstone Tarn', cultist: 'at their altars in Greywood, on the Chalk Downs and on the heaths beyond', flamecaller: 'at their altars in Greywood, on the Chalk Downs and on the heaths beyond', wyrmling: 'on the meadows of Greenmead and over the graves of Fenwood', fenwyvern: 'out past Millbrook: the coast, the woods, the downs and the hills', morvrax: 'in Morvrax\'s Crater on The Brimstone Tarn, deep in the Wild Marches', nekker: 'in The Sunken Chapel, under the chapel by the north-east road', klok: 'at the altar of The Sunken Chapel: the chapel stairs by the north-east road', elite: 'anywhere: look for purple names' };
 const STORY = RU.STORY;
 // bounty help: the nearest camp of a kind that suits the hero (camp level at most one above), and where it lies from here
 const DIRS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'], DIRS_S = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -2412,14 +2425,16 @@ const FLYKNIFE = (() => { const g = new THREE.Group(), bl = new THREE.Mesh(new T
   bl.position.y = .15; gr.position.y = -.07; g.add(bl, gr); return g; })();
 function knifeMesh(b) { const m = FLYKNIFE.clone(); m.position.set(b.x, b.y, b.z); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(b.vx, b.vz); scene.add(m); b.m = m; return b; }
 const eshots = [];
+const hotShot = src => Object.values(KINDS).some(K => K.bolt === 'fire' && aName(K.name) === src); /* a Flamecaller's fire (by the shooter's name, so the server's shots look the same) */
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name), lv: e.lv }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src, lv: b.lv }); }
 function updateEshots(dt) {
   updateFires(dt);
   for (let i = eshots.length - 1; i >= 0; i--) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
-    emit(b.x, b.y, b.z, { n: 3, color: [1, .92, .8], size: 13, life: .35, speed: .5 });
-    if (Math.hypot(b.x - player.x, b.z - player.z) < .75 && !player.dead) { hurtPlayer(b.dmg, b.src, b.lv); emit(b.x, b.y, b.z, { n: 30, color: [1, .9, .8], size: 12, life: .5, speed: 3 }); eshots.splice(i, 1); continue; }
+    const col = (b.hot ??= hotShot(b.src)) ? [1, .5, .15] : [1, .92, .8];
+    emit(b.x, b.y, b.z, { n: 3, color: col, size: b.hot ? 16 : 13, life: .35, speed: .5 });
+    if (Math.hypot(b.x - player.x, b.z - player.z) < .75 && !player.dead) { hurtPlayer(b.dmg, b.src, b.lv); emit(b.x, b.y, b.z, { n: 30, color: col, size: 12, life: .5, speed: 3 }); eshots.splice(i, 1); continue; }
     if (b.t > 2.6 || wallAt(b.x, b.z)) eshots.splice(i, 1);
   }
 }
