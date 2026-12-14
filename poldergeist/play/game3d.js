@@ -1188,6 +1188,11 @@ const KINDS = {
   // (a test: four times as big, as tough and as strong, his breath and fire four times as wide)
   morvrax: { name: 'Morvrax', hp: 1600, dmg: [160, 192], speed: 1.5, r: 6, xp: 330, aggro: 28, plural: 'Morvraxes', base: 12, size: 4, big: true, boss: true,
     cone: { every: 9, wind: 1.2, deg: 50, r: 40, dmg: .7, col: 0xff6020, n: 'brimstone breath' }, fire: { every: 12, n: 5, r: 9.6, wind: 1, dur: 6, dmg: .2, col: 0xff5010 },
+    // his own moves (rules.js bossMove): rush = Charge (target past min m, every s: a strip len x w m marked for wind s, run in run s, dmg x his hit, push m aside),
+    // leap (past min m: a ring of r m where the target stood, wind s, then he lands: dmg, slow s at slowK speed), gust (a hero at min-max m: wind s,
+    // then every hero within max m is drawn pull m to him, no damage), rage (at that share of his life: a roar of roar s, then speed, every wait x cd)
+    rush: { every: 8, min: 14, wind: 1, len: 30, w: 5, run: .8, dmg: .6, push: 4, col: 0xff7a30 }, leap: { every: 15, min: 20, wind: 1.4, r: 8, dmg: .8, slow: 2, slowK: .6, col: 0xff4020 },
+    gust: { every: 12, min: 12, max: 25, wind: 1.2, pull: 6, col: 0xd8b080 }, rage: { at: .5, roar: 1.5, speed: 2.2, cd: .75 },
     look: { skin: 0x6a3a2a, coat: 0x3a1e16, coat2: 0x2a1610, hood: 0x2a1610, shoulder: 0x7a4a30, legs: 0x2a1610, boots: 0x1e100c, cape: 0x5a1a0a, hunch: true, glow: .5, scale: 12 } },
   // the wyvern brood (3D models from the world builder): the Wyrmling took the Wildmen's and Mirewights' places (between the two in strength), the Fen Wyvern most Barghests' (as strong)
   wyrmling: { name: 'Wyrmling', hp: 30, dmg: [4, 6], speed: 2, r: .45, xp: 22, aggro: 10, plural: 'Wyrmlings', base: 1, look: { skin: 0x6a9a5a, coat: 0x3a5a34, coat2: 0x2e4a2a, hood: 0x3a5a34, legs: 0x2e4a2a, boots: 0x22361e, hunch: true, glow: .2 } },
@@ -2491,7 +2496,7 @@ const eshots = [];
 function aName(n) { return (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n; }   // 'a Wolf-Man', 'an Outlaw Poacher'
 function eshot(e, dx, dz) { const b = { x: e.x + dx * .6, y: 1.5, z: e.z + dz * .6, vx: dx * 7, vz: dz * 7, t: 0, dmg: ri(e.dmg[0], e.dmg[1]), src: aName(e.name), lv: e.lv }; eshots.push(b); SFX.wail(); netPub({ t: 'sh', x: +b.x.toFixed(1), z: +b.z.toFixed(1), vx: +b.vx.toFixed(2), vz: +b.vz.toFixed(2), d: b.dmg, s: b.src, lv: b.lv }); }
 function updateEshots(dt) {
-  updateFires(dt);
+  updateFires(dt); updateMoves(dt);
   for (let i = eshots.length - 1; i >= 0; i--) {
     const b = eshots[i]; b.t += dt; b.x += b.vx * dt; b.z += b.vz * dt;
     emit(b.x, b.y, b.z, { n: 3, color: [1, .92, .8], size: 13, life: .35, speed: .5 });
@@ -3111,7 +3116,7 @@ const srvWorld = () => NET.up && now - (NET.worldT ?? -99) < 6;
 // what the server needs to know about the map (tools/world-dump.js writes it to poldergeist-server/world.json)
 const worldDump = () => ({ v: worldV(), ar: AREA, edge: EDGE, arena: ARENA, eliteN: ELITE_N.length,
   camps: CAMPS.map(c => ({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), lv: c.lv, kinds: c.kinds, boss: !!c.boss, dun: !!c.dun })),
-  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}), ...(K.fire ? { fire: K.fire } : {}) }])),
+  kinds: Object.fromEntries(Object.entries(KINDS).map(([k, K]) => [k, { name: K.name, hp: K.hp, dmg: K.dmg, speed: K.speed, r: K.r, aggro: K.aggro, xp: K.xp, big: !!K.big, boss: !!K.boss, ranged: !!K.ranged, passive: !!K.passive, flee: !!K.flee, ...(K.summon ? { summon: K.summon } : {}), ...(K.cone ? { cone: K.cone } : {}), ...(K.fire ? { fire: K.fire } : {}), ...(K.rush ? { rush: K.rush } : {}), ...(K.leap ? { leap: K.leap } : {}), ...(K.gust ? { gust: K.gust } : {}), ...(K.rage ? { rage: K.rage } : {}) }])),
   npcs: NPCS.filter(n => n.tid !== undefined && (n.quest || n.shop)).map(n => ({ id: n.tid, x: n.x, z: n.z, ...(n.quest ? { quest: { kind: n.quest.kind, need: n.quest.need, lv: n.quest.lv, gold: n.quest.gold, rar: n.quest.rar } } : {}), ...(n.shop ? { shop: n.shop } : {}) })),
   blockers: blockers.filter(b => b.r).map(b => [+b.x.toFixed(2), +b.z.toFixed(2), +b.r.toFixed(2)]),
   duns: (ATILE ? TDUN ? [DUN] : [] : [DUN, DUN2]).map(D => ({ x0: D.x0, z0: D.z0, T: D.T, map: D.map })), nodes: NODES.map(N => [N.type, +N.x.toFixed(2), +N.z.toFixed(2)]) });
@@ -3199,6 +3204,10 @@ function monMsg(o) {
   else if (o.t === 'cn' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 3.2) && num(o.h, 1.6) && num(o.r, 50) && num(o.w, 3) && num(o.d, 5000) && num(o.sl, 5) && num(o.c, 0xffffff) && Math.hypot(o.x - player.x, o.z - player.z) < 60) coneAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'fp' && num(o.x, 3000) && num(o.z, 3000) && Array.isArray(o.p) && o.p.length && o.p.length <= 8 && o.p.every(q => Array.isArray(q) && num(q[0], 3000) && num(q[1], 3000) && Math.hypot(q[0] - o.x, q[1] - o.z) < 25) && num(o.r, 12) && num(o.w, 3) && num(o.u, 12) && num(o.d, 5000) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) fireAt({ ...o, w: Math.max(o.w, .3), s: String(o.s || 'a monster').slice(0, 40) });
   else if (o.t === 'sl' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 30) && num(o.d, 5000) && Math.hypot(o.x - player.x, o.z - player.z) < 60) slamAt(o.x, o.z, o.r, Math.round(o.d), String(o.s || 'a monster').slice(0, 40), !!o.k, null, o.lv);
+  else if (o.t === 'ru' && num(o.x, 3000) && num(o.z, 3000) && num(o.a, 7) && num(o.l, 41) && num(o.w, 12) && num(o.wd, 3) && num(o.u, 3) && num(o.d, 5000) && num(o.p, 10) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 80) rushAt({ ...o, wd: Math.max(o.wd, 1), u: Math.max(o.u, .1), s: mvName(o) });
+  else if (o.t === 'lp' && num(o.x, 3000) && num(o.z, 3000) && num(o.x1, 3000) && num(o.z1, 3000) && Math.hypot(o.x1 - o.x, o.z1 - o.z) < 60 && num(o.r, 15) && num(o.wd, 3) && num(o.d, 5000) && num(o.sl, 5) && num(o.k, 1.01) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 80) leapAt({ ...o, wd: Math.max(o.wd, 1), s: mvName(o) });
+  else if (o.t === 'gu' && num(o.x, 3000) && num(o.z, 3000) && num(o.r, 30) && num(o.p, 10) && num(o.wd, 3) && num(o.c, 0x1000000) && Math.hypot(o.x - player.x, o.z - player.z) < 80) gustAt({ ...o, wd: Math.max(o.wd, 1), s: mvName(o) });
+  else if (o.t === 'rg' && num(o.x, 3000) && num(o.z, 3000) && num(o.u, 4) && Math.hypot(o.x - player.x, o.z - player.z) < 80) rageAt({ ...o, s: mvName(o) });
   else if (o.t === 'sh' && num(o.x, 3000) && num(o.z, 3000) && num(o.vx, 20) && num(o.vz, 20) && num(o.d, 500) && Math.hypot(o.x - player.x, o.z - player.z) < 40) { eshots.push({ x: o.x, y: 1.5, z: o.z, vx: o.vx, vz: o.vz, t: 0, dmg: Math.round(o.d), src: String(o.s || 'a monster').slice(0, 40), lv: o.lv }); SFX.wail(); }
   else if (srv && (o.t === 'dI' || o.t === 'ds' || o.t === 'ph' || o.t === 'de') && typeof o.a === 'string' && typeof o.b === 'string') duelMsg(o);
   else if (o.t === 'inv' && o.to === NET.id && typeof o.pid === 'string' && o.pid.length < 20) { const P = NET.peers.get(from); if (P) partyAsk(P, o.pid); }
@@ -3836,7 +3845,7 @@ function slamAt(ex, ez, rr, dmg, src, king, e, mlv) {
 }
 // a boss's cone (the Basilisk Queen's stony gaze, the Wyvern Lord's fire breath): it stops, marks the ground ahead, then it lands
 function bossCone(e) {
-  const C = KINDS[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
+  const C = KINDS[e.kind].cone; e.coneT = now + C.every * RU.bossCdK(KINDS[e.kind], e); e.atkT = now + C.wind + .3;
   const o = { t: 'cn', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name };
   coneAt(o, e); netPub(o); return 0;
 }
@@ -3850,13 +3859,13 @@ function coneAt(o, e) {
     const dx = player.x - o.x, dz = player.z - o.z, dd = Math.hypot(dx, dz), da = Math.abs(((Math.atan2(dx, dz) - o.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     emit(o.x + Math.sin(o.a) * o.r * .5, .8, o.z + Math.cos(o.a) * o.r * .5, { n: 120, color: o.d ? [1, .5, .15] : [1, .9, .4], size: 18, life: .7, speed: 5 });
     if (player.dead || dd > o.r || (dd > 1 && da > o.h)) return;
-    if (o.sl) { player.slowT = now + o.sl; toast(`${o.s}'s gaze turns your legs to stone!`); emit(player.x, 1, player.z, { n: 30, color: [.7, .7, .6], size: 12, life: .6, speed: 2 }); }
+    if (o.sl) { player.slowT = now + o.sl; player.slowK = .4; toast(`${o.s}'s gaze turns your legs to stone!`); emit(player.x, 1, player.z, { n: 30, color: [.7, .7, .6], size: 12, life: .6, speed: 2 }); }
     if (o.d) { log(`${o.s} breathes fire on you!`, 'dmg-in'); hurtPlayer(o.d, o.s, o.lv); }
   }, o.w * 1000);
 }
 // a boss's fire on the ground (Morvrax): marks under the heroes near it and around it, then they burn for a while; standing in one hurts
 function bossFire(e) {
-  const F = KINDS[e.kind].fire; e.fireT = now + F.every; e.atkT = now + F.wind + .3;
+  const F = KINDS[e.kind].fire; e.fireT = now + F.every * RU.bossCdK(KINDS[e.kind], e); e.atkT = now + F.wind + .3;
   const pts = [[player.x, player.z, player.dead], ...[...NET.peers.values()].filter(P => now - P.seen < 3 && !inTown(P.tx, P.tz)).map(P => [P.tx, P.tz, P.dead])]
     .filter(([x, z, dead]) => !dead && Math.hypot(x - e.x, z - e.z) < 22).slice(0, F.n).map(([x, z]) => [x, z]);
   while (pts.length < F.n) { const a = R() * Math.PI * 2, r = 3 + R() * 7; pts.push([e.x + Math.cos(a) * r, e.z + Math.sin(a) * r]); }
@@ -3883,6 +3892,113 @@ function updateFires(dt) {
     if (left <= 0) { for (const m of F.ms) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } fires.splice(i, 1); }
   }
 }
+// a boss's own moves (Morvrax; rules.js bossMove, the server's rush, leap, gust and roar): a mark on the ground for at least 1 s, then each
+// player checks itself, and a roll or dash in time dodges it. The boss follows its move (B.mv, rules.js bossActPos) on every screen alike.
+const moves = [];
+const mvName = o => String(o.s || 'a monster').slice(0, 40);
+const bossAt = (o, e) => e || enemies.find(q => q.boss && !q.dead && Math.hypot(q.x - o.x, q.z - o.z) < 9);
+const dodged = () => now < player.iframe; // a roll or dash at that moment (hurtPlayer then says 'dodge')
+const shove = (dx, dz) => { player.shove = { vx: dx / .25, vz: dz / .25, t: .25 }; }; // thrown aside or drawn in over .25 s
+function markMesh(g, x, z, c, op) {
+  drape(g, x, z); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.position.set(x, heightAt(x, z) + .1, z); m.renderOrder = 5; scene.add(m); return m;
+}
+function rushAt(o, e) {
+  const B = bossAt(o, e), x1 = o.x + Math.sin(o.a) * o.l, z1 = o.z + Math.cos(o.a) * o.l;
+  if (B) { B.mv = { k: 'rush', t0: now, wd: o.wd, u: o.u, x: o.x, z: o.z, x1, z1, end: now + o.wd + o.u }; B.face = o.a; if (B.h.mon) MD.monPlay(B.h, 'Charge', o.wd); }
+  const m = markMesh(new THREE.PlaneGeometry(o.w, o.l, 1, Math.max(2, Math.round(o.l / 2))).rotateX(-Math.PI / 2).translate(0, 0, o.l / 2).rotateY(o.a), o.x, o.z, o.c, .25);
+  moves.push({ o, k: 'rush', t0: now, m, end: now + o.wd + o.u + .25, B, step: 0, hit: false });
+  if (Math.hypot(o.x - player.x, o.z - player.z) < 45) emit(o.x, 1, o.z, { n: 40, color: [.6, .45, .3], size: 16, life: .8, speed: 3, up: .3 }); // he paws the ground
+}
+function leapAt(o, e) {
+  const B = bossAt(o, e);
+  if (B) { B.mv = { k: 'leap', t0: now, wd: o.wd, u: 0, x: o.x, z: o.z, x1: o.x1, z1: o.z1, end: now + o.wd + .4 }; if (Math.hypot(o.x1 - o.x, o.z1 - o.z) > .5) B.face = Math.atan2(o.x1 - o.x, o.z1 - o.z); if (B.h.mon) MD.monPlay(B.h, 'Leap', o.wd); }
+  const m = markMesh(new THREE.CircleGeometry(o.r, 36).rotateX(-Math.PI / 2), o.x1, o.z1, o.c, .2); ring(o.x1, o.z1, o.r, o.c, o.wd, 0);
+  moves.push({ o, k: 'leap', t0: now, m, end: now + o.wd, B });
+}
+function gustAt(o, e) {
+  const B = bossAt(o, e); if (B) { B.mv = { k: 'gust', t0: now, end: now + o.wd + .3 }; if (B.h.mon) MD.monPlay(B.h, 'Gust', o.wd); }
+  ring(o.x, o.z, o.r, o.c, o.wd, 0);
+  moves.push({ o, k: 'gust', t0: now, end: now + o.wd, B });
+}
+function rageAt(o, e) {
+  const B = bossAt(o, e); if (B) { B.rage = true; B.mv = { k: 'roar', t0: now, end: now + o.u }; if (B.h.mon) MD.monPlay(B.h, 'Roar', 0); }
+  emit(o.x, 4, o.z, { n: 220, color: [1, .35, .1], size: 22, life: 1.2, speed: 7 });
+  if (Math.hypot(o.x - player.x, o.z - player.z) < 60) { shake = Math.max(shake, .9); SFX.roar(); buzz(120); toast(`${o.s} is enraged!`); log(`${o.s} is enraged!`, 'dmg-in'); }
+}
+function updateMoves(dt) {
+  for (let i = moves.length - 1; i >= 0; i--) {
+    const M = moves[i], o = M.o, k = (now - M.t0) / o.wd, gone = M.B && M.B.dead;
+    if (M.k === 'rush') {
+      const run = (now - M.t0 - o.wd) / o.u;
+      M.m.material.opacity = run < 0 ? .2 + .2 * k + Math.sin(now * 18) * .05 : .4 * Math.max(0, 1 - run);
+      if (run >= 0 && !gone) {
+        const done = o.l * Math.min(1, run);
+        // his footfalls: dust and a shake every .2 s of the run
+        if (run < 1 && run * o.u >= M.step * .2) { M.step++; const fx = o.x + Math.sin(o.a) * done, fz = o.z + Math.cos(o.a) * done; emit(fx, heightAt(fx, fz) + .3, fz, { n: 50, color: [.55, .45, .35], size: 18, life: .7, speed: 5, up: .4 }); if (Math.hypot(fx - player.x, fz - player.z) < 40) { shake = Math.max(shake, .35); SFX.slam(); } }
+        if (!M.hit && !player.dead && RU.inRush(o, player.x, player.z, done)) {
+          M.hit = true; const sd = Math.sign((player.x - o.x) * Math.cos(o.a) - (player.z - o.z) * Math.sin(o.a)) || 1;
+          if (!dodged()) { shove(Math.cos(o.a) * sd * o.p, -Math.sin(o.a) * sd * o.p); log(`${o.s} charges into you!`, 'dmg-in'); }
+          hurtPlayer(o.d, o.s, o.lv);
+        }
+      }
+    } else if (M.k === 'leap') {
+      M.m.material.opacity = .18 + .22 * Math.min(1, k) + Math.sin(now * 14) * .04;
+      if (now >= M.end) {
+        if (!gone) {
+          if (M.B && M.B.h.mon) MD.monPlay(M.B.h, 'Land', 0);
+          flattenGrass(o.x1, o.z1, o.r); emit(o.x1, heightAt(o.x1, o.z1) + .3, o.z1, { n: 260, color: [.6, .5, .38], size: 20, life: .9, speed: 9, up: .35 });
+          if (Math.hypot(o.x1 - player.x, o.z1 - player.z) < 45) { shake = Math.max(shake, .8); SFX.slam(); buzz(70); }
+          if (!player.dead && Math.hypot(player.x - o.x1, player.z - o.z1) < o.r) {
+            if (!dodged()) { player.slowK = player.slowT > now ? Math.min(player.slowK || .4, o.k) : o.k; player.slowT = Math.max(player.slowT || 0, now + o.sl); log(`${o.s} lands on you!`, 'dmg-in'); }
+            hurtPlayer(o.d, o.s, o.lv);
+          }
+        }
+        scene.remove(M.m); M.m.geometry.dispose(); M.m.material.dispose(); moves.splice(i, 1); continue;
+      }
+    } else if (M.k === 'gust') {
+      // dust blows in toward him while his wings beat
+      if (!gone && R() < dt * 40) { const a = R() * Math.PI * 2, r = 8 + R() * (o.r - 8), x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r; emit(x, heightAt(x, z) + .4 + R(), z, { n: 2, color: [.75, .65, .5], size: 14, life: .9, speed: .3, vx: -Math.cos(a) * 9, vz: -Math.sin(a) * 9, drag: 0 }); }
+      if (now >= M.end) {
+        const dx = player.x - o.x, dz = player.z - o.z, d = Math.hypot(dx, dz) || 1, pull = Math.min(o.p, d - (M.B ? M.B.r + 2 : 3));
+        if (!gone && !player.dead && d < o.r && pull > 0) {
+          if (dodged()) dmgText(player.x, 2.3, player.z, 'dodge', '#9fd0ff');
+          else { shove(-dx / d * pull, -dz / d * pull); log(`${o.s}'s wings draw you in!`, 'dmg-in'); emit(player.x, 1, player.z, { n: 30, color: [.75, .65, .5], size: 14, life: .6, speed: 2 }); }
+        }
+        if (Math.hypot(o.x - player.x, o.z - player.z) < 40) shake = Math.max(shake, .3);
+        moves.splice(i, 1); continue;
+      }
+    }
+    if (now >= M.end) { if (M.m) { scene.remove(M.m); M.m.geometry.dispose(); M.m.material.dispose(); } moves.splice(i, 1); }
+  }
+}
+// the same moves when this game runs the boss (offline, or a camp only we see): the same numbers and picks as the server
+const heroDists = e => [...(player.dead || inTown(player.x, player.z) ? [] : [Math.hypot(player.x - e.x, player.z - e.z)]), ...[...NET.peers.values()].filter(P => !P.dead && now - P.seen < 3 && !inTown(P.tx, P.tz)).map(P => Math.hypot(P.tx - e.x, P.tz - e.z))];
+function bossRush(e) {
+  const K = KINDS[e.kind], C = K.rush, a = e.face, len = RU.rushLen(e.hx, e.hz, e.x, e.z, a, C.len);
+  if (len < 8) { e.rushT = now + 1; return 0; }
+  e.rushT = now + C.every * RU.bossCdK(K, e); e.newT = now + C.wind + C.run + RU.BOSS_GAP;
+  const o = { t: 'ru', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +a.toFixed(3), l: +len.toFixed(1), w: C.w, wd: C.wind, u: C.run, d: Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg), p: C.push, c: C.col, s: e.name };
+  rushAt(o, e); netPub(o); return 0;
+}
+function bossLeap(e, T) {
+  const K = KINDS[e.kind], C = K.leap, [x1, z1] = RU.leashPt(e.hx, e.hz, T.x, T.z);
+  e.leapT = now + C.every * RU.bossCdK(K, e); e.newT = now + C.wind + .4 + RU.BOSS_GAP;
+  const o = { t: 'lp', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), x1: +x1.toFixed(1), z1: +z1.toFixed(1), r: C.r, wd: C.wind, d: Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg), sl: C.slow, k: C.slowK, c: C.col, s: e.name };
+  leapAt(o, e); netPub(o); return 0;
+}
+function bossGust(e) {
+  const K = KINDS[e.kind], C = K.gust; e.gustT = now + C.every * RU.bossCdK(K, e); e.newT = now + C.wind + .3 + RU.BOSS_GAP;
+  const o = { t: 'gu', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: C.max, p: C.pull, wd: C.wind, c: C.col, s: e.name };
+  gustAt(o, e); netPub(o); return 0;
+}
+function bossRoar(e) {
+  const K = KINDS[e.kind]; e.speed = K.rage.speed;
+  const o = { t: 'rg', x: +e.x.toFixed(1), z: +e.z.toFixed(1), u: K.rage.roar, s: e.name };
+  rageAt(o, e); e.rage = true; netPub(o); return 0;
+}
+// a leaping boss in the air: highest halfway, higher for a longer leap
+const leapLift = e => { const A = e.mv; if (!A || A.k !== 'leap' || now > A.t0 + A.wd) return 0; return Math.sin(Math.PI * RU.bossActPos(A, now)[2]) * (2 + Math.hypot(A.x1 - A.x, A.z1 - A.z) * .2); };
 // a monster's blow: it winds up for WINDUP s with a red ring on the ground where it lands, so you can step out (or break it with a heavy blow)
 const WINDUP = .45;
 // the wind-up: a red disc fills out to the edge ring until the blow lands; drawn over the grass so it is never hidden
@@ -3897,7 +4013,7 @@ function wuEnd(e) { wuStop(e); dmgText(e.x, 2.9, e.z, 'interrupted', '#ffd060');
 function enemyAttack(e, d, T) {
   const big = e.big, king = e.boss, k = Math.max(1, e.r / 1.5), reach = (king ? 5 : 3.4) * k; // k: a very big beast (wider than 1.5 m) slams from further and wider
   if (big && d < reach && now > e.slamCd) {
-    e.slamCd = now + (king ? 3.2 : 4.5); e.atkT = now + 1.1; const rr = (king ? 4.6 : 3.2) * k, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : aName(e.name);
+    e.slamCd = now + (king ? 3.2 : 4.5) * RU.bossCdK(KINDS[e.kind], e); e.atkT = now + 1.1; const rr = (king ? 4.6 : 3.2) * k, dmg = ri(e.dmg[0], e.dmg[1]), src = king ? e.name : aName(e.name);
     slamAt(e.x, e.z, rr, dmg, src, king, e, e.lv); netPub({ t: 'sl', x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: rr, d: dmg, s: src, k: king ? 1 : 0, lv: e.lv });
     return 0;
   }
@@ -3944,8 +4060,9 @@ function update(dt) {
     if (cls === 'turf' && R() < dt * 50) emit(player.x, .2, player.z, { n: 1, color: [.6, .55, .45], size: 14, life: .5, speed: 1, up: .3 }); }
   shadeTick(dt); slashTick(dt); pendTick();
   const ml = Math.hypot(mx, mz), wet = heightAt(player.x, player.z) < WL;
-  const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? .4 : 1) : 0;
+  const spd = player.roll > 0 ? (player.dash || DASH.turf).spd : ml ? 4.4 * (1 + stats.speed / 100) * (wet ? .55 : 1) * (player.slowT > now ? player.slowK || .4 : 1) : 0;
   if (ml) { player.x += mx / ml * spd * dt; player.z += mz / ml * spd * dt; player.face = Math.atan2(mx, mz); if (wet && R() < dt * 14) emit(player.x, WL + .05, player.z, { n: 4, color: [.4, .6, .7], size: 10, life: .5, speed: 1.2, grav: 6 }); }
+  if (player.shove) { const S = player.shove, k = Math.min(dt, S.t); player.x += S.vx * k; player.z += S.vz * k; if ((S.t -= dt) <= 0) player.shove = null; } // thrown aside or drawn in by a boss
   player.moving = ml > 0 || !!player.leap;
   collide(player, .4);
   const py = Math.max(heightAt(player.x, player.z), WL - .35);
@@ -4006,11 +4123,13 @@ function update(dt) {
     if (e.rise < 1) { if (e.rise === 0 && Math.hypot(e.x - player.x, e.z - player.z) < 14) SFX.rise(); e.rise = Math.min(1, e.rise + dt * .5); if (!ghost && R() < dt * 20) emit(e.x, WL, e.z, { n: 3, color: [.3, .5, .6], size: 10, life: .6, speed: 1.5, grav: 5 }); }
     const hd = Math.hypot(e.hx - e.x, e.hz - e.z), pup = e.camp && e.camp.pup;
     let spd = 0, tx = 0, tz = 0;
-    if (pup) {
+    const busy = e.mv && now < e.mv.end, runs = e.mv && (e.mv.k === 'rush' || e.mv.k === 'leap') && now < e.mv.end + .3; // a boss's move under way: it follows the move, not the snapshots
+    if (runs) { const [x, z] = RU.bossActPos(e.mv, now); e.x = x; e.z = z; e.pspd = 0; }
+    else if (pup) {
       const px = e.px ?? e.x, pz = e.pz ?? e.z, ox = e.x, oz = e.z, k = Math.min(1, dt * 8);
       e.x = lerp(e.x, px, k); e.z = lerp(e.z, pz, k); if (Math.hypot(px - e.x, pz - e.z) > 12) { e.x = px; e.z = pz; }
       e.pspd = Math.hypot(e.x - ox, e.z - oz) / Math.max(dt, 1e-3);
-    } else {
+    } else if (busy) {} else {
     if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null, hd);
     else if (e.state === 'idle') {
       const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, KINDS[e.kind].aggro) : null;
@@ -4025,11 +4144,11 @@ function update(dt) {
       let T = playerById(e.tg); if (!T) { T = nearestPlayer(e.x, e.z, 22); if (T) e.tg = T.id; }
       const leash = e.kind === 'king' ? !T || Math.hypot(T.x - ARENA.x, T.z - ARENA.z) > ARENA.r + 9 : hd > 28;
       if (!T || leash) { e.state = 'return'; e.tg = null; }
-      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else if (KINDS[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + KINDS[e.kind].fire.every * .4)) spd = bossFire(e); else if (KINDS[e.kind].cone && e.boss && now > e.atkT && now > (e.coneT ??= now + KINDS[e.kind].cone.every * .6)) spd = bossCone(e); else spd = enemyAttack(e, d, T); }
+      else if (e.rise >= 1) { const dx = T.x - e.x, dz = T.z - e.z, d = Math.hypot(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; let mv; if (e.ranged) { spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0; if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; eshot(e, dx / d, dz / d); } } else if (e.boss && RU.bossRage(KINDS[e.kind], e)) spd = bossRoar(e); else if (e.boss && now > e.atkT && (mv = RU.bossMove(KINDS[e.kind], e, now, d, heroDists(e)))) spd = mv === 'leap' ? bossLeap(e, T) : mv === 'rush' ? bossRush(e) : bossGust(e); else if (KINDS[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + KINDS[e.kind].fire.every * .4)) spd = bossFire(e); else if (KINDS[e.kind].cone && e.boss && now > e.atkT && now > (e.coneT ??= now + KINDS[e.kind].cone.every * .6)) spd = bossCone(e); else spd = enemyAttack(e, d, T); }
     }
     if (e.state === 'return') {
       const rx = e.hx - e.x, rz = e.hz - e.z;
-      if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; e.bleed = 0; }
+      if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.burn = 0; e.bleed = 0; e.rage = false; e.speed = KINDS[e.kind].speed; e.leapT = e.rushT = e.gustT = e.coneT = e.fireT = undefined; } // home and whole again: calm, its moves wait anew
       else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); }
     }
     }
@@ -4042,7 +4161,8 @@ function update(dt) {
     const er = Math.hypot(e.x, e.z); if (er < 30 && !ATILE) { e.x *= 30 / er; e.z *= 30 / er; }
     for (const o of enemies) if (o !== e && !o.dead) { const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz), m = e.r + o.r; if (od < m && od > 1e-4) { e.x += ox / od * (m - od) * .5; e.z += oz / od * (m - od) * .5; } }
     const ey = ghost ? Math.max(heightAt(e.x, e.z), WL) + .25 : Math.max(heightAt(e.x, e.z), WL - .4) - (1 - e.rise) * 2.2;
-    e.h.g.position.set(e.x, ey, e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * 8));
+    e.h.g.position.set(e.x, ey + leapLift(e), e.z); e.h.g.rotation.y = lerpAngle(e.h.g.rotation.y, e.face, Math.min(1, dt * (runs ? 14 : 8)));
+    if (e.boss && e.h.mon) { const T = e.state === 'chase' ? nearestPlayer(e.x, e.z, 45) : null; e.h.look = T ? clamp(((Math.atan2(T.x - e.x, T.z - e.z) - e.h.g.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI, -.7, .7) : 0; } // a boss's head turns to its target (40 degrees at most)
     stagger(e, dt);
     const big = e.big;
     const ak = pup ? e.pak || 0 : e.atkT > now - .35 && e.atkT < now + 1.2 ? clamp(1 - (e.atkT - now) / (big ? 1.1 : .3), 0, 1) : 0; e.ak = ak;

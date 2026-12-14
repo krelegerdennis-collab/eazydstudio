@@ -505,7 +505,73 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const f = linkItem({ name: 'Sharp Gravedigger +5', slot: 'weapon', g: '/', rar: 2, ilvl: 12, up: 5, stats: { dmg: 400 }, bs: { dmg: 10 } });
   if (!f || f.up !== 5 || f.name !== 'Sharp Gravedigger +5' || f.stats.dmg !== RU.upgradeItem({ name: 'x', stats: { dmg: 10 } }, 5).stats.dmg) B.push('a forged link is not rebuilt from its stats before the Forge: ' + JSON.stringify(f));
   ok(!B.length, `Trade tab: own channel with a 10 s gap (server: own id, 9.5 s, 2,500 bytes, the rest dropped); a linked item is cleaned (markup, unknown set/class/stat, caps) and class-set, ember and forged links are rebuilt from the rules${B.length ? ': ' + B.join('; ') : ''}`); }
-// 21. homes and the Storehouse: every resident lives in an area with a road, stands clear of the camps and of their house, and asks more for
+// 21. Morvrax's own moves (the real world.js on its own clock, one hero at level 48): a Charge only past rush.min m, a Leap only past leap.min m and
+// never past the leash, a Gust only with a hero at gust.min-gust.max m, every mark at least 1 s, never two new moves within BOSS_GAP s.
+// A bot that keeps 22 m away (within 26 m of his home, so he does not turn back on his leash) is reached (in slam reach, or caught by a Charge or Leap) within 10 s every time; a bot that steps out of every
+// mark (and rolls, 4.5 m with .38 s of dodge, where walking is not enough) is never hit or drawn in. At half his life he roars once, runs at
+// rage.speed and waits rage.cd as long; home and whole again he is calm. The game has the same numbers and handles every new message; only the server may send a boss's moves.
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), W = JSON.parse(text(`${SRV}/world.json`)), K = W.kinds.morvrax, fs = await import('node:fs');
+  const startWorld = createRequire(import.meta.url)(`../../${SRV}/world.js`), B = [], g3 = text(`${DEV}/game3d.js`);
+  const area = Object.keys(W.areas).find(a => W.areas[a].camps.some(c => c.boss && c.kinds.includes('morvrax'))), home = W.areas[area].camps.find(c => c.boss && c.kinds.includes('morvrax'));
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  let T = 0; const msgs = [], on = {}, aedes = { publish: (m, cb) => { const o = JSON.parse(m.payload); if (['ru', 'lp', 'gu', 'rg', 'sl'].includes(o.t)) msgs.push({ T, o, hx: H.x, hz: H.z }); cb && cb(); }, on: (ev, f) => { on[ev] = f; } };
+  const S = startWorld(aedes, 't/', { RU, DATA: tmp, manual: true, clock: () => T, allowNew: () => true, importUntil: 0 });
+  const H = { x: home.x + 12, z: home.z, roll: -9, ifr: -9 }, hyp = Math.hypot, SPD = 4.4;
+  const seen = () => on.publish({ topic: 't/p/hero', payload: Buffer.from(JSON.stringify({ x: H.x, z: H.z, ar: area, l: 48, c: 'turf' })) }, { id: 'pg_hero' });
+  const boss = () => { for (const c of S.camps) if (c.a === area && c.active && c.boss) return c.members[0]; return null; };
+  const walk = (tx, tz, dt) => { const dx = tx - H.x, dz = tz - H.z, d = hyp(dx, dz); if (d > 1e-3) { const s = Math.min(d, SPD * dt); H.x += dx / d * s; H.z += dz / d * s; } };
+  // a hit as the game checks it (rushAt, leapAt, gustAt), from the messages: returns what landed on the hero this tick
+  const live = []; let hits = 0, pulls = 0, reachT = 0, worst = 0;
+  const run = (secs, brain) => { for (let i = 0; i < secs * 10; i++) { const n0 = msgs.length; T += .1; seen(); S.tick();
+    for (const m of msgs.slice(n0)) if (m.o.t !== 'sl') live.push({ ...m, done: false });
+    brain(.1);
+    for (const m of live) { if (m.done) continue; const o = m.o, t = T - m.T;
+      if (o.t === 'ru' && t >= o.wd) { const u = Math.min(1, (t - o.wd) / o.u); if (RU.inRush(o, H.x, H.z, o.l * u)) { m.done = true; if (T > H.ifr) { hits++; m.hit = 1; } } if (u >= 1) m.done = true; }
+      else if (o.t === 'lp' && t >= o.wd) { m.done = true; if (hyp(H.x - o.x1, H.z - o.z1) < o.r && T > H.ifr) { hits++; m.hit = 1; } }
+      else if (o.t === 'gu' && t >= o.wd) { m.done = true; if (hyp(H.x - o.x, H.z - o.z) < o.r && T > H.ifr) pulls++; } } } };
+  // 1. the kite bot: keeps 22 m from him, circling his home
+  run(300, dt => { const e = boss(); if (!e) return; const dx = H.x - e.x, dz = H.z - e.z, d = hyp(dx, dz) || 1;
+    if (d <= 20 || live.some(m => m.hit === 1) || e.state !== 'chase') { if (e.state === 'chase') worst = Math.max(worst, T - reachT); reachT = T; for (const m of live) if (m.hit === 1) m.hit = 2; } // (going home on his leash is no chase)
+    let tx = e.x + dx / d * 22, tz = e.z + dz / d * 22; const ox = tx - home.x, oz = tz - home.z, od = hyp(ox, oz) || 1; if (od > 26) { tx = home.x + ox / od * 26; tz = home.z + oz / od * 26; } // it stays within 26 m of his home, so he never turns back
+    walk(tx - oz / od * 6, tz + ox / od * 6, dt); });
+  const kite = msgs.filter(m => m.o.t !== 'sl'), N = k => kite.filter(m => m.o.t === k).length;
+  // 2. the dodge bot: by turns 24 m and 10 m from him, steps out of every mark (and rolls when walking is not enough)
+  live.length = 0; hits = 0; pulls = 0; const n1 = msgs.length;
+  run(300, dt => { const e = boss(); if (!e) return; const dx = H.x - e.x, dz = H.z - e.z, d = hyp(dx, dz) || 1, far = (T % 40) < 20 ? 24 : 10; // 20 s at 24 m, 20 s at 10 m
+    let tx = e.x + dx / d * far, tz = e.z + dz / d * far; { const ox = tx - home.x, oz = tz - home.z, od = hyp(ox, oz) || 1; if (od > 26) { tx = home.x + ox / od * 26; tz = home.z + oz / od * 26; } }
+    for (const m of live) { const o = m.o, t = T - m.T; if (m.done || t > o.wd + (o.u || 0)) continue;
+      if (o.t === 'ru') { const sd = Math.sign((H.x - o.x) * Math.cos(o.a) - (H.z - o.z) * Math.sin(o.a)) || 1; tx = H.x + Math.cos(o.a) * sd * 9; tz = H.z - Math.sin(o.a) * sd * 9; }
+      else if (o.t === 'lp') { const dx = H.x - o.x1, dz = H.z - o.z1, d = hyp(dx, dz) || 1; tx = H.x + dx / d * 9; tz = H.z + dz / d * 9; if (d < o.r + 1 && o.wd - t < .5 && T > H.roll) { H.roll = T + .9; H.ifr = T + .38; H.x += dx / d * 4.5; H.z += dz / d * 4.5; } }
+      else if (o.t === 'gu' && o.wd - t < .25 && T > H.roll) { H.roll = T + .9; H.ifr = T + .38; } }
+    walk(tx, tz, dt); });
+  const dodge = msgs.slice(n1).filter(m => m.o.t !== 'sl'), dHits = hits, dPulls = pulls;
+  const all = kite.concat(dodge), dur = o => o.t === 'ru' ? o.wd + o.u : o.t === 'lp' ? o.wd + .4 : o.wd + .3;
+  for (const m of all) { const o = m.o, d = hyp(m.hx - o.x, m.hz - o.z);
+    if (o.t === 'ru' && !(d > K.rush.min)) B.push(`a Charge at ${d.toFixed(1)} m`);
+    if (o.t === 'lp' && !(d > K.leap.min)) B.push(`a Leap at ${d.toFixed(1)} m`);
+    if (o.t === 'gu' && !(d >= K.gust.min && d <= K.gust.max)) B.push(`a Gust at ${d.toFixed(1)} m`);
+    if (o.t === 'lp' && hyp(o.x1 - home.x, o.z1 - home.z) > RU.BOSS_LEASH) B.push(`a Leap lands ${hyp(o.x1 - home.x, o.z1 - home.z).toFixed(1)} m from home`);
+    if (o.t === 'ru' && hyp(o.x + Math.sin(o.a) * o.l - home.x, o.z + Math.cos(o.a) * o.l - home.z) > RU.BOSS_LEASH) B.push('a Charge runs past the leash');
+    if (o.t !== 'rg' && !(o.wd >= 1)) B.push(`a ${o.t} marked for ${o.wd} s`); }
+  for (const L of [kite, dodge]) for (let i = 1; i < L.length; i++) if (L[i].o.t !== 'rg' && L[i - 1].o.t !== 'rg' && L[i].T - L[i - 1].T < dur(L[i - 1].o) + RU.BOSS_GAP - 1e-6) B.push(`${L[i].o.t} ${(L[i].T - L[i - 1].T).toFixed(1)} s after ${L[i - 1].o.t}`);
+  if (N('ru') < 3 || N('lp') < 2 || N('gu') < 2) B.push(`too few moves for the kite bot (${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts)`);
+  if (worst > 10) B.push(`the kite bot went ${worst.toFixed(1)} s unreached`);
+  if (dHits || dPulls) B.push(`the dodge bot was hit ${dHits} times and drawn in ${dPulls} times`);
+  // 3. rage
+  const e = boss(); let rage = 0;
+  if (!e) B.push('no Morvrax after the fights'); else {
+    e.hp = e.maxHp * .45; const n2 = msgs.length; run(20, dt => walk(e.x + 15, e.z, dt)); rage = msgs.slice(n2).filter(m => m.o.t === 'rg').length;
+    if (rage !== 1 || e.speed !== K.rage.speed || RU.bossCdK(K, e) !== K.rage.cd) B.push(`rage: ${rage} roars, speed ${e.speed}, waits x${RU.bossCdK(K, e)}`);
+    const r = msgs.slice(n2).find(m => m.o.t === 'ru'); if (r && Math.abs(e.rushT - r.T - K.rush.every * K.rage.cd) > .11 && e.rushT - r.T < K.rush.every * K.rage.cd - .11) B.push('an enraged Charge waits its full time');
+    run(90, dt => walk(home.x + 60, home.z, dt)); if (e.rage || e.hp !== e.maxHp || e.speed !== K.speed) B.push(`home again: rage ${e.rage}, life ${Math.round(e.hp)}/${e.maxHp}, speed ${e.speed}`); }
+  // 4. the game: the same numbers in its KINDS, and a handler for every new message
+  for (const k of ['rush', 'leap', 'gust', 'rage']) { const m = g3.match(new RegExp(`morvrax: \\{[\\s\\S]*?\\n\\s+look:`)), want = JSON.stringify(K[k]); if (!m) { B.push('game3d.js has no Morvrax'); break; }
+    const got = m[0].match(new RegExp(`\\b${k}: (\\{[^}]*\\})`)); let o = null; try { o = got && Function('return ' + got[1])(); } catch (x) {} if (!o || JSON.stringify(o) !== want) B.push(`the game's ${k} is not world.json's`); }
+  for (const t of ['ru', 'lp', 'gu', 'rg']) if (!g3.includes(`o.t === '${t}'`)) B.push(`the game ignores '${t}'`);
+  const so = text(`${SRV}/server.js`).match(/const SERVER_ONLY = new Set\(\[([^\]]*)\]/); for (const t of ['cn', 'fp', 'ru', 'lp', 'gu', 'rg']) if (!so || !so[1].includes(`'${t}'`)) B.push(`a player may send '${t}' (server.js SERVER_ONLY)`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  ok(!B.length, `Morvrax's moves (kite bot: ${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts in 300 s, longest unreached ${worst.toFixed(1)} s; dodge bot: ${dodge.length} moves, ${dHits} hits, ${dPulls} pulls; ${rage} roar at half life)${B.length ? ': ' + [...new Set(B)].slice(0, 6).join('; ') : ''}`); }
+// 22. homes and the Storehouse: every resident lives in an area with a road, stands clear of the camps and of their house, and asks more for
 // each level; the real hero.js builds only by the resident, with the road open, for the gold and the materials, one level at a time;
 // the store fills by the hour up to HOME_FULL hours and keeps what waited when the house grows; the Storehouse gives it out only in Millbrook,
 // as much as the pouch holds, and collecting every quarter hour loses nothing; a forged save gets no houses it did not pay for
