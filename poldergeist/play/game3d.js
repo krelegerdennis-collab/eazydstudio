@@ -2987,7 +2987,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'Escape') { if (TRD.st) { srvAct({ a: 'tr', v: 'x' }); tradeClose(); } toggleInv(false); closePanels(null); $('#menu').classList.remove('open'); return; }
   if ((e.ctrlKey || e.metaKey) && !/^(Control|Meta)/.test(keyNorm(e.code))) return; // Ctrl+R reloads, it does not drink
-  const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge, food: eat,
+  const A = { swing, s1: () => useSkill(0), s2: () => useSkill(1), s3: () => useSkill(2), s4: () => useSkill(3), hp: () => drink('hp'), mp: () => drink('mp'), ret: readScroll, dodge: () => { if (!document.querySelector('#inv:hover')) dodge(); } /* over the bag, Shift is shift-click (link an item in Trade) */, food: eat,
     talk: () => { const n = nearNpc(3.6); if (n) openNpc(n); }, mute: muteToggle, inv: () => toggleInv(), tal: () => toggleTal(), skl: () => toggleSkl(), help: () => toggleHelp(), map: () => toggleMap(), set: () => toggleSet() };
   if (a && A[a]) A[a]();
 });
@@ -3483,7 +3483,7 @@ function netTick(dt) {
 }
 function say(txt) {
   txt = String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!txt) return;
-  if (txt[0] === '/') return command(txt);
+  if (txt[0] === '/') { if (chOn() === 't') chTab('g'); return command(txt); } /* a command answers in General */
   if (chOn() === 't') return sayTrade(txt);
   if (now - NET.chatT < 1.2) { log('You are speaking too fast.', 'sys'); return; }
   NET.chatT = now; log(`${player.name}: ${txt}`, 'chat me'); meBub.textContent = txt; meBub.t = now + 6;
@@ -3492,12 +3492,12 @@ function say(txt) {
 addEventListener('pagehide', () => { if (NET.up) NET.c.publish(TOP + 'p/' + NET.id, '{"bye":1}'); });
 // ---------- the Trade tab: offers on their own channel (TOP + 'trade'), one per TRADE_GAP seconds a player (the server drops faster ones too),
 // with up to LINK_MAX items linked by shift-click or the bag's Link button; a link shows the item's tooltip
-const TRADE_GAP = 10, LINK_MAX = 3, TRADE_MAX = 2500, TCH = { links: [], pick: false, seen: new Map() };
+const TRADE_GAP = 10, LINK_MAX = 3, TRADE_MAX = 2500, TCH = { links: [], pick: false, seen: new Map(), tip: false };
 function sayTrade(txt) {
   if (!NET.up) { log('(nobody sees your offer: you are playing offline)', 'sys trade'); return 'keep'; }
   const w = TRADE_GAP - (now - (NET.tradeT ?? -99)); if (w > 0) { log(`You can post in Trade again in ${Math.ceil(w)} s.`, 'sys trade'); return 'keep'; }
   const its = TCH.links.filter(L => txt.includes(L.tag)).map(L => L.it), msg = JSON.stringify({ id: NET.id, n: player.name, t: txt, it: its.length ? its : undefined });
-  if (msg.length > TRADE_MAX) { log('That offer is too long: link fewer items.', 'sys trade'); return 'keep'; }
+  if (new TextEncoder().encode(msg).length > TRADE_MAX) { log('That offer is too long: link fewer items.', 'sys trade'); return 'keep'; }
   NET.tradeT = now; tradeLine(player.name, txt, its, true); NET.c.publish(TOP + 'trade', msg);
 }
 function offerMsg(d) {
@@ -4221,7 +4221,8 @@ function frame() {
   npc.addEventListener('pointermove', ev => { const sti = ev.target.closest('.is[data-w="stash"]'); if (sti && ev.pointerType !== 'touch') { const it = stash[+sti.dataset.i]; if (it) showTip(it, ev.clientX, ev.clientY, 'stash'); else hideTip(); return; } const row = ev.target.closest('[data-stock]'), srow = ev.target.closest('[data-setp]'); const sp = srow && setPiece(srow.dataset.setp); if (sp && ev.pointerType !== 'touch') { showTip(sp, ev.clientX, ev.clientY, 'shop', RU.setPrice(sp.t, sp.cls, cls)); return; } const erow = ev.target.closest('[data-emb]'); if (erow && ev.pointerType !== 'touch') { emberTip(erow.dataset.emb, ev); return; } const it = row && stock[+row.dataset.stock]; if (it && ev.pointerType !== 'touch') showTip(it, ev.clientX, ev.clientY, 'shop', priceOf(it)); else if (ev.pointerType !== 'touch') hideTip(); });
   npc.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); });
   { const lnk = ev => { const s = ev.target.closest && ev.target.closest('.lnk'), L = s && s.parentElement._its; return L ? L[+s.dataset.k] : null; };
-    $('#log').addEventListener('pointerdown', ev => { const it = lnk(ev); if (it) { ev.stopPropagation(); showTip(it, ev.clientX, ev.clientY, 'link'); return; } if (TOUCH()) $('#chat').classList.toggle('open'); });
+    $('#log').addEventListener('pointerdown', ev => { const it = lnk(ev); if (it) { ev.stopPropagation(); showTip(it, ev.clientX, ev.clientY, 'link'); TCH.tip = true; return; } if (TOUCH()) $('#chat').classList.toggle('open'); });
+    addEventListener('pointerdown', ev => { if (TCH.tip && !(ev.target.closest && ev.target.closest('.lnk'))) { TCH.tip = false; hideTip(); } }, { capture: true }); /* a link's tooltip closes on the next tap anywhere else */
     $('#log').addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const it = lnk(ev); if (it) showTip(it, ev.clientX, ev.clientY, 'link'); else hideTip(); });
     $('#log').addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') hideTip(); }); }
   $('#help').addEventListener('pointerdown', ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (b && b.dataset.a === 'close') toggleHelp(false); });
