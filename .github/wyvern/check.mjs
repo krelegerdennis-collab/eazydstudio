@@ -572,5 +572,87 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   const so = text(`${SRV}/server.js`).match(/const SERVER_ONLY = new Set\(\[([^\]]*)\]/); for (const t of ['cn', 'fp', 'ru', 'lp', 'gu', 'rg']) if (!so || !so[1].includes(`'${t}'`)) B.push(`a player may send '${t}' (server.js SERVER_ONLY)`);
   fs.rmSync(tmp, { recursive: true, force: true });
   ok(!B.length, `Morvrax's moves (kite bot: ${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts in 300 s, longest unreached ${worst.toFixed(1)} s; dodge bot: ${dodge.length} moves, ${dHits} hits, ${dPulls} pulls; ${rage} roar at half life)${B.length ? ': ' + [...new Set(B)].slice(0, 6).join('; ') : ''}`); }
+
+// 22. the Market Board (the real hero.js and market.js): offering costs marketFee and needs the board, a price of 1 to MARKET_MAX and at
+// most MARKET_N offers; a buyer pays the price, the seller's mailbox gets it less marketTax; two buyers of one offer: only the first gets it;
+// taken back or past MARKET_H hours: the item waits in the mailbox; an offline seller hears of the sale when they come back and picks it up
+// at the board; a board file that cannot be written changes nothing; 600 random actions over three heroes make no item and no gold (gold only
+// leaves as fees and taxes); the board outlives a restart; broken offers in market.json are left out (the file kept aside); no secret code in its files
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs'), B = [];
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  let HS = mk(); const TOK = { A: 'm'.repeat(24), B: 'n'.repeat(24), C: 'o'.repeat(24) };
+  for (const [k, nm, cls] of [['A', 'Anna', 'turf'], ['B', 'Bram', 'herb'], ['C', 'Cor', 'poach']]) HS.hello(k, { tok: TOK[k], fresh: { name: nm, cls } }, '127.0.0.1');
+  let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, ri = n => Math.floor(R() * n);
+  const H = k => HS.heroOf(k), bx = Math.cos(RU.MARKET_A * Math.PI / 180) * RU.CSET_D, bz = Math.sin(RU.MARKET_A * Math.PI / 180) * RU.CSET_D;
+  for (const k of 'ABC') { const h = H(k); h.gold = 30000; for (let n = 0; n < 12; n++) h.bag[n] = RU.makeItem(R, ri(5), 5 + ri(30), h.itemId++); players.set(k, { a: '0_0', x: bx + 1, z: bz }); }
+  const act = (k, o) => HS.act(k, { a: 'mk', ...o }), last = k => { const m = out.filter(([t, o]) => t === 't/u/' + k && o.t === 'mkt').pop(); return m && m[1]; }, err = k => { const m = out.filter(([t, o]) => t === 't/u/' + k && o.t === 'herr').pop(); return m ? m[1].m : ''; };
+  const sig = it => { const { id, ...r } = it; return JSON.stringify(r); }, M = () => HS.market.all();
+  const ledger = () => { const its = [...'ABC'].flatMap(k => [...H(k).bag, ...H(k).stash, ...Object.values(H(k).gear)].filter(Boolean)), m = M(); return { its: [...its, ...m.ls.map(L => L.it), ...Object.values(m.mail).flatMap(x => x.its)].map(sig).sort().join('|'), g: [...'ABC'].reduce((n, k) => n + H(k).gold, 0) + Object.values(m.mail).reduce((n, x) => n + x.g, 0) }; };
+  let L0 = ledger(), burnt = 0;
+  // the board only where it stands; bad prices cost nothing
+  players.set('C', { a: '0_0', x: 30, z: 0 }); act('C', { v: 'list', i: 0, p: 100 }); if (!/Stand by the Market Board/.test(err('C')) || M().ls.length) B.push('an offer away from the board');
+  players.set('C', { a: '0_0', x: bx + 1, z: bz });
+  for (const p of [0, -5, 1.5, '50', RU.MARKET_MAX + 1, null]) act('A', { v: 'list', i: 0, p });
+  if (M().ls.length || H('A').gold !== 30000) B.push('a bad price was taken or cost gold');
+  // A offers 5, a sixth is refused
+  const offered = []; for (let n = 0; n < 6; n++) { offered.push(sig(H('A').bag[n])); act('A', { v: 'list', i: n, p: 1000 * (n + 1) }); }
+  const fees = [1, 2, 3, 4, 5].reduce((a, n) => a + RU.marketFee(1000 * n), 0); burnt += fees;
+  if (M().ls.length !== 5 || H('A').gold !== 30000 - fees || !H('A').bag[5] || H('A').bag[0]) B.push(`five offers and their fees: ${M().ls.length} offers, gold ${H('A').gold}`);
+  if (RU.marketFee(1000) !== 10 || RU.marketFee(50000) !== 500 || RU.marketTax(1000) !== 50 || RU.marketTax(999) !== 50) B.push('fee or tax sums');
+  // B sees them, buys one; C tries the same offer at the same time and gets nothing
+  act('B', { v: 'see', f: { s: '', r: -1 } }); const seen = last('B'); if (!seen || seen.list.length !== 5 || seen.list[0].p !== 1000 || seen.list.some(x => x.n !== 'Anna')) B.push('the board does not show the offers cheapest first');
+  const k1 = seen.list[0].k; act('B', { v: 'buy', k: k1, p: 999 }); if (!/price/.test(err('B'))) B.push('a buy at another price');
+  act('B', { v: 'buy', k: k1, p: 1000 }); act('C', { v: 'buy', k: k1, p: 1000 }); burnt += RU.marketTax(1000);
+  if (H('B').gold !== 29000 || H('C').gold !== 30000 || !/gone/.test(err('C')) || !H('B').bag.some(it => it && sig(it) === offered[0])) B.push('two buyers of one offer');
+  if (M().mail[HS.market.all() && Object.keys(M().mail)[0]]?.g !== 950) B.push('the seller\'s mailbox does not get the price less 5%');
+  act('A', { v: 'buy', k: M().ls[0].k ?? M().ls[0].id, p: M().ls[0].p }); if (!/own/.test(err('A'))) B.push('buying your own offer');
+  // take back one, let one run out of time
+  act('A', { v: 'back', k: M().ls.find(L => L.p === 2000).id }); HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5);
+  if (M().ls.length || Object.values(M().mail)[0].its.length !== 4) B.push('taken back and timed-out offers do not wait in the mailbox');
+  // A leaves; B buys A's new offer while A is away; A comes back and hears of it, then picks it all up
+  act('A', { v: 'list', i: 10, p: 3000 }); burnt += RU.marketFee(3000); HS.bye('A'); const kA = M().ls[0].id;
+  act('B', { v: 'buy', k: kA, p: 3000 }); burnt += RU.marketTax(3000); out.length = 0;
+  HS.hello('A', { tok: TOK.A }, '127.0.0.1'); const note = out.find(([t, o]) => t === 't/u/A' && o.t === 'mkn');
+  if (!note || !/3800 gold and 4 items/.test(note[1].m)) B.push('an offline seller is not told at login: ' + (note && note[1].m));
+  const gA = H('A').gold; act('A', { v: 'mail' }); if (H('A').gold !== gA + 950 + 2850 || Object.keys(M().mail).length) B.push('picking up the mail');
+  const l1 = ledger(); if (l1.its !== L0.its || l1.g !== L0.g - burnt) B.push(`after the walk-through: items ${l1.its === L0.its}, gold ${l1.g} vs ${L0.g - burnt}`);
+  // an offer that runs out while its seller is online: they hear of it; mail with a full bag: what does not fit waits, and they hear that too
+  { act('C', { v: 'list', i: 1, p: 50 }); burnt += RU.marketFee(50); out.length = 0; HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5);
+    if (!out.some(([t, o]) => t === 't/u/C' && o.t === 'mkn' && /not sold in time/.test(o.m))) B.push('an online seller hears nothing when an offer runs out');
+    const keep = H('C').bag.slice(); for (let k = 0; k < RU.BAG_N; k++) if (!H('C').bag[k]) H('C').bag[k] = RU.makeItem(R, 0, 5, H('C').itemId++); const extra = H('C').bag.map((x, k) => keep[k] ? null : x);
+    out.length = 0; act('C', { v: 'mail' }); if (!out.some(([t, o]) => t === 't/u/C' && o.t === 'mkn' && /bag is full/.test(o.m)) || HS.market.peek(Object.keys(M().mail).find(k => M().mail[k].its.length) || '').n !== 1) B.push('mail with a full bag');
+    H('C').bag.forEach((x, k) => { if (extra[k] && x === extra[k]) H('C').bag[k] = null; }); L0 = { ...L0, its: ledger().its }; act('C', { v: 'mail' }); L0 = { ...L0, its: ledger().its }; }
+  // the board's file cannot be written (a folder in the way of market.json.tmp): offering, buying, taking back and picking up change nothing at all
+  { act('A', { v: 'list', i: 11, p: 500 }); burnt += RU.marketFee(500); act('C', { v: 'list', i: 0, p: 300 }); burnt += RU.marketFee(300); fs.mkdirSync(join(tmp, 'market.json.tmp'));
+    const g0 = ledger(), snap = JSON.stringify(M()), hA = JSON.stringify(H('A')), hB = JSON.stringify(H('B')), kA = M().ls.find(L => L.p === 500).id;
+    act('B', { v: 'buy', k: kA, p: 500 }); act('A', { v: 'back', k: kA }); act('B', { v: 'list', i: 3, p: 900 }); let threw = false; try { HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5); } catch (e) { threw = true; } if (!threw) B.push('a tick that cannot write says nothing');
+    const gB = H('B').gold; act('A', { v: 'mail' });
+    if (JSON.stringify(M()) !== snap || JSON.stringify(H('A')) !== hA || JSON.stringify(H('B')) !== hB || ledger().g !== g0.g || ledger().its !== g0.its || !/closed/.test(err('B'))) B.push('a board that cannot be written still changed something');
+    fs.rmdirSync(join(tmp, 'market.json.tmp')); }
+  // 600 random actions: nothing made, gold leaves only as fees and taxes, ids stay one per hero
+  for (let n = 0; n < 600 && !B.length; n++) {
+    const k = 'ABC'[ri(3)], v = ['see', 'list', 'list', 'buy', 'buy', 'back', 'mail', 'tick'][ri(8)], h = H(k), g0 = [...'ABC'].reduce((a, q) => a + H(q).gold, 0) + Object.values(M().mail).reduce((a, x) => a + x.g, 0);
+    if (R() < .03) { HS.bye(k); HS.hello(k, { tok: TOK[k] }, '127.0.0.1'); }
+    if (v === 'tick') HS.market.tick(Date.now() / 1000 + (R() < .5 ? 0 : RU.MARKET_H * 3600 + 5));
+    else if (v === 'list') { const i = ri(26) - 1, p = R() < .1 ? ri(3) - 1 : 1 + ri(40000); act(k, { v, i, p }); }
+    else if (v === 'buy' || v === 'back') { const L = M().ls[ri(M().ls.length + 1)]; act(k, { v, k: L ? L.id : 999999, p: L ? (R() < .1 ? L.p + 1 : L.p) : 5 }); }
+    else act(k, { v, f: { s: 'ring', r: ri(6) - 1, lo: 1, hi: 50, u: 0 } });
+    const g1 = [...'ABC'].reduce((a, q) => a + H(q).gold, 0) + Object.values(M().mail).reduce((a, x) => a + x.g, 0);
+    if (g1 > g0) B.push(`gold made by ${v}`);
+    burnt += g0 - g1;
+    for (const q of 'ABC') { const ids = [...H(q).bag, ...H(q).stash, ...Object.values(H(q).gear)].filter(Boolean).map(it => it.id); if (new Set(ids).size !== ids.length) B.push(`${q} has an item id twice after ${v}`); }
+  }
+  const l2 = ledger(); if (l2.its !== L0.its || l2.g !== L0.g - burnt) B.push(`after 600 random actions: items ${l2.its === L0.its}, gold ${l2.g} vs ${L0.g - burnt}`);
+  // the board outlives a restart; a broken market.json is moved aside, never overwritten
+  HS.flushAll(); const before = JSON.stringify(M()); HS = mk(); if (JSON.stringify(HS.market.all()) !== before) B.push('the board is not the same after a restart');
+  if (/m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.json'), 'utf8'))) B.push('market.json holds a secret code');
+  { const j = JSON.parse(fs.readFileSync(join(tmp, 'market.json'), 'utf8')), n0 = j.ls.length; j.ls.push({ id: 'x' }, { id: 99999, sid: 'zz', it: null, p: 5, t1: 9e9 }); fs.writeFileSync(join(tmp, 'market.json'), JSON.stringify(j)); HS = mk();
+    if (HS.market.all().ls.length !== n0 || !fs.readdirSync(tmp).some(f => f.startsWith('market.json.bad-'))) B.push('broken offers in market.json are not left out with the file kept aside');
+    for (const f of fs.readdirSync(tmp)) if (f.startsWith('market.json.bad-')) fs.rmSync(join(tmp, f)); }
+  fs.writeFileSync(join(tmp, 'market.json'), '{broken'); HS = mk(); if (HS.market.all().ls.length || !fs.readdirSync(tmp).some(f => f.startsWith('market.json.bad-'))) B.push('a broken market.json is not moved aside');
+  const logN = fs.readFileSync(join(tmp, 'market.log'), 'utf8').trim().split('\n').length; if (logN < 10 || /m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.log'), 'utf8') + fs.readFileSync(join(tmp, 'market.json.' + fs.readdirSync(tmp).find(f => f.startsWith('market.json.bad-')).slice(12)), 'utf8'))) B.push('market.log is missing or holds a secret code');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  ok(!B.length, `Market Board: fee ${RU.marketFee(1000)} on 1,000 gold, 5 offers each, tax 5%, first buyer wins, back and timed out to the mailbox, an offline seller told at login, 600 random actions make nothing (${burnt} gold left as fees and taxes), the board outlives a restart${B.length ? ': ' + B.join('; ') : ''}`); }
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
