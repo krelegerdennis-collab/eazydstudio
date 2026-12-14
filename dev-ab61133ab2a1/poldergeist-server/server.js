@@ -34,7 +34,7 @@ fs.mkdirSync(path.join(DATA, 'saves'), { recursive: true });
 saveCount = fs.readdirSync(path.join(DATA, 'saves')).filter(f => f.endsWith('.json')).length;
 
 // ---- relay rules: only game topics, small messages, chat rate-limited
-const LIMIT = { m: 6000, chat: 400, p: 400, srv: 60000 };
+const LIMIT = { m: 6000, chat: 400, p: 400, srv: 60000, trade: 2500 }, TRADE_MS = 9500; /* the Trade tab: an offer with up to 3 linked items, one per 10 s a player (a little slack for timers) */
 const meOf = client => String(client.id || '').startsWith('pg_') ? client.id.slice(3) : null;
 aedes.authorizeSubscribe = (client, sub, cb) => {
   const t = sub.topic;
@@ -43,12 +43,14 @@ aedes.authorizeSubscribe = (client, sub, cb) => {
   cb(ok ? null : new Error('no'), sub);
 };
 aedes.authorizePublish = (client, packet, cb) => {
-  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'm' || /^poldergeist\/v1\/a\/-?\d{1,2}_-?\d{1,2}\/m$/.test(t) ? 'm' : t === TOP + 'srv' ? 'srv' : null;
+  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'trade' ? 'trade' : t === TOP + 'm' || /^poldergeist\/v1\/a\/-?\d{1,2}_-?\d{1,2}\/m$/.test(t) ? 'm' : t === TOP + 'srv' ? 'srv' : null;
   if (!kind || packet.payload.length > LIMIT[kind] || packet.retain) return cb(new Error('no'));
   const now = Date.now(), r = client.rate ??= { chat: 0, n: 0, t: now };
   if (now - r.t > 1000) { r.t = now; r.n = 0; }
   if (++r.n > 120) return cb(new Error('flood')); // area attacks on a pack send one hit per monster
   if (kind === 'chat') { if (now - r.chat < 1000) return cb(new Error('slow')); r.chat = now; }
+  // a Trade offer speaks only for its sender and comes at most once per TRADE_MS; any other is quietly dropped (a refusal would cut the connection)
+  if (kind === 'trade') { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || typeof o !== 'object' || o.id !== meOf(client) || now - (r.trade || 0) < TRADE_MS) packet.topic = TOP + 'void'; else r.trade = now; }
   if (WORLD) {
     // players speak only for themselves; monster news (snapshots, hits, slams, shots) comes from the server
     const me = meOf(client);
