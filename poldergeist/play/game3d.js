@@ -2406,9 +2406,9 @@ function mkMsg(o) {
   MKT.v = { list: Array.isArray(o.list) ? o.list.filter(okL) : [], mine: Array.isArray(o.mine) ? o.mine.filter(okL) : [], more: o.more | 0, mail: { g: (o.mail && o.mail.g) | 0, n: (o.mail && o.mail.n) | 0 } };
   if (talkTo && talkTo.board) renderShop();
 }
-function mkPick(i) { if (!bag[i]) return; MKT.pick = i; MKT.pickIt = bag[i]; MKT.tab = 'sell'; hideTip(); renderShop(); }
+function mkPick(i) { if (!bag[i]) return; if (!mkOn()) return toast('The Market Board needs the realm: play online to offer items'); MKT.pick = i; MKT.pickIt = bag[i]; MKT.tab = 'sell'; hideTip(); renderShop(); }
 function mkRow(L, btn) {
-  const it = L.it, up = it.up ? ` +${it.up}` : '';
+  const it = L.it, up = it.up ? ` +${it.up | 0}` : '';
   return `<div class="row" data-mkk="${L.k}">${itemIconHTML(it)}<div class="nm" style="color:${RARITY[it.rar].css}">${mkEsc(it.name.replace(/ \+\d+$/, ''))}${up}<small>${SLOTS[it.slot] || ''} · item level ${it.ilvl | 0}${L.n ? ' · ' + mkEsc(L.n) : ''} · ${mkLeft(L.left)}</small></div><b class="pr">${L.p}g</b>${btn}</div>`;
 }
 function mkPanel() {

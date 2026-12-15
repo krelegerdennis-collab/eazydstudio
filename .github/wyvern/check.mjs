@@ -621,6 +621,15 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     const keep = H('C').bag.slice(); for (let k = 0; k < RU.BAG_N; k++) if (!H('C').bag[k]) H('C').bag[k] = RU.makeItem(R, 0, 5, H('C').itemId++); const extra = H('C').bag.map((x, k) => keep[k] ? null : x);
     out.length = 0; act('C', { v: 'mail' }); if (!out.some(([t, o]) => t === 't/u/C' && o.t === 'mkn' && /bag is full/.test(o.m)) || HS.market.peek(Object.keys(M().mail).find(k => M().mail[k].its.length) || '').n !== 1) B.push('mail with a full bag');
     H('C').bag.forEach((x, k) => { if (extra[k] && x === extra[k]) H('C').bag[k] = null; }); L0 = { ...L0, its: ledger().its }; act('C', { v: 'mail' }); L0 = { ...L0, its: ledger().its }; }
+  // picking up an empty mailbox writes and sends no hero; an item level outside 1..MAXLV is still found by a search (as the nearest end)
+  { out.length = 0; const st = fs.statSync(join(tmp, 'market.json')).mtimeMs; act('B', { v: 'mail' });
+    if (out.some(([t, o]) => t === 't/u/B' && o.t === 'hero') || !out.some(([t, o]) => t === 't/u/B' && o.t === 'mkt') || fs.statSync(join(tmp, 'market.json')).mtimeMs !== st) B.push('an empty pickup writes or sends the hero');
+    const lo = H('B').bag.findIndex(Boolean), hi = H('B').bag.findIndex((x, k) => x && k > lo); H('B').bag[lo].ilvl = 0; H('B').bag[hi].ilvl = 99;
+    act('B', { v: 'list', i: lo, p: 20 }); act('B', { v: 'list', i: hi, p: 21 }); burnt += 2 * RU.marketFee(20);
+    act('A', { v: 'see', f: { s: '', r: -1, lo: 1, hi: RU.MAXLV, u: 0 } }); const fnd = last('A').list.filter(L => L.p === 20 || L.p === 21).length;
+    act('A', { v: 'see', f: { s: '', r: -1, lo: 1, hi: 10, u: 0 } }); const lowF = last('A').list.some(L => L.p === 20), hiOut = !last('A').list.some(L => L.p === 21);
+    if (fnd !== 2 || !lowF || !hiOut) B.push(`items at level 0 and 99 on the board: ${fnd} found`);
+    for (const L of M().ls.filter(L => L.p === 20 || L.p === 21)) act('B', { v: 'back', k: L.id }); act('B', { v: 'mail' }); L0 = { ...L0, its: ledger().its }; }
   // the board's file cannot be written (a folder in the way of market.json.tmp): offering, buying, taking back and picking up change nothing at all
   { act('A', { v: 'list', i: 11, p: 500 }); burnt += RU.marketFee(500); act('C', { v: 'list', i: 0, p: 300 }); burnt += RU.marketFee(300); fs.mkdirSync(join(tmp, 'market.json.tmp'));
     const g0 = ledger(), snap = JSON.stringify(M()), hA = JSON.stringify(H('A')), hB = JSON.stringify(H('B')), kA = M().ls.find(L => L.p === 500).id;

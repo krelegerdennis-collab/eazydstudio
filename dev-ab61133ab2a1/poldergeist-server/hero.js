@@ -432,8 +432,10 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
           } else if (v === 'back') {
             const L = Number.isInteger(o.k) ? MK.get(o.k) : null; if (!L || L.sid !== sid) return no('That offer is gone'); MK.back(L);
           } else if (v === 'mail') {
-            const got = MK.collect(sid, h.bag.filter(x => !x).length); h.gold += got.g; for (const it of got.its) h.bag[free()] = { ...safeItem(it), id: h.itemId++ }; H.dirty = true; write(H);
-            if (MK.peek(sid).n) send(id, { t: 'mkn', m: 'Your bag is full: the rest of your mail waits on the board' });
+            const got = MK.collect(sid, h.bag.filter(x => !x).length), full = MK.peek(sid).n > 0;
+            if (full) send(id, { t: 'mkn', m: 'Your bag is full: the rest of your mail waits on the board' });
+            if (!got.g && !got.its.length) return send(id, MK.view(sid, o.f, now)); /* nothing picked up: no hero to write or send */
+            h.gold += got.g; for (const it of got.its) h.bag[free()] = { ...safeItem(it), id: h.itemId++ }; H.dirty = true; write(H);
           } else return;
         } catch (e) { console.log('market failed', e.message); return no('The Market Board is closed for a moment'); }
         send(id, MK.view(sid, o.f, now)); break;

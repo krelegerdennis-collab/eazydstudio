@@ -15,7 +15,7 @@ module.exports = function startMarket({ RU, DATA, onExpire = () => {} }) {
       const ls = j.ls.filter(L => L && Number.isInteger(L.id) && typeof L.sid === 'string' && okIt(L.it) && Number.isFinite(L.p) && Number.isFinite(L.t1));
       const mail = Object.create(null); for (const [k, B] of Object.entries(j.mail)) if (B && Number.isFinite(B.g) && Array.isArray(B.its) && B.its.every(okIt)) mail[k] = B;
       if (ls.length !== j.ls.length || Object.keys(mail).length !== Object.keys(j.mail).length) { const bad = F + '.bad-' + Date.now(); fs.copyFileSync(F, bad); console.log('market.json had broken entries, the file as it was is in', bad); }
-      M = { next: Math.max(1, Number.isInteger(j.next) ? j.next : 1, ...ls.map(L => L.id + 1)), ls, mail };
+      M = { next: ls.reduce((a, L) => Math.max(a, L.id + 1), Math.max(1, Number.isInteger(j.next) ? j.next : 1)), ls, mail }; /* no spread: any number of offers */
     } catch (e) { const bad = F + '.bad-' + Date.now(); try { fs.renameSync(F, bad); } catch (e2) { stuck = true; } /* it could not be moved aside: the board stays closed rather than write over it */ console.log('market.json unreadable, moved to', bad, e.message); }
   }
   M.mail = Object.assign(Object.create(null), M.mail);
@@ -46,16 +46,18 @@ module.exports = function startMarket({ RU, DATA, onExpire = () => {} }) {
   // pick up the mailbox: all gold, and items while there is room (room = how many free bag slots)
   function collect(sid, room) {
     const B0 = M.mail[sid]; if (!B0) return { g: 0, its: [] };
-    const out = { g: B0.g, its: B0.its.slice(0, Math.max(0, room)) };
+    const out = { g: B0.g, its: B0.its.slice(0, Math.max(0, room)) }; if (!out.g && !out.its.length) return out; /* nothing to hand out: the file stays as it is */
     commit(() => { const B = M.mail[sid]; B.g = 0; B.its = B.its.slice(out.its.length); if (!B.its.length) delete M.mail[sid]; });
     if (out.g || out.its.length) note({ a: 'mail', s: sid, g: out.g, its: out.its }); return out;
   }
   const peek = sid => { const B = M.mail[sid]; return { g: B ? B.g : 0, n: B ? B.its.length : 0 }; };
+  // the level an offer is found by: an item level outside 1..MAXLV counts as the nearest end, so every offer can be found
+  const lvOf = it => Math.max(1, Math.min(RU.MAXLV, Math.round(Number(it.ilvl)) || 1));
   // what a hero sees at the board: others' offers that match the search (cheapest first, at most 40), their own offers and mailbox
   function view(sid, f, now) {
     f = f && typeof f === 'object' ? f : {};
     const s = RU.SLOT_KEYS.includes(f.s) ? f.s : '', r = Number.isInteger(f.r) ? f.r : -1, lo = Number.isFinite(f.lo) ? f.lo : 1, hi = Number.isFinite(f.hi) ? f.hi : RU.MAXLV, u = Number.isFinite(f.u) ? f.u : 0;
-    const hit = M.ls.filter(L => L.sid !== sid && (!s || L.it.slot === s) && (r < 0 || L.it.rar === r) && L.it.ilvl >= lo && L.it.ilvl <= hi && (L.it.up || 0) >= u).sort((a, b) => a.p - b.p || a.id - b.id);
+    const hit = M.ls.filter(L => L.sid !== sid && (!s || L.it.slot === s) && (r < 0 || L.it.rar === r) && lvOf(L.it) >= lo && lvOf(L.it) <= hi && (L.it.up || 0) >= u).sort((a, b) => a.p - b.p || a.id - b.id);
     const show = L => ({ k: L.id, it: L.it, p: L.p, n: L.n, left: Math.max(0, Math.round(L.t1 - now)) });
     return { t: 'mkt', list: hit.slice(0, 40).map(show), more: Math.max(0, hit.length - 40), mine: mine(sid).map(show), mail: peek(sid) };
   }
