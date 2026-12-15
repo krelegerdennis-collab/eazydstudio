@@ -2210,7 +2210,7 @@ function roadTick() {
 }
 // ---- homes (rules.js HOMES): a resident's house in 6 looks (0: the bare plot, then levels 1 to 5), and the Storehouse shed in Millbrook.
 // Both come in on the first frame, after the camps and spots are placed, and block with boxes only: the world the server checks stays the same.
-const HOME_TXT = { herb: { plot: 'No house yet: only a plot and a pile of beams.', build: 'Build the cottage', off: 'I only build for heroes the realm keeps, dear. Come back when you play online.', first: 'what she picks' },
+const HOME_TXT = { cottage: { plot: 'No house yet: only a plot and a pile of beams.', build: 'Build the cottage', off: 'I only build for heroes the realm keeps, dear. Come back when you play online.', first: 'what she picks' },
   mine: { plot: 'No hut, and the mouth of the mine has fallen in.', build: 'Rebuild the hut', off: 'I only dig for heroes the realm keeps. Come back when you play online.', first: 'what he digs' } };
 const homeNow = () => nowS() + homeOff, rateTxt = r => Object.entries(r).map(([m, n]) => `${n} ${RU.MATS[m].n}`).join(', ');
 function herbModel(L) {
@@ -2260,7 +2260,7 @@ const homeModel = (kind, L) => kind === 'mine' ? mineModel(L) : herbModel(L);
 let homeG = null, homeShown = -1, homeBox = [];
 // the boxes each look blocks, one per part (around the middle of the house: dx, dz its offset, hw, hd half its sides), so no level walls off more than it shows
 const HB = (dx, dz, hw, hd) => ({ dx, dz, hw, hd }), HERB_SHED = HB(3.7, 0, 1.25, 1.85), HERB_CELLAR = HB(-3.5, -.2, 1.25, 1.45), MINE_HILL = HB(0, -1.6, 4.5, .8), MINE_HUT = HB(1.8, .6, 1.85, 1.55);
-const HOME_BOX = { herb: [[HB(0, 0, 2.8, 2.3)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 1.9), HERB_SHED], [HB(0, 0, 2.4, 1.9), HERB_SHED, HERB_CELLAR], [HB(0, 0, 2.4, 1.9), HERB_SHED, HERB_CELLAR, HB(1.6, 2.6, .5, .5)]],
+const HOME_BOX = { cottage: [[HB(0, 0, 2.8, 2.3)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 1.9)], [HB(0, 0, 2.4, 1.9), HERB_SHED], [HB(0, 0, 2.4, 1.9), HERB_SHED, HERB_CELLAR], [HB(0, 0, 2.4, 1.9), HERB_SHED, HERB_CELLAR, HB(1.6, 2.6, .5, .5)]],
   mine: [[MINE_HILL, HB(-2.5, -.15, .95, .65)], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.45, .2, .75, .75)], [MINE_HILL, MINE_HUT, HB(-2.5, 1.4, .55, .65), HB(4.45, .2, .75, .75)]] };
 function blockerSwap(old, add) { /* take boxes out of the blockers and put others in; returns the new ones */
   for (const b of [...old].reverse()) mapUnbox(b);
