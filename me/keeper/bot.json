@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-15T10:20:37Z",
+ "updated_utc": "2026-12-15T14:20:09Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 126.65,
- "value_at_last_round_usd": 113.27,
- "cash_pct": 49.9,
+ "value_usd": 128.27,
+ "value_at_last_round_usd": 109.63,
+ "cash_pct": -0.2,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -275,6 +275,10 @@
   [
    "2026-12-15T08:00:00Z",
    113.27
+  ],
+  [
+   "2026-12-15T12:00:00Z",
+   109.63
   ]
  ],
  "save_only": [
@@ -283,7 +287,7 @@
    1000.0
   ],
   [
-   "2026-12-15T10:20:37Z",
+   "2026-12-15T14:20:09Z",
    1000.0
   ]
  ],
@@ -295,17 +299,35 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T00:00:00Z",
    "entry_usd": 0.00403415363188315,
-   "price_usd": 0.00545441159717356,
-   "pnl_pct": 35.21
+   "price_usd": 0.00601048249887953,
+   "pnl_pct": 48.99
   },
   {
-   "coin": "STARSHIP",
+   "coin": "microduck",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-15T08:00:00Z",
-   "entry_usd": 0.0030694724038280298,
-   "price_usd": 0.0030581475390294797,
-   "pnl_pct": -0.37
+   "since_utc": "2026-12-15T12:00:00Z",
+   "entry_usd": 0.00351793581398496,
+   "price_usd": 0.00351793581398496,
+   "pnl_pct": 0.0
+  },
+  {
+   "coin": "NASTY",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-15T12:00:00Z",
+   "entry_usd": 0.00152457787238562,
+   "price_usd": 0.00153372994212668,
+   "pnl_pct": 0.6
+  },
+  {
+   "coin": "CLAWDE",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-15T12:00:00Z",
+   "entry_usd": 0.00316467844717738,
+   "price_usd": 0.0033133474699306295,
+   "pnl_pct": 4.7
   },
   {
    "coin": "CHUMP",
@@ -313,11 +335,56 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T12:00:00Z",
    "entry_usd": 0.0016532151620217198,
-   "price_usd": 0.00224842669429762,
-   "pnl_pct": 36.0
+   "price_usd": 0.0024722918114741398,
+   "pnl_pct": 49.54
+  },
+  {
+   "coin": "NET",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-15T12:00:00Z",
+   "entry_usd": 131.71131584712998,
+   "price_usd": 129.285614036174,
+   "pnl_pct": -1.84
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-15T12:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00305250930332671,
+   "pnl_pct": -8.2
+  },
+  {
+   "time_utc": "2026-12-15T12:00:00Z",
+   "coin": "NET",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 131.71131584712998
+  },
+  {
+   "time_utc": "2026-12-15T12:00:00Z",
+   "coin": "CLAWDE",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00316467844717738
+  },
+  {
+   "time_utc": "2026-12-15T12:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00152457787238562
+  },
+  {
+   "time_utc": "2026-12-15T12:00:00Z",
+   "coin": "microduck",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00351793581398496
+  },
   {
    "time_utc": "2026-12-15T08:00:00Z",
    "coin": "FA",
@@ -469,43 +536,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.0006649192402803719
-  },
-  {
-   "time_utc": "2026-12-14T12:00:00Z",
-   "coin": "AI",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.022391383653763898
-  },
-  {
-   "time_utc": "2026-12-14T08:00:00Z",
-   "coin": "AI",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.022684230744039895,
-   "pnl_pct": -12.49
-  },
-  {
-   "time_utc": "2026-12-14T08:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.0006415298437721309,
-   "pnl_pct": -9.77
-  },
-  {
-   "time_utc": "2026-12-14T08:00:00Z",
-   "coin": "ASTEROID",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.000644592506652231
-  },
-  {
-   "time_utc": "2026-12-14T08:00:00Z",
-   "coin": "MONITOR",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0006358879958557749
   }
  ],
  "rule": {
@@ -542,21 +572,25 @@
    "name": "Pons",
    "held": [
     "ZZZ",
-    "STARSHIP"
+    "microduck"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
-   "held": [],
-   "cash_pct": 33.3
+   "held": [
+    "NASTY",
+    "CLAWDE"
+   ],
+   "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "CHUMP"
+    "CHUMP",
+    "NET"
    ],
-   "cash_pct": 16.7
+   "cash_pct": 0.0
   }
  },
  "notes": [
