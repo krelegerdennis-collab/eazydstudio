@@ -225,7 +225,7 @@ export const TALENT_IDS = ['spade', 'wide', 'hide', 'after', 'kaars', 'twin', 'w
 export const SHOP_N = 9, SHOP_TIME = 240;
 export const restockItems = (R, lvl, nextId) => Array.from({ length: SHOP_N }, (_, i) => makeItem(R, i < 3 ? 0 : i < 7 ? 1 : 2, Math.max(1, lvl), nextId()));
 export function bountyOffer(R, lvl) {
-  const pool = lvl < 4 ? ['wyrmling'] : lvl < 7 ? ['wyrmling', 'wyrmling', 'wyrmling', ...(lvl >= 5 ? ['witte'] : [])] : ['wyrmling', 'giant', 'fenwyvern', 'witte', 'veenlijk'];
+  const pool = lvl < 4 ? ['wyrmling'] : lvl < 7 ? ['wyrmling', 'wyrmling', 'wyrmling', ...(lvl >= 5 ? ['witte'] : [])] : ['wyrmling', 'giant', 'fenwyvern', 'witte', 'veenlijk', ...(lvl >= 10 ? ['cultist'] : [])];
   const kind = pool[Math.floor(R() * pool.length)], need = ri(R, 10, 15);
   return { kind, need, gold: 20 + lvl * 8 + need * 2, xp: Math.round(xpNeed(lvl) * .25) };
 }
