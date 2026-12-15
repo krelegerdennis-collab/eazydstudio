@@ -665,7 +665,9 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
     const near = Math.min(...(W[a] && W[a].camps || []).map(c => Math.hypot(c.x - Q.x, c.z - Q.z))); if (near < 40) bad.push(`${Q.who} stands ${near.toFixed(0)} m from a camp`);
     const [hx, hz] = Q.house; if (Math.abs(Q.x - hx) < 5.9 + 1 && Math.abs(Q.z - hz) < 2.4 + 1) bad.push(`${Q.who} stands in her house`);
     for (const P of JSON.parse(text(`${DEV}/tiles/${a}/tile.json`)).props || []) if (Math.abs(P.x - hx) < 7.5 && Math.abs(P.z - hz) < 4.5 || Math.hypot(P.x - Q.x, P.z - Q.z) < 2) bad.push(`a ${P.t} (prop ${P.id}) stands in the house or on ${Q.who}`); }
-  const g = text(`${DEV}/game3d.js`); if (!/NPCS\.push\(\{ id: 'res', res: AREA/.test(g) || !/id: 'pakhuis'/.test(g) || !/const HOME_BOX = \[/.test(g)) bad.push('the game has no resident, Storehouse or house box');
+  const g = text(`${DEV}/game3d.js`); if (!/NPCS\.push\(\{ id: 'res', res: AREA/.test(g) || !/id: 'pakhuis'/.test(g) || !/const HOME_BOX = \{/.test(g)) bad.push('the game has no resident, Storehouse or house box');
+  if (!/NPC_EAT\.t = performance\.now\(\); if \(NPC_EAT\.down\.size\) NPC_EAT\.wait = true;/.test(g) || !/npc\.addEventListener\('click', ev => \{ if \(NPC_EAT\.wait && ev\.timeStamp - NPC_EAT\.t < 3000 \|\| ev\.timeStamp <= NPC_EAT\.until \|\| ev\.timeStamp - NPC_EAT\.t < 400\)[^\n]*\}, true\);/.test(g)) bad.push('a tap that opens a panel can press a paid button under the finger (npcGuard)');
+  for (const [a, Q] of Object.entries(RU.HOMES)) if (!new RegExp(`(\\{ |\\n  )${Q.kind}: \\[\\[`).test(g.slice(g.indexOf('const HOME_BOX = {'))) || !g.includes(`kind === '${Q.kind}'`) && Q.kind !== 'herb') bad.push(`${Q.who}: the game has no ${Q.kind} house or boxes`);
   if (!/function collide\(o, r\) \{[\s\S]{0,300}b\.r === undefined/.test(g)) bad.push('collide() does not stop a hero at a box (house, shed)');
   ok(!bad.length, `homes: ${Object.values(RU.HOMES).map(Q => Q.who).join(', ')}, ${RU.HOME_MAX} levels each, dearer and bigger every level, clear of the camps and of the trees and props of the tile${bad.length ? ': ' + bad.join('; ') : ''}`);
   const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
@@ -694,6 +696,13 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   P.a = '0_0'; P.x = 4; P.z = 4; act({ a: 'collect' }); h.mats = {}; let got = 0; for (let k = 0; k < 40; k++) { ago(.25); act({ a: 'collect' }); } got = h.mats.nightshade || 0;
   if (got < 9 || got > 10) B.push(`ten hours collected every quarter hour gave ${got} nightshade (1 an hour)`);
   if (!act({ a: 'dev', v: 'hours', n: 10 }) || RU.homeStore(A, H(), Date.now() / 1000).nightshade) B.push('the hours tool without a dev key');
+  // a second resident: the miner's road, his price, his ore, and the Storehouse gives out both houses at once
+  { const M = '2_1', Q2 = RU.HOMES[M]; if (Q2) { P.a = M; P.x = Q2.x; P.z = Q2.z; h.gold = Q2.lv[0].gold; h.mats = {}; h.roads = h.roads.filter(r => r !== M);
+      if (!act({ a: 'home' }) || h.homes[M]) B.push('the miner built without the road'); h.roads.push(M);
+      { const e = act({ a: 'home' }); if (e || !h.homes[M] || h.gold !== 0) B.push('the miner\'s first level: ' + (e && e.m)); } h.mats.blackiron = 10; h.gold = 1e7;
+      for (let L = 1; L < RU.HOME_MAX && h.homes[M]; L++) { h.mats = { blackiron: 99, starmetal: 99 }; if (act({ a: 'home' }) || h.homes[M].lv !== L + 1) B.push(`miner level ${L + 1}`); }
+      if (h.homes[M]) h.homes[M].t -= 20 * 3600; h.homes[A].t -= 20 * 3600; P.a = '0_0'; P.x = 4; P.z = 4; h.mats = {};
+      if (act({ a: 'collect' }) || h.mats.starmetal !== 20 || h.mats.iron !== 80 || h.mats.blackiron !== 40 || h.mats.nightshade !== 20) B.push('one collect for both houses: ' + JSON.stringify(h.mats)); } }
   // a forged file: a house above the top, a start in the future, a store far too full, an unknown area
   HS.forget(tok); const f = join(tmp, 'saves', tok + '.json'), F = JSON.parse(fs.readFileSync(f, 'utf8'));
   F.homes = { [A]: { lv: 99, t: Date.now() / 1000 + 1e6, got: { nightshade: 9999, gold: 5 } }, '9_9': { lv: 3, t: 0 }, __proto__x: 1 }; fs.writeFileSync(f, JSON.stringify(F));
