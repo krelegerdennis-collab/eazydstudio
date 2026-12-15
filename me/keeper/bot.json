@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-15T14:20:09Z",
+ "updated_utc": "2026-12-15T18:20:19Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 128.27,
- "value_at_last_round_usd": 109.63,
- "cash_pct": -0.2,
+ "value_usd": 111.76,
+ "value_at_last_round_usd": 104.77,
+ "cash_pct": 33.2,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -279,6 +279,10 @@
   [
    "2026-12-15T12:00:00Z",
    109.63
+  ],
+  [
+   "2026-12-15T16:00:00Z",
+   104.77
   ]
  ],
  "save_only": [
@@ -287,47 +291,29 @@
    1000.0
   ],
   [
-   "2026-12-15T14:20:09Z",
+   "2026-12-15T18:20:19Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "ZZZ",
+   "coin": "BOW",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-14T00:00:00Z",
-   "entry_usd": 0.00403415363188315,
-   "price_usd": 0.00601048249887953,
-   "pnl_pct": 48.99
+   "since_utc": "2026-12-15T16:00:00Z",
+   "entry_usd": 0.0024633373803706797,
+   "price_usd": 0.0024663215752152097,
+   "pnl_pct": 0.12
   },
   {
-   "coin": "microduck",
+   "coin": "NOVAAI",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-15T12:00:00Z",
-   "entry_usd": 0.00351793581398496,
-   "price_usd": 0.00351793581398496,
-   "pnl_pct": 0.0
-  },
-  {
-   "coin": "NASTY",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-15T12:00:00Z",
-   "entry_usd": 0.00152457787238562,
-   "price_usd": 0.00153372994212668,
-   "pnl_pct": 0.6
-  },
-  {
-   "coin": "CLAWDE",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-15T12:00:00Z",
-   "entry_usd": 0.00316467844717738,
-   "price_usd": 0.0033133474699306295,
-   "pnl_pct": 4.7
+   "since_utc": "2026-12-15T16:00:00Z",
+   "entry_usd": 0.24061241085659796,
+   "price_usd": 0.24328324489347997,
+   "pnl_pct": 1.11
   },
   {
    "coin": "CHUMP",
@@ -335,8 +321,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T12:00:00Z",
    "entry_usd": 0.0016532151620217198,
-   "price_usd": 0.0024722918114741398,
-   "pnl_pct": 49.54
+   "price_usd": 0.0022912236300355695,
+   "pnl_pct": 38.59
   },
   {
    "coin": "NET",
@@ -344,11 +330,57 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-15T12:00:00Z",
    "entry_usd": 131.71131584712998,
-   "price_usd": 129.285614036174,
-   "pnl_pct": -1.84
+   "price_usd": 131.99904537103097,
+   "pnl_pct": 0.22
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-15T16:00:00Z",
+   "coin": "CLAWDE",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0033130676117765,
+   "pnl_pct": -3.36
+  },
+  {
+   "time_utc": "2026-12-15T16:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0014795666905951298,
+   "pnl_pct": -10.42
+  },
+  {
+   "time_utc": "2026-12-15T16:00:00Z",
+   "coin": "microduck",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0033520003414428197,
+   "pnl_pct": -12.05
+  },
+  {
+   "time_utc": "2026-12-15T16:00:00Z",
+   "coin": "ZZZ",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.005942239854320889,
+   "pnl_pct": 35.97
+  },
+  {
+   "time_utc": "2026-12-15T16:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.24061241085659796
+  },
+  {
+   "time_utc": "2026-12-15T16:00:00Z",
+   "coin": "BOW",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0024633373803706797
+  },
   {
    "time_utc": "2026-12-15T12:00:00Z",
    "coin": "STARSHIP",
@@ -491,51 +523,6 @@
    "bucket": null,
    "side": "buy",
    "price_usd": 0.00282582082626821
-  },
-  {
-   "time_utc": "2026-12-14T16:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.00355961222990804
-  },
-  {
-   "time_utc": "2026-12-14T12:00:00Z",
-   "coin": "NET",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 128.874370192998,
-   "pnl_pct": -8.76
-  },
-  {
-   "time_utc": "2026-12-14T12:00:00Z",
-   "coin": "ASTEROID",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.0005898375819998109,
-   "pnl_pct": -15.53
-  },
-  {
-   "time_utc": "2026-12-14T12:00:00Z",
-   "coin": "MONITOR",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.0006066531775262469,
-   "pnl_pct": -11.94
-  },
-  {
-   "time_utc": "2026-12-14T12:00:00Z",
-   "coin": "CHUMP",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0016532151620217198
-  },
-  {
-   "time_utc": "2026-12-14T12:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0006649192402803719
   }
  ],
  "rule": {
@@ -571,18 +558,15 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "ZZZ",
-    "microduck"
+    "BOW",
+    "NOVAAI"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
-   "held": [
-    "NASTY",
-    "CLAWDE"
-   ],
-   "cash_pct": 0.0
+   "held": [],
+   "cash_pct": 33.3
   },
   "uniswap": {
    "name": "Uniswap",
