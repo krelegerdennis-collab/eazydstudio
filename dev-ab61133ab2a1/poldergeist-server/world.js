@@ -85,7 +85,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const K = W.kinds[kind], hp = opts.RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
     return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp, maxHp: hp, dmg: K.dmg.map(v => Math.round(v * dm)),
       xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), hk: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: !!(K.boss && camp && camp.boss), ranged: K.ranged, passive: !!K.passive, flee: !!K.flee,
-      ghost: kind === 'ghost' || kind === 'witte', elite: -1, tg: null, sums: 0 };
+      ghost: kind === 'ghost' || kind === 'witte' || !!W.kinds[kind].drift, elite: -1, tg: null, sums: 0 };
   }
   function makeElite(e, k) { if (e.elite >= 0 || e.boss || W.kinds[e.kind].boss) return; e.elite = k; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4; }
   function activate(c, rising) {

@@ -713,5 +713,30 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (Object.keys(imp.heroOf('w3').homes || {}).length) B.push('a moved browser save brought houses');
   ok(!B.length, `server homes: ${Q.who} builds for ${Q.lv.map(N => N.gold).join('/')} gold; only by her, with the road open, with the gold and materials, up to level ${RU.HOME_MAX}; the store holds ${RU.HOME_FULL} hours and survives a full pouch and a bigger house; collected only in Millbrook, a quarter hour at a time loses nothing; a forged save is cut back${B.length ? ': wrong for ' + B.join(', ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
+// 24. the Wyvern Herald's cult: a Wyvern Cultist is exactly as strong as a Wolf-Man and a Flamecaller as a Hedge Hag (also ranged, and drifting as she does), in the game and in
+// world.json; the server counts both; a cult camp holds only the cult and its wyverns, never a kind a villager of its tile asks for, and a tile
+// gives the cult at most 15% of its monsters (plus one camp); the bounty asks for Cultists from level 10, when there is a camp at most level 11
+{ const W = JSON.parse(text(`${SRV}/world.json`)), K = W.kinds, B = [], RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url));
+  const HK = JSON.parse(text(`${SRV}/hero.js`).match(/KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  const same = (a, b, f) => f.every(k => JSON.stringify(K[a][k]) === JSON.stringify(K[b][k]));
+  if (!K.cultist || !K.flamecaller) B.push('world.json lacks the cult kinds');
+  else { const F = ['hp', 'dmg', 'speed', 'aggro', 'xp', 'ranged', 'big', 'boss'];
+    if (!same('cultist', 'nekker', F)) B.push('a Cultist is not a Wolf-Man in strength'); if (!same('flamecaller', 'witte', F) || !K.flamecaller.ranged || !K.flamecaller.drift) B.push('a Flamecaller is not a Hedge Hag in strength or movement'); }
+  for (const k of ['cultist', 'flamecaller']) if (!HK.includes(k)) B.push(`hero.js does not count ${k}`);
+  if (!/ghost: kind === 'ghost' \|\| kind === 'witte' \|\| !!W\.kinds\[kind\]\.drift/.test(text(`${SRV}/world.js`)) || !/ghost = e\.ghost \|\| e\.drift/.test(text(`${DEV}/game3d.js`))) B.push('game or server does not move a drifting kind as a Hedge Hag');
+  const CULT = ['cultist', 'flamecaller'], OK = [...CULT, 'wyrmling', 'fenwyvern', 'wyvern'], low = [];
+  for (const t of readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`))) {
+    const T = JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)), asked = (T.npcs || []).filter(n => n.quest).map(n => n.quest.kind), camps = (T.camps || []).filter(c => !c.boss);
+    const cc = camps.filter(c => c.kinds.some(k => CULT.includes(k))), n = camps.reduce((s, c) => s + c.kinds.length, 0), f = cc.reduce((s, c) => s + c.kinds.filter(k => CULT.includes(k)).length, 0);
+    for (const c of cc) { if (!c.kinds.every(k => OK.includes(k))) B.push(`${t}: a cult camp holds ${c.kinds.join('+')}`); if (c.kinds.some(k => asked.includes(k))) B.push(`${t}: a cult camp holds a kind its villager asks for`); }
+    if (f > Math.round(n * .15) + Math.max(0, ...cc.map(c => c.kinds.length))) B.push(`${t}: ${f} of ${n} monsters follow the cult`);
+    for (const c of cc) if (c.kinds.includes('cultist')) low.push(c.lv);
+  }
+  const asks = new Set(); for (let i = 0; i < 400; i++) { const r = (i * 7919 % 400) / 400; asks.add(RU.bountyOffer(() => r, 10).kind); asks.add(RU.bountyOffer(() => r, 9).kind === 'cultist' ? 'nine' : ''); }
+  if (!asks.has('cultist') || asks.has('nine')) B.push('the bounty does not ask for Cultists from level 10 only');
+  if (!low.length || Math.min(...low) > 11) B.push(`the lowest Cultist camp is level ${Math.min(...low)}`);
+  const all = [W, ...Object.values(W.areas || {})].flatMap(A => A.camps.filter(c => !c.boss).flatMap(c => c.kinds)), fo = all.filter(k => [...CULT, 'poacher'].includes(k)).length;
+  ok(!B.length, `the Herald's cult: Cultist = Wolf-Man, Flamecaller = Hedge Hag (ranged), the server counts both, cult camps hold only the cult and its wyverns and no asked kind, at most 15% a tile; bounty from level 10 (lowest camp level ${Math.min(...low)}); followers ${fo} of ${all.length} monsters (${(100 * fo / all.length).toFixed(1)}%)${B.length ? ': ' + B.join('; ') : ''}`);
+}
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);
