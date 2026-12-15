@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-15T02:21:11Z",
+ "updated_utc": "2026-12-15T06:36:08Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 127.01,
- "value_at_last_round_usd": 113.16,
- "cash_pct": 33.2,
+ "value_usd": 131.49,
+ "value_at_last_round_usd": 113.89,
+ "cash_pct": 49.9,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -267,6 +267,10 @@
   [
    "2026-12-15T00:00:00Z",
    113.16
+  ],
+  [
+   "2026-12-15T04:00:00Z",
+   113.89
   ]
  ],
  "save_only": [
@@ -275,7 +279,7 @@
    1000.0
   ],
   [
-   "2026-12-15T02:21:11Z",
+   "2026-12-15T06:36:08Z",
    1000.0
   ]
  ],
@@ -287,26 +291,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T00:00:00Z",
    "entry_usd": 0.00403415363188315,
-   "price_usd": 0.006260246030831049,
-   "pnl_pct": 55.18
+   "price_usd": 0.00582730258551704,
+   "pnl_pct": 44.45
   },
   {
-   "coin": "ASTEROID",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-14T20:00:00Z",
-   "entry_usd": 0.000575693997176379,
-   "price_usd": 0.0005310433412249979,
-   "pnl_pct": -7.76
-  },
-  {
-   "coin": "FA",
-   "bucket": "uniswap",
+   "coin": "?",
+   "bucket": "pons",
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T16:00:00Z",
    "entry_usd": 0.00282582082626821,
-   "price_usd": 0.0028445298658790197,
-   "pnl_pct": 0.66
+   "price_usd": null,
+   "pnl_pct": 0.0
   },
   {
    "coin": "CHUMP",
@@ -314,11 +309,19 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T12:00:00Z",
    "entry_usd": 0.0016532151620217198,
-   "price_usd": 0.0020725722803018897,
-   "pnl_pct": 25.37
+   "price_usd": 0.0024509199212842496,
+   "pnl_pct": 48.25
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-15T04:00:00Z",
+   "coin": "ASTEROID",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.000532433193781144,
+   "pnl_pct": -14.63
+  },
   {
    "time_utc": "2026-12-15T00:00:00Z",
    "coin": "MONITOR",
@@ -399,7 +402,7 @@
   {
    "time_utc": "2026-12-14T16:00:00Z",
    "coin": "FA",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.00282582082626821
   },
@@ -499,14 +502,6 @@
    "bucket": null,
    "side": "buy",
    "price_usd": 0.0029286967946972097
-  },
-  {
-   "time_utc": "2026-12-14T00:00:00Z",
-   "coin": "TENDIES",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0025855914153763396,
-   "pnl_pct": 6.07
   }
  ],
  "rule": {
@@ -542,24 +537,22 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "ZZZ"
+    "ZZZ",
+    "?"
    ],
-   "cash_pct": 16.7
+   "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
-   "held": [
-    "ASTEROID"
-   ],
-   "cash_pct": 16.7
+   "held": [],
+   "cash_pct": 33.3
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "FA",
     "CHUMP"
    ],
-   "cash_pct": 0.0
+   "cash_pct": 16.7
   }
  },
  "notes": [
