@@ -2,7 +2,7 @@
 // The server keeps a copy as poldergeist-server/rules.mjs (it must be byte-for-byte the same file).
 // Raise RULES_V when a rule changes; the game only lets the server keep its hero when both versions match.
 // No DOM, no three.js: every random roll takes a random function R so the caller decides where dice come from.
-export const RULES_V = 36;
+export const RULES_V = 37;
 export const MAXLV = 50, BAG_N = 24, STASH_N = 24;
 // the Storage Chest grows: buy 24 more slots up to 4 times (24 -> 120); the price of the next step is STASH_BUY[step]
 export const STASH_ADD = 24, STASH_BUY = [5000, 10000, 20000, 40000];
@@ -571,10 +571,10 @@ export function roadWhyNot(roads, from, to, lvl, gold) {
 // t is when the counting starts (seconds), got what was waiting at t (parts of one too, so collecting often loses nothing).
 // Prices: building is about an hour of play at the level of the area (measured with a bot: about 1,700 gold an hour at level 12 in the
 // Greywood, about 42,500 at level 31 in the Iron Hills), each later level more.
-// kind: which house the game draws; x, z: where the resident stands in the area; house: the middle of the house; HOME_R: how close to the resident you stand to build (m).
+// kind: which house the game draws (never a class or monster id: the public wiki refuses those); x, z: where the resident stands in the area; house: the middle of the house; HOME_R: how close to the resident you stand to build (m).
 export const HOME_MAX = 5, HOME_FULL = 20, HOME_R = 8;
 export const HOMES = {
-  '-1_0': { kind: 'herb', who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
+  '-1_0': { kind: 'cottage', who: 'Mother Wenna', role: 'Herb-wife', n: 'Herb-wife\'s Cottage', x: 143, z: -1, house: [141, -7],
     lv: [{ gold: 1500, need: {}, rate: { marigold: 1 } }, { gold: 2500, need: { silverleaf: 10 }, rate: { marigold: 2 } },
       { gold: 4000, need: { silverleaf: 20 }, rate: { marigold: 2, silverleaf: 1 } }, { gold: 6000, need: { nightshade: 10 }, rate: { marigold: 2, silverleaf: 2 } },
       { gold: 9000, need: { nightshade: 20 }, rate: { marigold: 2, silverleaf: 2, nightshade: 1 } }],
