@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-15T06:36:08Z",
+ "updated_utc": "2026-12-15T10:20:37Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 131.49,
- "value_at_last_round_usd": 113.89,
+ "value_usd": 126.65,
+ "value_at_last_round_usd": 113.27,
  "cash_pct": 49.9,
  "equity": [
   [
@@ -271,6 +271,10 @@
   [
    "2026-12-15T04:00:00Z",
    113.89
+  ],
+  [
+   "2026-12-15T08:00:00Z",
+   113.27
   ]
  ],
  "save_only": [
@@ -279,7 +283,7 @@
    1000.0
   ],
   [
-   "2026-12-15T06:36:08Z",
+   "2026-12-15T10:20:37Z",
    1000.0
   ]
  ],
@@ -291,17 +295,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T00:00:00Z",
    "entry_usd": 0.00403415363188315,
-   "price_usd": 0.00582730258551704,
-   "pnl_pct": 44.45
+   "price_usd": 0.00545441159717356,
+   "pnl_pct": 35.21
   },
   {
-   "coin": "?",
+   "coin": "STARSHIP",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-14T16:00:00Z",
-   "entry_usd": 0.00282582082626821,
-   "price_usd": null,
-   "pnl_pct": 0.0
+   "since_utc": "2026-12-15T08:00:00Z",
+   "entry_usd": 0.0030694724038280298,
+   "price_usd": 0.0030581475390294797,
+   "pnl_pct": -0.37
   },
   {
    "coin": "CHUMP",
@@ -309,11 +313,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-14T12:00:00Z",
    "entry_usd": 0.0016532151620217198,
-   "price_usd": 0.0024509199212842496,
-   "pnl_pct": 48.25
+   "price_usd": 0.00224842669429762,
+   "pnl_pct": 36.0
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-15T08:00:00Z",
+   "coin": "FA",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.0031308495777519897,
+   "pnl_pct": 2.27
+  },
+  {
+   "time_utc": "2026-12-15T08:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0030694724038280298
+  },
   {
    "time_utc": "2026-12-15T04:00:00Z",
    "coin": "ASTEROID",
@@ -487,21 +506,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.0006358879958557749
-  },
-  {
-   "time_utc": "2026-12-14T04:00:00Z",
-   "coin": "PRIORS",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.0020642579988261996,
-   "pnl_pct": -6.57
-  },
-  {
-   "time_utc": "2026-12-14T04:00:00Z",
-   "coin": "TSUKI",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.0029286967946972097
   }
  ],
  "rule": {
@@ -538,7 +542,7 @@
    "name": "Pons",
    "held": [
     "ZZZ",
-    "?"
+    "STARSHIP"
    ],
    "cash_pct": 0.0
   },
