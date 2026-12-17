@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-17T18:20:47Z",
+ "updated_utc": "2026-12-17T22:20:21Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 98.33,
- "value_at_last_round_usd": 79.85,
+ "value_usd": 92.02,
+ "value_at_last_round_usd": 76.73,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -331,6 +331,10 @@
   [
    "2026-12-17T16:00:00Z",
    79.85
+  ],
+  [
+   "2026-12-17T20:00:00Z",
+   76.73
   ]
  ],
  "save_only": [
@@ -339,29 +343,29 @@
    1000.0
   ],
   [
-   "2026-12-17T18:20:47Z",
+   "2026-12-17T22:20:21Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
+   "coin": "ORBIO",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-17T20:00:00Z",
+   "entry_usd": 0.012344746540921,
+   "price_usd": 0.0121008803779472,
+   "pnl_pct": -1.98
+  },
+  {
    "coin": "DELTA",
    "bucket": "pons",
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.00268765515672633,
-   "price_usd": 0.0032677190216713,
-   "pnl_pct": 21.58
-  },
-  {
-   "coin": "VRAX",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-17T04:00:00Z",
-   "entry_usd": 0.00260020000528058,
-   "price_usd": 0.0027973510716499997,
-   "pnl_pct": 7.58
+   "price_usd": 0.00324164926015971,
+   "pnl_pct": 20.61
   },
   {
    "coin": "WELOVECATS",
@@ -369,8 +373,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.0006644550856955559,
-   "price_usd": 0.0007577796928809609,
-   "pnl_pct": 14.05
+   "price_usd": 0.0007679932896990199,
+   "pnl_pct": 15.58
   },
   {
    "coin": "MOO",
@@ -378,8 +382,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-16T20:00:00Z",
    "entry_usd": 0.000636940011813131,
-   "price_usd": 0.0008714053158410839,
-   "pnl_pct": 36.81
+   "price_usd": 0.000824458982920748,
+   "pnl_pct": 29.44
   },
   {
    "coin": "TENDIES",
@@ -387,20 +391,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.00253780597597622,
-   "price_usd": 0.00399837244940074,
-   "pnl_pct": 57.55
+   "price_usd": 0.0039570104278781,
+   "pnl_pct": 55.92
   },
   {
-   "coin": "TIBBIR",
+   "coin": "MOW",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-17T16:00:00Z",
-   "entry_usd": 0.109210440975254,
-   "price_usd": 0.110578357630612,
-   "pnl_pct": 1.25
+   "since_utc": "2026-12-17T20:00:00Z",
+   "entry_usd": 0.28481904819975196,
+   "price_usd": 0.28481904819975196,
+   "pnl_pct": 0.0
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-17T20:00:00Z",
+   "coin": "TIBBIR",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.11076126066711299,
+   "pnl_pct": -6.38
+  },
+  {
+   "time_utc": "2026-12-17T20:00:00Z",
+   "coin": "VRAX",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0026681723153620497,
+   "pnl_pct": -5.28
+  },
+  {
+   "time_utc": "2026-12-17T20:00:00Z",
+   "coin": "MOW",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.28481904819975196
+  },
+  {
+   "time_utc": "2026-12-17T20:00:00Z",
+   "coin": "ORBIO",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.012344746540921
+  },
   {
    "time_utc": "2026-12-17T16:00:00Z",
    "coin": "WALLET",
@@ -558,36 +592,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.00044880702080404996
-  },
-  {
-   "time_utc": "2026-12-16T16:00:00Z",
-   "coin": "INU",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.00027934027389936797
-  },
-  {
-   "time_utc": "2026-12-16T12:00:00Z",
-   "coin": "TENDIES",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.00216899763454765,
-   "pnl_pct": -15.34
-  },
-  {
-   "time_utc": "2026-12-16T12:00:00Z",
-   "coin": "CASHCAT",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0458735725384013,
-   "pnl_pct": -9.8
-  },
-  {
-   "time_utc": "2026-12-16T12:00:00Z",
-   "coin": "YIELD",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.025131118649288197
   }
  ],
  "rule": {
@@ -623,8 +627,8 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "DELTA",
-    "VRAX"
+    "ORBIO",
+    "DELTA"
    ],
    "cash_pct": 0.0
   },
@@ -640,7 +644,7 @@
    "name": "Uniswap",
    "held": [
     "TENDIES",
-    "TIBBIR"
+    "MOW"
    ],
    "cash_pct": 0.0
   }
