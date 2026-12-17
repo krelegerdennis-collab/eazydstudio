@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-17T14:29:47Z",
+ "updated_utc": "2026-12-17T18:20:47Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 84.51,
- "value_at_last_round_usd": 74.12,
+ "value_usd": 98.33,
+ "value_at_last_round_usd": 79.85,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -327,6 +327,10 @@
   [
    "2026-12-17T12:00:00Z",
    74.12
+  ],
+  [
+   "2026-12-17T16:00:00Z",
+   79.85
   ]
  ],
  "save_only": [
@@ -335,29 +339,29 @@
    1000.0
   ],
   [
-   "2026-12-17T14:29:47Z",
+   "2026-12-17T18:20:47Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "VRAX",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-17T04:00:00Z",
-   "entry_usd": 0.00260020000528058,
-   "price_usd": 0.0029794118221197095,
-   "pnl_pct": 14.58
-  },
-  {
    "coin": "DELTA",
    "bucket": "pons",
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.00268765515672633,
-   "price_usd": 0.00315302328412897,
-   "pnl_pct": 17.32
+   "price_usd": 0.0032677190216713,
+   "pnl_pct": 21.58
+  },
+  {
+   "coin": "VRAX",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-17T04:00:00Z",
+   "entry_usd": 0.00260020000528058,
+   "price_usd": 0.0027973510716499997,
+   "pnl_pct": 7.58
   },
   {
    "coin": "WELOVECATS",
@@ -365,8 +369,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.0006644550856955559,
-   "price_usd": 0.000729662884461254,
-   "pnl_pct": 9.81
+   "price_usd": 0.0007577796928809609,
+   "pnl_pct": 14.05
   },
   {
    "coin": "MOO",
@@ -374,17 +378,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-16T20:00:00Z",
    "entry_usd": 0.000636940011813131,
-   "price_usd": 0.0007825941583536809,
-   "pnl_pct": 22.87
-  },
-  {
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-17T00:00:00Z",
-   "entry_usd": 0.012555132962201598,
-   "price_usd": 0.013506621317499698,
-   "pnl_pct": 7.58
+   "price_usd": 0.0008714053158410839,
+   "pnl_pct": 36.81
   },
   {
    "coin": "TENDIES",
@@ -392,11 +387,35 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.00253780597597622,
-   "price_usd": 0.00284081379504584,
-   "pnl_pct": 11.94
+   "price_usd": 0.00399837244940074,
+   "pnl_pct": 57.55
+  },
+  {
+   "coin": "TIBBIR",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-17T16:00:00Z",
+   "entry_usd": 0.109210440975254,
+   "price_usd": 0.110578357630612,
+   "pnl_pct": 1.25
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-17T16:00:00Z",
+   "coin": "WALLET",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.013800803581301998,
+   "pnl_pct": 1.47
+  },
+  {
+   "time_utc": "2026-12-17T16:00:00Z",
+   "coin": "TIBBIR",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.109210440975254
+  },
   {
    "time_utc": "2026-12-17T04:00:00Z",
    "coin": "NOVAAI",
@@ -569,21 +588,6 @@
    "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.025131118649288197
-  },
-  {
-   "time_utc": "2026-12-16T12:00:00Z",
-   "coin": "FA",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0032330605861741798
-  },
-  {
-   "time_utc": "2026-12-16T08:00:00Z",
-   "coin": "JUGGERNAUT",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.0017663352405284099,
-   "pnl_pct": -14.61
   }
  ],
  "rule": {
@@ -619,8 +623,8 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "VRAX",
-    "DELTA"
+    "DELTA",
+    "VRAX"
    ],
    "cash_pct": 0.0
   },
@@ -635,8 +639,8 @@
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "WALLET",
-    "TENDIES"
+    "TENDIES",
+    "TIBBIR"
    ],
    "cash_pct": 0.0
   }
