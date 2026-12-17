@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-17T02:20:40Z",
+ "updated_utc": "2026-12-17T06:20:22Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 72.12,
- "value_at_last_round_usd": 66.91,
+ "value_usd": 77.32,
+ "value_at_last_round_usd": 71.14,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -315,6 +315,10 @@
   [
    "2026-12-17T00:00:00Z",
    66.91
+  ],
+  [
+   "2026-12-17T04:00:00Z",
+   71.14
   ]
  ],
  "save_only": [
@@ -323,7 +327,7 @@
    1000.0
   ],
   [
-   "2026-12-17T02:20:40Z",
+   "2026-12-17T06:20:22Z",
    1000.0
   ]
  ],
@@ -335,26 +339,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.00268765515672633,
-   "price_usd": 0.00287904245777425,
-   "pnl_pct": 7.12
+   "price_usd": 0.00291465744147803,
+   "pnl_pct": 8.45
   },
   {
-   "coin": "NOVAAI",
+   "coin": "VRAX",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-16T08:00:00Z",
-   "entry_usd": 0.25829088763423097,
-   "price_usd": 0.273361400706429,
-   "pnl_pct": 5.83
-  },
-  {
-   "coin": "MOO",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-16T20:00:00Z",
-   "entry_usd": 0.000636940011813131,
-   "price_usd": 0.0007524293260309009,
-   "pnl_pct": 18.13
+   "since_utc": "2026-12-17T04:00:00Z",
+   "entry_usd": 0.00260020000528058,
+   "price_usd": 0.0025966025197810398,
+   "pnl_pct": -0.14
   },
   {
    "coin": "WELOVECATS",
@@ -362,8 +357,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.0006644550856955559,
-   "price_usd": 0.0006814436958468909,
-   "pnl_pct": 2.56
+   "price_usd": 0.000693452833453708,
+   "pnl_pct": 4.36
+  },
+  {
+   "coin": "MOO",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-16T20:00:00Z",
+   "entry_usd": 0.000636940011813131,
+   "price_usd": 0.000761958606787617,
+   "pnl_pct": 19.63
   },
   {
    "coin": "WALLET",
@@ -371,8 +375,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.012555132962201598,
-   "price_usd": 0.013142410742726098,
-   "pnl_pct": 4.68
+   "price_usd": 0.0139760328143525,
+   "pnl_pct": 11.32
   },
   {
    "coin": "TENDIES",
@@ -380,11 +384,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-17T00:00:00Z",
    "entry_usd": 0.00253780597597622,
-   "price_usd": 0.0027506189055002297,
-   "pnl_pct": 8.39
+   "price_usd": 0.0027546370886757697,
+   "pnl_pct": 8.54
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-17T04:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.27688807188987596,
+   "pnl_pct": -1.05
+  },
+  {
+   "time_utc": "2026-12-17T04:00:00Z",
+   "coin": "VRAX",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00260020000528058
+  },
   {
    "time_utc": "2026-12-17T00:00:00Z",
    "coin": "CHUMP",
@@ -557,22 +576,6 @@
    "side": "sell",
    "price_usd": 0.0017663352405284099,
    "pnl_pct": -14.61
-  },
-  {
-   "time_utc": "2026-12-16T08:00:00Z",
-   "coin": "FA",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.00323425126525443,
-   "pnl_pct": -6.56
-  },
-  {
-   "time_utc": "2026-12-16T08:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000625031063154932,
-   "pnl_pct": -7.3
   }
  ],
  "rule": {
@@ -609,15 +612,15 @@
    "name": "Pons",
    "held": [
     "DELTA",
-    "NOVAAI"
+    "VRAX"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "MOO",
-    "WELOVECATS"
+    "WELOVECATS",
+    "MOO"
    ],
    "cash_pct": 0.0
   },
