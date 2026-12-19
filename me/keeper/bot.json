@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-18T22:20:48Z",
+ "updated_utc": "2026-12-19T02:20:31Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 62.5,
- "value_at_last_round_usd": 58.51,
+ "value_usd": 65.59,
+ "value_at_last_round_usd": 58.16,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -359,6 +359,10 @@
   [
    "2026-12-18T20:00:00Z",
    58.51
+  ],
+  [
+   "2026-12-19T00:00:00Z",
+   58.16
   ]
  ],
  "save_only": [
@@ -367,29 +371,29 @@
    1000.0
   ],
   [
-   "2026-12-18T22:20:48Z",
+   "2026-12-19T02:20:31Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "UBIK",
+   "coin": "VRAX",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-18T20:00:00Z",
-   "entry_usd": 0.00230890341300185,
-   "price_usd": 0.0022080632627036402,
-   "pnl_pct": -4.37
+   "since_utc": "2026-12-19T00:00:00Z",
+   "entry_usd": 0.00386616632926097,
+   "price_usd": 0.0037039518819039097,
+   "pnl_pct": -4.2
   },
   {
-   "coin": "microduck",
+   "coin": "BUN",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-18T12:00:00Z",
-   "entry_usd": 0.0036925998255652195,
-   "price_usd": 0.0038267818251601898,
-   "pnl_pct": 3.63
+   "since_utc": "2026-12-19T00:00:00Z",
+   "entry_usd": 0.012267224215142498,
+   "price_usd": 0.013621391052928998,
+   "pnl_pct": 11.04
   },
   {
    "coin": "MONITOR",
@@ -397,8 +401,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-18T12:00:00Z",
    "entry_usd": 0.000490971260539144,
-   "price_usd": 0.0005729233318724779,
-   "pnl_pct": 16.69
+   "price_usd": 0.0006592998711259279,
+   "pnl_pct": 34.28
   },
   {
    "coin": "MEME",
@@ -406,8 +410,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-18T20:00:00Z",
    "entry_usd": 0.00400633512368817,
-   "price_usd": 0.00415089717359618,
-   "pnl_pct": 3.61
+   "price_usd": 0.00442462246784019,
+   "pnl_pct": 10.44
   },
   {
    "coin": "PIPEDOG",
@@ -415,8 +419,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-18T20:00:00Z",
    "entry_usd": 5.9919260375073e-05,
-   "price_usd": 7.1410384587267e-05,
-   "pnl_pct": 19.18
+   "price_usd": 7.27711303140825e-05,
+   "pnl_pct": 21.45
   },
   {
    "coin": "WALLET",
@@ -424,11 +428,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-18T16:00:00Z",
    "entry_usd": 0.015152788560023799,
-   "price_usd": 0.015471847479016499,
-   "pnl_pct": 2.11
+   "price_usd": 0.0157138299598704,
+   "pnl_pct": 3.7
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-19T00:00:00Z",
+   "coin": "microduck",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.003930275526059829,
+   "pnl_pct": -1.75
+  },
+  {
+   "time_utc": "2026-12-19T00:00:00Z",
+   "coin": "UBIK",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00202527784147984,
+   "pnl_pct": -19.03
+  },
+  {
+   "time_utc": "2026-12-19T00:00:00Z",
+   "coin": "BUN",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.012267224215142498
+  },
+  {
+   "time_utc": "2026-12-19T00:00:00Z",
+   "coin": "VRAX",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00386616632926097
+  },
   {
    "time_utc": "2026-12-18T20:00:00Z",
    "coin": "ARROW",
@@ -586,36 +620,6 @@
    "side": "sell",
    "price_usd": 0.103495658334064,
    "pnl_pct": -13.77
-  },
-  {
-   "time_utc": "2026-12-18T04:00:00Z",
-   "coin": "WELOVECATS",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000717278478586218,
-   "pnl_pct": -0.35
-  },
-  {
-   "time_utc": "2026-12-18T04:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.00363005882127458,
-   "pnl_pct": -10.39
-  },
-  {
-   "time_utc": "2026-12-18T04:00:00Z",
-   "coin": "HINE",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.00115641034217965
-  },
-  {
-   "time_utc": "2026-12-18T04:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.00160590265819846
   }
  ],
  "rule": {
@@ -651,8 +655,8 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "UBIK",
-    "microduck"
+    "VRAX",
+    "BUN"
    ],
    "cash_pct": 0.0
   },
