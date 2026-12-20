@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-19T22:21:37Z",
+ "updated_utc": "2026-12-20T02:21:36Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 63.21,
- "value_at_last_round_usd": 55.45,
+ "value_usd": 57.55,
+ "value_at_last_round_usd": 54.49,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -383,6 +383,10 @@
   [
    "2026-12-19T20:00:00Z",
    55.45
+  ],
+  [
+   "2026-12-20T00:00:00Z",
+   54.49
   ]
  ],
  "save_only": [
@@ -391,20 +395,20 @@
    1000.0
   ],
   [
-   "2026-12-19T22:21:37Z",
+   "2026-12-20T02:21:36Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "BUN",
+   "coin": "HMM",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-19T00:00:00Z",
-   "entry_usd": 0.012267224215142498,
-   "price_usd": 0.0131120392754555,
-   "pnl_pct": 6.89
+   "since_utc": "2026-12-20T00:00:00Z",
+   "entry_usd": 0.0040173253609655495,
+   "price_usd": 0.00393241426983902,
+   "pnl_pct": -2.11
   },
   {
    "coin": "ORBIO",
@@ -412,8 +416,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T20:00:00Z",
    "entry_usd": 0.0132785967196621,
-   "price_usd": 0.013471240943979699,
-   "pnl_pct": 1.45
+   "price_usd": 0.013705031863795698,
+   "pnl_pct": 3.21
   },
   {
    "coin": "INU",
@@ -421,8 +425,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T12:00:00Z",
    "entry_usd": 0.000394628543974483,
-   "price_usd": 0.000521433686083349,
-   "pnl_pct": 32.13
+   "price_usd": 0.000501575647291562,
+   "pnl_pct": 27.1
   },
   {
    "coin": "MOO",
@@ -430,17 +434,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T20:00:00Z",
    "entry_usd": 0.00127830398204082,
-   "price_usd": 0.00144004889417486,
-   "pnl_pct": 12.65
-  },
-  {
-   "coin": "PIPEDOG",
-   "bucket": "uniswap",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-18T20:00:00Z",
-   "entry_usd": 5.9919260375073e-05,
-   "price_usd": 7.89325158309955e-05,
-   "pnl_pct": 31.73
+   "price_usd": 0.0013550795751724198,
+   "pnl_pct": 6.01
   },
   {
    "coin": "NET",
@@ -448,11 +443,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T20:00:00Z",
    "entry_usd": 137.637074888608,
-   "price_usd": 136.51657138609,
-   "pnl_pct": -0.81
+   "price_usd": 136.470532036346,
+   "pnl_pct": -0.85
+  },
+  {
+   "coin": "CASHCAT",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-20T00:00:00Z",
+   "entry_usd": 0.05290582629332429,
+   "price_usd": 0.05309941073683849,
+   "pnl_pct": 0.37
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-20T00:00:00Z",
+   "coin": "PIPEDOG",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 7.95669352399178e-05,
+   "pnl_pct": 22.58
+  },
+  {
+   "time_utc": "2026-12-20T00:00:00Z",
+   "coin": "BUN",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0134459769262966,
+   "pnl_pct": 1.18
+  },
+  {
+   "time_utc": "2026-12-20T00:00:00Z",
+   "coin": "CASHCAT",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.05290582629332429
+  },
+  {
+   "time_utc": "2026-12-20T00:00:00Z",
+   "coin": "HMM",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0040173253609655495
+  },
   {
    "time_utc": "2026-12-19T20:00:00Z",
    "coin": "STATICS",
@@ -610,36 +644,6 @@
    "bucket": null,
    "side": "buy",
    "price_usd": 0.0023194658473121
-  },
-  {
-   "time_utc": "2026-12-19T04:00:00Z",
-   "coin": "DELTA",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0035395673138462996
-  },
-  {
-   "time_utc": "2026-12-19T00:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.003930275526059829,
-   "pnl_pct": -1.75
-  },
-  {
-   "time_utc": "2026-12-19T00:00:00Z",
-   "coin": "UBIK",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.00202527784147984,
-   "pnl_pct": -19.03
-  },
-  {
-   "time_utc": "2026-12-19T00:00:00Z",
-   "coin": "BUN",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.012267224215142498
   }
  ],
  "rule": {
@@ -675,7 +679,7 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "BUN",
+    "HMM",
     "ORBIO"
    ],
    "cash_pct": 0.0
@@ -691,8 +695,8 @@
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "PIPEDOG",
-    "NET"
+    "NET",
+    "CASHCAT"
    ],
    "cash_pct": 0.0
   }
