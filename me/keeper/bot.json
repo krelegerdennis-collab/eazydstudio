@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-20T14:21:56Z",
+ "updated_utc": "2026-12-20T18:21:51Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 49.33,
- "value_at_last_round_usd": 47.78,
+ "value_usd": 48.86,
+ "value_at_last_round_usd": 47.68,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -399,6 +399,10 @@
   [
    "2026-12-20T12:00:00Z",
    47.78
+  ],
+  [
+   "2026-12-20T16:00:00Z",
+   47.68
   ]
  ],
  "save_only": [
@@ -407,7 +411,7 @@
    1000.0
   ],
   [
-   "2026-12-20T14:21:56Z",
+   "2026-12-20T18:21:51Z",
    1000.0
   ]
  ],
@@ -419,8 +423,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-20T12:00:00Z",
    "entry_usd": 0.00634759470122498,
-   "price_usd": 0.006166684648652619,
-   "pnl_pct": -2.85
+   "price_usd": 0.006182594307248639,
+   "pnl_pct": -2.6
   },
   {
    "coin": "BOW",
@@ -428,8 +432,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-20T12:00:00Z",
    "entry_usd": 0.00303378781983464,
-   "price_usd": null,
-   "pnl_pct": 0.0
+   "price_usd": 0.00313648941996003,
+   "pnl_pct": 3.39
+  },
+  {
+   "coin": "SPACEHOOD",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-20T16:00:00Z",
+   "entry_usd": 0.000543077631913268,
+   "price_usd": 0.000481899008171881,
+   "pnl_pct": -11.27
   },
   {
    "coin": "MOO",
@@ -437,17 +450,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T20:00:00Z",
    "entry_usd": 0.00127830398204082,
-   "price_usd": 0.00156106892307024,
-   "pnl_pct": 22.12
-  },
-  {
-   "coin": "ASTEROID",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-20T12:00:00Z",
-   "entry_usd": 0.000511387846166137,
-   "price_usd": 0.0005127269582380979,
-   "pnl_pct": 0.26
+   "price_usd": 0.00159805602554116,
+   "pnl_pct": 25.01
   },
   {
    "coin": "NET",
@@ -455,20 +459,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T20:00:00Z",
    "entry_usd": 137.637074888608,
-   "price_usd": 139.61983611457498,
-   "pnl_pct": 1.44
+   "price_usd": 138.143798990815,
+   "pnl_pct": 0.37
   },
   {
-   "coin": "HINE",
+   "coin": "CASHCAT",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-20T04:00:00Z",
-   "entry_usd": 0.0012327085223203097,
-   "price_usd": 0.00121396166443533,
-   "pnl_pct": -1.52
+   "since_utc": "2026-12-20T16:00:00Z",
+   "entry_usd": 0.052140240446757795,
+   "price_usd": null,
+   "pnl_pct": 0.0
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-20T16:00:00Z",
+   "coin": "HINE",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.00120771710833919,
+   "pnl_pct": -9.56
+  },
+  {
+   "time_utc": "2026-12-20T16:00:00Z",
+   "coin": "ASTEROID",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.0005072086303354199,
+   "pnl_pct": -8.45
+  },
+  {
+   "time_utc": "2026-12-20T16:00:00Z",
+   "coin": "CASHCAT",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.052140240446757795
+  },
+  {
+   "time_utc": "2026-12-20T16:00:00Z",
+   "coin": "SPACEHOOD",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.000543077631913268
+  },
   {
    "time_utc": "2026-12-20T12:00:00Z",
    "coin": "INU",
@@ -496,7 +530,7 @@
   {
    "time_utc": "2026-12-20T12:00:00Z",
    "coin": "ASTEROID",
-   "bucket": "long",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.000511387846166137
   },
@@ -626,37 +660,6 @@
    "side": "sell",
    "price_usd": 0.051241704211416696,
    "pnl_pct": -10.47
-  },
-  {
-   "time_utc": "2026-12-19T16:00:00Z",
-   "coin": "STATICS",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.00121048505221081
-  },
-  {
-   "time_utc": "2026-12-19T12:00:00Z",
-   "coin": "STATICS",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0012163755356816798,
-   "pnl_pct": -7.69
-  },
-  {
-   "time_utc": "2026-12-19T12:00:00Z",
-   "coin": "MEME",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.0042729071328601095,
-   "pnl_pct": -1.55
-  },
-  {
-   "time_utc": "2026-12-19T12:00:00Z",
-   "coin": "microduck",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.0042398585798322395,
-   "pnl_pct": -9.37
   }
  ],
  "rule": {
@@ -700,8 +703,8 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "MOO",
-    "ASTEROID"
+    "SPACEHOOD",
+    "MOO"
    ],
    "cash_pct": 0.0
   },
@@ -709,7 +712,7 @@
    "name": "Uniswap",
    "held": [
     "NET",
-    "HINE"
+    "CASHCAT"
    ],
    "cash_pct": 0.0
   }
