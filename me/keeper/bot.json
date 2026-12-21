@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-21T13:21:08Z",
+ "updated_utc": "2026-12-21T18:20:52Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 38.21,
- "value_at_last_round_usd": 37.58,
+ "value_usd": 37.62,
+ "value_at_last_round_usd": 37.08,
  "cash_pct": 16.5,
  "equity": [
   [
@@ -423,6 +423,10 @@
   [
    "2026-12-21T12:00:00Z",
    37.58
+  ],
+  [
+   "2026-12-21T16:00:00Z",
+   37.08
   ]
  ],
  "save_only": [
@@ -431,20 +435,20 @@
    1000.0
   ],
   [
-   "2026-12-21T13:21:08Z",
+   "2026-12-21T18:20:52Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "NOVAAI",
+   "coin": "Pnut",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-21T12:00:00Z",
-   "entry_usd": 0.25471622948379197,
-   "price_usd": 0.251009801962933,
-   "pnl_pct": -1.46
+   "since_utc": "2026-12-21T16:00:00Z",
+   "entry_usd": 0.00698454398077239,
+   "price_usd": 0.006967858188265819,
+   "pnl_pct": -0.24
   },
   {
    "coin": "ZZZ",
@@ -452,8 +456,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-21T00:00:00Z",
    "entry_usd": 0.00619290096403094,
-   "price_usd": 0.006503177674559419,
-   "pnl_pct": 5.01
+   "price_usd": 0.0062083742952124795,
+   "pnl_pct": 0.25
   },
   {
    "coin": "WELOVECATS",
@@ -461,8 +465,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-21T12:00:00Z",
    "entry_usd": 0.0007700343826179289,
-   "price_usd": 0.0007700343826179289,
-   "pnl_pct": 0.0
+   "price_usd": 0.0007232359636855569,
+   "pnl_pct": -6.08
   },
   {
    "coin": "MONITOR",
@@ -470,8 +474,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-21T12:00:00Z",
    "entry_usd": 0.0007504944715044859,
-   "price_usd": 0.000749485018507032,
-   "pnl_pct": -0.13
+   "price_usd": 0.0007929699355178069,
+   "pnl_pct": 5.66
   },
   {
    "coin": "NET",
@@ -479,11 +483,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-19T20:00:00Z",
    "entry_usd": 137.637074888608,
-   "price_usd": 146.977586187566,
-   "pnl_pct": 6.79
+   "price_usd": 150.28386457080998,
+   "pnl_pct": 9.19
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-21T16:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.254005526425927,
+   "pnl_pct": -7.95
+  },
+  {
+   "time_utc": "2026-12-21T16:00:00Z",
+   "coin": "Pnut",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00698454398077239
+  },
   {
    "time_utc": "2026-12-21T12:00:00Z",
    "coin": "TIBBIR",
@@ -657,20 +676,6 @@
    "side": "sell",
    "price_usd": 0.0005072086303354199,
    "pnl_pct": -8.45
-  },
-  {
-   "time_utc": "2026-12-20T16:00:00Z",
-   "coin": "CASHCAT",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.052140240446757795
-  },
-  {
-   "time_utc": "2026-12-20T16:00:00Z",
-   "coin": "SPACEHOOD",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.000543077631913268
   }
  ],
  "rule": {
@@ -706,7 +711,7 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "NOVAAI",
+    "Pnut",
     "ZZZ"
    ],
    "cash_pct": 0.0
