@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-21T22:21:23Z",
+ "updated_utc": "2026-12-22T02:30:27Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 35.6,
- "value_at_last_round_usd": 35.19,
- "cash_pct": 66.6,
+ "value_usd": 34.33,
+ "value_at_last_round_usd": 34.54,
+ "cash_pct": 16.5,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -431,6 +431,10 @@
   [
    "2026-12-21T20:00:00Z",
    35.19
+  ],
+  [
+   "2026-12-22T00:00:00Z",
+   34.54
   ]
  ],
  "save_only": [
@@ -439,20 +443,47 @@
    1000.0
   ],
   [
-   "2026-12-21T22:21:23Z",
+   "2026-12-22T02:30:27Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
+   "coin": "BOW",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-22T00:00:00Z",
+   "entry_usd": 0.0032190056884204296,
+   "price_usd": 0.00304771707465875,
+   "pnl_pct": -5.32
+  },
+  {
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-22T00:00:00Z",
+   "entry_usd": 0.25132106261815595,
+   "price_usd": 0.248672140500423,
+   "pnl_pct": -1.05
+  },
+  {
    "coin": "MONITOR",
    "bucket": "long",
    "weight_pct": 16.7,
    "since_utc": "2026-12-21T12:00:00Z",
    "entry_usd": 0.0007504944715044859,
-   "price_usd": 0.000789430826396432,
-   "pnl_pct": 5.19
+   "price_usd": 0.000770263519258144,
+   "pnl_pct": 2.63
+  },
+  {
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-22T00:00:00Z",
+   "entry_usd": 0.0015578727419304998,
+   "price_usd": 0.0015862320705418399,
+   "pnl_pct": 1.82
   },
   {
    "coin": "MVON",
@@ -460,11 +491,32 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-21T20:00:00Z",
    "entry_usd": 0.051101110710386595,
-   "price_usd": 0.05202139507135559,
-   "pnl_pct": 1.8
+   "price_usd": 0.0501823835106797,
+   "pnl_pct": -1.8
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-22T00:00:00Z",
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0015578727419304998
+  },
+  {
+   "time_utc": "2026-12-22T00:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.25132106261815595
+  },
+  {
+   "time_utc": "2026-12-22T00:00:00Z",
+   "coin": "BOW",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0032190056884204296
+  },
   {
    "time_utc": "2026-12-21T20:00:00Z",
    "coin": "NET",
@@ -632,28 +684,6 @@
    "side": "sell",
    "price_usd": 0.0037326860822921295,
    "pnl_pct": -12.74
-  },
-  {
-   "time_utc": "2026-12-21T00:00:00Z",
-   "coin": "BOW",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.00280369621450686,
-   "pnl_pct": -14.69
-  },
-  {
-   "time_utc": "2026-12-21T00:00:00Z",
-   "coin": "MOW",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.297399336541627
-  },
-  {
-   "time_utc": "2026-12-21T00:00:00Z",
-   "coin": "BUN",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.0136683457681244
   }
  ],
  "rule": {
@@ -688,15 +718,19 @@
  "buckets": {
   "pons": {
    "name": "Pons",
-   "held": [],
-   "cash_pct": 33.3
+   "held": [
+    "BOW",
+    "NOVAAI"
+   ],
+   "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "MONITOR"
+    "MONITOR",
+    "STRATEGY"
    ],
-   "cash_pct": 16.7
+   "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
