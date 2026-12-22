@@ -21,5 +21,4 @@
 
 ## Also
 
-- [About the developer](https://eazydstudio.com/me/)
 - Godot-ready pixel art packs, browser tools and Chrome extensions: https://eazydstudio.com/#packs
