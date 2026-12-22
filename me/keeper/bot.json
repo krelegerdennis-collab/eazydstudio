@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-22T10:20:54Z",
+ "updated_utc": "2026-12-22T14:21:00Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 31.87,
- "value_at_last_round_usd": 32.43,
+ "value_usd": 30.87,
+ "value_at_last_round_usd": 31.47,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -443,6 +443,10 @@
   [
    "2026-12-22T08:00:00Z",
    32.43
+  ],
+  [
+   "2026-12-22T12:00:00Z",
+   31.47
   ]
  ],
  "save_only": [
@@ -451,7 +455,7 @@
    1000.0
   ],
   [
-   "2026-12-22T10:20:54Z",
+   "2026-12-22T14:21:00Z",
    1000.0
   ]
  ],
@@ -463,8 +467,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-22T00:00:00Z",
    "entry_usd": 0.0032190056884204296,
-   "price_usd": 0.00291947028879679,
-   "pnl_pct": -9.31
+   "price_usd": 0.0029124328973518,
+   "pnl_pct": -9.52
   },
   {
    "coin": "DELTA",
@@ -472,8 +476,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-22T04:00:00Z",
    "entry_usd": 0.0029756005753232596,
-   "price_usd": 0.0028480238333353897,
-   "pnl_pct": -4.29
+   "price_usd": 0.0028365517516710896,
+   "pnl_pct": -4.67
   },
   {
    "coin": "STRATEGY",
@@ -481,26 +485,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-22T00:00:00Z",
    "entry_usd": 0.0015578727419304998,
-   "price_usd": 0.0016823229850786799,
-   "pnl_pct": 7.99
+   "price_usd": 0.00164387308733846,
+   "pnl_pct": 5.52
   },
   {
-   "coin": "INU",
+   "coin": "NASTY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-22T04:00:00Z",
-   "entry_usd": 0.000417336589316257,
-   "price_usd": 0.00041620477454454,
-   "pnl_pct": -0.27
+   "since_utc": "2026-12-22T12:00:00Z",
+   "entry_usd": 0.0018747958589709999,
+   "price_usd": 0.0018411498532113898,
+   "pnl_pct": -1.79
   },
   {
-   "coin": "PIPEDOG",
+   "coin": "YIELD",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-22T08:00:00Z",
-   "entry_usd": 6.08032566544087e-05,
-   "price_usd": 5.80044000641074e-05,
-   "pnl_pct": -4.6
+   "since_utc": "2026-12-22T12:00:00Z",
+   "entry_usd": 0.025814487051977298,
+   "price_usd": 0.0251120213049044,
+   "pnl_pct": -2.72
   },
   {
    "coin": "MVON",
@@ -508,11 +512,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-21T20:00:00Z",
    "entry_usd": 0.051101110710386595,
-   "price_usd": 0.051151299208303594,
-   "pnl_pct": 0.1
+   "price_usd": 0.05203776994327079,
+   "pnl_pct": 1.83
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-22T12:00:00Z",
+   "coin": "PIPEDOG",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 6.00838354951404e-05,
+   "pnl_pct": -8.78
+  },
+  {
+   "time_utc": "2026-12-22T12:00:00Z",
+   "coin": "INU",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00041620477454454,
+   "pnl_pct": -7.94
+  },
+  {
+   "time_utc": "2026-12-22T12:00:00Z",
+   "coin": "YIELD",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.025814487051977298
+  },
+  {
+   "time_utc": "2026-12-22T12:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0018747958589709999
+  },
   {
    "time_utc": "2026-12-22T08:00:00Z",
    "coin": "YIELD",
@@ -670,36 +704,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.0007504944715044859
-  },
-  {
-   "time_utc": "2026-12-21T12:00:00Z",
-   "coin": "WELOVECATS",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.0007700343826179289
-  },
-  {
-   "time_utc": "2026-12-21T12:00:00Z",
-   "coin": "NOVAAI",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.25471622948379197
-  },
-  {
-   "time_utc": "2026-12-21T08:00:00Z",
-   "coin": "MOW",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.28651446996326196,
-   "pnl_pct": -11.07
-  },
-  {
-   "time_utc": "2026-12-21T08:00:00Z",
-   "coin": "SPACEHOOD",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000515347842110806,
-   "pnl_pct": -12.41
   }
  ],
  "rule": {
@@ -744,14 +748,14 @@
    "name": "Long.xyz",
    "held": [
     "STRATEGY",
-    "INU"
+    "NASTY"
    ],
    "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "PIPEDOG",
+    "YIELD",
     "MVON"
    ],
    "cash_pct": 0.0
