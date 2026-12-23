@@ -2202,10 +2202,25 @@ function buyRoad(a) {
 function roadsShow() { for (const G of GATES) if (G.bar) { const o = RU.roadOpen(roads, G.to); G.bar.visible = !o; G.label.innerHTML = o ? `${G.n} ›<div class="role">&lt;the road goes on&gt;</div>` : `${G.n}<div class="role">&lt;toll road · ${RU.roadCost(G.to)} gold&gt;</div>`; } }
 // once the game runs: a hero in an area whose road it has not opened walks home (online only once the server has sent the hero);
 // a hero from before the toll roads hears about them once
+// the news of the toll roads: a hero that comes in at level 5 or more without a road gets a panel that stays until it is read;
+// one that reaches level 5 while playing gets a line in the chat, so nothing covers the fight
+function tollNote(panel) {
+  const seen = () => { try { localStorage.setItem('pg.tollnote', '1'); } catch (e) {} };
+  try { if (localStorage.getItem('pg.tollnote') === '1') return; } catch (e) {}
+  log('News from the king: pay the toll-keeper at a gate once, and that road is yours for good.', 'sys');
+  if (!panel) return seen();
+  const el = document.createElement('div'), t0 = performance.now(); el.id = 'tollnote'; el.className = 'box';
+  el.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:8;box-sizing:border-box;width:min(330px,calc(100vw - 24px));padding:12px 14px;text-align:center;line-height:1.6';
+  el.innerHTML = `<b style="color:#ffe7a8">News from the king</b><br>The roads out of Millbrook ask a toll now, and every hero starts with only Millbrook open.<br>Pay the toll-keeper at a gate once, and that road is yours for good. The world map shows each toll.<br><span style="color:#8fe08f">Your level, gold and items stay as they are.</span><button style="display:block;width:100%;min-height:44px;margin-top:8px;background:#151515;border:1px solid #8a7430;color:#ffe7a8;font:12px var(--mono);cursor:pointer">Understood</button>`;
+  /* a tap that was already on its way when the panel came up does not close it */
+  el.onpointerdown = ev => { ev.stopPropagation(); if (!ev.target.closest('button') || performance.now() - t0 < 600) return; seen(); el.remove(); };
+  document.body.append(el);
+}
 let roadT = Infinity;
 function roadTick() {
   if (now < roadT || travel.go) return;
-  if (!roadTick.said && lvl >= 5 && !roads.length) { roadTick.said = true; try { if (localStorage.getItem('pg.tollnote') !== '1') { localStorage.setItem('pg.tollnote', '1'); log('News from the king: the roads out of Millbrook ask a toll now. Pay the toll-keeper at a gate once, and that road stays open to you for good.', 'sys'); } } catch (e) {} }
+  roadTick.lv ??= lvl; // the level this hero came in with
+  if (!roadTick.said && lvl >= 5 && !roads.length && AREA === '0_0' && $('#pinv').style.display !== 'block') { roadTick.said = true; tollNote(roadTick.lv >= 5); }
   if (AREA !== '0_0' && !RU.roadOpen(roads, AREA) && (NET.hero ? !NET.dev : !AREA_ASKED)) { toast('This road is not open to you: back to Millbrook'); travel('0_0', 4, 4.5, 'Millbrook'); }
 }
 // ---- homes (rules.js HOMES): a resident's house in 6 looks (0: the bare plot, then levels 1 to 5), and the Storehouse shed in Millbrook.
