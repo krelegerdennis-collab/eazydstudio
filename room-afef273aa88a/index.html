@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EazyD Studio | Solo dev game studio</title>
+<link rel="icon" href="../favicon-v2.ico" sizes="any">
+<link rel="icon" type="image/png" href="../favicon-v2.png" sizes="64x64">
+<link rel="apple-touch-icon" href="../apple-touch-icon-v2.png">
+<meta name="theme-color" content="#0d0a12">
+<link rel="preload" as="image" href="home/kamer-breed-2240.webp" media="(min-aspect-ratio:12/11)">
+<link rel="preload" as="image" href="home/kamer-hoog-1152.webp" media="(max-aspect-ratio:12/11)">
+<link rel="preload" as="font" type="font/woff2" href="home/figtree.woff2" crossorigin>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+@font-face{font-family:Figtree;font-weight:400 800;src:url(home/figtree.woff2) format("woff2")}
+:root{--ink:#0d0a12;--panel:#17131e;--line:#3a3245;--cream:#fbeedd;--soft:#c9bccb;--pink:#ff5fb4;--amber:#ffb84d;--teal:#35dcc8;--sun:#ffe04a;--bar:66px;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--cream);font:500 16px/1.45 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+a{color:inherit}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:4px;border-radius:10px}
+
+/* ---- the room: a photo in its own pixel grid, scaled to the window ---- */
+.view{position:fixed;inset:0 0 calc(var(--bar) + env(safe-area-inset-bottom));overflow:hidden;background:var(--ink)}
+.blur{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(28px) brightness(.5)}
+.lean{position:absolute;inset:0;transform-origin:0 0;transition:transform .7s var(--ease)}
+.room{position:absolute;left:0;top:0;transform-origin:0 0}
+.room.lit{animation:lights 1.1s}
+@keyframes lights{0%{filter:brightness(.35)}18%{filter:brightness(.85)}28%{filter:brightness(.4)}42%{filter:brightness(.45)}50%{filter:brightness(.95)}56%{filter:brightness(.6)}100%{filter:none}}
+.photo{display:block;width:100%;height:100%}
+.room.fade .photo{-webkit-mask:var(--fade);mask:var(--fade)}
+.scr{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;pointer-events:none;background:#07060b}
+.scr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#tv,#pad{mix-blend-mode:screen}
+#cab:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.2) 2px 4px),radial-gradient(120% 120% at 50% 50%,transparent 55%,rgba(0,0,0,.65))}
+#cab img,#tv .s{opacity:0;transition:opacity .5s}
+#cab img.on,#tv .s.on{opacity:1}
+#tv .s{position:absolute;inset:0}
+#tv .s .bg{filter:blur(16px) brightness(.45);transform:scale(1.15)}
+#tv .s .up{left:auto;right:9%;width:auto;height:92%;top:4%;bottom:auto;aspect-ratio:9/16;border-radius:8px}
+#tv .t{position:absolute;left:5%;top:0;bottom:0;width:57%;display:flex;flex-direction:column;justify-content:center;gap:14px;text-shadow:0 2px 10px #000}
+#tv .t i{font:800 40px/1.05 Figtree,sans-serif;color:#ff8ac9}
+#tv .t b{font:800 60px/1.05 Figtree,sans-serif}
+#tv .wide .t{justify-content:flex-end;width:88%;padding-bottom:26px}
+.spill{position:absolute;pointer-events:none;mix-blend-mode:screen;border-radius:50%;filter:blur(30px);opacity:.34;transition:background 1s}
+.spot{position:absolute;border-radius:14px}
+.spot:before{content:"";position:absolute;inset:-6%;border-radius:22px;background:radial-gradient(closest-side,var(--c),transparent);mix-blend-mode:screen;opacity:0;transition:opacity .3s;pointer-events:none}
+@media(hover:hover){.spot:hover:before{opacity:.26}}
+.spot:active:before{opacity:.4}
+.pill{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-decoration:none;background:var(--cream);color:#1b1016;font-weight:800;border-radius:99px;pointer-events:none}
+.name{position:absolute;text-align:center;pointer-events:none;line-height:1}
+.name h1{margin:0;font-weight:800;letter-spacing:-.02em;text-shadow:0 0 34px rgba(255,150,205,.55),0 2px 12px rgba(0,0,0,.6)}
+.name p{margin:.5em 0 0;color:#f0dbe6;text-shadow:0 1px 8px #000}
+
+/* ---- always-there menu ---- */
+.bar{position:fixed;z-index:30;left:0;right:0;bottom:0;padding-bottom:env(safe-area-inset-bottom);background:var(--ink);display:flex;justify-content:center}
+.bar button{flex:1;max-width:180px;height:var(--bar);font-weight:700;font-size:15px;display:grid;place-items:center;align-content:center;gap:4px;color:var(--soft);position:relative}
+.bar svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.bar button[aria-expanded=true]{color:var(--c)}
+.bar button[aria-expanded=true]:before{content:"";position:absolute;top:0;left:22%;right:22%;height:4px;border-radius:0 0 4px 4px;background:var(--c)}
+.bar :focus-visible{outline-offset:-5px}
+
+/* ---- drawer with projects ---- */
+.shade{position:fixed;inset:0;z-index:10;background:rgba(6,4,10,.55);opacity:0;pointer-events:none;transition:opacity .3s}
+.drawer{position:fixed;z-index:20;left:0;right:0;bottom:calc(var(--bar) + env(safe-area-inset-bottom));margin:auto;max-width:1080px;height:min(78svh,760px);
+  background:var(--panel);border-radius:22px 22px 0 0;border-top:3px solid var(--c);transform:translateY(110%);visibility:hidden;transition:transform .45s var(--ease),visibility 0s .45s;display:flex;flex-direction:column}
+.drawer:focus{outline:none}
+.open .drawer{transform:none;visibility:visible;transition:transform .45s var(--ease)}
+.open .shade{opacity:1;pointer-events:auto}
+.dh{display:flex;align-items:center;gap:12px;padding:14px 12px 10px 18px}
+.dh h2{margin:0;font:800 28px/1.1 Figtree,sans-serif;letter-spacing:-.01em;color:var(--c)}
+.dh p{margin:2px 0 0;font-size:15px;color:var(--soft)}
+.x{margin-left:auto;flex:none;width:46px;height:46px;border-radius:50%;background:#2b2436;display:grid;place-items:center}
+.x svg{width:20px;stroke:currentColor;stroke-width:3;stroke-linecap:round}
+.db{scrollbar-width:thin;scrollbar-color:var(--line) transparent;overflow:auto;overscroll-behavior:contain;padding:4px 16px 26px;flex:1}
+.pane[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 12px;list-style:none;margin:0;padding:0}
+@media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr);gap:22px 18px}.db{padding:6px 24px 30px}.dh{padding:18px 18px 12px 24px}}
+@media(min-width:1000px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card{display:block;text-decoration:none;border-radius:14px}
+.card .im{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#0b0910}
+.card img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s var(--ease)}
+@media(hover:hover){.card:hover img{transform:scale(1.05)}}
+.card .im{display:block}.card b{display:block;margin-top:8px;font-weight:800;font-size:16px;line-height:1.2}
+.grid small{display:block;margin-top:2px;font-size:14px;color:var(--soft)}
+.about{display:inline-block;margin:-8px 0 -8px 4px;padding:8px 6px;color:var(--c)}
+.go{position:absolute;right:8px;bottom:8px;background:var(--c);color:var(--ink);font-weight:800;font-size:14px;line-height:1;padding:8px 12px;border-radius:99px}
+.new{position:absolute;left:8px;top:8px;background:var(--pink);color:#2b0713;font-weight:800;font-size:13px;line-height:1;padding:6px 9px;border-radius:7px}
+.big{grid-column:1/-1}
+@media(min-width:700px){.big{grid-column:span 2;grid-row:span 2}}
+.big b{font-size:20px}
+.pack .im{aspect-ratio:63/50}
+.app .im{background:#fff}.app img{object-fit:contain;padding:12%}
+.guest{margin:26px 0 12px;font-size:15px;color:var(--soft);font-weight:700}
+.film{display:grid;gap:20px;align-items:start}
+@media(min-width:760px){.film{grid-template-columns:1.9fr 1fr}}
+.film figure{margin:0}
+video{display:block;width:100%;border-radius:12px;background:#000}
+.tall video{max-height:58svh;object-fit:contain}
+figcaption b{display:block;margin-top:9px;font-size:18px;font-weight:800;line-height:1.2}
+figcaption{color:var(--soft);font-size:15px}figcaption b{color:var(--cream)}
+.hero3d{display:grid;grid-template-columns:84px 1fr;gap:16px;align-items:center;background:#d9ebe4;color:#20303a;border-radius:16px;padding:12px 16px;margin-bottom:20px}
+.hero3d img{width:100%;display:block}
+.hero3d b{font-size:20px;font-weight:800}.hero3d p{margin:4px 0 0;font-size:15px}
+.more{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.more a{border:2px solid var(--line);border-radius:99px;padding:10px 16px;font-weight:700;font-size:15px;text-decoration:none}
+.soc{list-style:none;margin:0;padding:0;display:grid;gap:10px}@media(min-width:700px){.soc{grid-template-columns:1fr 1fr}}
+.soc a{display:block;text-decoration:none;background:#231d2d;border-radius:14px;padding:14px 18px}.soc b{display:block;font-size:19px;font-weight:800}.soc span{color:var(--soft);font-size:15px}
+@media(hover:hover){.soc a:hover{background:#2f273c}}
+.yt{display:grid;align-items:start;grid-template-columns:repeat(2,1fr);gap:16px 12px;margin-bottom:28px}
+.sec{margin:0 0 12px;font-size:18px;font-weight:800}
+.short{display:block;align-self:start;text-align:left;width:100%}
+.short .im{position:relative;display:block;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#000}
+.short img,.short iframe{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0}
+.short .new{background:var(--c);color:#1b1016}
+.short b{display:block;margin-top:9px;font-size:16px;font-weight:800;line-height:1.25}
+.short.flat{grid-column:1/-1}.short.flat .im{aspect-ratio:16/9}
+.play{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(13,10,18,.78);display:grid;place-items:center}
+.play:after{content:"";border:solid transparent;border-width:11px 0 11px 18px;border-left-color:#fff;margin-left:5px}
+@media(min-width:760px){.yt{grid-template-columns:repeat(2,250px);gap:22px}.short.flat{grid-column:auto/span 2;max-width:460px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<noscript><style>html,body{height:auto;overflow:auto}.view,.bar,.x{display:none}.drawer{position:static;visibility:visible;transform:none;height:auto}.pane[hidden]{display:block}.pane{margin-bottom:40px}</style></noscript>
+</head>
+<body>
+<main class="view" id="view">
+  <img class="blur" id="blur" alt="">
+  <div class="lean" id="lean"><div class="room" id="room">
+    <img class="photo" id="photo" alt="">
+    <div class="spill" id="sp-tv"></div><div class="spill" id="sp-cab"></div>
+    <div class="scr" id="cab"></div>
+    <div class="scr" id="tv">
+      <div class="s wide on"><img src="home/lastlight-poster-800.webp" alt=""><div class="t"><i>Anime short</i><b>Last Light</b></div></div>
+    </div>
+    <div class="scr" id="pad"><img src="home/slime-ramen-320.webp" alt=""></div>
+    <div class="name" id="name"><h1>EazyD Studio</h1><p>Tap something. Everything opens.</p></div>
+    <button class="spot" id="s-games" data-open="games" style="--c:#ffb84d" aria-label="Games"></button>
+    <button class="spot" id="s-anime" data-open="anime" style="--c:#ff5fb4" aria-label="Anime and videos"></button>
+    <button class="spot" id="s-packs" data-open="packs" style="--c:#ffe04a" aria-label="Packs and tools"></button>
+    <button class="spot" id="s-threed" data-open="threed" style="--c:#35dcc8" aria-label="3D and VRChat"></button>
+    <a class="spot" id="s-pad" style="--c:#fff" href="../slime-ramen/play/" aria-label="New: play Slime Ramen now"><span class="pill">New: Slime Ramen</span></a>
+  </div></div>
+</main>
+
+<div class="shade" id="shade"></div>
+<section class="drawer" id="drawer" role="dialog" aria-labelledby="dt" tabindex="-1">
+  <div class="dh"><div><h2 id="dt"></h2><p id="ds"></p></div><button class="x" id="x" aria-label="Close"><svg viewBox="0 0 20 20"><path d="M3 3l14 14M17 3 3 17"/></svg></button></div>
+  <div class="db" id="db">
+    <div class="pane" id="p-games" hidden><ul class="grid">
+        <li class="big"><a class="card" href="../slime-ramen/play/" data-goatcounter-click="play-slime-ramen" data-goatcounter-title="from home"><span class="im"><img src="home/slime-ramen-960.webp" alt="" loading="lazy" decoding="async"><span class="new">New</span><span class="go">Play</span></span><b>Slime Ramen</b></a><small>Cozy idle <a class="about" href="../slime-ramen/" aria-label="About Slime Ramen">About</a></small></li>
+        <li><a class="card" href="../wyvern/" data-goatcounter-click="play-poldergeist" data-goatcounter-title="from home"><span class="im"><img src="home/poldergeist-480.webp" alt="" loading="lazy" decoding="async"><span class="new">New</span><span class="go">Play</span></span><b>Wyvern Me Crazy</b></a><small>Online RPG <a class="about" href="../poldergeist/" aria-label="About Wyvern Me Crazy">About</a></small></li>
+        <li><a class="card" href="../star-zero/play/" data-goatcounter-click="play-star-zero" data-goatcounter-title="from home"><span class="im"><img src="home/star-zero-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Star Zero</b></a><small>3D action RPG <a class="about" href="../star-zero/" aria-label="About Star Zero">About</a></small></li>
+        <li><a class="card" href="../play/" data-goatcounter-click="play-sapientia-key-640" data-goatcounter-title="from home"><span class="im"><img src="home/sapientia-key-640-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>SAPIENTIA</b></a><small>JRPG <a class="about" href="../sapientia/" aria-label="About SAPIENTIA">About</a></small></li>
+        <li><a class="card" href="../stardust-avenue/play/" data-goatcounter-click="play-stardust-avenue" data-goatcounter-title="from home"><span class="im"><img src="home/stardust-avenue-480.webp" alt="" loading="lazy" decoding="async"><span class="new">New</span><span class="go">Play</span></span><b>Stardust Avenue</b></a><small>Shooter <a class="about" href="../stardust-avenue/" aria-label="About Stardust Avenue">About</a></small></li>
+        <li><a class="card" href="../pocket-drift/play/" data-goatcounter-click="play-pocket-drift" data-goatcounter-title="from home"><span class="im"><img src="home/pocket-drift-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Pocket Drift</b></a><small>Racer <a class="about" href="../pocket-drift/" aria-label="About Pocket Drift">About</a></small></li>
+        <li><a class="card" href="../play/hoshimi-haven/" data-goatcounter-click="play-hoshimi-haven" data-goatcounter-title="from home"><span class="im"><img src="home/hoshimi-haven-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Hoshimi Haven</b></a><small>Tower defense <a class="about" href="../hoshimi-haven/" aria-label="About Hoshimi Haven">About</a></small></li>
+        <li><a class="card" href="../neuropolis/play/" data-goatcounter-click="play-neuropolis" data-goatcounter-title="from home"><span class="im"><img src="home/neuropolis-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Neuropolis</b></a><small>3D city builder <a class="about" href="../neuropolis/" aria-label="About Neuropolis">About</a></small></li>
+        <li><a class="card" href="../rope-ninja/play/" data-goatcounter-click="play-rope-ninja" data-goatcounter-title="from home"><span class="im"><img src="home/rope-ninja-480.webp" alt="" loading="lazy" decoding="async"><span class="new">New</span><span class="go">Play</span></span><b>Rope Ninja</b></a><small>One button <a class="about" href="../rope-ninja/" aria-label="About Rope Ninja">About</a></small></li>
+        <li><a class="card" href="../duo-station/play/" data-goatcounter-click="play-duo-station" data-goatcounter-title="from home"><span class="im"><img src="home/duo-station-480.webp" alt="" loading="lazy" decoding="async"><span class="new">New</span><span class="go">Play</span></span><b>Duo Station</b></a><small>Co-op <a class="about" href="../duo-station/" aria-label="About Duo Station">About</a></small></li>
+        <li><a class="card" href="../scrap-rider/play/" data-goatcounter-click="play-scrap-rider" data-goatcounter-title="from home"><span class="im"><img src="home/scrap-rider-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Scrap Rider</b></a><small>Physics trials <a class="about" href="../scrap-rider/" aria-label="About Scrap Rider">About</a></small></li>
+        <li><a class="card" href="../orbit-dash/play/" data-goatcounter-click="play-orbit-dash" data-goatcounter-title="from home"><span class="im"><img src="home/orbit-dash-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Orbit Dash</b></a><small>Arcade <a class="about" href="../orbit-dash/" aria-label="About Orbit Dash">About</a></small></li>
+        <li><a class="card" href="../star-patience/play/" data-goatcounter-click="play-star-patience" data-goatcounter-title="from home"><span class="im"><img src="home/star-patience-480.webp" alt="" loading="lazy" decoding="async"><span class="new">New</span><span class="go">Play</span></span><b>Star Patience</b></a><small>Cards <a class="about" href="../star-patience/" aria-label="About Star Patience">About</a></small></li>
+        <li><a class="card" href="../farm-house/play/" data-goatcounter-click="play-farm-house" data-goatcounter-title="from home"><span class="im"><img src="home/farm-house-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Farm House</b></a><small>Cozy farm <a class="about" href="../farm-house/" aria-label="About Farm House">About</a></small></li>
+      </ul><p class="guest">Also here, made by Sebabagames</p><ul class="grid">
+        <li><a class="card" href="../overgrowth/play/" data-goatcounter-click="play-overgrowth" data-goatcounter-title="from home"><span class="im"><img src="home/overgrowth-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Play</span></span><b>Overgrowth</b></a><small>By Sebabagames</small></li>
+      </ul></div>
+    <div class="pane" id="p-anime" hidden>
+      <div id="shelf"></div>
+      <h3 class="sec">Anime films</h3>
+      <div class="film">
+        <figure><video controls playsinline preload="none" poster="home/lastlight-poster-800.webp" src="home/ll.mp4"></video><figcaption><b>Last Light</b>A 34-second anime short, made on my own computer.</figcaption></figure>
+        <figure class="tall"><video controls playsinline preload="none" poster="home/eclipse-poster-420.webp" src="home/ecl.mp4"></video><figcaption><b>Eclipse</b>An AI film with my own words, in Dutch.</figcaption></figure>
+      </div>
+      <div class="more ytlinks"></div>
+    </div>
+    <div class="pane" id="p-threed" hidden>
+      <div class="hero3d"><img src="home/figure-300.webp" alt="The eazyD avatar: black hair with a teal streak, long open coat"><div><b>eazyD, the avatar</b><p>My VRChat avatar, from first sketch to working character in four days.</p></div></div>
+      <ul class="grid">
+        <li class="pack"><a class="card" href="https://jinxxy.com/EazyDStudio/tRrnG" target="_blank" rel="noopener" data-goatcounter-click="out-jinxxy-tRrnG" data-goatcounter-title="from home"><span class="im"><img src="home/pack-jinxxy-gothic-bundle-480.webp" alt="" loading="lazy" decoding="async"><span class="go">View</span></span><b>Gothic Bundle</b></a><small>Avatars, outfits and weapons</small></li>
+        <li class="pack"><a class="card" href="https://eazydstudio.booth.pm/items/9108757" target="_blank" rel="noopener"><span class="im"><img src="home/pack-booth-snowdome-480.webp" alt="" loading="lazy" decoding="async"><span class="go">View</span></span><b>Snow Globe Bakery Buddy</b></a><small>A buddy in four colours</small></li>
+      </ul>
+      <div class="more"><a href="https://jinxxy.com/EazyDStudio" target="_blank" rel="noopener">All on Jinxxy</a><a href="https://eazydstudio.booth.pm" target="_blank" rel="noopener">All on BOOTH</a></div>
+    </div>
+    <div class="pane" id="p-packs" hidden><ul class="grid">
+        <li class="pack"><a class="card" href="https://eazydstudio.itch.io/monster-drops-loot-icons-24-pixel-art-rpg-materials" target="_blank" rel="noopener" data-goatcounter-click="out-itch-monster-drops-loot-icons-24-pixel-art-rpg-materials" data-goatcounter-title="from home"><span class="im"><img src="home/pack-rpg-icons-mega-480.webp" alt="" loading="lazy" decoding="async"><span class="go">View</span></span><b>Fantasy RPG Icons</b></a><small>240+ pixel icons</small></li>
+        <li class="pack"><a class="card" href="https://eazydstudio.itch.io/slice-and-swatch" target="_blank" rel="noopener" data-goatcounter-click="out-itch-slice-and-swatch" data-goatcounter-title="from home"><span class="im"><img src="home/pack-slice-swatch-480.webp" alt="" loading="lazy" decoding="async"><span class="go">View</span></span><b>Slice &amp; Swatch</b></a><small>Sprite and palette tool</small></li>
+        <li class="pack"><a class="card" href="https://eazydstudio.itch.io/halloween-combat-vfx-lite" target="_blank" rel="noopener" data-goatcounter-click="out-itch-halloween-combat-vfx-lite" data-goatcounter-title="from home"><span class="im"><img src="home/pack-halloween-vfx-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Get</span></span><b>Halloween Combat VFX</b></a><small>Free pixel effects</small></li>
+        <li class="pack app"><a class="card" href="https://chromewebstore.google.com/detail/tab-tidy/clkihpegkcofoobggpkljlicambaeflo" target="_blank" rel="noopener"><span class="im"><img src="home/tt-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Get</span></span><b>Tab Tidy</b></a><small>Chrome extension</small></li>
+        <li class="pack app"><a class="card" href="https://chromewebstore.google.com/detail/ncfkapjdcbdlbdolhafalmkoomabiokg" target="_blank" rel="noopener"><span class="im"><img src="home/it-480.webp" alt="" loading="lazy" decoding="async"><span class="go">Get</span></span><b>Image Toolbar Plus</b></a><small>Chrome extension</small></li>
+      </ul>
+      <div class="more"><a href="https://eazydstudio.itch.io" target="_blank" rel="noopener">All on itch.io</a><a href="https://godotengine.org/asset-library/asset?user=EazyDStudio" target="_blank" rel="noopener">Godot Asset Library</a></div></div>
+    <div class="pane" id="p-contact" hidden><ul class="soc">
+      <li><a href="https://discord.gg/VTkpUGW4gw" target="_blank" rel="noopener" data-goatcounter-click="out-discord" data-goatcounter-title="from home"><b>Discord</b><span>Help, ideas and working together</span></a></li>
+      <li><a href="https://x.com/EazyDstudio" target="_blank" rel="noopener" data-goatcounter-click="out-x" data-goatcounter-title="from home"><b>X</b><span>News and updates</span></a></li>
+      <li><a href="https://www.instagram.com/eazydstudio.dev/" target="_blank" rel="noopener" data-goatcounter-click="out-instagram" data-goatcounter-title="from home"><b>Instagram</b><span>Pictures and clips</span></a></li>
+      <li><a href="https://www.reddit.com/user/EazyDStudio" target="_blank" rel="noopener" data-goatcounter-click="out-reddit" data-goatcounter-title="from home"><b>Reddit</b><span>u/EazyDStudio</span></a></li>
+      </ul><div class="more ytlinks"><a href="../privacy/">Privacy policy</a></div></div>
+  </div>
+</section>
+
+<nav class="bar" aria-label="Projects">
+  <button data-open="games" style="--c:#ffb84d" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="5.500"/><path d="M7 10.500v4M5 12.500h4M15.500 13.500h.01M18 11.500h.01"/></svg>Games</button>
+  <button data-open="anime" style="--c:#ff5fb4" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M8 2l4 4 4-4M10 10l5 2.500-5 2.500z"/></svg>Anime</button>
+  <button data-open="threed" style="--c:#35dcc8" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>3D</button>
+  <button data-open="packs" style="--c:#ffe04a" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 8l2-4h14l2 4v12H3zM3 8h18M10 8v5h4V8"/></svg>Packs</button>
+  <button data-open="contact" style="--c:#b9a2ff" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 9h10M7 12.500h6"/></svg>Contact</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id);
+$('cab').innerHTML=['scrap-rider','pocket-drift','sapientia-key-640','hoshimi-haven','duo-station'].map((n,i)=>`<img src="home/${n}-480.webp" alt="" class="${i?'':'on'}">`).join('');
+
+const INFO={games:['Games','14 free games. They play right in your browser.','#ffb84d'],anime:['Anime &amp; videos','New on YouTube, and my short films.','#ff5fb4'],threed:['3D','Characters and gear for VRChat.','#35dcc8'],contact:['Contact','Discord is the quickest way to reach me.','#b9a2ff'],packs:['Packs','Pixel art for your game, and handy tools.','#ffe04a']};
+const drawer=$('drawer'),lean=$('lean'); let cur=null,last=null;
+function show(id){
+  if(id===cur) return;
+  document.querySelectorAll('video').forEach(v=>v.pause()); stopYT();
+  const was=cur; cur=id;
+  document.querySelectorAll('.bar button').forEach(b=>b.setAttribute('aria-expanded',b.dataset.open===id));
+  document.body.classList.toggle('open',!!id);
+  $('view').inert=!!id;
+  if(!id){ lean.style.transform=''; if(last) last.focus({preventScroll:true}); return; }
+  const [t,s,c]=INFO[id]; $('dt').innerHTML=t; $('ds').textContent=s; drawer.style.setProperty('--c',c);
+  document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='p-'+id); $('db').scrollTop=0;
+  // step towards the thing that was tapped
+  const k=1.4, r=LAY.spots[id]; if(!r) lean.style.transform=''; else { const x=RX+(r[0]+r[2]/2)*U, y=RY+(r[1]+r[3]*.4)*U;
+  lean.style.transform=`translate(${innerWidth/2-x*k}px,${$('view').offsetHeight*.13-y*k}px) scale(${k})`; }
+  drawer.focus({preventScroll:true});
+}
+const go=id=>{ try{ if(id) history[cur?'replaceState':'pushState']({id},'','#'+id); else if(history.state&&history.state.id){ history.back(); return; } else history.replaceState(null,'',location.pathname+location.search); }catch(e){} show(id); };
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-open]'); if(b){ if(!cur) last=b; go(b.dataset.open===cur?null:b.dataset.open); } });
+$('x').onclick=$('shade').onclick=()=>go(null);
+addEventListener('keydown',e=>{ if(e.key==='Escape'&&cur) go(null); });
+addEventListener('popstate',e=>show(e.state&&e.state.id||fromHash()));
+
+/* where everything is in the two photos: spots are x,y,w,h; screens are four corners */
+const PH={land:'home/kamer-breed-2240.webp',port:'home/kamer-hoog-1152.webp'};
+const L={
+ land:{w:1600,h:912,ax:.5,ay:.4,name:[500,22,600,58,20],
+  spots:{games:[90,232,318,600],anime:[410,140,602,455],packs:[790,118,372,190],threed:[1184,142,222,660]},
+  tv:[[604,339],[1006,339],[1006,565],[604,565]],cab:[[160,367],[331,373],[345,474],[172,478]],
+  spill:{tv:[590,560,430,90],cab:[165,480,200,60]}},
+ port:{w:864,h:1536,ax:.5,ay:0,name:[132,34,600,62,25],
+  spots:{games:[84,648,296,700],anime:[20,150,414,370],packs:[490,160,350,375],threed:[500,578,250,740],pad:[372,1362,180,96]},
+  tv:[[25,266],[428,273],[426,512],[27,510]],cab:[[144,808],[329,811],[331,934],[138,936]],pad:[[414,1396],[484,1374],[519,1389],[445,1413]],
+  spill:{tv:[40,500,380,90],cab:[120,930,230,70]}}};
+let LAY,U,RX,RY;
+const quad=(el,q,w,h)=>{ // maps a w x h box onto four corners
+  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=q, a=x1-x2,b=y1-y2,c=x3-x2,d=y3-y2,sx=x0-x1+x2-x3,sy=y0-y1+y2-y3,D=a*d-b*c,g=(sx*d-sy*c)/D,i=(a*sy-b*sx)/D;
+  el.style.width=w+'px'; el.style.height=h+'px';
+  el.style.transform=`matrix3d(${(x1-x0+g*x1)/w},${(y1-y0+g*y1)/w},0,${g/w},${(x3-x0+i*x3)/h},${(y3-y0+i*y3)/h},0,${i/h},0,0,1,0,${x0},${y0},0,1)`; };
+const box=(el,[x,y,w,h])=>Object.assign(el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+function layout(){
+  const vw=$('view').offsetWidth,vh=$('view').offsetHeight,k=vw/vh>1.2?'land':'port',l=L[k],room=$('room');
+  U=k==='land'?Math.max(Math.min(vh/l.h,vw/1400),Math.min(vw/l.w,1.18*vh/l.h)):Math.max(vh/l.h,Math.min(vw/l.w,1.18*vh/l.h));
+  RX=(vw-l.w*U)*l.ax; RY=Math.max(0,vh-l.h*U)*l.ay;
+  if(LAY!==l){ LAY=l; $('photo').src=$('blur').src=PH[k]; box(room,[0,0,l.w,l.h]);
+    quad($('tv'),l.tv,800,452); quad($('cab'),l.cab,400,280);
+    $('pad').hidden=$('s-pad').hidden=!l.pad; if(l.pad) quad($('pad'),l.pad,320,190);
+    for(const n in l.spots) box($('s-'+n),l.spots[n]);
+    box($('sp-tv'),l.spill.tv); box($('sp-cab'),l.spill.cab);
+    const [x,y,w,f,p]=l.name; box($('name'),[x,y,w,'']); $('name').firstChild.style.fontSize=f+'px'; $('name').lastChild.dataset.p=p; }
+  room.style.transform=`translate(${RX}px,${RY}px) scale(${U})`;
+  const gx=RX>1,gy=RY>1; room.classList.toggle('fade',gx||gy); room.style.setProperty('--fade',`linear-gradient(${gx?'90deg':'180deg'},transparent,#000 7%,#000 93%,transparent)`);
+  $('name').lastChild.style.fontSize=Math.max(l.name[4],14/U)+'px';
+  const pill=document.querySelector('.pill'); pill.style.fontSize=13/U+'px'; pill.style.padding=`${4/U}px ${10/U}px`; pill.style.top=-24/U+'px';
+}
+layout(); $('photo').decode().catch(()=>{}).then(()=>$('room').classList.add('lit')); addEventListener('resize',()=>{ layout(); if(cur){ const c=cur; cur=null; show(c); } });
+/* screens change picture, and so does the light they throw */
+const TVC=['#5a55d8','#7a4a35','#c8703a'],CBC=['#c9803a','#b8455e','#5a6fd0','#7a6ae0','#3aa7b8']; let ti=0,ci=0;
+const step=(sel,i,sp,c)=>{ const a=document.querySelectorAll(sel); a.forEach((e,n)=>e.classList.toggle('on',n===i%a.length)); $(sp).style.background=c[i%c.length]; };
+step('#tv .s',0,'sp-tv',TVC); step('#cab img',0,'sp-cab',CBC);
+setInterval(()=>{ if(!cur&&!document.hidden) step('#tv .s',++ti,'sp-tv',TVC); },5000);
+setInterval(()=>{ if(!cur&&!document.hidden) step('#cab img',++ci,'sp-cab',CBC); },3200);
+/* YouTube itself loads only after a tap. The pictures and titles are our own copies, refreshed by .github/youtube/update.py */
+const el=(t,c,x)=>{ const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; };
+const pic=(v,c)=>{ const i=el('img',c); i.src=`home/yt/${v.id}.webp`; i.alt=''; return i; };
+function playYT(b,v){
+  if(b.querySelector('iframe')) return; stopYT();
+  const f=el('iframe'); f.src=`https://www.youtube-nocookie.com/embed/${v.id}?autoplay=1&playsinline=1&rel=0`; f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture'; f.referrerPolicy='strict-origin-when-cross-origin'; f.title=v.title; b.querySelector('.im').append(f); f.focus(); }
+fetch('home/youtube.json').then(r=>r.json()).then(({channels})=>{
+  const many=channels.length>1, slides=[];
+  channels.forEach(c=>{
+    const vids=c.videos.filter(v=>/^[\w-]{11}$/.test(v.id)); if(!vids.length) return;
+    $('shelf').append(el('h3','sec',many?c.name+' on YouTube':'On YouTube'));
+    const row=el('div','yt'); $('shelf').append(row);
+    vids.forEach(v=>{
+      const wide=v.size[0]>v.size[1], b=el('button','short'+(wide?' flat':'')), im=el('span','im');
+      im.append(pic(v),el('span','new',v.label),el('span','play')); b.append(im,el('b','',v.title)); b.onclick=()=>playYT(b,v); row.append(b);
+      const s=el('div','s'+(wide?' wide':'')), t=el('div','t'), h=el('b','',v.short);
+      if(v.short.length>16) h.style.fontSize='44px';
+      t.append(el('i','',v.label==='Most watched'?'Most watched':'New on YouTube'),h);
+      if(wide) s.append(pic(v),t); else s.append(pic(v,'bg'),pic(v,'up'),t);
+      slides.push(s); });
+    const a=el('a','',many?c.name+' on YouTube':'All on YouTube'); a.href=c.url; a.target='_blank'; a.rel='noopener'; document.querySelectorAll('.ytlinks').forEach(p=>p.append(a.cloneNode(true)));
+  });
+  $('tv').prepend(...slides); step('#tv .s',ti=0,'sp-tv',TVC);
+}).catch(()=>{});
+function stopYT(){ document.querySelectorAll('.short iframe').forEach(f=>f.remove()); }
+const OLD={play:'games',extensions:'packs',godot:'packs',community:'contact'};
+const fromHash=()=>{ const h=location.hash.slice(1), id=OLD[h]||h; return INFO[id]?id:null; };
+if(fromHash()) show(fromHash());
+document.documentElement.classList.add('ready');
+</script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+{
+ "channels": [
+  {
+   "id": "UC_o8wylTeY0QR0OAiu0p4_A",
+   "name": "EazyD Studio",
+   "url": "https://www.youtube.com/@EazyDstudio",
+   "videos": [
+    {
+     "id": "6jl5Mc2jt-4",
+     "label": "Latest",
+     "title": "First look at Starwell Isle, map 1 of Hoshimi Haven, our cozy tower defense",
+     "short": "Hoshimi Haven",
+     "size": [
+      480,
+      854
+     ]
+    },
+    {
+     "id": "LQTdJgvWLTM",
+     "label": "Most watched",
+     "title": "SAPIENTIA, a 16-bit JRPG for your phone",
+     "short": "SAPIENTIA",
+     "size": [
+      480,
+      854
+     ]
+    }
+   ]
+  },
+  {
+   "id": "UCcKxu3HUMWhJ7zKoDXK2p9A",
+   "name": "ECLIPSE Anime",
+   "url": "https://www.youtube.com/@ThreeRedRings",
+   "videos": [
+    {
+     "id": "cQoJ7kFdhqQ",
+     "label": "Latest",
+     "title": "unstoppable force",
+     "short": "unstoppable force",
+     "size": [
+      480,
+      854
+     ]
+    },
+    {
+     "id": "MiBgSnwk6XE",
+     "label": "Most watched",
+     "title": "He Took On a God to Save Her | ECLIPSE EP. 03",
+     "short": "ECLIPSE EP. 03",
+     "size": [
+      480,
+      854
+     ]
+    }
+   ]
+  }
+ ]
+}
