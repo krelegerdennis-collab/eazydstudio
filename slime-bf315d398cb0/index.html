@@ -15,7 +15,7 @@
 // Test build: its own save storage, apart from the live game's on this same site. No service worker either.
 (function () {
   const open = IDBFactory.prototype.open;
-  IDBFactory.prototype.open = function (name, ...rest) { return open.call(this, name + '-slime2test', ...rest); };
+  IDBFactory.prototype.open = function (name, ...rest) { return open.call(this, name + '-slime2test2', ...rest); };
 })();
 </script>
 <title>Slime Ramen 2.0 test</title>
@@ -75,7 +75,7 @@ body.wide { background: #24170f; }
 </script>
 <script src="index.js?v=20261204a"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5903280,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[]};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5903296,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[]};
 const engine = new Engine(GODOT_CONFIG);
 const statusEl = document.getElementById('status');
 const fill = document.getElementById('fill');
