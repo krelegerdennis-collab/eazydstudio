@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-23T10:20:19Z",
+ "updated_utc": "2026-12-23T14:20:32Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 27.34,
- "value_at_last_round_usd": 25.12,
+ "value_usd": 27.74,
+ "value_at_last_round_usd": 25.43,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -467,6 +467,10 @@
   [
    "2026-12-23T08:00:00Z",
    25.12
+  ],
+  [
+   "2026-12-23T12:00:00Z",
+   25.43
   ]
  ],
  "save_only": [
@@ -475,7 +479,7 @@
    1000.0
   ],
   [
-   "2026-12-23T10:20:19Z",
+   "2026-12-23T14:20:32Z",
    1000.0
   ]
  ],
@@ -487,8 +491,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T08:00:00Z",
    "entry_usd": 0.00803562652021054,
-   "price_usd": 0.009303378389299248,
-   "pnl_pct": 15.78
+   "price_usd": 0.00941754580784018,
+   "pnl_pct": 17.2
   },
   {
    "coin": "ORBIO",
@@ -496,8 +500,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-22T20:00:00Z",
    "entry_usd": 0.012163733992455699,
-   "price_usd": 0.0154849962912439,
-   "pnl_pct": 27.3
+   "price_usd": 0.016145122987926898,
+   "pnl_pct": 32.73
   },
   {
    "coin": "AI",
@@ -505,17 +509,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T08:00:00Z",
    "entry_usd": 0.0342745546108812,
-   "price_usd": 0.035971952763530796,
-   "pnl_pct": 4.95
+   "price_usd": 0.035577542408499994,
+   "pnl_pct": 3.8
   },
   {
-   "coin": "NASTY",
+   "coin": "WELOVECATS",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-22T20:00:00Z",
-   "entry_usd": 0.0018685815008342597,
-   "price_usd": 0.00201029168129834,
-   "pnl_pct": 7.58
+   "since_utc": "2026-12-23T12:00:00Z",
+   "entry_usd": 0.000705735744858727,
+   "price_usd": 0.000708471725652073,
+   "pnl_pct": 0.39
   },
   {
    "coin": "WALLET",
@@ -523,20 +527,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T00:00:00Z",
    "entry_usd": 0.0142673969843899,
-   "price_usd": 0.013938070399162198,
-   "pnl_pct": -2.31
+   "price_usd": 0.014423567750061499,
+   "pnl_pct": 1.09
   },
   {
-   "coin": "TIBBIR",
+   "coin": "HINE",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-23T08:00:00Z",
-   "entry_usd": 0.11247945477545798,
-   "price_usd": 0.11219523257782199,
-   "pnl_pct": -0.25
+   "since_utc": "2026-12-23T12:00:00Z",
+   "entry_usd": 0.001196883807961,
+   "price_usd": 0.00118948812692771,
+   "pnl_pct": -0.62
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-23T12:00:00Z",
+   "coin": "TIBBIR",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.11337654120393298,
+   "pnl_pct": -6.96
+  },
+  {
+   "time_utc": "2026-12-23T12:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00200158672103329,
+   "pnl_pct": -1.12
+  },
+  {
+   "time_utc": "2026-12-23T12:00:00Z",
+   "coin": "HINE",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.001196883807961
+  },
+  {
+   "time_utc": "2026-12-23T12:00:00Z",
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.000705735744858727
+  },
   {
    "time_utc": "2026-12-23T08:00:00Z",
    "coin": "CHUMP",
@@ -694,37 +728,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.0018685815008342597
-  },
-  {
-   "time_utc": "2026-12-22T20:00:00Z",
-   "coin": "ORBIO",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.012163733992455699
-  },
-  {
-   "time_utc": "2026-12-22T16:00:00Z",
-   "coin": "YIELD",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.024433052208417495,
-   "pnl_pct": -12.63
-  },
-  {
-   "time_utc": "2026-12-22T16:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.0019216638615871498,
-   "pnl_pct": -5.38
-  },
-  {
-   "time_utc": "2026-12-22T16:00:00Z",
-   "coin": "DELTA",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.0027097085384033396,
-   "pnl_pct": -15.94
   }
  ],
  "rule": {
@@ -769,7 +772,7 @@
    "name": "Long.xyz",
    "held": [
     "AI",
-    "NASTY"
+    "WELOVECATS"
    ],
    "cash_pct": 0.0
   },
@@ -777,7 +780,7 @@
    "name": "Uniswap",
    "held": [
     "WALLET",
-    "TIBBIR"
+    "HINE"
    ],
    "cash_pct": 0.0
   }
