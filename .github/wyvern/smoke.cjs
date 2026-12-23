@@ -23,26 +23,48 @@ async function open(b, phone) {
   return { p, errs };
 }
 
+// open the menu and press Begin. The click runs after the call returns: building the world on a slow software-GPU runner
+// can block the page for minutes, and a call that waits on the click itself then times out. If the game has not started
+// after 120 s, try once more in a fresh tab; a real start bug fails both times. Returns the tab and the try that worked (0 = none).
+async function begin(b, phone, url) {
+  let t;
+  for (let n = 1; n <= 2; n++) {
+    t = await open(b, phone);
+    try {
+      await t.p.goto(url); await t.p.evaluate(() => localStorage.clear());
+      await t.p.goto(url);
+      await t.p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800);
+      if (phone) await t.p.tap('#st-new');
+      else await t.p.evaluate(() => { setTimeout(() => document.querySelector('#st-new').click(), 0); });
+      await t.p.waitForFunction(() => window.__v3 && !document.body.classList.contains('menu'), { timeout: 120000, polling: 1000 });
+      return { ...t, n };
+    } catch (e) {
+      console.log(`note start try ${n} did not finish: ${e.message}`);
+      if (n === 1) await Promise.race([t.p.close().catch(() => {}), sleep(10000)]);
+    }
+  }
+  return { ...t, n: 0 };
+}
+
 (async () => {
   const b = await puppeteer.launch({
-    headless: 'new', executablePath: process.env.CHROME || undefined,
+    headless: 'new', executablePath: process.env.CHROME || undefined, protocolTimeout: 150000,
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
   });
   try {
     // 1. the old address on a PC: redirect, menu, begin, first tip, help screen
-    let { p, errs } = await open(b, false);
-    await p.goto(`${BASE}/poldergeist/play/?offline`); await p.evaluate(() => localStorage.clear());
-    await p.goto(`${BASE}/poldergeist/play/?offline`);
-    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 });
+    let { p, errs, n } = await begin(b, false, `${BASE}/poldergeist/play/?offline`);
     ok(new URL(p.url()).pathname.endsWith('/wyvern/'), `old address lands on /wyvern/ (${p.url()})`);
-    await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click()); await sleep(5000); // a script click, as in 1b: a real mouse event can time out on a slow software-GPU runner
-    ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu')), 'game starts after Begin');
+    ok(n > 0, `game starts after Begin${n === 2 ? ' (on the second try)' : ''}`);
+    if (!n) throw new Error('the game did not start in two tries');
+    await sleep(3000);
     ok(await p.evaluate(() => { const c = document.querySelector('#gl'); return c.width > 100 && c.height > 100; }), 'the 3D canvas has a real size');
     console.log('note', await p.evaluate(() => document.querySelector('#stats').textContent)); // fps, detail tier (hi/lo), triangles, draw calls
     ok(await seen(p) > 12, 'the 3D world is visible (screen not black)');
     ok(/^TIP 1\//.test(await p.evaluate(() => document.querySelector('#tut').innerText)), 'first tutorial tip shows');
     await p.keyboard.press('KeyH'); await sleep(400);
     ok(await p.evaluate(() => document.querySelectorAll('#help .hr').length) >= 10, 'help screen opens with H');
+    { const bad = await p.evaluate(() => { const V = window.__v3, T = V.NPCS.filter(n => n.toll); return T.length ? T.filter(n => !V.ground.freeAt(n.x, n.z, .5) || V.ground.pondDepth(n.x, n.z) >= .05).map(n => `${n.role} (${n.x.toFixed(1)}, ${n.z.toFixed(1)})`) : ['no toll-keepers']; }); ok(!bad.length, `every toll-keeper in Millbrook stands on a free, dry spot${bad.length ? ': ' + bad.join('; ') : ''}`); }
     await p.keyboard.press('KeyH');
     const pos = () => p.evaluate(() => document.querySelector('#stats').textContent.replace(/^.*·\s*/, ''));
     // software rendering in CI can run at a few frames per second: hold D until the hero has moved (max 40 s)
@@ -68,19 +90,20 @@ async function open(b, phone) {
     const cdp = await p.createCDPSession(); await cdp.send('Network.enable'); await cdp.send('Network.setBlockedURLs', { urls: ['*/icons/icons.png'] });
     await p.goto(`${BASE}/wyvern/?offline`); await p.evaluate(() => localStorage.clear());
     await p.goto(`${BASE}/wyvern/?offline`);
-    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.evaluate(() => document.querySelector('#st-new').click());
-    await p.waitForFunction(() => window.__v3 && !document.body.classList.contains('menu'), { timeout: 90000 }).catch(() => {}); await sleep(1500);
+    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.evaluate(() => { setTimeout(() => document.querySelector('#st-new').click(), 0); });
+    await p.waitForFunction(() => window.__v3 && !document.body.classList.contains('menu'), { timeout: 120000, polling: 1000 }).catch(() => {}); await sleep(1500);
     ok(await p.evaluate(() => !!window.__v3 && !document.body.classList.contains('menu') && !document.querySelector('.ico') && document.querySelector('.slot[data-a="hp"] .ic').textContent === '!'), 'without the icon atlas the game starts with the old glyphs');
     ok(!errs.filter(e => !/net::ERR_/.test(e)).length, `no JS errors without the atlas${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
     await p.close();
 
     // 2. a phone in Greywood
-    ({ p, errs } = await open(b, true));
-    await p.goto(`${BASE}/wyvern/?offline&area=-1_0`); await p.evaluate(() => localStorage.clear());
-    await p.goto(`${BASE}/wyvern/?offline&area=-1_0`);
-    await p.waitForSelector('#st-new', { visible: true, timeout: 90000 }); await sleep(800); await p.tap('#st-new'); await sleep(5000);
+    ({ p, errs, n } = await begin(b, true, `${BASE}/wyvern/?offline&area=-1_0`));
+    ok(n > 0, `game starts on a phone after tapping Begin${n === 2 ? ' (on the second try)' : ''}`);
+    if (!n) throw new Error('the game did not start on a phone in two tries');
+    await sleep(1500);
     const zone = await p.waitForFunction(() => /Greywood/.test(document.querySelector('#mm').innerText), { timeout: 20000 }).then(() => true, () => false);
     ok(zone, 'Greywood loads on a phone');
+    { const bad = await p.evaluate(() => { const V = window.__v3, T = V.NPCS.filter(n => n.toll); return T.length ? T.filter(n => !V.ground.freeAt(n.x, n.z, .5) || V.ground.pondDepth(n.x, n.z) >= .05).map(n => `${n.role} (${n.x.toFixed(1)}, ${n.z.toFixed(1)})`) : ['no toll-keepers']; }); ok(!bad.length, `every toll-keeper in Greywood stands on a free, dry spot${bad.length ? ': ' + bad.join('; ') : ''}`); }
     ok(await p.evaluate(() => getComputedStyle(document.querySelector('#joy')).display !== 'none'), 'touch joystick shows on a phone');
     ok(!errs.length, `no JS errors on phone${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   } catch (e) { ok(false, 'smoke test crashed: ' + e.message); }

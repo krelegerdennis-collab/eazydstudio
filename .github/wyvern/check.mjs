@@ -210,7 +210,8 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   h.embers = 70; h.mats.ward = 0; delete h.mats.ward; HS.act('f1', { a: 'buyward' }); const w1 = h.mats.ward, e1 = h.embers; HS.act('f1', { a: 'buyward' });
   ok(w1 === 1 && e1 === 10 && h.mats.ward === 1 && h.embers === 10, `the Reeve sells a Wardstone for ${RU.WARD_COST} stored embers (ward ${w1}, embers left ${e1}), not without them`);
   const tok = 'd'.repeat(24); fs.writeFileSync(join(tmp, 'saves', tok + '.json'), JSON.stringify({ name: 'Old', cls: 'turf', lvl: 10, xp: 0, gold: 0, kills: 0, bag: [RU.classSetPiece(null, 'turf', 1, 'head', 5, 3)], gear: {}, stash: [], mats: { ward: 9 }, dmgv: 1 }));
-  HS.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HS.heroOf('f2');
+  const HSo = startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: Infinity }); /* an old cloud save only moves over while the move is open */
+  HSo.hello('f2', { tok, import: 1 }, '127.0.0.1'); const h3 = HSo.heroOf('f2');
   const coat = RU.emberItem('reeves-coat', 30, 12), coat15 = RU.upgradeItem(coat, 15);
   ok(coat.stats.pvpDef > 0 && coat15.stats.pvpDef === coat.stats.pvpDef && coat15.stats.armor > coat.stats.armor, `the Forge leaves hero-against-hero stats alone (pvpDef ${coat.stats.pvpDef} at +0 and +15)`);
   h.bag[0] = RU.upgradeItem(RU.makeItem(R, 0, 10, 80), 3); h.bag[1] = RU.makeItem(R, 0, 10, 81); HS.act('f1', { a: 'junk' });
@@ -417,5 +418,337 @@ ok(!tracked.some(f => /(^|\/)HANDOFF/i.test(f)), 'no HANDOFF files');
   if (!done) bad.push('the plain trade A-B did not go through'); if (!v || v[1].me.lock || v[1].them.lock) bad.push('a swap of A left the other trade of A (second tab) locked');
   ok(!bad.length, `trading edge cases: an id __proto__ never counts as locked, a swap unlocks another trade of the same hero${bad.length ? ': ' + bad.join('; ') : ''}`);
   fs.rmSync(tmp, { recursive: true, force: true }); }
+// 18. toll roads: ROAD_LV is the lowest monster level of every area in world.json (a town: 1) and every tile but Millbrook has one;
+// the real hero.js opens a road only from an open area next to it, from level ROAD_LV - ROAD_UNDER, for roadCost gold, once; an area
+// whose road is closed gives no kill rewards and no gathering; an old hero standing in a closed area wakes in Millbrook, its portal there gone
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs');
+  const W = JSON.parse(text(`${SRV}/world.json`)).areas, bad = [];
+  for (const [a, A] of Object.entries(W)) { const L = (A.camps || []).map(c => c.lv), want = L.length ? Math.min(...L) : 1; if (RU.ROAD_LV[a] !== want) bad.push(`${a}: ROAD_LV ${RU.ROAD_LV[a]}, world.json ${want}`); }
+  for (const a of Object.keys(RU.ROAD_LV)) if (!W[a]) bad.push(`${a} is not in world.json`);
+  for (const t of readdirSync(`${DEV}/tiles`)) if (t !== '0_0' && existsSync(`${DEV}/tiles/${t}/tile.json`) && !Object.hasOwn(RU.ROAD_LV, t)) bad.push(`tile ${t} has no road`);
+  ok(!bad.length, `every area has its road level (the lowest monster level there)${bad.length ? ': ' + bad.join('; ') : ''}`);
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  HS.hello('r1', { tok: 'r'.repeat(24), fresh: { name: 'Tolly', cls: 'turf' } }, '127.0.0.1'); players.set('r1', { a: '0_0', x: 150, z: 15 }); const h = HS.heroOf('r1'), B = [];
+  const road = (to, a = '0_0') => { players.get('r1').a = a; out.length = 0; HS.act('r1', { a: 'road', to }); return out.find(m => m.t === 'herr'); };
+  if (!Array.isArray(h.roads) || h.roads.length) B.push('a new hero starts with roads open');
+  h.gold = 149; if (!road('0_-1') || h.roads.length || h.gold !== 149) B.push('too little gold');
+  h.gold = 1000; if (road('0_-1') || !h.roads.includes('0_-1') || h.gold !== 1000 - RU.roadCost('0_-1')) B.push('the first road');
+  if (!road('0_-1') || h.roads.length !== 1) B.push('the same road twice');
+  h.gold = 1e5; if (!road('1_-1', '0_0') || h.roads.includes('1_-1')) B.push('an area not next to the one you stand in');
+  h.lvl = RU.ROAD_LV['1_-1'] - RU.ROAD_UNDER - 1; if (!road('1_-1', '0_-1') || h.roads.includes('1_-1')) B.push('below the level');
+  h.lvl += 1; const g0 = h.gold; if (road('1_-1', '0_-1') || !h.roads.includes('1_-1') || h.gold !== g0 - RU.roadCost('1_-1')) B.push('a road from an opened area at the level');
+  if (!road('2_-1', '0_1') || !road('9_9', '0_0') || !road('__proto__', '0_0')) B.push('from a closed area or to no area');
+  const k0 = h.kills; HS.onKill(['r1'], { c: 0, a: '1_0', j: 0, kind: 'nekker', lv: 15, xp: 50, x: 0, z: 0 }); if (h.kills !== k0) B.push('a kill in a closed area counted');
+  HS.onKill(['r1'], { c: 0, a: '1_-1', j: 0, kind: 'nekker', lv: 15, xp: 50, x: 0, z: 0 }); if (h.kills !== k0 + 1) B.push('a kill in an opened area did not count');
+  players.get('r1').a = '1_0'; out.length = 0; HS.act('r1', { a: 'gather', n: 0 }); if (!out.some(m => m.t === 'herr' && /not open/.test(m.m))) B.push('gathering in a closed area');
+  HS.act('r1', { a: 'keep', ar: '1_0', x: 1, z: 1 }); if (h.ar === '1_0') B.push('keep moved the hero into a closed area');
+  HS.act('r1', { a: 'keep', ar: '1_-1', x: 1, z: 1 }); if (h.ar !== '1_-1') B.push('keep in an opened area');
+  // an old hero (saved before the toll roads) in Greywood with a portal there: back on Millbrook's plaza, no portal, no roads
+  fs.writeFileSync(join(tmp, 'saves', 'o'.repeat(24) + '.json'), JSON.stringify({ ...h, roads: undefined, ar: '-1_0', x: 99, z: 99, portal: { x: 1, z: 2, ar: '-1_0' } }));
+  HS.hello('r2', { tok: 'o'.repeat(24) }, '127.0.0.1'); const o = HS.heroOf('r2');
+  if (!o || o.ar !== '0_0' || o.x !== 4 || o.portal || !Array.isArray(o.roads) || o.roads.length) B.push('an old hero in a closed area');
+  ok(!B.length, `server toll roads: first road ${RU.roadCost('0_-1')} gold, Greywood ${RU.roadCost('-1_0')}, Castle Wyvernrest ${RU.roadCost('3_2')}; refused without gold, twice, not next door, below the level, from a closed area; closed areas give no kills or gathering${B.length ? ': wrong for ' + B.join(', ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+// 19. a save written from outside (PUT /save/<code>) can never pass for a hero the server keeps: a body that marks itself srv,
+// a code the server holds, or a file already marked srv is refused; a plain cloud save still goes through; server.js asks the guard
+{ const { saveRefused } = createRequire(import.meta.url)(`../../${SRV}/saveguard.js`), B = [], RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), fs = await import('node:fs'), os = await import('node:os');
+  const forged = JSON.stringify({ srv: 1, name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['-1_0', '3_2'] }), plain = JSON.stringify({ name: 'Wat', cls: 'turf', lvl: 3, gold: 40 });
+  if (saveRefused(false, null, forged) !== 409) B.push('a new save that marks itself srv');
+  if (saveRefused(false, null, JSON.stringify({ srv: 0, lvl: 1 })) !== 409) B.push('a save with srv: 0');
+  if (saveRefused(false, plain, forged) !== 409) B.push('an old plain save overwritten with srv');
+  if (saveRefused(true, null, plain) !== 409) B.push('a code the server holds');
+  if (saveRefused(false, JSON.stringify({ srv: 1, lvl: 9 }), plain) !== 409) B.push('a file marked srv');
+  if (saveRefused(false, null, plain) !== 0 || saveRefused(false, plain, plain) !== 0) B.push('a plain cloud save is refused');
+  if (saveRefused(false, null, '[1]') !== 400 || saveRefused(false, null, '{"lvl":"x"}') !== 400 || saveRefused(false, null, 'nope') !== 400) B.push('a broken body');
+  const sv = text(`${SRV}/server.js`), put = sv.slice(sv.indexOf("req.method === 'PUT'"), sv.indexOf("req.method === 'DELETE'"));
+  if (!/saveRefused\([^\n]*, body\)[\s\S]*fs\.writeFile\(/.test(put)) B.push('server.js does not ask the guard before it writes');
+  if (/saveData = \(\) => \(\{[^\n]*\bsrv\b/.test(text(`${DEV}/game3d.js`))) B.push('the game sends srv in its cloud save');
+  { const g = text(`${DEV}/game3d.js`); /* every other panel that opens #pinv first asks askOpen(), so the realm's offline question is never replaced */
+    for (const m of g.matchAll(/el\.dataset\.k = '(\w+)'/g)) { if (m[1] === 'offline') continue; const fn = g.lastIndexOf('\nfunction ', m.index); if (!g.slice(fn, m.index).includes('askOpen()')) B.push(`the ${m[1]} panel can replace the offline question`); }
+    { const f = g.slice(g.indexOf('function tollNote('), g.indexOf('let roadT = Infinity')); /* the toll news is a panel of its own, and only counts as read once its button is pressed */
+      if (!f.includes("el.id = 'tollnote'") || !/closest\('button'\)[^\n]*return; seen\(\); el\.remove\(\)/.test(f) || (f.match(/seen\(\)/g) || []).length !== 2) B.push('the toll news no longer stays until the player reads it'); }
+    for (const m of g.matchAll(/\$\('#pinv'\)\.style\.display = 'none'/g)) { const ln = g.slice(g.lastIndexOf('\n', m.index), g.indexOf('\n', m.index)); if (!ln.includes("'offline'")) B.push('#pinv is hidden without sparing the offline question: ' + ln.trim().slice(0, 60)); } }
+  { const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+    const out = [], mk = until => createRequire(import.meta.url)(`../../${SRV}/hero.js`)({ RU, aedes: { publish: (m, cb) => { out.push(JSON.parse(m.payload)); cb && cb(); } }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: until });
+    const cheat = { name: 'Cheat', cls: 'turf', lvl: 50, gold: 9999999, roads: ['3_2'] }, t1 = 'p'.repeat(24), t2 = 'q'.repeat(24), t3 = 'r'.repeat(24), t4 = 's'.repeat(24), f = t => join(tmp, 'saves', t + '.json');
+    if (saveRefused(false, null, JSON.stringify(cheat)) !== 0) B.push('the plain cheat save is not even written (test setup)');
+    fs.writeFileSync(f(t1), JSON.stringify(cheat)); fs.writeFileSync(f(t2), JSON.stringify(cheat));
+    const after = mk(0); out.length = 0; after.hello('g1', { tok: t1 }, '127.0.0.1');
+    if (after.heroOf('g1') || !out.some(m => m.t === 'herr' && m.m === 'offline' && m.lvl === 50 && m.name === 'Cheat') || JSON.parse(fs.readFileSync(f(t1), 'utf8')).srv) B.push('after the move window a plain file with progress is not left alone with an "offline" answer');
+    out.length = 0; after.hello('g3', { tok: t3, save: { name: 'Off', cls: 'turf', lvl: 20, gold: 5000 } }, '127.0.0.1');
+    if (after.heroOf('g3') || !out.some(m => m.m === 'offline') || fs.existsSync(f(t3))) B.push('after the move window a browser save with progress becomes a hero or a file');
+    after.hello('g1', { tok: t1, fresh: { name: 'Cheat', cls: 'turf' } }, '127.0.0.1'); const a = after.heroOf('g1');
+    if (!a || a.lvl !== 1 || a.gold !== 0 || a.roads.length || !JSON.parse(fs.readFileSync(f(t1), 'utf8')).srv) B.push(`"start over" after the offline answer gives lvl ${a && a.lvl}, gold ${a && a.gold}`);
+    after.hello('g4', { tok: t4, save: { name: 'Newbie', cls: 'turf', lvl: 1, gold: 0 } }, '127.0.0.1'); const n4 = after.heroOf('g4');
+    if (!n4 || n4.lvl !== 1 || n4.name !== 'Newbie') B.push('a new player without progress gets no hero after the move window');
+    const during = mk(Infinity); during.hello('g2', { tok: t2 }, '127.0.0.1'); const d = during.heroOf('g2');
+    if (!d || d.lvl !== 50) B.push('while the move is open an old cloud save still moves over');
+    fs.rmSync(tmp, { recursive: true, force: true }); }
+  ok(!B.length, `save guard: a forged srv save (level 50, 9,999,999 gold, roads) is refused; a plain cloud save goes through; after the move window a hero the server did not keep is left alone (the player chooses: keep it offline or start over at level 1)${B.length ? ': ' + B.join('; ') : ''}`); }
+// 20. the Trade tab: the game listens on TOP + 'trade' and posts at most once per TRADE_GAP (10 s); server.js relays that channel only
+// for the sender's own id, at most once per 9.5 s and up to 2,500 bytes, and quietly drops the rest. A linked item from another player
+// (linkItem, the game's own function) keeps no markup in its name, no unknown set, class or stat, and a class-set or ember piece is
+// rebuilt from the rules whatever stats the message claims
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), g = text(`${DEV}/game3d.js`), sv = text(`${SRV}/server.js`), B = [];
+  if (!/c\.subscribe\(\[[^\]]*TOP \+ 'trade'/.test(g)) B.push('the game does not subscribe to the Trade channel');
+  if (!/const TRADE_GAP = 10\b/.test(g) || !/NET\.c\.publish\(TOP \+ 'trade', msg\)/.test(g)) B.push('the game posts offers without the 10 s gap');
+  if (!/t === TOP \+ 'trade' \? 'trade'/.test(sv) || !/trade: 2500 \}, TRADE_MS = 9500/.test(sv)) B.push('server.js does not relay the Trade channel with its limits');
+  if (!/kind === 'trade'\) \{[^\n]*o\.id !== meOf\(client\) \|\| now - \(r\.trade \|\| 0\) < TRADE_MS\) packet\.topic = TOP \+ 'void'; else r\.trade = now;/.test(sv)) B.push('server.js does not drop a fast or forged Trade offer');
+  const s0 = g.indexOf('function linkItem('), src = g.slice(s0, g.indexOf('\n}\n', s0) + 2);
+  const linkItem = new Function('RU', 'CLASSES', src + '\nreturn linkItem;')(RU, Object.fromEntries(Object.keys(RU.CLASS_START).map(k => [k, {}])));
+  const evil = linkItem({ name: '<img src=x onerror=alert(1)>"&Blade', slot: 'weapon', g: '<b>', rar: 9, ilvl: 1e9, set: '__proto__', cls: '__proto__', req: -5, stats: { dmg: 1e9, constructor: 5, __proto__: { hp: 3 }, crit: -4, speed: 'x' } });
+  if (!evil || /[<>"&]/.test(evil.name) || evil.set || evil.cls || evil.rar !== 4 || evil.ilvl !== RU.MAXLV || evil.stats.dmg !== 400 || Object.keys(evil.stats).join() !== 'dmg' || evil.req !== 1) B.push('a hostile item is not cleaned: ' + JSON.stringify(evil));
+  if (linkItem({ name: 'x', slot: 'toString' }) || linkItem(null) || linkItem('[Sword]') || linkItem({ slot: 'ring', em: 'nope' })) B.push('a link without a real slot or ember key is kept');
+  const CS = RU.CLASS_SETS[0], P = CS.pieces[0], cs = linkItem({ name: 'Fake', slot: P.slot, set: CS.id, rar: 0, stats: { dmg: 400 }, up: 3 }), real = RU.classSetPiece(null, CS.cls, CS.t, P.slot, 0, 3);
+  if (JSON.stringify(cs) !== JSON.stringify(real)) B.push('a class-set link is not rebuilt from the rules');
+  const E = RU.EMBER_ITEMS[0], em = linkItem({ name: 'Fake', slot: E.slot, em: E.k, ilvl: 20, stats: { hp: 400 } });
+  if (JSON.stringify(em) !== JSON.stringify(RU.emberItem(E.k, 20, 0))) B.push('an ember link is not rebuilt from the rules');
+  const f = linkItem({ name: 'Sharp Gravedigger +5', slot: 'weapon', g: '/', rar: 2, ilvl: 12, up: 5, stats: { dmg: 400 }, bs: { dmg: 10 } });
+  if (!f || f.up !== 5 || f.name !== 'Sharp Gravedigger +5' || f.stats.dmg !== RU.upgradeItem({ name: 'x', stats: { dmg: 10 } }, 5).stats.dmg) B.push('a forged link is not rebuilt from its stats before the Forge: ' + JSON.stringify(f));
+  ok(!B.length, `Trade tab: own channel with a 10 s gap (server: own id, 9.5 s, 2,500 bytes, the rest dropped); a linked item is cleaned (markup, unknown set/class/stat, caps) and class-set, ember and forged links are rebuilt from the rules${B.length ? ': ' + B.join('; ') : ''}`); }
+// 21. Morvrax's own moves (the real world.js on its own clock, one hero at level 48): a Charge only past rush.min m, a Leap only past leap.min m and
+// never past the leash, a Gust only with a hero at gust.min-gust.max m, every mark at least 1 s, never two new moves within BOSS_GAP s.
+// A bot that keeps 22 m away (within 26 m of his home, so he does not turn back on his leash) is reached (in slam reach, or caught by a Charge or Leap) within 10 s every time; a bot that steps out of every
+// mark (and rolls, 4.5 m with .38 s of dodge, where walking is not enough) is never hit or drawn in. At half his life he roars once, runs at
+// rage.speed and waits rage.cd as long; home and whole again he is calm. The game has the same numbers and handles every new message; only the server may send a boss's moves.
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), W = JSON.parse(text(`${SRV}/world.json`)), K = W.kinds.morvrax, fs = await import('node:fs');
+  const startWorld = createRequire(import.meta.url)(`../../${SRV}/world.js`), B = [], g3 = text(`${DEV}/game3d.js`);
+  const area = Object.keys(W.areas).find(a => W.areas[a].camps.some(c => c.boss && c.kinds.includes('morvrax'))), home = W.areas[area].camps.find(c => c.boss && c.kinds.includes('morvrax'));
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  let T = 0; const msgs = [], on = {}, aedes = { publish: (m, cb) => { const o = JSON.parse(m.payload); if (['ru', 'lp', 'gu', 'rg', 'sl'].includes(o.t)) msgs.push({ T, o, hx: H.x, hz: H.z }); cb && cb(); }, on: (ev, f) => { on[ev] = f; } };
+  const S = startWorld(aedes, 't/', { RU, DATA: tmp, manual: true, clock: () => T, allowNew: () => true, importUntil: 0 });
+  const H = { x: home.x + 12, z: home.z, roll: -9, ifr: -9 }, hyp = Math.hypot, SPD = 4.4;
+  const seen = () => on.publish({ topic: 't/p/hero', payload: Buffer.from(JSON.stringify({ x: H.x, z: H.z, ar: area, l: 48, c: 'turf' })) }, { id: 'pg_hero' });
+  const boss = () => { for (const c of S.camps) if (c.a === area && c.active && c.boss) return c.members[0]; return null; };
+  const walk = (tx, tz, dt) => { const dx = tx - H.x, dz = tz - H.z, d = hyp(dx, dz); if (d > 1e-3) { const s = Math.min(d, SPD * dt); H.x += dx / d * s; H.z += dz / d * s; } };
+  // a hit as the game checks it (rushAt, leapAt, gustAt), from the messages: returns what landed on the hero this tick
+  const live = []; let hits = 0, pulls = 0, reachT = 0, worst = 0;
+  const run = (secs, brain) => { for (let i = 0; i < secs * 10; i++) { const n0 = msgs.length; T += .1; seen(); S.tick();
+    for (const m of msgs.slice(n0)) if (m.o.t !== 'sl') live.push({ ...m, done: false });
+    brain(.1);
+    for (const m of live) { if (m.done) continue; const o = m.o, t = T - m.T;
+      if (o.t === 'ru' && t >= o.wd) { const u = Math.min(1, (t - o.wd) / o.u); if (RU.inRush(o, H.x, H.z, o.l * u)) { m.done = true; if (T > H.ifr) { hits++; m.hit = 1; } } if (u >= 1) m.done = true; }
+      else if (o.t === 'lp' && t >= o.wd) { m.done = true; if (hyp(H.x - o.x1, H.z - o.z1) < o.r && T > H.ifr) { hits++; m.hit = 1; } }
+      else if (o.t === 'gu' && t >= o.wd) { m.done = true; if (hyp(H.x - o.x, H.z - o.z) < o.r && T > H.ifr) pulls++; } } } };
+  // 1. the kite bot: keeps 22 m from him, circling his home
+  run(300, dt => { const e = boss(); if (!e) return; const dx = H.x - e.x, dz = H.z - e.z, d = hyp(dx, dz) || 1;
+    if (d <= 20 || live.some(m => m.hit === 1) || e.state !== 'chase') { if (e.state === 'chase') worst = Math.max(worst, T - reachT); reachT = T; for (const m of live) if (m.hit === 1) m.hit = 2; } // (going home on his leash is no chase)
+    let tx = e.x + dx / d * 22, tz = e.z + dz / d * 22; const ox = tx - home.x, oz = tz - home.z, od = hyp(ox, oz) || 1; if (od > 26) { tx = home.x + ox / od * 26; tz = home.z + oz / od * 26; } // it stays within 26 m of his home, so he never turns back
+    walk(tx - oz / od * 6, tz + ox / od * 6, dt); });
+  const kite = msgs.filter(m => m.o.t !== 'sl'), N = k => kite.filter(m => m.o.t === k).length;
+  // 2. the dodge bot: by turns 24 m and 10 m from him, steps out of every mark (and rolls when walking is not enough)
+  live.length = 0; hits = 0; pulls = 0; const n1 = msgs.length;
+  run(300, dt => { const e = boss(); if (!e) return; const dx = H.x - e.x, dz = H.z - e.z, d = hyp(dx, dz) || 1, far = (T % 40) < 20 ? 24 : 10; // 20 s at 24 m, 20 s at 10 m
+    let tx = e.x + dx / d * far, tz = e.z + dz / d * far; { const ox = tx - home.x, oz = tz - home.z, od = hyp(ox, oz) || 1; if (od > 26) { tx = home.x + ox / od * 26; tz = home.z + oz / od * 26; } }
+    for (const m of live) { const o = m.o, t = T - m.T; if (m.done || t > o.wd + (o.u || 0)) continue;
+      if (o.t === 'ru') { const sd = Math.sign((H.x - o.x) * Math.cos(o.a) - (H.z - o.z) * Math.sin(o.a)) || 1; tx = H.x + Math.cos(o.a) * sd * 9; tz = H.z - Math.sin(o.a) * sd * 9; }
+      else if (o.t === 'lp') { const dx = H.x - o.x1, dz = H.z - o.z1, d = hyp(dx, dz) || 1; tx = H.x + dx / d * 9; tz = H.z + dz / d * 9; if (d < o.r + 1 && o.wd - t < .5 && T > H.roll) { H.roll = T + .9; H.ifr = T + .38; H.x += dx / d * 4.5; H.z += dz / d * 4.5; } }
+      else if (o.t === 'gu' && o.wd - t < .25 && T > H.roll) { H.roll = T + .9; H.ifr = T + .38; } }
+    walk(tx, tz, dt); });
+  const dodge = msgs.slice(n1).filter(m => m.o.t !== 'sl'), dHits = hits, dPulls = pulls;
+  const all = kite.concat(dodge), dur = o => o.t === 'ru' ? o.wd + o.u : o.t === 'lp' ? o.wd + .4 : o.wd + .3;
+  for (const m of all) { const o = m.o, d = hyp(m.hx - o.x, m.hz - o.z);
+    if (o.t === 'ru' && !(d > K.rush.min)) B.push(`a Charge at ${d.toFixed(1)} m`);
+    if (o.t === 'lp' && !(d > K.leap.min)) B.push(`a Leap at ${d.toFixed(1)} m`);
+    if (o.t === 'gu' && !(d >= K.gust.min && d <= K.gust.max)) B.push(`a Gust at ${d.toFixed(1)} m`);
+    if (o.t === 'lp' && hyp(o.x1 - home.x, o.z1 - home.z) > RU.BOSS_LEASH) B.push(`a Leap lands ${hyp(o.x1 - home.x, o.z1 - home.z).toFixed(1)} m from home`);
+    if (o.t === 'ru' && hyp(o.x + Math.sin(o.a) * o.l - home.x, o.z + Math.cos(o.a) * o.l - home.z) > RU.BOSS_LEASH) B.push('a Charge runs past the leash');
+    if (o.t !== 'rg' && !(o.wd >= 1)) B.push(`a ${o.t} marked for ${o.wd} s`); }
+  for (const L of [kite, dodge]) for (let i = 1; i < L.length; i++) if (L[i].o.t !== 'rg' && L[i - 1].o.t !== 'rg' && L[i].T - L[i - 1].T < dur(L[i - 1].o) + RU.BOSS_GAP - 1e-6) B.push(`${L[i].o.t} ${(L[i].T - L[i - 1].T).toFixed(1)} s after ${L[i - 1].o.t}`);
+  if (N('ru') < 3 || N('lp') < 2 || N('gu') < 2) B.push(`too few moves for the kite bot (${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts)`);
+  if (worst > 10) B.push(`the kite bot went ${worst.toFixed(1)} s unreached`);
+  if (dHits || dPulls) B.push(`the dodge bot was hit ${dHits} times and drawn in ${dPulls} times`);
+  // 3. rage
+  const e = boss(); let rage = 0;
+  if (!e) B.push('no Morvrax after the fights'); else {
+    e.hp = e.maxHp * .45; const n2 = msgs.length; run(20, dt => walk(e.x + 15, e.z, dt)); rage = msgs.slice(n2).filter(m => m.o.t === 'rg').length;
+    if (rage !== 1 || e.speed !== K.rage.speed || RU.bossCdK(K, e) !== K.rage.cd) B.push(`rage: ${rage} roars, speed ${e.speed}, waits x${RU.bossCdK(K, e)}`);
+    const r = msgs.slice(n2).find(m => m.o.t === 'ru'); if (r && Math.abs(e.rushT - r.T - K.rush.every * K.rage.cd) > .11 && e.rushT - r.T < K.rush.every * K.rage.cd - .11) B.push('an enraged Charge waits its full time');
+    run(90, dt => walk(home.x + 60, home.z, dt)); if (e.rage || e.hp !== e.maxHp || e.speed !== K.speed) B.push(`home again: rage ${e.rage}, life ${Math.round(e.hp)}/${e.maxHp}, speed ${e.speed}`); }
+  // 4. the game: the same numbers in its KINDS, and a handler for every new message
+  for (const k of ['rush', 'leap', 'gust', 'rage']) { const m = g3.match(new RegExp(`morvrax: \\{[\\s\\S]*?\\n\\s+look:`)), want = JSON.stringify(K[k]); if (!m) { B.push('game3d.js has no Morvrax'); break; }
+    const got = m[0].match(new RegExp(`\\b${k}: (\\{[^}]*\\})`)); let o = null; try { o = got && Function('return ' + got[1])(); } catch (x) {} if (!o || JSON.stringify(o) !== want) B.push(`the game's ${k} is not world.json's`); }
+  for (const t of ['ru', 'lp', 'gu', 'rg']) if (!g3.includes(`o.t === '${t}'`)) B.push(`the game ignores '${t}'`);
+  const so = text(`${SRV}/server.js`).match(/const SERVER_ONLY = new Set\(\[([^\]]*)\]/); for (const t of ['cn', 'fp', 'ru', 'lp', 'gu', 'rg']) if (!so || !so[1].includes(`'${t}'`)) B.push(`a player may send '${t}' (server.js SERVER_ONLY)`);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  ok(!B.length, `Morvrax's moves (kite bot: ${N('ru')} Charges, ${N('lp')} Leaps, ${N('gu')} Gusts in 300 s, longest unreached ${worst.toFixed(1)} s; dodge bot: ${dodge.length} moves, ${dHits} hits, ${dPulls} pulls; ${rage} roar at half life)${B.length ? ': ' + [...new Set(B)].slice(0, 6).join('; ') : ''}`); }
+// 22. the Market Board (the real hero.js and market.js): offering costs marketFee and needs the board, a price of 1 to MARKET_MAX and at
+// most MARKET_N offers; a buyer pays the price, the seller's mailbox gets it less marketTax; two buyers of one offer: only the first gets it;
+// taken back or past MARKET_H hours: the item waits in the mailbox; an offline seller hears of the sale when they come back and picks it up
+// at the board; a board file that cannot be written changes nothing; 600 random actions over three heroes make no item and no gold (gold only
+// leaves as fees and taxes); the board outlives a restart; broken offers in market.json are left out (the file kept aside); no secret code in its files
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs'), B = [];
+  const tmp = fs.mkdtempSync(join((await import('node:os')).tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), mk = () => startHeroes({ RU, aedes: { publish: (m, cb) => { out.push([m.topic, JSON.parse(m.payload)]); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  let HS = mk(); const TOK = { A: 'm'.repeat(24), B: 'n'.repeat(24), C: 'o'.repeat(24) };
+  for (const [k, nm, cls] of [['A', 'Anna', 'turf'], ['B', 'Bram', 'herb'], ['C', 'Cor', 'poach']]) HS.hello(k, { tok: TOK[k], fresh: { name: nm, cls } }, '127.0.0.1');
+  let s = 11; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, ri = n => Math.floor(R() * n);
+  const H = k => HS.heroOf(k), bx = Math.cos(RU.MARKET_A * Math.PI / 180) * RU.CSET_D, bz = Math.sin(RU.MARKET_A * Math.PI / 180) * RU.CSET_D;
+  for (const k of 'ABC') { const h = H(k); h.gold = 30000; for (let n = 0; n < 12; n++) h.bag[n] = RU.makeItem(R, ri(5), 5 + ri(30), h.itemId++); players.set(k, { a: '0_0', x: bx + 1, z: bz }); }
+  const act = (k, o) => HS.act(k, { a: 'mk', ...o }), last = k => { const m = out.filter(([t, o]) => t === 't/u/' + k && o.t === 'mkt').pop(); return m && m[1]; }, err = k => { const m = out.filter(([t, o]) => t === 't/u/' + k && o.t === 'herr').pop(); return m ? m[1].m : ''; };
+  const sig = it => { const { id, ...r } = it; return JSON.stringify(r); }, M = () => HS.market.all();
+  const ledger = () => { const its = [...'ABC'].flatMap(k => [...H(k).bag, ...H(k).stash, ...Object.values(H(k).gear)].filter(Boolean)), m = M(); return { its: [...its, ...m.ls.map(L => L.it), ...Object.values(m.mail).flatMap(x => x.its)].map(sig).sort().join('|'), g: [...'ABC'].reduce((n, k) => n + H(k).gold, 0) + Object.values(m.mail).reduce((n, x) => n + x.g, 0) }; };
+  let L0 = ledger(), burnt = 0;
+  // the board only where it stands; bad prices cost nothing
+  players.set('C', { a: '0_0', x: 30, z: 0 }); act('C', { v: 'list', i: 0, p: 100 }); if (!/Stand by the Market Board/.test(err('C')) || M().ls.length) B.push('an offer away from the board');
+  players.set('C', { a: '0_0', x: bx + 1, z: bz });
+  for (const p of [0, -5, 1.5, '50', RU.MARKET_MAX + 1, null]) act('A', { v: 'list', i: 0, p });
+  if (M().ls.length || H('A').gold !== 30000) B.push('a bad price was taken or cost gold');
+  // A offers 5, a sixth is refused
+  const offered = []; for (let n = 0; n < 6; n++) { offered.push(sig(H('A').bag[n])); act('A', { v: 'list', i: n, p: 1000 * (n + 1) }); }
+  const fees = [1, 2, 3, 4, 5].reduce((a, n) => a + RU.marketFee(1000 * n), 0); burnt += fees;
+  if (M().ls.length !== 5 || H('A').gold !== 30000 - fees || !H('A').bag[5] || H('A').bag[0]) B.push(`five offers and their fees: ${M().ls.length} offers, gold ${H('A').gold}`);
+  if (RU.marketFee(1000) !== 10 || RU.marketFee(50000) !== 500 || RU.marketTax(1000) !== 50 || RU.marketTax(999) !== 50) B.push('fee or tax sums');
+  // B sees them, buys one; C tries the same offer at the same time and gets nothing
+  act('B', { v: 'see', f: { s: '', r: -1 } }); const seen = last('B'); if (!seen || seen.list.length !== 5 || seen.list[0].p !== 1000 || seen.list.some(x => x.n !== 'Anna')) B.push('the board does not show the offers cheapest first');
+  const k1 = seen.list[0].k; act('B', { v: 'buy', k: k1, p: 999 }); if (!/price/.test(err('B'))) B.push('a buy at another price');
+  act('B', { v: 'buy', k: k1, p: 1000 }); act('C', { v: 'buy', k: k1, p: 1000 }); burnt += RU.marketTax(1000);
+  if (H('B').gold !== 29000 || H('C').gold !== 30000 || !/gone/.test(err('C')) || !H('B').bag.some(it => it && sig(it) === offered[0])) B.push('two buyers of one offer');
+  if (M().mail[HS.market.all() && Object.keys(M().mail)[0]]?.g !== 950) B.push('the seller\'s mailbox does not get the price less 5%');
+  act('A', { v: 'buy', k: M().ls[0].k ?? M().ls[0].id, p: M().ls[0].p }); if (!/own/.test(err('A'))) B.push('buying your own offer');
+  // take back one, let one run out of time
+  act('A', { v: 'back', k: M().ls.find(L => L.p === 2000).id }); HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5);
+  if (M().ls.length || Object.values(M().mail)[0].its.length !== 4) B.push('taken back and timed-out offers do not wait in the mailbox');
+  // A leaves; B buys A's new offer while A is away; A comes back and hears of it, then picks it all up
+  act('A', { v: 'list', i: 10, p: 3000 }); burnt += RU.marketFee(3000); HS.bye('A'); const kA = M().ls[0].id;
+  act('B', { v: 'buy', k: kA, p: 3000 }); burnt += RU.marketTax(3000); out.length = 0;
+  HS.hello('A', { tok: TOK.A }, '127.0.0.1'); const note = out.find(([t, o]) => t === 't/u/A' && o.t === 'mkn');
+  if (!note || !/3800 gold and 4 items/.test(note[1].m)) B.push('an offline seller is not told at login: ' + (note && note[1].m));
+  const gA = H('A').gold; act('A', { v: 'mail' }); if (H('A').gold !== gA + 950 + 2850 || Object.keys(M().mail).length) B.push('picking up the mail');
+  const l1 = ledger(); if (l1.its !== L0.its || l1.g !== L0.g - burnt) B.push(`after the walk-through: items ${l1.its === L0.its}, gold ${l1.g} vs ${L0.g - burnt}`);
+  // an offer that runs out while its seller is online: they hear of it; mail with a full bag: what does not fit waits, and they hear that too
+  { act('C', { v: 'list', i: 1, p: 50 }); burnt += RU.marketFee(50); out.length = 0; HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5);
+    if (!out.some(([t, o]) => t === 't/u/C' && o.t === 'mkn' && /not sold in time/.test(o.m))) B.push('an online seller hears nothing when an offer runs out');
+    const keep = H('C').bag.slice(); for (let k = 0; k < RU.BAG_N; k++) if (!H('C').bag[k]) H('C').bag[k] = RU.makeItem(R, 0, 5, H('C').itemId++); const extra = H('C').bag.map((x, k) => keep[k] ? null : x);
+    out.length = 0; act('C', { v: 'mail' }); if (!out.some(([t, o]) => t === 't/u/C' && o.t === 'mkn' && /bag is full/.test(o.m)) || HS.market.peek(Object.keys(M().mail).find(k => M().mail[k].its.length) || '').n !== 1) B.push('mail with a full bag');
+    H('C').bag.forEach((x, k) => { if (extra[k] && x === extra[k]) H('C').bag[k] = null; }); L0 = { ...L0, its: ledger().its }; act('C', { v: 'mail' }); L0 = { ...L0, its: ledger().its }; }
+  // picking up an empty mailbox writes and sends no hero; an item level outside 1..MAXLV is still found by a search (as the nearest end)
+  { out.length = 0; const st = fs.statSync(join(tmp, 'market.json')).mtimeMs; act('B', { v: 'mail' });
+    if (out.some(([t, o]) => t === 't/u/B' && o.t === 'hero') || !out.some(([t, o]) => t === 't/u/B' && o.t === 'mkt') || fs.statSync(join(tmp, 'market.json')).mtimeMs !== st) B.push('an empty pickup writes or sends the hero');
+    const lo = H('B').bag.findIndex(Boolean), hi = H('B').bag.findIndex((x, k) => x && k > lo); H('B').bag[lo].ilvl = 0; H('B').bag[hi].ilvl = 99;
+    act('B', { v: 'list', i: lo, p: 20 }); act('B', { v: 'list', i: hi, p: 21 }); burnt += 2 * RU.marketFee(20);
+    act('A', { v: 'see', f: { s: '', r: -1, lo: 1, hi: RU.MAXLV, u: 0 } }); const fnd = last('A').list.filter(L => L.p === 20 || L.p === 21).length;
+    act('A', { v: 'see', f: { s: '', r: -1, lo: 1, hi: 10, u: 0 } }); const lowF = last('A').list.some(L => L.p === 20), hiOut = !last('A').list.some(L => L.p === 21);
+    if (fnd !== 2 || !lowF || !hiOut) B.push(`items at level 0 and 99 on the board: ${fnd} found`);
+    for (const L of M().ls.filter(L => L.p === 20 || L.p === 21)) act('B', { v: 'back', k: L.id }); act('B', { v: 'mail' }); L0 = { ...L0, its: ledger().its }; }
+  // the board's file cannot be written (a folder in the way of market.json.tmp): offering, buying, taking back and picking up change nothing at all
+  { act('A', { v: 'list', i: 11, p: 500 }); burnt += RU.marketFee(500); act('C', { v: 'list', i: 0, p: 300 }); burnt += RU.marketFee(300); fs.mkdirSync(join(tmp, 'market.json.tmp'));
+    const g0 = ledger(), snap = JSON.stringify(M()), hA = JSON.stringify(H('A')), hB = JSON.stringify(H('B')), kA = M().ls.find(L => L.p === 500).id;
+    act('B', { v: 'buy', k: kA, p: 500 }); act('A', { v: 'back', k: kA }); act('B', { v: 'list', i: 3, p: 900 }); let threw = false; try { HS.market.tick(Date.now() / 1000 + RU.MARKET_H * 3600 + 5); } catch (e) { threw = true; } if (!threw) B.push('a tick that cannot write says nothing');
+    const gB = H('B').gold; act('A', { v: 'mail' });
+    if (JSON.stringify(M()) !== snap || JSON.stringify(H('A')) !== hA || JSON.stringify(H('B')) !== hB || ledger().g !== g0.g || ledger().its !== g0.its || !/closed/.test(err('B'))) B.push('a board that cannot be written still changed something');
+    fs.rmdirSync(join(tmp, 'market.json.tmp')); }
+  // 600 random actions: nothing made, gold leaves only as fees and taxes, ids stay one per hero
+  for (let n = 0; n < 600 && !B.length; n++) {
+    const k = 'ABC'[ri(3)], v = ['see', 'list', 'list', 'buy', 'buy', 'back', 'mail', 'tick'][ri(8)], h = H(k), g0 = [...'ABC'].reduce((a, q) => a + H(q).gold, 0) + Object.values(M().mail).reduce((a, x) => a + x.g, 0);
+    if (R() < .03) { HS.bye(k); HS.hello(k, { tok: TOK[k] }, '127.0.0.1'); }
+    if (v === 'tick') HS.market.tick(Date.now() / 1000 + (R() < .5 ? 0 : RU.MARKET_H * 3600 + 5));
+    else if (v === 'list') { const i = ri(26) - 1, p = R() < .1 ? ri(3) - 1 : 1 + ri(40000); act(k, { v, i, p }); }
+    else if (v === 'buy' || v === 'back') { const L = M().ls[ri(M().ls.length + 1)]; act(k, { v, k: L ? L.id : 999999, p: L ? (R() < .1 ? L.p + 1 : L.p) : 5 }); }
+    else act(k, { v, f: { s: 'ring', r: ri(6) - 1, lo: 1, hi: 50, u: 0 } });
+    const g1 = [...'ABC'].reduce((a, q) => a + H(q).gold, 0) + Object.values(M().mail).reduce((a, x) => a + x.g, 0);
+    if (g1 > g0) B.push(`gold made by ${v}`);
+    burnt += g0 - g1;
+    for (const q of 'ABC') { const ids = [...H(q).bag, ...H(q).stash, ...Object.values(H(q).gear)].filter(Boolean).map(it => it.id); if (new Set(ids).size !== ids.length) B.push(`${q} has an item id twice after ${v}`); }
+  }
+  const l2 = ledger(); if (l2.its !== L0.its || l2.g !== L0.g - burnt) B.push(`after 600 random actions: items ${l2.its === L0.its}, gold ${l2.g} vs ${L0.g - burnt}`);
+  // the board outlives a restart; a broken market.json is moved aside, never overwritten
+  HS.flushAll(); const before = JSON.stringify(M()); HS = mk(); if (JSON.stringify(HS.market.all()) !== before) B.push('the board is not the same after a restart');
+  if (/m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.json'), 'utf8'))) B.push('market.json holds a secret code');
+  { const j = JSON.parse(fs.readFileSync(join(tmp, 'market.json'), 'utf8')), n0 = j.ls.length; j.ls.push({ id: 'x' }, { id: 99999, sid: 'zz', it: null, p: 5, t1: 9e9 }); fs.writeFileSync(join(tmp, 'market.json'), JSON.stringify(j)); HS = mk();
+    if (HS.market.all().ls.length !== n0 || !fs.readdirSync(tmp).some(f => f.startsWith('market.json.bad-'))) B.push('broken offers in market.json are not left out with the file kept aside');
+    for (const f of fs.readdirSync(tmp)) if (f.startsWith('market.json.bad-')) fs.rmSync(join(tmp, f)); }
+  fs.writeFileSync(join(tmp, 'market.json'), '{broken'); HS = mk(); if (HS.market.all().ls.length || !fs.readdirSync(tmp).some(f => f.startsWith('market.json.bad-'))) B.push('a broken market.json is not moved aside');
+  const logN = fs.readFileSync(join(tmp, 'market.log'), 'utf8').trim().split('\n').length; if (logN < 10 || /m{24}|n{24}|o{24}/.test(fs.readFileSync(join(tmp, 'market.log'), 'utf8') + fs.readFileSync(join(tmp, 'market.json.' + fs.readdirSync(tmp).find(f => f.startsWith('market.json.bad-')).slice(12)), 'utf8'))) B.push('market.log is missing or holds a secret code');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  ok(!B.length, `Market Board: fee ${RU.marketFee(1000)} on 1,000 gold, 5 offers each, tax 5%, first buyer wins, back and timed out to the mailbox, an offline seller told at login, 600 random actions make nothing (${burnt} gold left as fees and taxes), the board outlives a restart${B.length ? ': ' + B.join('; ') : ''}`); }
+// 23. homes and the Storehouse: every resident lives in an area with a road, stands clear of the camps and of their house, and asks more for
+// each level; the real hero.js builds only by the resident, with the road open, for the gold and the materials, one level at a time;
+// the store fills by the hour up to HOME_FULL hours and keeps what waited when the house grows; the Storehouse gives it out only in Millbrook,
+// as much as the pouch holds, and collecting every quarter hour loses nothing; a forged save gets no houses it did not pay for
+{ const RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url)), startHeroes = createRequire(import.meta.url)(`../../${SRV}/hero.js`), fs = await import('node:fs'), os = await import('node:os');
+  const W = JSON.parse(text(`${SRV}/world.json`)).areas, bad = [];
+  for (const [a, Q] of Object.entries(RU.HOMES)) {
+    if (!Object.hasOwn(RU.ROAD_LV, a) || !W[a]) bad.push(`${a} has no road`);
+    if (Q.lv.length !== RU.HOME_MAX || Q.tale.length !== RU.HOME_MAX + 1) bad.push(`${a}: ${Q.lv.length} levels, ${Q.tale.length} tales`);
+    Q.lv.forEach((N, i) => { const P = Q.lv[i - 1]; if (!(N.gold > 0) || Object.keys(N.need).some(m => !RU.MATS[m]) || Object.keys(N.rate).some(m => !RU.MATS[m]) || (P && (N.gold <= P.gold || Object.entries(P.rate).some(([m, r]) => (N.rate[m] || 0) < r) || Object.values(N.rate).reduce((x, y) => x + y) <= Object.values(P.rate).reduce((x, y) => x + y)))) bad.push(`${a} level ${i + 1}`); });
+    const near = Math.min(...(W[a] && W[a].camps || []).map(c => Math.hypot(c.x - Q.x, c.z - Q.z))); if (near < 40) bad.push(`${Q.who} stands ${near.toFixed(0)} m from a camp`);
+    if (Object.hasOwn(RU.CLASS_START, Q.kind) || Object.hasOwn(JSON.parse(text(`${SRV}/world.json`)).kinds || {}, Q.kind)) bad.push(`${Q.who}: kind ${Q.kind} is a class or monster id (the public wiki refuses it)`);
+    const [hx, hz] = Q.house; if (Math.abs(Q.x - hx) < 5.9 + 1 && Math.abs(Q.z - hz) < 2.4 + 1) bad.push(`${Q.who} stands in her house`);
+    for (const P of JSON.parse(text(`${DEV}/tiles/${a}/tile.json`)).props || []) if (Math.abs(P.x - hx) < 7.5 && Math.abs(P.z - hz) < 4.5 || Math.hypot(P.x - Q.x, P.z - Q.z) < 2) bad.push(`a ${P.t} (prop ${P.id}) stands in the house or on ${Q.who}`); }
+  const g = text(`${DEV}/game3d.js`); if (!/NPCS\.push\(\{ id: 'res', res: AREA/.test(g) || !/id: 'pakhuis'/.test(g) || !/const HOME_BOX = \{/.test(g)) bad.push('the game has no resident, Storehouse or house box');
+  if (!/NPC_EAT\.t = performance\.now\(\); if \(NPC_EAT\.down\.size\) NPC_EAT\.wait = true;/.test(g) || !/npc\.addEventListener\('click', ev => \{ if \(NPC_EAT\.wait && ev\.timeStamp - NPC_EAT\.t < 3000 \|\| ev\.timeStamp <= NPC_EAT\.until \|\| ev\.timeStamp - NPC_EAT\.t < 400\)[^\n]*\}, true\);/.test(g)) bad.push('a tap that opens a panel can press a paid button under the finger (npcGuard)');
+  for (const [a, Q] of Object.entries(RU.HOMES)) if (!new RegExp(`(\\{ |\\n  )${Q.kind}: \\[\\[`).test(g.slice(g.indexOf('const HOME_BOX = {'))) || !g.includes(`kind === '${Q.kind}'`) && Q.kind !== 'cottage') bad.push(`${Q.who}: the game has no ${Q.kind} house or boxes`);
+  if (!/function collide\(o, r\) \{[\s\S]{0,300}b\.r === undefined/.test(g)) bad.push('collide() does not stop a hero at a box (house, shed)');
+  ok(!bad.length, `homes: ${Object.values(RU.HOMES).map(Q => Q.who).join(', ')}, ${RU.HOME_MAX} levels each, dearer and bigger every level, clear of the camps and of the trees and props of the tile${bad.length ? ': ' + bad.join('; ') : ''}`);
+  const tmp = fs.mkdtempSync(join(os.tmpdir(), 'wyv-')); fs.mkdirSync(join(tmp, 'saves'));
+  const out = [], players = new Map(), HS = startHeroes({ RU, aedes: { publish: (m, cb) => { const o = JSON.parse(m.payload); if (o.t !== 'hero') out.push(o); cb && cb(); } }, TOP: 't/', DATA: tmp, players, allowNew: () => true, importUntil: 0 });
+  const A = '-1_0', Q = RU.HOMES[A], B = [], tok = 'w'.repeat(24);
+  HS.hello('w1', { tok, fresh: { name: 'Wenna', cls: 'herb' } }, '127.0.0.1'); const h = HS.heroOf('w1'), P = { a: A, x: Q.x + 1, z: Q.z }; players.set('w1', P);
+  const act = o => { out.length = 0; HS.act('w1', o); return out.find(m => m.t === 'herr'); }, H = () => h.homes[A], ago = hrs => { H().t -= hrs * 3600; };
+  if (!h.homes || Object.keys(h.homes).length) B.push('a new hero has houses');
+  h.gold = 1e6; if (!act({ a: 'home' }) || Object.keys(h.homes).length) B.push('built without the road');
+  h.roads.push(A); P.x = Q.x + RU.HOME_R + 1; if (!act({ a: 'home' }) || H()) B.push('built away from the resident');
+  P.x = Q.x + 1; P.a = '0_1'; h.roads.push('0_1'); if (!act({ a: 'home' }) || H()) B.push('built in another area'); P.a = A;
+  h.gold = Q.lv[0].gold - 1; if (!act({ a: 'home' }) || H() || h.gold !== Q.lv[0].gold - 1) B.push('built without the gold');
+  h.gold = 1e6; if (act({ a: 'home' }) || !H() || H().lv !== 1 || h.gold !== 1e6 - Q.lv[0].gold) B.push('the first level');
+  if (!act({ a: 'home' }) || H().lv !== 1) B.push('level 2 without its materials');
+  ago(2.5); const s1 = RU.homeStore(A, H(), Date.now() / 1000); if (s1.marigold !== 2) B.push(`2.5 hours at level 1 hold ${s1.marigold} marigold`);
+  if (!act({ a: 'collect' })) B.push('collected out of town');
+  P.a = '0_0'; P.x = 4; P.z = 4; const m0 = h.mats.marigold || 0; if (act({ a: 'collect' }) || h.mats.marigold !== m0 + 2 || !out.some(m => m.t === 'homegot' && m.got.marigold === 2)) B.push('the first collect');
+  if (!act({ a: 'collect' }) || h.mats.marigold !== m0 + 2) B.push('collected twice');
+  ago(.5); if (act({ a: 'collect' }) || h.mats.marigold !== m0 + 3) B.push('the half hour left over was lost');
+  ago(99); if (RU.homeStore(A, H(), Date.now() / 1000).marigold !== Q.lv[0].rate.marigold * RU.HOME_FULL) B.push('the store holds more than its hours');
+  h.mats.marigold = RU.MAT_MAX; if (act({ a: 'collect' }) !== undefined && (h.mats.marigold !== RU.MAT_MAX || RU.homeStore(A, H(), Date.now() / 1000).marigold !== 20)) B.push('a full pouch lost the store');
+  h.mats.marigold = 0; P.a = A; P.x = Q.x; P.z = Q.z; h.mats.silverleaf = 10; const w0 = RU.homeStore(A, H(), Date.now() / 1000, true).marigold;
+  if (act({ a: 'home' }) || H().lv !== 2 || h.mats.silverleaf || Math.abs(RU.homeStore(A, H(), Date.now() / 1000, true).marigold - w0) > .01) B.push('level 2 kept what waited and took the silverleaf');
+  for (let L = 2; L < RU.HOME_MAX; L++) { h.mats = { silverleaf: 99, nightshade: 99 }; if (act({ a: 'home' }) || H().lv !== L + 1) B.push(`level ${L + 1}`); }
+  h.mats = { silverleaf: 99, nightshade: 99 }; const gl = h.gold; if (!act({ a: 'home' }) || H().lv !== RU.HOME_MAX || h.gold !== gl) B.push('beyond the last level');
+  P.a = '0_0'; P.x = 4; P.z = 4; act({ a: 'collect' }); h.mats = {}; let got = 0; for (let k = 0; k < 40; k++) { ago(.25); act({ a: 'collect' }); } got = h.mats.nightshade || 0;
+  if (got < 9 || got > 10) B.push(`ten hours collected every quarter hour gave ${got} nightshade (1 an hour)`);
+  if (!act({ a: 'dev', v: 'hours', n: 10 }) || RU.homeStore(A, H(), Date.now() / 1000).nightshade) B.push('the hours tool without a dev key');
+  // a second resident: the miner's road, his price, his ore, and the Storehouse gives out both houses at once
+  { const M = '2_1', Q2 = RU.HOMES[M]; if (Q2) { P.a = M; P.x = Q2.x; P.z = Q2.z; h.gold = Q2.lv[0].gold; h.mats = {}; h.roads = h.roads.filter(r => r !== M);
+      if (!act({ a: 'home' }) || h.homes[M]) B.push('the miner built without the road'); h.roads.push(M);
+      { const e = act({ a: 'home' }); if (e || !h.homes[M] || h.gold !== 0) B.push('the miner\'s first level: ' + (e && e.m)); } h.mats.blackiron = 10; h.gold = 1e7;
+      for (let L = 1; L < RU.HOME_MAX && h.homes[M]; L++) { h.mats = { blackiron: 99, starmetal: 99 }; if (act({ a: 'home' }) || h.homes[M].lv !== L + 1) B.push(`miner level ${L + 1}`); }
+      if (h.homes[M]) h.homes[M].t -= 20 * 3600; h.homes[A].t -= 20 * 3600; P.a = '0_0'; P.x = 4; P.z = 4; h.mats = {};
+      if (act({ a: 'collect' }) || h.mats.starmetal !== 20 || h.mats.iron !== 80 || h.mats.blackiron !== 40 || h.mats.nightshade !== 20) B.push('one collect for both houses: ' + JSON.stringify(h.mats)); } }
+  // a forged file: a house above the top, a start in the future, a store far too full, an unknown area
+  HS.forget(tok); const f = join(tmp, 'saves', tok + '.json'), F = JSON.parse(fs.readFileSync(f, 'utf8'));
+  F.homes = { [A]: { lv: 99, t: Date.now() / 1000 + 1e6, got: { nightshade: 9999, gold: 5 } }, '9_9': { lv: 3, t: 0 }, __proto__x: 1 }; fs.writeFileSync(f, JSON.stringify(F));
+  HS.hello('w2', { tok }, '127.0.0.1'); const h2 = HS.heroOf('w2'), H2 = h2.homes[A];
+  if (Object.keys(h2.homes).length !== 1 || H2.lv !== RU.HOME_MAX || H2.t > Date.now() / 1000 + 1 || H2.got.nightshade > RU.HOME_FULL || H2.got.gold) B.push('a forged file kept its houses: ' + JSON.stringify(h2.homes));
+  const imp = startHeroes({ RU, aedes: { publish: (m, cb) => cb && cb() }, TOP: 't/', DATA: tmp, players: new Map(), allowNew: () => true, importUntil: Infinity });
+  imp.hello('w3', { tok: 'x'.repeat(24), save: { name: 'Mover', cls: 'turf', lvl: 20, gold: 10, homes: { [A]: { lv: 5, t: 0 } } } }, '127.0.0.1');
+  if (Object.keys(imp.heroOf('w3').homes || {}).length) B.push('a moved browser save brought houses');
+  ok(!B.length, `server homes: ${Q.who} builds for ${Q.lv.map(N => N.gold).join('/')} gold; only by her, with the road open, with the gold and materials, up to level ${RU.HOME_MAX}; the store holds ${RU.HOME_FULL} hours and survives a full pouch and a bigger house; collected only in Millbrook, a quarter hour at a time loses nothing; a forged save is cut back${B.length ? ': wrong for ' + B.join(', ') : ''}`);
+  fs.rmSync(tmp, { recursive: true, force: true }); }
+// 24. the Wyvern Herald's cult: a Wyvern Cultist is exactly as strong as a Wolf-Man and a Flamecaller as a Hedge Hag (also ranged, and drifting as she does), in the game and in
+// world.json; the server counts both; a cult camp holds only the cult and its wyverns, never a kind a villager of its tile asks for, and a tile
+// gives the cult at most 15% of its monsters (plus one camp); the bounty asks for Cultists from level 10, when there is a camp at most level 11
+{ const W = JSON.parse(text(`${SRV}/world.json`)), K = W.kinds, B = [], RU = await import(new URL(`../../${SRV}/rules.mjs`, import.meta.url));
+  const HK = JSON.parse(text(`${SRV}/hero.js`).match(/KINDS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  const same = (a, b, f) => f.every(k => JSON.stringify(K[a][k]) === JSON.stringify(K[b][k]));
+  if (!K.cultist || !K.flamecaller) B.push('world.json lacks the cult kinds');
+  else { const F = ['hp', 'dmg', 'speed', 'aggro', 'xp', 'ranged', 'big', 'boss'];
+    if (!same('cultist', 'nekker', F)) B.push('a Cultist is not a Wolf-Man in strength'); if (!same('flamecaller', 'witte', F) || !K.flamecaller.ranged || !K.flamecaller.drift) B.push('a Flamecaller is not a Hedge Hag in strength or movement'); }
+  for (const k of ['cultist', 'flamecaller']) if (!HK.includes(k)) B.push(`hero.js does not count ${k}`);
+  if (!/ghost: kind === 'ghost' \|\| kind === 'witte' \|\| !!W\.kinds\[kind\]\.drift/.test(text(`${SRV}/world.js`)) || !/ghost = e\.ghost \|\| e\.drift/.test(text(`${DEV}/game3d.js`))) B.push('game or server does not move a drifting kind as a Hedge Hag');
+  const CULT = ['cultist', 'flamecaller'], OK = [...CULT, 'wyrmling', 'fenwyvern', 'wyvern'], low = [];
+  for (const t of readdirSync(`${DEV}/tiles`).filter(t => existsSync(`${DEV}/tiles/${t}/tile.json`))) {
+    const T = JSON.parse(text(`${DEV}/tiles/${t}/tile.json`)), asked = (T.npcs || []).filter(n => n.quest).map(n => n.quest.kind), camps = (T.camps || []).filter(c => !c.boss);
+    const cc = camps.filter(c => c.kinds.some(k => CULT.includes(k))), n = camps.reduce((s, c) => s + c.kinds.length, 0), f = cc.reduce((s, c) => s + c.kinds.filter(k => CULT.includes(k)).length, 0);
+    for (const c of cc) { if (!c.kinds.every(k => OK.includes(k))) B.push(`${t}: a cult camp holds ${c.kinds.join('+')}`); if (c.kinds.some(k => asked.includes(k))) B.push(`${t}: a cult camp holds a kind its villager asks for`); }
+    if (f > Math.round(n * .15) + Math.max(0, ...cc.map(c => c.kinds.length))) B.push(`${t}: ${f} of ${n} monsters follow the cult`);
+    for (const c of cc) if (c.kinds.includes('cultist')) low.push(c.lv);
+  }
+  const asks = new Set(); for (let i = 0; i < 400; i++) { const r = (i * 7919 % 400) / 400; asks.add(RU.bountyOffer(() => r, 10).kind); asks.add(RU.bountyOffer(() => r, 9).kind === 'cultist' ? 'nine' : ''); }
+  if (!asks.has('cultist') || asks.has('nine')) B.push('the bounty does not ask for Cultists from level 10 only');
+  if (!low.length || Math.min(...low) > 11) B.push(`the lowest Cultist camp is level ${Math.min(...low)}`);
+  const all = [W, ...Object.values(W.areas || {})].flatMap(A => A.camps.filter(c => !c.boss).flatMap(c => c.kinds)), fo = all.filter(k => [...CULT, 'poacher'].includes(k)).length;
+  ok(!B.length, `the Herald's cult: Cultist = Wolf-Man, Flamecaller = Hedge Hag (ranged), the server counts both, cult camps hold only the cult and its wyverns and no asked kind, at most 15% a tile; bounty from level 10 (lowest camp level ${Math.min(...low)}); followers ${fo} of ${all.length} monsters (${(100 * fo / all.length).toFixed(1)}%)${B.length ? ': ' + B.join('; ') : ''}`);
+}
 console.log(fails.length ? `\n${fails.length} check(s) failed` : '\nall checks passed');
 process.exit(fails.length ? 1 : 0);

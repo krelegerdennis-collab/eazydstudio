@@ -781,35 +781,44 @@ export function makeMon(f, unit = 1, glow = .15, size = 1, kind = null, look = n
   for (const c of D.G.animations || []) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); A[c.name] = a; }
   for (const k of ['Idle', 'Walk']) if (A[k]) A[k].play();
   if (A.Idle && +V.tempo > 0) A.Idle.timeScale = +V.tempo; // a slower (or livelier) variant breathes at its own pace; walk and blows keep their timing
-  for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
+  for (const k of ['Attack', 'Death', 'Hit', 'Breath', 'Stomp', 'Roar', 'Charge', 'Leap', 'Land', 'Gust']) if (A[k]) { A[k].setLoop(THREE.LoopOnce, 1); A[k].clampWhenFinished = true; }
   const mon = { f, mixer, A, meta: D.meta, root, top, unit, w: { walk: 0 }, one: null, oneT: 0, dead: false, hitN: 0, phase: 0 };
   return { g, mats, mon, top: top / unit, phase: 0 };
 }
-// play a one-shot clip (Attack, Breath, Stomp, Hit) so its hit moment lands in `lead` seconds (or at its own speed)
+// play a one-shot clip (Attack, Breath, Stomp, Hit, a boss's Roar, Charge, Leap, Land, Gust) so its hit moment lands in `lead` seconds (or at its own speed);
+// it fades in over MFADE s, and a clip it cuts off fades out over MFADE s
+const MFADE = .2;
 export function monPlay(h, name, lead) {
   const M = h.mon, a = M && M.A[name]; if (!a || M.dead) return false;
   const d = a.getClip().duration, hit = (M.meta[name] && +M.meta[name].hit) || .5;
-  if (M.one && M.one !== a) { M.one.setEffectiveWeight(0); M.one.stop(); }
+  if (M.fade) { M.fade.a.setEffectiveWeight(0); M.fade.a.stop(); M.fade = null; }
+  if (M.one && M.one !== a) M.fade = { a: M.one, w: M.oneW || 0 };
   a.reset(); a.timeScale = lead > 0 ? Math.min(3, Math.max(.4, hit * d / lead)) : 1; a.play();
   M.one = a; M.oneHit = hit * d; M.oneT = 0; return true;
 }
+const UPV = new THREE.Vector3(0, 1, 0), QY = new THREE.Quaternion();
 const MSMOOTH = (a, b, k) => a + (b - a) * k;
 // each frame: walk or stand by speed; a blow when attackK starts (ramp: how long attackK takes from 0 to 1, the blow lands at 1); dead: the fall
 export function animateMon(h, speed, dt, attackK, ramp = .3, dead = false) {
   const M = h.mon, A = M.A;
-  if (dead && !M.dead) { M.dead = true; if (M.one) { M.one.setEffectiveWeight(0); M.one.stop(); } if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
+  if (dead && !M.dead) { M.dead = true; if (M.fade) { M.fade.a.setEffectiveWeight(0); M.fade.a.stop(); M.fade = null; } if (M.one) { M.one.setEffectiveWeight(0); M.one.stop(); } if (A.Death) { A.Death.reset(); A.Death.timeScale = 1; A.Death.setEffectiveWeight(1); A.Death.play(); } M.one = null; }
   if (!M.dead && attackK > 0 && !(M.ak > 0) && A.Attack && (!M.one || M.one === A.Hit)) monPlay(h, 'Attack', (1 - attackK) * ramp);
   M.ak = attackK;
   if (!M.dead && (h.hitN || 0) !== M.hitN) { M.hitN = h.hitN || 0; if (A.Hit && !M.one) monPlay(h, 'Hit', 0); }
   const k = 1 - Math.exp(-dt * 8), walk = M.w.walk = MSMOOTH(M.w.walk, M.dead ? 0 : Math.min(1, speed / .6), k);
   let oneW = 0;
   if (M.one) { const a = M.one, d = a.getClip().duration; if (a.time >= M.oneHit) a.timeScale = 1; // after the hit moment: its own speed
-    oneW = a.time >= d - 1e-3 || !a.isRunning() ? 0 : Math.min(1, a.time / .08 + .2) * Math.min(1, (d - a.time) / .2);
+    M.oneT += dt; oneW = a.time >= d - 1e-3 || !a.isRunning() ? 0 : Math.min(1, (M.fade ? 0 : .2) + M.oneT / MFADE) * Math.min(1, (d - a.time) / MFADE);
     if (oneW <= 0) { a.setEffectiveWeight(0); M.one = null; } else a.setEffectiveWeight(oneW); }
-  const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - deadW);
+  M.oneW = oneW; let fadeW = 0;
+  if (M.fade) { const F = M.fade; F.w -= dt / MFADE; if (F.w <= 0 || M.dead) { F.a.setEffectiveWeight(0); F.a.stop(); M.fade = null; } else { fadeW = Math.min(F.w, 1 - oneW); F.a.setEffectiveWeight(fadeW); } }
+  const deadW = M.dead && A.Death ? 1 : 0, rest = Math.max(0, 1 - oneW - fadeW - deadW);
   if (A.Walk) { A.Walk.setEffectiveWeight(rest * walk); const st = +M.meta.stride; A.Walk.timeScale = st > 0 ? Math.max(.3, speed / (st * h.g.scale.x / M.unit) * A.Walk.getClip().duration) : Math.max(.5, speed / 1.5); } // in step with the ground: stride in model metres, times the size it is shown at
   if (A.Idle) A.Idle.setEffectiveWeight(rest * (A.Walk ? 1 - walk : 1));
   M.mixer.update(dt);
+  // a boss turns its head toward its target (h.look, radians, at most .7), split over the upper neck and the head, on top of the clips
+  M.look = (M.look || 0) + ((M.dead ? 0 : h.look || 0) - (M.look || 0)) * (1 - Math.exp(-dt * 5));
+  if (Math.abs(M.look) > 1e-3) { M.nb ??= ['Neck2', 'Head'].map(n => M.root.getObjectByName(n)).filter(Boolean); for (const b of M.nb) b.quaternion.multiply(QY.setFromAxisAngle(UPV, Math.max(-.7, Math.min(.7, M.look)) / M.nb.length)); }
   if (!A.Idle && !A.Walk && !M.dead) { M.phase += dt * (1 + speed * 2); M.root.position.y = Math.abs(Math.sin(M.phase * 2)) * .04 * walk; M.root.rotation.z = Math.sin(M.phase) * .04 * walk; } // no clips yet: a little step
 }
 // a monster in the sky: only its Fly clip (or Idle while the model has none), always at full weight

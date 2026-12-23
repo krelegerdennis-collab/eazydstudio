@@ -16,8 +16,10 @@ One small Node process for the game:
   (each player who hit the monster, and their party nearby, gets their own roll). Every change the game makes
   (equip, sell, buy, chest, talents, potions, quests, picking up) is sent as an `act` and checked; the game then
   gets the hero back. A server hero can't be overwritten with PUT (409). Until `IMPORT_UNTIL` (default
-  17 December 2026) an existing hero moves over once, as the game has it; after that, old cloud saves still
-  move over from the server's copy and everyone else starts fresh.
+  17 December 2026) an existing hero moves over once, as the game has it, and so does an old cloud save. After
+  that a hero the server did not keep (a browser or cloud save with progress) is left alone: the server answers
+  `offline` and the game lets the player keep it offline or start a new level-1 hero in the realm. A PUT may
+  never carry `srv` (`saveguard.js`).
 - **Class sets** (rules v2): 3 sets per class (level 1 / 10 / 20; the Stroper's have 6 pieces, the others 7). The server only lets a hero
   wear pieces of their own class and level, sells them only at the class shop of that class on Millbrook's plaza (`buyset`, rules v23) and drops them (3%, elites 20%, bosses 50%).
 - **Skills** (rules v4): Digging, Foraging and Trapping at gathering spots (`nodes` in world.json), Smithing and Brewing in town.

@@ -56,6 +56,11 @@
   #chat .say{border-top:1px solid var(--line);padding:2px 6px;color:#aaa;display:flex;gap:5px;align-items:center}
   #say{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:10px var(--mono);-webkit-user-select:text;user-select:text}#say::placeholder{color:#555}#say:focus::placeholder{color:transparent}
   #log .chat{color:#fff}#log .chat.me{color:#cfe8ff}
+  #chat .tabs b[data-ch]{cursor:pointer}#chat .tabs b.new{color:var(--amber)}#chat:not(.tt) #log>.trade{display:none}#chat.tt #log>div:not(.trade){display:none}
+  #log .trade{color:#efe2c0}#log .trade.me{color:#fff2d0}#log .trade.sys{color:#8fb8d8}#log .lnk{cursor:pointer;text-decoration:underline dotted}
+  #npc .mfs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}#npc select.mf,#npc #mkp{background:#151515;color:#ddd;border:1px solid var(--line);font:11px var(--mono);padding:3px;min-width:0}#npc .mkp{margin:6px 0 2px;color:#aaa}#npc #mkp{width:110px;-webkit-user-select:text;user-select:text}
+  @media (pointer:coarse){#npc select.mf,#npc #mkp{font-size:14px;padding:6px 4px}}#onl i{font-style:normal}#onl s{display:none;text-decoration:none}
+  .jb[data-a="link"].on{color:var(--amber);border-color:#8a6a2a}
   #onl{color:#6ad0ff!important}
   .lbl.peer{color:#9fe0ff}.lbl.peer .role{font-size:9px;color:#7aa8c0}
   .lbl .bub{background:rgba(0,0,0,.75);border:1px solid #567;color:#fff;padding:2px 6px;margin-bottom:3px;max-width:220px;white-space:normal}
@@ -158,13 +163,15 @@
   .is{-webkit-touch-callout:none}.is.hold::after{content:'';position:absolute;left:0;bottom:0;height:3px;background:#e8c060;animation:holdbar .65s linear forwards}@keyframes holdbar{from{width:0}to{width:100%}}
   #cstats div{display:flex;justify-content:space-between;padding:1px 0;border-bottom:1px dotted #222}#cstats span{color:#8a8678}#cstats b{font-weight:normal;color:#ddd}
   .jb{margin-top:6px;width:100%;background:#151515;border:1px solid var(--line);color:#bbb;font:10px var(--mono);padding:4px;cursor:pointer}
+  .jb[data-a="wear"]:not(:disabled){color:#9fe08a;border-color:#4f7a44}.jb:disabled{opacity:.45;cursor:default}
+  @media (pointer:coarse){.jb{padding:9px 4px;font-size:12px}}
   #tip{position:fixed;display:none;z-index:12;pointer-events:none;padding:6px 9px;max-width:260px;font-size:11px;line-height:1.45}
   #tip .tn{font-weight:bold;font-size:12px}#tip .tt{color:#8a8678;margin-bottom:3px}#tip .st{color:#9ab8ff}#tip .tv{color:#a08a50;margin-top:3px}#tip .tc{color:#888;border-top:1px solid #333;margin-top:4px;padding-top:3px}#tip .th{color:#5a5850;margin-top:3px}
   #invbtn.new{color:#ffd84a;box-shadow:0 0 8px rgba(255,216,74,.5)}
   .lbl .lv{margin-left:3px}
   .lbl.npc{color:#ffe7a8;font-size:11px}.lbl.npc .role{color:#c8b890;font-size:9px}.lbl.npc .mk{display:block;font:bold 22px var(--mono);color:#ffd84a;text-shadow:0 0 8px #a06000,0 0 3px #000;line-height:1}
   #quest{position:fixed;right:8px;top:146px;width:158px;padding:4px 6px;font-size:10px;display:none;pointer-events:none}
-  #quest .qh{color:#ffd84a;letter-spacing:.06em;margin-bottom:2px}#quest b{color:#fff;font-weight:normal}#quest .qw{color:#8a8678;font-size:9px}#quest .qd{color:#8fe07a}
+  #quest .qh{color:#ffd84a;letter-spacing:.06em;margin-bottom:2px}#quest b{color:#fff;font-weight:normal}#quest .qw{color:#8a8678;font-size:9px}#quest .qd{color:#8fe07a}#quest .qf{color:#ffd84a;font-size:9px}
   #zone{position:fixed;left:50%;top:13%;transform:translateX(-50%);text-align:center;font:bold 26px var(--mono);letter-spacing:.18em;color:#e8dcc0;text-shadow:0 0 12px #000,0 0 4px #000;pointer-events:none;opacity:0;white-space:nowrap}
   #zone small{display:block;font:12px var(--mono);letter-spacing:.1em;color:#a8a090}
   #zone.pop{animation:zpop 4s ease-out}@keyframes zpop{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
@@ -273,6 +280,7 @@
     #prompt{bottom:auto;top:40%}#cast{bottom:auto;top:52%}
   }
   @media (max-width:360px){
+    #onl i{display:none}#onl s{display:inline}#chat .tabs b{padding:1px 3px}
     .slots{grid-template-columns:40px 40px 40px 54px;grid-template-rows:30px 46px 46px}
     #chat{width:max(104px,calc(100% - 215px))}
     #joy{left:12px;width:104px;height:104px}
@@ -310,7 +318,7 @@
 <div id="inv" class="box">
   <div class="ih"><b></b><button data-a="close">✕</button></div>
   <div class="ic1"><div class="sec">EQUIPPED</div><div id="gear"></div><div class="sec">CHARACTER</div><div id="cstats"></div></div>
-  <div class="ic2"><div class="sec">BAG <span class="hint" id="baghint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="junk">Sell all common</button></div>
+  <div class="ic2"><div class="sec">BAG <span class="hint" id="baghint">click: equip · right-click: salvage</span></div><div id="bag"></div><button class="jb" data-a="wear">Wear better ▲</button><button class="jb" data-a="junk">Sell all common</button><button class="jb" data-a="link">Link an item in Trade</button></div>
 </div>
 <div id="tip" class="box"></div>
 <div id="npc" class="box"><div class="ih"><b id="npcname"></b><button data-a="close">✕</button></div><div id="npctxt"></div><div id="npcbody"></div></div>
@@ -319,7 +327,7 @@
 <div id="tal" class="box"><div class="ih"><b>TALENTS <span id="talpts"></span></b><button data-a="close">✕</button></div><div id="taltrees"></div></div>
 <div id="wmap"><canvas width="720" height="720"></canvas><div class="wh">MILLBROOK · click the map to walk there · click outside to close</div></div>
 <div id="chat" class="box">
-  <div class="tabs"><b class="on">General</b><b id="onl">Offline</b></div>
+  <div class="tabs"><b class="on" data-ch="g">General</b><b data-ch="t">Trade</b><b id="onl">Offline</b></div>
   <div id="log"></div>
   <div class="say"><span>Say:</span><input id="say" maxlength="120" autocomplete="off" spellcheck="false" placeholder="press Enter to chat"></div>
 </div>

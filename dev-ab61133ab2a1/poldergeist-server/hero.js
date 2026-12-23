@@ -10,13 +10,15 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   const send = (id, o) => aedes.publish({ cmd: 'publish', topic: TOP + 'u/' + id, payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {});
   const heroes = new Map();   // code -> { h, code, dirty, ids: Set, drops: Map, stock, stockLvl, stockT }
   const sessions = new Map(); // player id -> hero record
+  const MK = require('./market')({ RU, DATA, onExpire: L => { for (const [pid, S] of sessions) if (tag(S.code) === L.sid) send(pid, { t: 'mkn', m: `${L.it.name} was not sold in time: it waits in your mail at the Market Board` }); } }); // the Market Board: offers and mailboxes (DATA/market.json)
+  setInterval(() => { try { MK.tick(clock()); } catch (e) { console.log('market tick failed', e.message); } }, 60000).unref(); /* offers past their time go back to the mailbox */
   const fileOf = code => path.join(DATA, 'saves', code + '.json');
   const okCode = c => /^[a-z0-9]{16,40}$/.test(c || '');
   const clock = () => Date.now() / 1000;
 
   // ---- checking what a game sends us (old saves, imports)
   const cleanName = t => String(t || '').replace(/[^A-Za-z0-9 '\-À-ſ]/g, '').trim().slice(0, 14);
-  const CLS = Object.keys(RU.CLASS_START), KINDS = ['drowned', 'ghost', 'witte', 'veenlijk', 'giant', 'turfgraver', 'nekker', 'klok', 'king', 'poacher', 'hart', 'barrowking', 'basiliskqueen', 'wyvernlord', 'wyrmling', 'fenwyvern'];
+  const CLS = Object.keys(RU.CLASS_START), KINDS = ['drowned', 'ghost', 'witte', 'veenlijk', 'giant', 'turfgraver', 'nekker', 'klok', 'king', 'poacher', 'hart', 'barrowking', 'basiliskqueen', 'wyvernlord', 'wyrmling', 'fenwyvern', 'cultist', 'flamecaller'];
   const int = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d;
   function cleanItem(it) {
     if (!it || typeof it !== 'object' || !RU.SLOT_KEYS.includes(it.slot)) return null;
@@ -40,6 +42,15 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     let m = n; while (m < st.length) m += RU.STASH_ADD; while (st.length < m) st.push(null); /* more items than slots: enough room for all, in whole steps */
     h.stash = st; h.stashN = m;
   }
+  // houses (rules.js HOMES): known areas only, a level of 1 to HOME_MAX, a start time not in the future, nothing more in store than it holds
+  function cleanHomes(o) {
+    const out = {}, t = clock(); if (!o || typeof o !== 'object') return out;
+    for (const a of RU.HOME_IDS) { const v = o[a], lv = v && typeof v === 'object' ? int(v.lv, 0, RU.HOME_MAX) : 0; if (!lv) continue;
+      const r = RU.homeRate(a, lv), got = {}; for (const m in r) { const g = v.got && v.got[m]; if (Number.isFinite(g) && g > 0) got[m] = Math.min(g, r[m] * RU.HOME_FULL); }
+      out[a] = { lv, t: Number.isFinite(v.t) ? Math.min(v.t, t) : t, got }; }
+    return out;
+  }
+  const cleanRoads = r => Array.isArray(r) ? [...new Set(r.filter(a => typeof a === 'string' && Object.hasOwn(RU.ROAD_LV, a)))].slice(0, RU.ROADS_MAX) : [];
   const cleanList = (a, n) => Array.from({ length: n }, (_, i) => Array.isArray(a) ? cleanItem(a[i]) : null);
   function cleanHero(d) {
     const lvl = int(d.lvl, 1, RU.MAXLV, 1), h = fresh(d.name, d.cls);
@@ -65,23 +76,23 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   }
   // buffs: when each one ends (seconds since 1970); never more than BUFF_T from now
   function cleanBuffs(b) { const o = {}, t = clock(); for (const k of RU.BUFF_IDS) { const v = b && b[k]; if (Number.isFinite(v) && v > t) o[k] = Math.min(v, t + RU.BUFF_T); } return o; }
-  function keep(h, d) { // harmless things only the game knows: where you stand, the tutorial, your portal
+  function keep(h, d, any) { // harmless things only the game knows: where you stand, the tutorial, your portal
     if (Number.isFinite(d.x) && Number.isFinite(d.z) && Math.abs(d.x) < 3000 && Math.abs(d.z) < 3000) { h.x = d.x; h.z = d.z; }
     if (Number.isFinite(d.tut)) h.tut = int(d.tut, 0, 99);
     const ar = v => typeof v === 'string' && /^-?\d{1,2}_-?\d{1,2}$/.test(v) ? v : '0_0';
-    if (d.ar !== undefined) h.ar = ar(d.ar);
-    h.portal = d.portal && Number.isFinite(d.portal.x) && Number.isFinite(d.portal.z) ? { x: d.portal.x, z: d.portal.z, ar: ar(d.portal.ar) } : null;
+    if (d.ar !== undefined && (any || RU.roadOpen(h.roads, ar(d.ar)))) h.ar = ar(d.ar); // never an area whose road the hero has not opened
+    h.portal = d.portal && Number.isFinite(d.portal.x) && Number.isFinite(d.portal.z) && (any || RU.roadOpen(h.roads, ar(d.portal.ar))) ? { x: d.portal.x, z: d.portal.z, ar: ar(d.portal.ar) } : null;
   }
   function fresh(name, cls) {
     const c = CLS.includes(cls) ? cls : 'turf', st = RU.CLASS_START[c];
     return { srv: 1, name: cleanName(name) || 'Wat', cls: c, lvl: 1, xp: 0, gold: 0, kills: 0, tut: 0, itemId: 3, bag: Array(RU.BAG_N).fill(null), stashN: RU.STASH_N, stash: Array(RU.STASH_N).fill(null),
       gear: { weapon: { id: 1, name: st.name, slot: 'weapon', g: st.g, rar: 0, ilvl: 1, stats: { ...st.stats } }, offhand: { id: 2, name: 'Lantern', slot: 'offhand', g: 'ò', rar: 0, ilvl: 1, stats: { fire: 5 } } },
-      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
+      pots: { hp1: 3, hp2: 0, mp: 1, ret: 1 }, tal: {}, quest: { state: 'none', kind: null, need: 0, have: 0, done: 0, offer: null }, story: { i: 0, state: 'none', have: 0 }, tq: {}, sk: {}, mats: {}, buffs: {}, embers: 0, roads: [], homes: {}, x: 0, z: 5, portal: null, dmgv: 1, forgev: 1 };
   }
 
   // ---- saving
   function write(H) {
-    try { const f = fileOf(H.code), tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(H.h)); fs.renameSync(tmp, f); H.dirty = false; } catch (e) { console.log('hero save failed', e.message); }
+    try { const f = fileOf(H.code), tmp = f + '.h.tmp'; fs.writeFileSync(tmp, JSON.stringify(H.h)); fs.renameSync(tmp, f); H.dirty = false; } catch (e) { console.log('hero save failed', e.message); }
   }
   setInterval(() => { for (const H of heroes.values()) { if (H.dirty) write(H); if (!H.ids.size && clock() - H.seen > 600) heroes.delete(H.code); } }, 10000).unref();
   const flushAll = () => { for (const H of heroes.values()) if (H.dirty) write(H); };
@@ -117,6 +128,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
   function onKill(ids, m) {
     for (const id of ids) {
       const H = sessions.get(id); if (!H) continue;
+      if (!H.dev && !RU.roadOpen(H.h.roads, m.a || '0_0')) continue; // an area whose road this hero never opened gives nothing (a developer's test hero goes anywhere)
       const h = H.h, xp = RU.killXp(h.lvl, m.lv, m.xp);
       h.kills++; gainXp(h, xp); questKill(h, m.kind, m.elite);
       const ds = addDrops(H, m.x, m.z, RU.lootRoll(R, { lv: m.lv, elite: m.elite || m.kind === 'hart', boss: m.boss, big: m.big, king: m.kind === 'king', hero: h.lvl }, goldFind(h)));
@@ -136,12 +148,16 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
       let file = null; try { file = JSON.parse(fs.readFileSync(fileOf(o.tok), 'utf8')); } catch (e) {}
       const s = o.save && typeof o.save === 'object' ? o.save : null;
       let h;
+      // after the move window a hero the server did not keep (a browser or cloud save with progress) is left alone: the player chooses in the game (keep it offline, or start over in the realm)
+      const plain = !o.fresh && !(file && file.srv) && clock() * 1000 >= importUntil ? [s, file].find(x => x && typeof x === 'object' && (Number(x.lvl) > 1 || Number(x.gold) > 0)) : null;
+      if (plain) return send(id, { t: 'herr', m: 'offline', lvl: int(Number(plain.lvl), 1, RU.MAXLV, 1), name: cleanName(plain.name) });
       if (!file && !allowNew(ip)) return send(id, { t: 'herr', m: 'Too many new heroes from here today; playing without the server for now.' });
       if (o.fresh) h = fresh(o.fresh.name, o.fresh.cls); // "start over": the player confirmed it in the game
       else if (file && file.srv) { h = file; fitStash(h); RU.forgeMigrate(h); for (const it of [...(h.bag || []), ...(h.stash || []), ...Object.values(h.gear || {})]) RU.renameItem(it); /* old item names (LEGACY_NAMES) get their new name; a second time changes nothing */ h.sk ||= {}; h.mats ||= {}; h.tq ||= {}; h.buffs = cleanBuffs(h.buffs); h.embers = int(h.embers, 0, RU.EMBER_MAX, 0); RU.migrateHero(h); if (h.mats.ember !== undefined) { const e = int(h.mats.ember, 0, RU.MAT_MAX, 0); if (e) h.mats.ember = e; else delete h.mats.ember; } }
       else if (s && clock() * 1000 < importUntil) h = cleanHero(s); // the one-time move of an existing hero
-      else if (file) h = cleanHero(file);
-      else h = fresh(s && s.name, s && s.cls);
+      else if (file && clock() * 1000 < importUntil) h = cleanHero(file); // an old cloud save moves over the same way, only while the move is open
+      else { const o = s || file || {}; h = fresh(o.name, o.cls); } // after that only a hero without progress gets here (see plain above): a new hero, with its name and class
+      h.homes = cleanHomes(h.homes); h.roads = cleanRoads(h.roads); if (!RU.roadOpen(h.roads, h.ar || '0_0')) { h.ar = '0_0'; h.x = 4; h.z = 4.5; } if (h.portal && !RU.roadOpen(h.roads, h.portal.ar)) h.portal = null; // toll roads: a hero only stands in an area it opened
       h.srv = 1; h.xp = Math.max(0, Math.min(Number.isFinite(h.xp) ? h.xp : 0, RU.xpNeed(h.lvl) - 1)); // never more XP than the level holds (the curve can change)
       if (H) { H.h = h; H.drops.clear(); H.stock = []; H.stockLvl = 0; } else { H = { code: o.tok, h, ids: new Set(), drops: new Map(), nodes: new Map(), stock: [], stockLvl: 0, stockT: -1e9 }; heroes.set(o.tok, H); }
       write(H);
@@ -151,6 +167,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     // a developer's key (DEV_KEYS on the server, never in the game): this hero gets the test tools while it plays with it
     const dev = typeof o.dev === 'string' && devKeys.has(o.dev); if (dev && !H.dev) console.log('dev tools on for', H.h.name); H.dev = dev;
     send(id, heroMsg(H));
+    try { MK.tick(clock()); const B = MK.peek(tag(H.code)); if (B.g || B.n) send(id, { t: 'mkn', m: `The Market Board holds ${B.g} gold${B.n ? ` and ${B.n} item${B.n > 1 ? 's' : ''}` : ''} for you` }); } catch (e) { console.log('market peek failed', e.message); } /* sold while you were away */
   }
   function bye(id) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); trAsks.delete(id); for (const [k, q] of trAsks) if (q.to === id) trAsks.delete(k); const H = sessions.get(id); if (!H) return; sessions.delete(id); H.ids.delete(id); if (H.dirty) write(H); }
   function forget(code) { const H = heroes.get(code); if (!H) return; for (const id of H.ids) { const T = trades.get(id); if (T) trEnd(T, 'They left.'); sessions.delete(id); send(id, { t: 'herr', m: 'gone' }); } heroes.delete(code); }
@@ -241,6 +258,7 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
     const H = sessions.get(id); if (!H) return;
     const h = H.h, P = players.get(id), inTown = P && (P.a || '0_0') === '0_0' && hyp(P.x, P.z) < 40, no = m => { send(id, { t: 'herr', m }); sendHero(H); };
     const i = Number.isInteger(o.i) ? o.i : -1, free = () => h.bag.indexOf(null);
+    if ((o.a === 'gather' || o.a === 'tq' || o.a === 'pick') && !H.dev && !RU.roadOpen(h.roads, (P && P.a) || '0_0')) return no('This road is not open to you');
     if (o.a === 'tr') return trAct(id, H, o); // trading: nothing changes until both accept (trCommit)
     switch (o.a) {
       case 'equip': { const it = h.bag[i]; if (!it) return no(); const w = RU.wearBlock(it, h.cls, h.lvl); if (w) return no(w === 'class' ? 'Another class wears that' : `You need level ${it.req} for that`); const old = h.gear[it.slot] || null; h.gear[it.slot] = it; h.bag[i] = old; break; }
@@ -382,11 +400,68 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
         else if (o.v === 'mats') addMats(h, Object.fromEntries(RU.MAT_IDS.map(k => [k, 25])));
         else if (o.v === 'pots') for (const k of ['hp1', 'hp2', 'mp', 'ret']) h.pots[k] = 20;
         else if (o.v === 'embers') h.embers = Math.min(RU.EMBER_MAX, (h.embers || 0) + 50);
+        else if (o.v === 'hours') for (const a in h.homes || {}) h.homes[a].t -= Math.max(0, Math.min(48, n)) * 3600; /* the houses fill as if n hours went by */
         else if (o.v === 'respawn') { H.nodes.clear(); respawn((P && P.a) || '0_0'); } // your gathering spots grow back, the camps of this area wake again
         else return no();
         break;
       }
-      case 'keep': keep(h, o); H.dirty = true; H.seen = clock(); return; // no need to echo
+      case 'mk': { // the Market Board (market.js, rules MARKET_*), only standing by it in Millbrook. An item always leaves where it was first: the hero is
+        // written before the board when it offers (a crash loses an offer, never makes two), the board before the hero when it sells or hands out mail
+        if (!inTown || !RU.marketNear(P.x, P.z)) return no('Stand by the Market Board');
+        const sid = tag(H.code), now = clock(), v = o.v;
+        try {
+          MK.tick(now);
+          if (v === 'see') return send(id, MK.view(sid, o.f, now));
+          if (v === 'list') {
+            const it = h.bag[i], p = o.p; if (!it) return no();
+            if (!Number.isInteger(p) || p < 1 || p > RU.MARKET_MAX) return no('Ask 1 to 10,000,000 gold');
+            if (MK.mine(sid).length >= RU.MARKET_N) return no(`You already have ${RU.MARKET_N} items on the board`);
+            if (MK.peek(sid).n >= RU.MARKET_MAIL) return no('Pick up your mail at the board first');
+            const fee = RU.marketFee(p); if (h.gold < fee) return no(`Offering it costs ${fee} gold`);
+            h.gold -= fee; h.bag[i] = null; H.dirty = true; write(H);
+            try { MK.list(sid, h.name, safeItem(it), p, now); } catch (e) { h.gold += fee; h.bag[i] = it; write(H); throw e; } /* the board could not keep it: the hero gets it back */
+          } else if (v === 'buy') {
+            const L = Number.isInteger(o.k) ? MK.get(o.k) : null, f = free();
+            if (!L) return no('That offer is gone: someone bought it, or it was taken back');
+            if (L.sid === sid) return no('That is your own offer');
+            if (L.p !== o.p) return no('The price is not what you saw');
+            if (h.gold < L.p) return no('Not enough gold');
+            if (f < 0) return no('Your bag is full');
+            const got = MK.sold(L, sid); h.gold -= L.p; h.bag[f] = { ...safeItem(L.it), id: h.itemId++ }; H.dirty = true; write(H);
+            for (const [pid, S] of sessions) if (S !== H && tag(S.code) === L.sid) send(pid, { t: 'mkn', m: `${L.it.name} sold on the Market Board: ${got} gold waits for you there` });
+          } else if (v === 'back') {
+            const L = Number.isInteger(o.k) ? MK.get(o.k) : null; if (!L || L.sid !== sid) return no('That offer is gone'); MK.back(L);
+          } else if (v === 'mail') {
+            const got = MK.collect(sid, h.bag.filter(x => !x).length), full = MK.peek(sid).n > 0;
+            if (full) send(id, { t: 'mkn', m: 'Your bag is full: the rest of your mail waits on the board' });
+            if (!got.g && !got.its.length) return send(id, MK.view(sid, o.f, now)); /* nothing picked up: no hero to write or send */
+            h.gold += got.g; for (const it of got.its) h.bag[free()] = { ...safeItem(it), id: h.itemId++ }; H.dirty = true; write(H);
+          } else return;
+        } catch (e) { console.log('market failed', e.message); return no('The Market Board is closed for a moment'); }
+        send(id, MK.view(sid, o.f, now)); break;
+      }
+      case 'road': { // the toll-keeper by a gate opens the road to area o.to for good (from the area you stand in, next to it on the map)
+        const to = typeof o.to === 'string' ? o.to : '', w = P ? RU.roadWhyNot(h.roads, P.a || '0_0', to, h.lvl, h.gold) : 'Stand by the toll-keeper'; if (w) return no(w);
+        h.gold -= RU.roadCost(to); (h.roads ||= []).push(to); break;
+      }
+      case 'home': { // the resident of the area you stand in builds your house there, or makes it a level bigger (rules.js HOMES); you stand by them
+        const a = (P && P.a) || '0_0', Q = RU.HOMES[a];
+        if (!P || !Q || hyp(P.x - Q.x, P.z - Q.z) > RU.HOME_R) return no(Q ? `Stand by ${Q.who}` : 'Nobody here builds a house');
+        h.homes ||= {}; h.mats ||= {}; const w = RU.homeWhyNot(h.homes, h.roads, a, h.gold, h.mats); if (w) return no(w);
+        const L = RU.homeLv(h.homes, a), N = Q.lv[L], t = clock();
+        h.gold -= N.gold; RU.takeMats(h.mats, N.need); h.homes[a] = { lv: L + 1, t, got: L ? RU.homeStore(a, h.homes[a], t, true) : {} }; break; /* what waited stays in store */
+      }
+      case 'collect': { // the Storehouse in Millbrook: what your houses sent, as much as the pouch holds (the rest stays in store)
+        if (!inTown) return no('The Storehouse is in Millbrook');
+        const t = clock(), got = {}, after = {}; h.mats ||= {};
+        for (const a of Object.keys(h.homes || {})) { const s = RU.homeStore(a, h.homes[a], t, true), left = {};
+          for (const m in s) { const n = Math.max(0, Math.min(Math.floor(s[m]), RU.MAT_MAX - (h.mats[m] || 0) - (got[m] || 0))); if (n) got[m] = (got[m] || 0) + n; const r = Math.floor((s[m] - n) * 1000) / 1000; if (r > 0) left[m] = r; }
+          after[a] = left; }
+        if (!Object.keys(got).length) return no(Object.values(after).some(L => Object.values(L).some(v => v >= 1)) ? 'Your pouch is full' : 'Nothing has come in yet');
+        for (const a in after) { h.homes[a].t = t; h.homes[a].got = after[a]; }
+        addMats(h, got); send(id, { t: 'homegot', got }); break;
+      }
+      case 'keep': keep(h, o, H.dev); H.dirty = true; H.seen = clock(); return; // no need to echo
       default: return;
     }
     changed(H); if (trades.size) trTouch(H);
@@ -394,5 +469,5 @@ module.exports = function startHeroes({ RU, aedes, TOP, DATA, players, allowNew,
 
   const heroOf = id => { const H = sessions.get(id); return H ? H.h : null; }; // the hero a player plays, to check their hits
   const isDev = id => { const H = sessions.get(id); return !!(H && H.dev); };
-  return { hello, act, bye, forget, onKill, flushAll, heroOf, isDev, owns: code => heroes.has(code), count: () => heroes.size };
+  return { hello, act, bye, forget, onKill, flushAll, heroOf, isDev, owns: code => heroes.has(code), count: () => heroes.size, market: MK };
 };

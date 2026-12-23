@@ -2,6 +2,7 @@
 // monsters (same protocol the game speaks to any MQTT broker), plus cloud saves over HTTP.
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { saveRefused } = require('./saveguard');
 const { WebSocketServer, createWebSocketStream } = require('ws');
 const aedes = require('aedes')();
 
@@ -33,7 +34,7 @@ fs.mkdirSync(path.join(DATA, 'saves'), { recursive: true });
 saveCount = fs.readdirSync(path.join(DATA, 'saves')).filter(f => f.endsWith('.json')).length;
 
 // ---- relay rules: only game topics, small messages, chat rate-limited
-const LIMIT = { m: 6000, chat: 400, p: 400, srv: 60000 };
+const LIMIT = { m: 6000, chat: 400, p: 400, srv: 60000, trade: 2500 }, TRADE_MS = 9500; /* the Trade tab: an offer with up to 3 linked items, one per 10 s a player (a little slack for timers) */
 const meOf = client => String(client.id || '').startsWith('pg_') ? client.id.slice(3) : null;
 aedes.authorizeSubscribe = (client, sub, cb) => {
   const t = sub.topic;
@@ -42,12 +43,14 @@ aedes.authorizeSubscribe = (client, sub, cb) => {
   cb(ok ? null : new Error('no'), sub);
 };
 aedes.authorizePublish = (client, packet, cb) => {
-  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'm' || /^poldergeist\/v1\/a\/-?\d{1,2}_-?\d{1,2}\/m$/.test(t) ? 'm' : t === TOP + 'srv' ? 'srv' : null;
+  const t = packet.topic, kind = t.startsWith(TOP + 'p/') ? 'p' : t === TOP + 'chat' ? 'chat' : t === TOP + 'trade' ? 'trade' : t === TOP + 'm' || /^poldergeist\/v1\/a\/-?\d{1,2}_-?\d{1,2}\/m$/.test(t) ? 'm' : t === TOP + 'srv' ? 'srv' : null;
   if (!kind || packet.payload.length > LIMIT[kind] || packet.retain) return cb(new Error('no'));
   const now = Date.now(), r = client.rate ??= { chat: 0, n: 0, t: now };
   if (now - r.t > 1000) { r.t = now; r.n = 0; }
   if (++r.n > 120) return cb(new Error('flood')); // area attacks on a pack send one hit per monster
   if (kind === 'chat') { if (now - r.chat < 1000) return cb(new Error('slow')); r.chat = now; }
+  // a Trade offer speaks only for its sender and comes at most once per TRADE_MS; any other is quietly dropped (a refusal would cut the connection)
+  if (kind === 'trade') { let o = null; try { o = JSON.parse(packet.payload); } catch (e) {} if (!o || typeof o !== 'object' || o.id !== meOf(client) || now - (r.trade || 0) < TRADE_MS) packet.topic = TOP + 'void'; else r.trade = now; }
   if (WORLD) {
     // players speak only for themselves; monster news (snapshots, hits, slams, shots) comes from the server
     const me = meOf(client);
@@ -65,7 +68,7 @@ aedes.on('client', () => online++); aedes.on('clientDisconnect', () => online--)
 
 // ---- the shared world: the server runs the monsters (WORLD=off turns it off; players then share monsters among themselves)
 // and keeps every online hero: XP, gold, loot and items only change on the server (hero.js, rules.mjs)
-const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w', 'dI', 'ds', 'ph', 'de']); // de/ds/dI/ph: duel news (duel.js)
+const SERVER_ONLY = new Set(['s', 'h', 'sl', 'sh', 'rel', 'w', 'dI', 'ds', 'ph', 'de', 'cn', 'fp', 'ru', 'lp', 'gu', 'rg']); // de/ds/dI/ph: duel news (duel.js); cn/fp/ru/lp/gu/rg: a boss's moves (world.js)
 const IMPORT_UNTIL = Date.parse(process.env.IMPORT_UNTIL || '2026-12-17T23:59:59Z'); // until then, existing heroes move over as they are
 const allowNew = ip => saveCount < MAX_SAVES && allowWrite(ip, true) && ++saveCount > 0;
 let WORLD = null;
@@ -89,17 +92,19 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET') {
     fs.readFile(f, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(buf); });
   } else if (req.method === 'PUT') {
-    const isNew = !fs.existsSync(f);
-    // a hero the server keeps can't be overwritten from outside
-    if (!isNew) { let srv = WORLD && WORLD.heroes && WORLD.heroes.owns(m[1]); try { srv = srv || !!JSON.parse(fs.readFileSync(f, 'utf8')).srv; } catch (e) {} if (srv) { res.writeHead(409); return res.end(); } }
+    const isNew = !fs.existsSync(f), owned = !!(WORLD && WORLD.heroes && WORLD.heroes.owns(m[1]));
+    // a hero the server keeps can't be overwritten from outside (checked again on the body below)
+    let was = null; if (!isNew) try { was = fs.readFileSync(f, 'utf8'); } catch (e) {}
+    if (owned || saveRefused(false, was, '{"lvl":1}')) { res.writeHead(409); return res.end(); }
     if (isNew && saveCount >= MAX_SAVES) { res.writeHead(507); return res.end(); }
     if (!allowWrite(ipOf(req), isNew)) { res.writeHead(429); return res.end(); }
     let body = '', big = false;
     req.on('data', c => { body += c; if (body.length > 64000) { big = true; req.destroy(); } });
     req.on('end', () => {
       if (big) return;
-      try { const d = JSON.parse(body); if (!d || typeof d !== 'object' || !Number.isFinite(d.lvl)) throw 0; } catch (e) { res.writeHead(400); return res.end(); }
-      const tmp = f + '.tmp'; fs.writeFile(tmp, body, err => { if (err) { res.writeHead(500); return res.end(); } fs.rename(tmp, f, () => { if (isNew) saveCount++; res.writeHead(204); res.end(); }); });
+      let old = null; try { old = fs.readFileSync(f, 'utf8'); } catch (e) {}
+      const no = saveRefused(!!(WORLD && WORLD.heroes && WORLD.heroes.owns(m[1])), old, body); if (no) { res.writeHead(no); return res.end(); }
+      const tmp = `${f}.${crypto.randomBytes(4).toString('hex')}.put.tmp`; fs.writeFile(tmp, body, err => { if (err) { res.writeHead(500); return res.end(); } if (WORLD && WORLD.heroes && WORLD.heroes.owns(m[1])) { fs.unlink(tmp, () => {}); res.writeHead(409); return res.end(); } /* the hero logged in while this was written */ fs.rename(tmp, f, err2 => { if (err2) { res.writeHead(500); return res.end(); } if (isNew) saveCount++; res.writeHead(204); res.end(); }); }); /* its own tmp name: the server's hero writes use another */
     });
   } else if (req.method === 'DELETE') {
     if (!allowWrite(ipOf(req), false)) { res.writeHead(429); return res.end(); }

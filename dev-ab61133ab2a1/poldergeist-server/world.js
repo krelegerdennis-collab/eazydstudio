@@ -1,7 +1,8 @@
 // POLDERGEIST world: the server runs every monster, so all players share one polder.
 // Camps wake up when a player comes near and sleep when everyone has left; the server moves the
 // monsters, picks their targets, hits players, keeps their HP and respawns them. Players send the
-// damage they deal ('d'); the server sends snapshots ('s'), hits ('h'), slams ('sl') and shots ('sh').
+// damage they deal ('d'); the server sends snapshots ('s'), hits ('h'), slams ('sl'), shots ('sh') and a boss's moves
+// (breath 'cn', fire 'fp', charge 'ru', leap 'lp', gust 'gu', rage 'rg').
 // world.json is the game's own map (camps, monster kinds, trees and walls); tools/world-dump.js
 // writes it from the game, and its fingerprint (v) must match the game's or the game ignores us.
 'use strict';
@@ -47,7 +48,7 @@ function collide(o, r, A) {
 }
 
 module.exports = function startWorld(aedes, TOP, opts = {}) {
-  const t0 = process.hrtime.bigint(), clock = () => Number(process.hrtime.bigint() - t0) / 1e9;
+  const t0 = process.hrtime.bigint(), clock = opts.clock || (() => Number(process.hrtime.bigint() - t0) / 1e9); // opts.clock: the checks drive it with their own
   let now = 0;
   const topicOf = a => a === MAIN ? TOP + 'm' : TOP + 'a/' + a + '/m';
   const pub = (o, a = MAIN) => { o.id = 'srv'; aedes.publish({ cmd: 'publish', topic: topicOf(a), payload: Buffer.from(JSON.stringify(o)), qos: 0, retain: false, dup: false }, () => {}); };
@@ -74,6 +75,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     for (const [id, P] of players) { if (P.a !== a || !canSee(P)) continue; const d = hyp(P.x - x, P.z - z); if (d < bd) { bd = d; best = { id, x: P.x, z: P.z, lv: P.l }; } }
     return best;
   }
+  const seen = e => { const o = []; for (const P of players.values()) if (P.a === e.camp.a && canSee(P)) o.push(hyp(P.x - e.x, P.z - e.z)); return o; };
   function playerById(id, a) { const P = id && players.get(id); return P && P.a === a && canSee(P) ? { id, x: P.x, z: P.z, lv: P.l } : null; }
 
   // ---- camps and monsters, same rules as the game
@@ -83,7 +85,7 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
     const K = W.kinds[kind], hp = opts.RU.monHp(K.hp, kind, K.boss, !!(camp && camp.boss), lv), dm = 1 + (lv - 1) * .16;
     return { kind, x, z, lv, camp, hx: x, hz: z, state: 'idle', wx: x, wz: z, wt: 0, hp, maxHp: hp, dmg: K.dmg.map(v => Math.round(v * dm)),
       xp: Math.round(K.xp * (1 + (lv - 1) * .4)), hits: new Map(), hk: new Map(), speed: K.speed, r: K.r, aggroR: K.aggro, cd: 0, slamCd: now + 2, rise: rising ? 0 : 1, dead: false, name: K.name, face: 0, atkT: -9, big: K.big, boss: !!(K.boss && camp && camp.boss), ranged: K.ranged, passive: !!K.passive, flee: !!K.flee,
-      ghost: kind === 'ghost' || kind === 'witte', elite: -1, tg: null, sums: 0 };
+      ghost: kind === 'ghost' || kind === 'witte' || !!W.kinds[kind].drift, elite: -1, tg: null, sums: 0 };
   }
   function makeElite(e, k) { if (e.elite >= 0 || e.boss || W.kinds[e.kind].boss) return; e.elite = k; e.maxHp = e.hp = Math.round(e.maxHp * 3); e.dmg = e.dmg.map(v => Math.round(v * 1.5)); e.xp *= 4; }
   function activate(c, rising) {
@@ -117,22 +119,56 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   }
   // a boss's cone (the same as the game's bossCone): it stops, marks the ground ahead; each player checks whether they stood in it
   function cone(e) {
-    const C = W.kinds[e.kind].cone; e.coneT = now + C.every; e.atkT = now + C.wind + .3;
+    const C = W.kinds[e.kind].cone; e.coneT = now + C.every * opts.RU.bossCdK(W.kinds[e.kind], e); e.atkT = now + C.wind + .3;
     pub({ t: 'cn', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), a: +e.face.toFixed(3), h: +(C.deg / 2 * Math.PI / 180).toFixed(3), r: C.r, w: C.wind, d: C.dmg ? Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg) : 0, sl: C.slow || 0, c: C.col, s: e.name }, e.camp.a);
     return 0;
   }
   // a boss's fire on the ground (the same as the game's bossFire): marks under the heroes near it and around it; each player checks whether they stand in one
   function fire(e) {
-    const F = W.kinds[e.kind].fire; e.fireT = now + F.every; e.atkT = now + F.wind + .3;
+    const F = W.kinds[e.kind].fire; e.fireT = now + F.every * opts.RU.bossCdK(W.kinds[e.kind], e); e.atkT = now + F.wind + .3;
     const pts = []; for (const P of players.values()) if (pts.length < F.n && P.a === e.camp.a && canSee(P) && hyp(P.x - e.x, P.z - e.z) < 22) pts.push([P.x, P.z]);
     while (pts.length < F.n) { const a = R() * 6.283, r = 3 + R() * 7; pts.push([e.x + Math.cos(a) * r, e.z + Math.sin(a) * r]); }
     pub({ t: 'fp', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), p: pts.map(([x, z]) => [+x.toFixed(1), +z.toFixed(1)]), r: F.r, w: F.wind, u: F.dur, d: Math.max(1, Math.round(ri(e.dmg[0], e.dmg[1]) * F.dmg)), c: F.col, s: e.name }, e.camp.a);
     return 0;
   }
+  // a boss's own moves (rules.js bossMove; the same as the game's bossRush, bossLeap, bossGust, bossRoar): each marks the ground first,
+  // each player checks whether it was hit. While one is under way (e.act) the boss does nothing else; then no other new move for BOSS_GAP s.
+  const f1 = v => +v.toFixed(1);
+  function rush(e, K) {
+    const RU = opts.RU, C = K.rush, a = e.face, len = RU.rushLen(e.hx, e.hz, e.x, e.z, a, C.len);
+    if (len < 8) { e.rushT = now + 1; return 0; } // too close to the end of its leash: try again soon
+    const x1 = e.x + Math.sin(a) * len, z1 = e.z + Math.cos(a) * len;
+    e.act = { k: 'rush', t0: now, wd: C.wind, u: C.run, x: e.x, z: e.z, x1, z1, end: now + C.wind + C.run };
+    e.rushT = now + C.every * RU.bossCdK(K, e); e.newT = e.act.end + RU.BOSS_GAP;
+    pub({ t: 'ru', lv: e.lv, x: f1(e.x), z: f1(e.z), a: +a.toFixed(3), l: f1(len), w: C.w, wd: C.wind, u: C.run, d: Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg), p: C.push, c: C.col, s: e.name }, e.camp.a);
+    return 0;
+  }
+  function leap(e, K, T) {
+    const RU = opts.RU, C = K.leap, [x1, z1] = RU.leashPt(e.hx, e.hz, T.x, T.z); // the spot is fixed when the mark appears
+    e.act = { k: 'leap', t0: now, wd: C.wind, x: e.x, z: e.z, x1, z1, end: now + C.wind + .4 }; if (hyp(x1 - e.x, z1 - e.z) > .5) e.face = Math.atan2(x1 - e.x, z1 - e.z);
+    e.leapT = now + C.every * RU.bossCdK(K, e); e.newT = e.act.end + RU.BOSS_GAP;
+    pub({ t: 'lp', lv: e.lv, x: f1(e.x), z: f1(e.z), x1: f1(x1), z1: f1(z1), r: C.r, wd: C.wind, d: Math.round(ri(e.dmg[0], e.dmg[1]) * C.dmg), sl: C.slow, k: C.slowK, c: C.col, s: e.name }, e.camp.a);
+    return 0;
+  }
+  function gust(e, K) {
+    const RU = opts.RU, C = K.gust; e.act = { k: 'gust', t0: now, end: now + C.wind + .3 };
+    e.gustT = now + C.every * RU.bossCdK(K, e); e.newT = e.act.end + RU.BOSS_GAP;
+    pub({ t: 'gu', x: f1(e.x), z: f1(e.z), r: C.max, p: C.pull, wd: C.wind, c: C.col, s: e.name }, e.camp.a);
+    return 0;
+  }
+  function roar(e, K) {
+    e.rage = true; e.speed = K.rage.speed; e.act = { k: 'roar', t0: now, end: now + K.rage.roar };
+    pub({ t: 'rg', x: f1(e.x), z: f1(e.z), u: K.rage.roar, s: e.name }, e.camp.a);
+    return 0;
+  }
+  function actStep(e) {
+    const A = e.act; if (now >= A.end) { e.act = null; return; }
+    if (A.k === 'rush' || A.k === 'leap') { const [x, z] = opts.RU.bossActPos(A, now); e.x = x; e.z = z; }
+  }
   function attack(e, d, T) {
     const k = Math.max(1, e.r / 1.5), reach = (e.boss ? 5 : 3.4) * k, src = e.boss ? e.name : aName(e.name); // k: a very big beast slams from further and wider (the same as the game)
     if (e.big && d < reach && now > e.slamCd) {
-      e.slamCd = now + (e.boss ? 3.2 : 4.5); e.atkT = now + 1.1;
+      e.slamCd = now + (e.boss ? 3.2 : 4.5) * opts.RU.bossCdK(W.kinds[e.kind], e); e.atkT = now + 1.1;
       pub({ t: 'sl', lv: e.lv, x: +e.x.toFixed(1), z: +e.z.toFixed(1), r: +((e.boss ? 4.6 : 3.2) * k).toFixed(1), d: ri(e.dmg[0], e.dmg[1]), s: src, k: e.boss ? 1 : 0 }, e.camp.a);
       return 0;
     }
@@ -171,7 +207,8 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
       if (e.rise < 1) e.rise = Math.min(1, e.rise + dt * .5);
       const hd = hyp(e.hx - e.x, e.hz - e.z);
       let spd = 0, tx = 0, tz = 0;
-      if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null, hd);
+      if (e.act) actStep(e); // a boss's move under way: nothing else until it ends
+      else if (e.flee) [spd, tx, tz] = fleeStep(e, e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null, hd);
       else if (e.state === 'idle') {
         const T0 = e.rise >= 1 ? nearestPlayer(e.x, e.z, e.aggroR, e.camp.a) : null;
         if (T0 && (T0.lv - e.lv < 6 || hyp(T0.x - e.x, T0.z - e.z) < e.aggroR * .5)) { e.tg = T0.id; aggro(e); }
@@ -181,23 +218,25 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
           if (wd > .3) { spd = e.speed * .35; tx = wx / wd; tz = wz / wd; e.face = Math.atan2(wx, wz); }
         }
       }
-      if (e.state === 'chase') {
+      if (e.state === 'chase' && !e.act) {
         let T = playerById(e.tg, e.camp.a); if (!T) { T = nearestPlayer(e.x, e.z, 22, e.camp.a); if (T) e.tg = T.id; }
         const leash = e.kind === 'king' ? !T || hyp(T.x - W.arena.x, T.z - W.arena.z) > W.arena.r + 9 : hd > 28;
         if (!T || leash) { e.state = 'return'; e.tg = null; }
         else if (e.rise >= 1) {
-          const dx = T.x - e.x, dz = T.z - e.z, d = hyp(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d;
+          const dx = T.x - e.x, dz = T.z - e.z, d = hyp(dx, dz) || 1; e.face = Math.atan2(dx, dz); tx = dx / d; tz = dz / d; let mv;
           if (e.ranged) {
             spd = d < 5 ? -e.speed * .8 : d > 9 ? e.speed : 0;
             if (d < 13 && now > e.cd) { e.cd = now + 2.4; e.atkT = now + .3; pub({ t: 'sh', lv: e.lv, x: +(e.x + tx * .6).toFixed(1), z: +(e.z + tz * .6).toFixed(1), vx: +(tx * 7).toFixed(2), vz: +(tz * 7).toFixed(2), d: ri(e.dmg[0], e.dmg[1]), s: aName(e.name) }, e.camp.a); }
-          } else if (W.kinds[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + W.kinds[e.kind].fire.every * .4)) spd = fire(e);
+          } else if (e.boss && opts.RU.bossRage(W.kinds[e.kind], e)) spd = roar(e, W.kinds[e.kind]);
+          else if (e.boss && now > e.atkT && (mv = opts.RU.bossMove(W.kinds[e.kind], e, now, d, seen(e)))) spd = mv === 'leap' ? leap(e, W.kinds[e.kind], T) : mv === 'rush' ? rush(e, W.kinds[e.kind]) : gust(e, W.kinds[e.kind]);
+          else if (W.kinds[e.kind].fire && e.boss && now > e.atkT && now > (e.fireT ??= now + W.kinds[e.kind].fire.every * .4)) spd = fire(e);
           else if (W.kinds[e.kind].cone && e.boss && now > e.atkT && now > (e.coneT ??= now + W.kinds[e.kind].cone.every * .6)) spd = cone(e);
           else spd = attack(e, d, T);
         }
       }
-      if (e.state === 'return') {
+      if (e.state === 'return' && !e.act) {
         const rx = e.hx - e.x, rz = e.hz - e.z;
-        if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.loose = 0; }
+        if (hd < .6) { e.state = 'idle'; e.hp = e.maxHp; e.loose = 0; e.rage = false; e.speed = W.kinds[e.kind].speed; e.leapT = e.rushT = e.gustT = e.coneT = e.fireT = undefined; } // home and whole again: calm, and its moves wait anew
         else { spd = e.speed * 1.5; tx = rx / hd; tz = rz / hd; e.face = Math.atan2(rx, rz); const h0 = e.hp; e.hp = Math.min(e.maxHp, e.hp + e.maxHp * dt * .2); healLoose(e, h0); }
       }
       if (spd) { e.x += tx * spd * dt; e.z += tz * spd * dt; }
@@ -255,13 +294,14 @@ module.exports = function startWorld(aedes, TOP, opts = {}) {
   aedes.on('clientDisconnect', client => { if (client && client.id && client.id.startsWith('pg_')) { const id = client.id.slice(3); players.delete(id); if (duels) duels.drop(id); if (heroes) heroes.bye(id); } });
 
   let snapT = 0, beatT = 0;
-  setInterval(() => {
+  const tick = () => {
     const t = clock(), dt = Math.min(.5, t - now); now = t;
     for (const [id, P] of players) if (now - P.seen > 12) players.delete(id);
     for (const [id, Q] of pins) if (now - Q.seen > 600) pins.delete(id);
     step(dt); if (duels) duels.tick();
     if ((snapT -= dt) <= 0) { snapT = SNAP; snapshot(); }
     if ((beatT -= dt) <= 0) { beatT = BEAT; for (const A of Object.values(AREAS)) pub({ t: 'w', v: A.v, rv: heroes ? opts.RU.RULES_V : 0 }, A.id); }
-  }, TICK * 1000);
-  return { v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0), duels: duels ? duels.count() : 0 }) };
+  };
+  if (!opts.manual) setInterval(tick, TICK * 1000); // opts.manual: the checks call tick() themselves
+  return { tick, camps, v: W.v, areas: Object.keys(AREAS).length, rv: opts.RU ? opts.RU.RULES_V : 0, heroes, stats: () => ({ players: players.size, camps: camps.filter(c => c.active).length, monsters: camps.reduce((n, c) => n + c.members.filter(e => !e.dead).length, 0), duels: duels ? duels.count() : 0 }) };
 };
