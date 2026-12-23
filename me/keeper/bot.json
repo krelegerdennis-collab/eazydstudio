@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-23T18:29:09Z",
+ "updated_utc": "2026-12-23T22:20:23Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 27.54,
- "value_at_last_round_usd": 24.89,
+ "value_usd": 27.79,
+ "value_at_last_round_usd": 25.1,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -475,6 +475,10 @@
   [
    "2026-12-23T16:00:00Z",
    24.89
+  ],
+  [
+   "2026-12-23T20:00:00Z",
+   25.1
   ]
  ],
  "save_only": [
@@ -483,7 +487,7 @@
    1000.0
   ],
   [
-   "2026-12-23T18:29:09Z",
+   "2026-12-23T22:20:23Z",
    1000.0
   ]
  ],
@@ -495,8 +499,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T08:00:00Z",
    "entry_usd": 0.00803562652021054,
-   "price_usd": 0.009921643589728659,
-   "pnl_pct": 23.47
+   "price_usd": 0.00951358613210911,
+   "pnl_pct": 18.39
   },
   {
    "coin": "ORBIO",
@@ -504,8 +508,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-22T20:00:00Z",
    "entry_usd": 0.012163733992455699,
-   "price_usd": 0.0151055724182635,
-   "pnl_pct": 24.19
+   "price_usd": 0.0153283918605368,
+   "pnl_pct": 26.02
   },
   {
    "coin": "CALYPSO",
@@ -513,17 +517,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T16:00:00Z",
    "entry_usd": 0.000522726911002822,
-   "price_usd": 0.000489428729700594,
-   "pnl_pct": -6.37
+   "price_usd": 0.00045863178664601095,
+   "pnl_pct": -12.26
   },
   {
-   "coin": "WELOVECATS",
+   "coin": "NASTY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-23T12:00:00Z",
-   "entry_usd": 0.000705735744858727,
-   "price_usd": 0.0007361857477504929,
-   "pnl_pct": 4.31
+   "since_utc": "2026-12-23T20:00:00Z",
+   "entry_usd": 0.0020535733472176196,
+   "price_usd": 0.0020885145905208,
+   "pnl_pct": 1.7
   },
   {
    "coin": "WALLET",
@@ -531,8 +535,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T00:00:00Z",
    "entry_usd": 0.0142673969843899,
-   "price_usd": 0.0164442077281129,
-   "pnl_pct": 15.26
+   "price_usd": 0.018057275481227396,
+   "pnl_pct": 26.56
   },
   {
    "coin": "TIBBIR",
@@ -540,11 +544,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T16:00:00Z",
    "entry_usd": 0.10918729018203199,
-   "price_usd": 0.112405482519698,
-   "pnl_pct": 2.95
+   "price_usd": 0.11334851351260099,
+   "pnl_pct": 3.81
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-23T20:00:00Z",
+   "coin": "WELOVECATS",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.000734585398112794,
+   "pnl_pct": -3.92
+  },
+  {
+   "time_utc": "2026-12-23T20:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0020535733472176196
+  },
   {
    "time_utc": "2026-12-23T16:00:00Z",
    "coin": "HINE",
@@ -601,7 +620,7 @@
   {
    "time_utc": "2026-12-23T12:00:00Z",
    "coin": "WELOVECATS",
-   "bucket": "long",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.000705735744858727
   },
@@ -717,21 +736,6 @@
    "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.0142673969843899
-  },
-  {
-   "time_utc": "2026-12-23T00:00:00Z",
-   "coin": "STRATEGY",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.00174853448034305
-  },
-  {
-   "time_utc": "2026-12-22T20:00:00Z",
-   "coin": "MVON",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0491975718024436,
-   "pnl_pct": -11.13
   }
  ],
  "rule": {
@@ -776,7 +780,7 @@
    "name": "Long.xyz",
    "held": [
     "CALYPSO",
-    "WELOVECATS"
+    "NASTY"
    ],
    "cash_pct": 0.0
   },
