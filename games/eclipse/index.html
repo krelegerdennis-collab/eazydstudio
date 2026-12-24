@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0810">
+<title>Eclipse · Jin, Rai en Kairo</title>
+<meta name="description" content="Vecht als Jin tegen Rai. Ontgrendel Half Eclipse en vlieg tegen Kairo."><link rel="stylesheet" href="./game.css">
+</head>
+<body>
+<main>
+<canvas width="540" height="960" aria-label="Eclipse. Jin neemt het op tegen Rai en Kairo."></canvas>
+<button id="menu" hidden>Ⅱ Pauze</button>
+<nav hidden aria-label="Bediening">
+<button id="left" aria-label="Naar links"><span>‹</span><kbd>A</kbd></button>
+<button id="right" aria-label="Naar rechts"><span>›</span><kbd>D</kbd></button>
+<button id="light">Licht<kbd>J</kbd></button>
+<button id="heavy">Zwaar<kbd>K</kbd></button>
+<button id="jump">Spring<kbd>Spatie</kbd></button>
+<button id="dodge">Ontwijk<kbd>L / X</kbd></button>
+<button id="mode"><strong>Half Eclipse</strong><kbd>E</kbd></button>
+</nav>
+<section id="veil">
+<article>
+<div role="status" id="status">Arena laden…</div>
+<h1 id="title">Jin <i>vs.</i> Rai</h1>
+<p id="guide">Vecht als Jin. Sla Rai omhoog met een zware aanval, spring hem achterna en sla hem terug naar de grond.</p>
+<button id="resume" hidden>Hervat</button>
+<div id="bar"><button id="start" disabled>Zelf spelen</button><button id="boss" hidden>Kairo</button><button id="watch" disabled>Bekijk duel</button></div>
+<small id="tip">A/D bewegen · J licht · K zwaar · Spatie sprong · L ontwijk · E modus</small><small>Bevat korte lichtflitsen · Geluidseffecten</small>
+</article>
+</section>
+</main>
+<script src="./game.js"></script>
+</body></html>
