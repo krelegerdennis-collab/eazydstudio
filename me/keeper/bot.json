@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-24T10:29:31Z",
+ "updated_utc": "2026-12-24T14:20:22Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 26.53,
- "value_at_last_round_usd": 22.85,
+ "value_usd": 26.15,
+ "value_at_last_round_usd": 22.99,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -491,6 +491,10 @@
   [
    "2026-12-24T08:00:00Z",
    22.85
+  ],
+  [
+   "2026-12-24T12:00:00Z",
+   22.99
   ]
  ],
  "save_only": [
@@ -499,7 +503,7 @@
    1000.0
   ],
   [
-   "2026-12-24T10:29:31Z",
+   "2026-12-24T14:20:22Z",
    1000.0
   ]
  ],
@@ -511,8 +515,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-22T20:00:00Z",
    "entry_usd": 0.012163733992455699,
-   "price_usd": 0.020650665296554998,
-   "pnl_pct": 69.77
+   "price_usd": 0.018325813920081497,
+   "pnl_pct": 50.66
   },
   {
    "coin": "STARSHIP",
@@ -520,8 +524,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-24T08:00:00Z",
    "entry_usd": 0.00223293382284521,
-   "price_usd": 0.0022213562019967998,
-   "pnl_pct": -0.52
+   "price_usd": 0.00220117594980279,
+   "pnl_pct": -1.42
   },
   {
    "coin": "ASTEROID",
@@ -529,17 +533,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-24T04:00:00Z",
    "entry_usd": 0.000448356656636239,
-   "price_usd": 0.000448277950499245,
-   "pnl_pct": -0.02
+   "price_usd": 0.00044871561249799295,
+   "pnl_pct": 0.08
   },
   {
-   "coin": "SCHIFFY",
+   "coin": "NASTY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-24T08:00:00Z",
-   "entry_usd": 0.0008180242710018569,
-   "price_usd": 0.00079813682665825,
-   "pnl_pct": -2.43
+   "since_utc": "2026-12-24T12:00:00Z",
+   "entry_usd": 0.00213893984554505,
+   "price_usd": 0.0021459348549130197,
+   "pnl_pct": 0.33
   },
   {
    "coin": "WALLET",
@@ -547,20 +551,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T00:00:00Z",
    "entry_usd": 0.0142673969843899,
-   "price_usd": 0.0185158474604419,
-   "pnl_pct": 29.78
+   "price_usd": 0.019108148271542596,
+   "pnl_pct": 33.93
   },
   {
-   "coin": "CASHCAT",
+   "coin": "YIELD",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-24T08:00:00Z",
-   "entry_usd": 0.0471618775899481,
-   "price_usd": null,
-   "pnl_pct": 0.0
+   "since_utc": "2026-12-24T12:00:00Z",
+   "entry_usd": 0.025693442472782498,
+   "price_usd": 0.0254029788065958,
+   "pnl_pct": -1.13
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-24T12:00:00Z",
+   "coin": "CASHCAT",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.049581202333691794,
+   "pnl_pct": -2.96
+  },
+  {
+   "time_utc": "2026-12-24T12:00:00Z",
+   "coin": "SCHIFFY",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00078870785250561,
+   "pnl_pct": -11.0
+  },
+  {
+   "time_utc": "2026-12-24T12:00:00Z",
+   "coin": "YIELD",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.025693442472782498
+  },
+  {
+   "time_utc": "2026-12-24T12:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00213893984554505
+  },
   {
    "time_utc": "2026-12-24T08:00:00Z",
    "coin": "HINE",
@@ -718,36 +752,6 @@
    "side": "sell",
    "price_usd": 0.11337654120393298,
    "pnl_pct": -6.96
-  },
-  {
-   "time_utc": "2026-12-23T12:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.00200158672103329,
-   "pnl_pct": -1.12
-  },
-  {
-   "time_utc": "2026-12-23T12:00:00Z",
-   "coin": "HINE",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.001196883807961
-  },
-  {
-   "time_utc": "2026-12-23T12:00:00Z",
-   "coin": "WELOVECATS",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.000705735744858727
-  },
-  {
-   "time_utc": "2026-12-23T08:00:00Z",
-   "coin": "CHUMP",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.00123945492277044,
-   "pnl_pct": -7.07
   }
  ],
  "rule": {
@@ -792,7 +796,7 @@
    "name": "Long.xyz",
    "held": [
     "ASTEROID",
-    "SCHIFFY"
+    "NASTY"
    ],
    "cash_pct": 0.0
   },
@@ -800,7 +804,7 @@
    "name": "Uniswap",
    "held": [
     "WALLET",
-    "CASHCAT"
+    "YIELD"
    ],
    "cash_pct": 0.0
   }
