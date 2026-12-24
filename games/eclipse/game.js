@@ -510,7 +510,7 @@ function perfectKairo(g,demo){
 class DivineFight extends KairoFight{
  constructor(snd){
   super(snd)
-  Object.assign(this,{divine:true,half:-90,pattern:'palm',due:144,strikes:0,jy:18,ry:0,r:104,cam:-38,zoom:1,stamp:-120})
+  Object.assign(this,{divine:true,half:-90,pattern:'palm',due:Infinity,nextAttack:85,buffer:null,counters:0,strikes:0,jy:18,ry:0,r:104,cam:-38,zoom:1,stamp:-120})
  }
  step(b={}){
   if(this.t<84){
@@ -525,17 +525,33 @@ class DivineFight extends KairoFight{
   super.step(b)
   if(!this.win&&this.t===85)this.label('BREAK THE CORE',43)
  }
+ controls(b){
+  const t=this.t
+  if(b.light||b.heavy)this.buffer={heavy:!!b.heavy,end:t+36}
+  if(b.dodge)this.buffer=null
+  const fire=!b.dodge&&t>=this.nextAttack&&t>=this.stun&&t-this.roll>=13&&!this.act&&this.buffer&&this.buffer.end>=t
+  const heavy=fire&&this.buffer.heavy
+  if(fire)this.buffer=null
+  super.controls({...b,light:!!fire&&!heavy,heavy:!!heavy})
+ }
  contact(name,m){
   const n=++this.strikes
-  super.contact(name,[0,0,0,n===3?110:33])
-  this.stamp=this.t;this.shake=11;this.flash=.55;this.play(4,.48,.75+.13*n)
+  super.contact(name,[0,0,0,10/1.01])
+  this.stamp=this.t;this.shake=11;this.flash=.55;this.play(4,.48,.79+.055*n)
   this.fx('shock',this.r,this.ry-120,33,1)
-  this.label(['','FIRST TAP','SECOND TAP','GODSLAYER'][n],30)
-  if(n===3)this.fx('sun',this.r,this.ry-120,65,1)
+  this.label(['','FIRST TAP','SECOND TAP','VOID RIPPLE','REDLINE','HALF BREAK','STAR CUT','VOID RIPPLE','CORE SPLIT','FINAL STRIKE','GODSLAYER'][n],26)
+  // Pull the blade free between strikes. The two palm attacks push Jin out of range.
+  this.nextAttack=this.t+38
+  if(n===3||n===7){
+   this.due=this.t+69
+   this.nextAttack=this.t+110
+   this.buffer=null
+  }
+  if(n===10)this.fx('sun',this.r,this.ry-120,65,1)
  }
  opponent(){
   let d=this.due-this.t
-  if(d===42){this.targetX=this.j;this.label('VOID GRIP',38);this.play(0,.6,.75)}
+  if(d===42){this.counters++;this.targetX=this.j;this.label('VOID GRIP',38);this.play(0,.6,.75)}
   if(d===0){
    this.play(4,.65,.82);this.shake=9
    if(Math.abs(this.j-this.targetX)<74&&this.t>=this.iframe){
@@ -544,7 +560,7 @@ class DivineFight extends KairoFight{
     if(!this.life)this.win=this.t
    }else this.label('DODGE')
   }
-  if(d===-26)this.due+=114
+  if(d===-26)this.due=Infinity
  }
 }
 
@@ -889,6 +905,12 @@ poly(gold,270,95,279,110,270,125,261,110);poly(ink,270,101,275,110,270,119,265,1
 box(38,121,210,4,'#221223');box(38,121,evolved?210:g.energy*2.1,4,evolved?'#ff3455':cream)
 if(evolved||g.ready)txt(g.divine?'FULL DIVINE':evolved?'HALF ECLIPSE':'ECLIPSE READY',37,148,14,'#ff8390','left')
 if(g.halos)txt('THREE HALOS',503,148,14,gold,'right')
+if(g.divine&&fin<0){
+ txt(g.strikes+' / 10',503,148,14,gold,'right')
+ const ready=cl(1-(g.nextAttack-t)/(g.nextAttack-g.stamp))
+ box(38,121,210,4,'#29132f');box(38,121,210*ready,4,ready===1?'#98ffff':red)
+ txt(ready===1?'STRIKE':g.due-t>0&&g.due-t<=42?'DODGE':'CHARGING',37,177,14,ready===1?'#98ffff':cream,'left')
+}
 if(g.combo>=2&&fin<0){txt(g.combo+' HIT',34,218,24,'#180812','left');txt(g.combo+' HIT',32,216,24,cream,'left')}
 let note=g.divine&&fin>=0&&!g.boss?'GODSLAYER':fin>=0?(g.boss?'DEFEAT':'K O'):g.note
 if(note){let z=note.length*9+17;poly('#140a17cf',270-z-8,685,270+z+8,685,270+z,722,270-z,722);txt(note,270,714,21,/GOLD|SOLAR|HALOS/.test(note)?gold:cream)}
@@ -962,7 +984,7 @@ function enterDivine(){
  firstRound=false;down.clear();edges.clear()
  for(let b of pad.children)b.classList.remove('down')
  g=new DivineFight(fx);pad.hidden=true;updateButtons()
- canvas.setAttribute('aria-label','Full Divine Jin against the Space God. Land three hits.')
+ canvas.setAttribute('aria-label','Full Divine Jin against the Space God. Land ten hits.')
 }
 function run(auto,resume=false,bossOnly=false){
  if(!art)return
@@ -984,13 +1006,13 @@ function menu(pause=false){
  el('veil').hidden=false;pad.hidden=el('menu').hidden=true;el('resume').hidden=!pause
  const foe=g.divine?'Space God':g.kairo||g.scene?'Kairo':'Rai'
  el('title').innerHTML='Jin <i>vs.</i> '+foe
- el('status').textContent=pause?'Paused':demo?'Demo complete':g.win?(g.boss?foe+' wins':'Jin wins'):'Railway Bridge  /  05'
+ el('status').textContent=pause?'Paused':demo?'Demo complete':g.win?(g.boss?foe+' wins':'Jin wins'):'Railway Bridge  /  06'
  el('start').textContent=unlocked?'Fight Rai':pause||g.win&&!demo?'Retry':'Play'
  el('watch').textContent='Demo'
  el('secret').hidden=!divineUnlocked;el('boss').hidden=!unlocked
  el('boss').textContent=g.kairo&&!g.divine&&!demo?'Retry Kairo':'Fight Kairo'
  el('tip').textContent=(g.kairo||g.scene)?'WASD fly · J light · K heavy · Space boost · L dodge':'A/D move · J light · K heavy · Space jump · L dodge · E mode'
- el('guide').textContent=g.divine?(g.win&&!g.boss?'Three hits. The Space God has fallen.':'Full Divine Form. Dodge the hand and strike the core three times.'):pause&&demo?'The demo plays automatically. Defeat Rai yourself to unlock Half Eclipse and fight Kairo.':!unlocked?'Defeat Rai to unlock Half Eclipse and face Kairo. Try Heavy, then Jump, then Light.':
+ el('guide').textContent=g.divine?(g.win&&!g.boss?'Ten hits. The Space God has fallen.':'Full Divine Form. Dodge the hand and strike the core ten times.'):pause&&demo?'The demo plays automatically. Defeat Rai yourself to unlock Half Eclipse and fight Kairo.':!unlocked?'Defeat Rai to unlock Half Eclipse and face Kairo. Try Heavy, then Jump, then Light.':
  (g.kairo||g.scene)?'Fly with Up and Down or WASD. Press Space to boost. Half Eclipse is active.'+(saved?'':' Progress lasts for this session only.'):
  'Chain attacks to charge Half Eclipse against Rai. Use WASD or Up and Down to fly against Kairo.'
 }
