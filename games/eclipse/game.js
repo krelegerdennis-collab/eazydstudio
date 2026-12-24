@@ -1,5 +1,5 @@
 
-const files={"images":["assets/jin.jpeg","assets/rai.jpeg","assets/jin2.jpeg","assets/rai2.jpeg","assets/half.jpeg","assets/stage.jpeg","assets/kairo.jpeg","assets/boss.jpeg","assets/sky.jpeg"],"audio":"assets/effects.mp3"}
+const files={"images":["assets/jin.jpeg","assets/rai.jpeg","assets/jin2.jpeg","assets/rai2.jpeg","assets/half.jpeg","assets/stage.jpeg","assets/kairo.jpeg","assets/boss.jpeg","assets/sky.jpeg","assets/void.png"],"audio":"assets/effects.mp3"}
 const W=540,H=960,pi=Math.PI,cl=(a,b=0,c=1)=>Math.min(c,Math.max(a,b)),lerp=(x,y,n)=>x+(y-x)*n,ease=n=>1-(1-cl(n))**3,rand=n=>{let a=Math.sin(n*562.97)*8841;return a-Math.floor(a)}
 const cues=[0,2.01,4.27,5.83,7.99,11.02,13.97],onsets=[.17,.085,.045,.12,.07,0],TOTAL=1200
 const FIRST_KILL=479
@@ -504,6 +504,51 @@ class KairoFight extends Fight{
  }
 }
 
+function perfectKairo(g,demo){
+ return !demo&&g instanceof KairoFight&&!g.divine&&g.win>0&&g.boss===0&&g.life===100
+}
+class DivineFight extends KairoFight{
+ constructor(snd){
+  super(snd)
+  Object.assign(this,{divine:true,half:-90,pattern:'palm',due:144,strikes:0,jy:18,ry:0,r:104,cam:-38,zoom:1,stamp:-120})
+ }
+ step(b={}){
+  if(this.t<84){
+   let t=++this.t
+   this.J=t<35?4:t<58?18:19;this.jy=65-58*ease(t/64)
+   this.flash*=.85;this.shake*=.84
+   if(t===1)this.play(5,.54,.73)
+   if(t===23||t===37)this.play(3,.52,t===23?.86:1.15)
+   if(t===50){this.flash=.96;this.shake=11;this.play(4,.75,.9);this.fx('ring',this.j,this.jy-95,30,1)}
+   return
+  }
+  super.step(b)
+  if(!this.win&&this.t===85)this.label('BREAK THE CORE',43)
+ }
+ contact(name,m){
+  const n=++this.strikes
+  super.contact(name,[0,0,0,n===3?110:33])
+  this.stamp=this.t;this.shake=11;this.flash=.55;this.play(4,.48,.75+.13*n)
+  this.fx('shock',this.r,this.ry-120,33,1)
+  this.label(['','FIRST TAP','SECOND TAP','GODSLAYER'][n],30)
+  if(n===3)this.fx('sun',this.r,this.ry-120,65,1)
+ }
+ opponent(){
+  let d=this.due-this.t
+  if(d===42){this.targetX=this.j;this.label('VOID GRIP',38);this.play(0,.6,.75)}
+  if(d===0){
+   this.play(4,.65,.82);this.shake=9
+   if(Math.abs(this.j-this.targetX)<74&&this.t>=this.iframe){
+    this.life=Math.max(0,this.life-20);this.stun=this.t+13;this.jx=-9;this.act=null
+    this.fx('burst',this.j,this.jy-85,22);this.flash=.42
+    if(!this.life)this.win=this.t
+   }else this.label('DODGE')
+  }
+  if(d===-26)this.due+=114
+ }
+}
+
+
 const INTRO_TOTAL=256
 class Transition extends Fight{
  constructor(fx){super(fx,true);Object.assign(this,{scene:true,kairo:true,half:-60,r:125,ry:-20,j:-180})}
@@ -535,7 +580,7 @@ function prep(imgs,make){
  for(let i=0;i<p.length;i+=4){let d=p[i+1]-Math.max(p[i],p[i+2]);if(d>43||p[i+1]>175&&d>21)p[i+3]=0;else if(d>0)p[i+1]=Math.max(p[i],p[i+2])}
  c.putImageData(im,0,0);sprites.push(a)
  }
- return {sprites,bg:imgs[5],sky:imgs[8]}
+ return {sprites,bg:imgs[5],sky:imgs[8],void:imgs[9]}
 }
 // hip pivot, sole, cranial center in reference coordinates
 const piv=[[[95,135,100,24],[296,134,319,37],[483,135,511,31],[680,135,693,66],[94,281,103,172],[288,281,295,181],[452,281,480,185],[665,281,661,177],[89,427,100,318],[280,427,276,315],[461,427,445,324],[665,410,654,314]],[[98,135,99,25],[290,135,318,37],[482,135,510,31],[670,135,715,62],[96,281,99,171],[283,281,294,182],[465,281,480,187],[685,281,648,180],[92,427,99,319],[279,427,274,315],[467,427,445,324],[680,427,696,354]],[[96,135,109,42],[291,135,301,36],[483,135,492,36],[684,135,694,66],[94,281,111,196],[288,285,290,181],[483,274,493,177],[666,279,673,177],[95,425,112,317],[297,414,314,334],[480,429,504,345],[683,429,700,350]],[[94,136,102,36],[291,136,292,69],[488,135,487,33],[675,135,697,36],[95,281,100,170],[279,265,267,181],[488,282,488,167],[677,279,702,214],[94,427,75,324],[290,427,310,333],[484,415,440,340],[679,430,625,397]],[[96,135,103,26],[295,135,301,37],[489,135,484,24],[666,135,668,22],[96,280,131,189],[292,282,295,181],[464,281,480,185],[660,282,661,178],[88,427,97,318],[280,427,265,318],[462,413,445,324],[679,427,692,356]]]
@@ -566,7 +611,30 @@ function actor(k,i,x,y,alpha=1,reflect=false){
  if(sheet===2&&id===2)ix-=1
  let sw=sheet===2&&id===2?202:195
  if(sheet===2&&id===3){ix+=9;sw-=9}
- c.save();c.translate(Math.round(x),Math.round(y));c.scale(k?-s:s,reflect?-s*.65:s);c.globalAlpha*=alpha;c.drawImage(art.sprites[sheet],Math.round(ix*f),Math.round(iy*f),Math.floor(sw*f),Math.floor(146*f),ix-ax,iy-ay,sw,146);c.restore()
+ c.save()
+ if(g.divine&&!k){
+ let [,,hx,hy]=piv[sheet][id],eyeX=x+(hx-ax)*s,eyeY=y+(hy-ay+1)*s
+ if(alpha>.9){
+  for(let m=0;m<18;m++){
+   let f=(rand(m)+t*.016)%1,px=x+Math.sin(m*13+t*.04)*(42+26*f)
+   poly(m%3?'#ed1239bb':'#140516',px,y-174*f,px+7,y-152*f,px+14,y-206*f-22)
+  }
+  glow(x,y-93,125,red,.34)
+ }
+ c.filter='brightness(37%) contrast(155%)'
+ c.translate(Math.round(x),Math.round(y));c.scale(s,s);c.globalAlpha*=alpha
+ c.drawImage(art.sprites[sheet],Math.round(ix*f),Math.round(iy*f),Math.floor(sw*f),Math.floor(146*f),ix-ax,iy-ay,sw,146)
+ c.restore()
+ if(alpha>.9){
+  star(eyeX+7,eyeY+6,10,'#81ffff')
+  line(eyeX+6,eyeY+6,eyeX+30,eyeY+4,'#afffff',2)
+  for(let n=0;n<3;n++)line(eyeX-8+n*4,eyeY+18,eyeX-16+n*5,eyeY+31,red,2)
+  let px=x+53,py=y-94+Math.sin(t*.1)*7
+  glow(px,py,36,red,.8);oval(px,py,14,14,'#03020c');oval(px,py,24,4,red,2)
+ }
+ return
+ }
+ c.translate(Math.round(x),Math.round(y));c.scale(k?-s:s,reflect?-s*.65:s);c.globalAlpha*=alpha;c.drawImage(art.sprites[sheet],Math.round(ix*f),Math.round(iy*f),Math.floor(sw*f),Math.floor(146*f),ix-ax,iy-ay,sw,146);c.restore()
 }
 let cut=g.e.find(o=>o.k==='cut'),frame=cut?t-cut.t:-1,fin=g.win?t-g.win:-1
 let rise=-Math.min(g.jy,g.ry),stage=g.kairo?535:625+Math.min(28,rise*.14),shimmer=.5+.5*Math.sin(T*3)
@@ -574,6 +642,16 @@ c.save();c.imageSmoothingEnabled=false;c.translate(Math.sin(t*23)*g.shake,Math.c
 box(-50,-50,650,1100,ink)
 function eye(ix,x,y,w){let f=2720/780;c.drawImage(art.sprites[5],((ix%2?486:292)-87)*f,Math.floor(ix/2)*510,174*f,510,x-w/2,y-w*66/174,w,w*146/174)}
 let ending=!g.kairo&&fin>=0&&!g.boss,z=ending?fin:-1
+if(g.divine){
+ gradient(-40,1080,'#090618','#21134d','#361949','#0c0622','#04020f')
+ let cx=270+(g.r-cam)*Z,cy=stage+(g.ry-120)*Z
+ for(let i=0;i<290;i++){
+ let a=rand(i)*pi*2+t*.003,r=12+((rand(i+11)*850+8500-t*(.7+rand(90+i)*2))%850+850)%850
+ let x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r
+ line(x,y,x+Math.cos(a)*(2+r*.024),y+Math.sin(a)*(2+r*.024),i%4?'#b58aff85':'#ffe9df',i%3?1:2)
+ }
+ for(let i=0;i<8;i++){let r=70+(850+i*68-t*1.6%550)%550;oval(cx,cy,r,r*.79,'#8869ff39',2)}
+}else 
 if(!g.kairo){
 let hitWorld=z>=98?cl(1-(z-98)/32):0,merge=z<0?0:Math.pow(cl((z-38)/60),2.3),other=g.unlocked?1:ease((z-98)/23)
 let worldClock=(z>=78&&z<98)?t-z+78:z>=98?t-20:t
@@ -704,6 +782,35 @@ if(!g.kairo&&(!g.win||g.boss>0)){
  star(hX+rad*Math.cos(f),hY+rad*Math.sin(f),6+m*2,gold)
  }}
 function enemy(){
+if(g.divine){
+ let x=R,y=bY-120,d=g.due-t,age=t-g.stamp
+ c.save()
+ if(!g.boss)c.globalAlpha=cl(1-fin/45)
+ let recoil=cl(1-age/16)*18
+ x+=recoil
+ glow(x,y,186,'#984fff',.43)
+ c.drawImage(art.void,0,0,320,920,x-134,y-162,268,771)
+ c.save();c.translate(x,y);c.rotate(-.43)
+ for(let i=0;i<5;i++)oval(0,0,42+i*12+Math.sin(T*6+i)*7,15+i*3,i%2?'#a57eff88':'#ffb870b8',1.5)
+ glow(0,0,72,'#ff9348',.59);oval(0,0,33,31,'#040215');oval(0,0,33,31,cream,2)
+ for(let i=0;i<g.strikes;i++){
+ let a=i*2.7+.3
+ for(let n=0;n<6;n++){
+ let b=a+rand(n)*.26;line(Math.cos(b)*(30+n*10),Math.sin(b)*(30+n*10),Math.cos(a+rand(n+1)*.26)*(40+n*10),Math.sin(a+rand(n+1)*.26)*(40+n*10),'#ff354c',3)
+ }}
+ c.restore()
+ if(!g.boss){glow(x,y,cl(fin/24)*250+2,'#ff3028',.56);line(-450,y,440,y,cream,Math.max(1,16-fin*.4))}
+ else if(!g.win){
+ let active=d<=42&&d>=-25
+ let u=active?cl(Math.min((42-d)/35,(d+25)/18)):0
+ let px=lerp(x-42,g.targetX,u),py=lerp(y+70+12*Math.sin(T*4),g.jy-84,u),size=110+u*94
+ if(active&&d>0){box(g.targetX-74,-520,148,990,'#6652ff44');for(let s of [-1,1])line(g.targetX+s*74,-520,g.targetX+s*74,420,'#a8cdff',2)}
+ c.drawImage(art.void,320,d<=0&&active?362:0,360,360,px-size/2,py-size/2,size,size)
+ if(d>0)star(px,py+size*.12,9+u*30,'#6ddaff')
+ }
+ c.restore();return
+}
+
  if(!g.kairo){actor(1,B,R,bY);return}
  let y=bY-120,d=g.due-t,p=g.pattern,alive=!g.win,warning=alive&&d<=48&&d>0,impact=alive&&d<=0&&d>-17
  let lunging=g.scene?t>=134&&t<169:warning&&d<16||impact
@@ -763,23 +870,29 @@ if(g.scene){
  if(t>=218){txt('K A I R O',270,194,35,gold);txt('F L Y',270,715,21,cream)}
 }
 if(z>=165&&z<211){box(85,680,370,76,'#120715ce');txt('HALF ECLIPSE',270,716,28,cream);txt('DEMI HEVEN DIVINE',270,743,14,red)}
-if(hud&&!g.scene&&z<36&&!(frame>=0&&frame<3)){
+if(g.divine&&t<85){
+ box(0,632,540,119,'#080514de')
+ txt('FLAWLESS',270,663,14,gold)
+ txt('FULL DIVINE FORM',270,709,28,cream)
+ txt('TWO TAPS   /   S1',270,737,14,red)
+}
+if(hud&&!(g.divine&&t<85)&&!g.scene&&z<36&&!(frame>=0&&frame<3)){
 gradient(0,178,'#090714f8','#0d0c1800')
 txt('E C L I P S E',270,58,21,cream)
 for(let i=0;i<2;i++){
  let a=i?290:36,b=i?gold:red
- txt(i?(g.kairo?'KAIRO':'RAI'):'JIN',i?504:36,92,21,cream,i?'right':'left')
+ txt(i?(g.divine?'SPACE GOD':g.kairo?'KAIRO':'RAI'):'JIN',i?504:36,92,21,cream,i?'right':'left')
  box(a,105,214,11,'#0a0712');let w=210*(i?g.boss:g.life)/100;box(a+2+(i?210-w:0),107,w,7,b)
  for(let q=1;q<5;q++)box(a+q*43,106,2,9,'#17111da1')
 }
 poly(gold,270,95,279,110,270,125,261,110);poly(ink,270,101,275,110,270,119,265,110)
 box(38,121,210,4,'#221223');box(38,121,evolved?210:g.energy*2.1,4,evolved?'#ff3455':cream)
-if(evolved||g.ready)txt(evolved?'HALF ECLIPSE':'ECLIPSE READY',37,148,14,'#ff8390','left')
+if(evolved||g.ready)txt(g.divine?'FULL DIVINE':evolved?'HALF ECLIPSE':'ECLIPSE READY',37,148,14,'#ff8390','left')
 if(g.halos)txt('THREE HALOS',503,148,14,gold,'right')
 if(g.combo>=2&&fin<0){txt(g.combo+' HIT',34,218,24,'#180812','left');txt(g.combo+' HIT',32,216,24,cream,'left')}
-let note=fin>=0?(g.boss?'DEFEAT':'K O'):g.note
+let note=g.divine&&fin>=0&&!g.boss?'GODSLAYER':fin>=0?(g.boss?'DEFEAT':'K O'):g.note
 if(note){let z=note.length*9+17;poly('#140a17cf',270-z-8,685,270+z+8,685,270+z,722,270-z,722);txt(note,270,714,21,/GOLD|SOLAR|HALOS/.test(note)?gold:cream)}
-if(fin>35&&!ending){txt(g.boss?(g.kairo?'KAIRO':'RAI'):'JIN KUROSE',270,769,28,cream);txt('E C L I P S E    /    0 4',270,805,13,gold)}
+if(fin>35&&!ending){txt(g.boss?(g.divine?'SPACE GOD':g.kairo?'KAIRO':'RAI'):'JIN KUROSE',270,769,28,cream);txt('E C L I P S E    /    0 4',270,805,13,gold)}
 }
 }
 
@@ -788,6 +901,9 @@ const el=id=>document.getElementById(id),canvas=document.querySelector('canvas')
 const keyMap={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',KeyJ:'light',KeyK:'heavy',Space:'jump',ArrowUp:'jump',KeyW:'jump',KeyL:'dodge',KeyX:'dodge',KeyE:'mode'}
 const down=new Map(),edges=new Set(),voices=new Set(),tick=1000/60
 let art,g,demo=false,active=false,paused=false,acc=0,last=0,ac,sounds
+let divineUnlocked=false
+const divineKey='eclipse.divine.v1'
+try{divineUnlocked=localStorage.getItem(divineKey)==='1'}catch{}
 const saveKey='eclipse.bridge.half.v1'
 let unlocked=false,firstRound=false,firstVictory=false,saved=false
 try{unlocked=saved=localStorage.getItem(saveKey)==='1'}catch{}
@@ -842,37 +958,45 @@ function enterKairo(){
  g=new KairoFight(fx);pad.hidden=demo;updateButtons()
  canvas.setAttribute('aria-label','Jin faces Kairo. Half Eclipse is active.')
 }
+function enterDivine(){
+ firstRound=false;down.clear();edges.clear()
+ for(let b of pad.children)b.classList.remove('down')
+ g=new DivineFight(fx);pad.hidden=true;updateButtons()
+ canvas.setAttribute('aria-label','Full Divine Jin against the Space God. Land three hits.')
+}
 function run(auto,resume=false,bossOnly=false){
  if(!art)return
  reset();audioOn();demo=auto;active=true;paused=false
  if(!resume){
  firstVictory=false
- if(bossOnly&&unlocked&&!auto)enterKairo()
+ if(bossOnly===2&&divineUnlocked)enterDivine()
+ else if(bossOnly&&unlocked&&!auto)enterKairo()
  else{
  firstRound=auto||!unlocked;g=new Fight(fx,!firstRound)
  canvas.setAttribute('aria-label','Jin faces Rai on the railway bridge.')
  }
  }
- el('veil').hidden=true;el('menu').hidden=false;pad.hidden=demo||!!g.win||!!g.scene;updateButtons()
+ el('veil').hidden=true;el('menu').hidden=false;pad.hidden=demo||!!(g.divine&&g.t<85)||!!g.win||!!g.scene;updateButtons()
  acc=0;last=performance.now()
 }
 function menu(pause=false){
  active=false;paused=pause;reset()
  el('veil').hidden=false;pad.hidden=el('menu').hidden=true;el('resume').hidden=!pause
- const foe=g.kairo||g.scene?'Kairo':'Rai'
+ const foe=g.divine?'Space God':g.kairo||g.scene?'Kairo':'Rai'
  el('title').innerHTML='Jin <i>vs.</i> '+foe
- el('status').textContent=pause?'Paused':demo?'Demo complete':g.win?(g.boss?foe+' wins':'Jin wins'):'Railway Bridge  /  04'
+ el('status').textContent=pause?'Paused':demo?'Demo complete':g.win?(g.boss?foe+' wins':'Jin wins'):'Railway Bridge  /  05'
  el('start').textContent=unlocked?'Fight Rai':pause||g.win&&!demo?'Retry':'Play'
  el('watch').textContent='Demo'
- el('boss').hidden=!unlocked
- el('boss').textContent=g.kairo&&!demo?'Retry Kairo':'Fight Kairo'
+ el('secret').hidden=!divineUnlocked;el('boss').hidden=!unlocked
+ el('boss').textContent=g.kairo&&!g.divine&&!demo?'Retry Kairo':'Fight Kairo'
  el('tip').textContent=(g.kairo||g.scene)?'WASD fly · J light · K heavy · Space boost · L dodge':'A/D move · J light · K heavy · Space jump · L dodge · E mode'
- el('guide').textContent=pause&&demo?'The demo plays automatically. Defeat Rai yourself to unlock Half Eclipse and fight Kairo.':!unlocked?'Defeat Rai to unlock Half Eclipse and face Kairo. Try Heavy, then Jump, then Light.':
+ el('guide').textContent=g.divine?(g.win&&!g.boss?'Three hits. The Space God has fallen.':'Full Divine Form. Dodge the hand and strike the core three times.'):pause&&demo?'The demo plays automatically. Defeat Rai yourself to unlock Half Eclipse and fight Kairo.':!unlocked?'Defeat Rai to unlock Half Eclipse and face Kairo. Try Heavy, then Jump, then Light.':
  (g.kairo||g.scene)?'Fly with Up and Down or WASD. Press Space to boost. Half Eclipse is active.'+(saved?'':' Progress lasts for this session only.'):
  'Chain attacks to charge Half Eclipse against Rai. Use WASD or Up and Down to fly against Kairo.'
 }
 el('start').onclick=()=>run(false)
 el('watch').onclick=()=>run(true)
+el('secret').onclick=()=>{if(divineUnlocked)run(false,false,2)}
 el('boss').onclick=()=>{if(unlocked)run(false,false,true)}
 el('resume').onclick=()=>run(demo,true)
 el('menu').onclick=()=>menu(true)
@@ -926,12 +1050,17 @@ function frame(now){
  continue
  }
  g.step(demo?(g.kairo?bossInput:firstInput)(g.t+1):player())
+ if(g.divine&&g.t===85){pad.hidden=false;down.clear();edges.clear()}
  if(g.win)pad.hidden=true
  if(demo){
  if(!g.kairo&&g.t>=FIRST_KILL+225)enterIntro()
  else if(g.kairo&&g.t>=BOSS_TOTAL){menu();break}
  }else if(g.win){
- if(!g.kairo&&g.boss===0){
+ if(perfectKairo(g,demo)&&g.t>=g.win+72){
+ divineUnlocked=true
+ try{localStorage.setItem(divineKey,'1')}catch{}
+ enterDivine()
+ }else if(!g.kairo&&g.boss===0){
  grant()
  if(g.t>=g.win+225)enterIntro()
  }else if(g.t>=g.win+110){menu();break}

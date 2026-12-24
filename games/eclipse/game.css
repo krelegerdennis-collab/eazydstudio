@@ -50,3 +50,4 @@ nav button{height:clamp(42px,16vh,72px);font-size:13px}
 #bar button{padding-inline:3px}
 #veil:has(#resume:not([hidden])){background:linear-gradient(transparent 27%,#0b0810fa 62%)}
 @media (max-width:330px){#bar button{font-size:11px}}
+#secret{background:#381d5a;color:#ecdeff;border-color:#c49bff}#bar:has(#secret:not([hidden])){display:grid;grid-template-columns:1fr 1fr}
