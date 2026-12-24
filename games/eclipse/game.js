@@ -813,13 +813,13 @@ function updateButtons(){
  const live=!!g.half,ready=!!g.ready&&!live,b=el('mode')
  if(el('jump').dataset.flight!==String(!!g.kairo)){
  el('jump').dataset.flight=String(!!g.kairo)
- el('jump').innerHTML=g.kairo?'Omhoog<kbd>W / ↑</kbd>':'Spring<kbd>Spatie</kbd>'
- b.innerHTML=g.kairo?'<strong>Omlaag</strong><kbd>S / ↓</kbd>':'<strong>Half Eclipse</strong><kbd>E</kbd>'
+ el('jump').innerHTML=g.kairo?'Up<kbd>W / ↑</kbd>':'Jump<kbd>Space</kbd>'
+ b.innerHTML=g.kairo?'<strong>Down</strong><kbd>S / ↓</kbd>':'<strong>Half Eclipse</strong><kbd>E</kbd>'
  }
  b.classList.toggle('ready',!g.kairo&&ready);b.classList.toggle('live',!g.kairo&&live)
  if(g.kairo){b.disabled=false;return}
  b.disabled=firstRound||live||!ready
- let label=firstRound?(firstVictory?'Vrijgespeeld':'Nog op slot'):live?'Eclipse actief':ready?'Activeer Eclipse':'Half Eclipse'
+ let label=firstRound?(firstVictory?'Unlocked':'Locked'):live?'Eclipse active':ready?'Activate Eclipse':'Half Eclipse'
  if(b.firstElementChild.textContent!==label)b.firstElementChild.textContent=label
 }
 function reset(){
@@ -833,14 +833,14 @@ function enterIntro(){
  down.clear();edges.clear()
  for(let b of pad.children)b.classList.remove('down')
  g=new Transition(fx);pad.hidden=true
- canvas.setAttribute('aria-label','De werelden botsen. Kairo verschijnt.')
+ canvas.setAttribute('aria-label','The worlds collide. Kairo appears.')
 }
 function enterKairo(){
  firstRound=false
  down.clear();edges.clear()
  for(let b of pad.children)b.classList.remove('down')
  g=new KairoFight(fx);pad.hidden=demo;updateButtons()
- canvas.setAttribute('aria-label','Jin tegen Kairo. Half Eclipse is actief.')
+ canvas.setAttribute('aria-label','Jin faces Kairo. Half Eclipse is active.')
 }
 function run(auto,resume=false,bossOnly=false){
  if(!art)return
@@ -850,7 +850,7 @@ function run(auto,resume=false,bossOnly=false){
  if(bossOnly&&unlocked&&!auto)enterKairo()
  else{
  firstRound=auto||!unlocked;g=new Fight(fx,!firstRound)
- canvas.setAttribute('aria-label','Jin tegen Rai op de spoorbrug.')
+ canvas.setAttribute('aria-label','Jin faces Rai on the railway bridge.')
  }
  }
  el('veil').hidden=true;el('menu').hidden=false;pad.hidden=demo||!!g.win||!!g.scene;updateButtons()
@@ -861,15 +861,15 @@ function menu(pause=false){
  el('veil').hidden=false;pad.hidden=el('menu').hidden=true;el('resume').hidden=!pause
  const foe=g.kairo||g.scene?'Kairo':'Rai'
  el('title').innerHTML='Jin <i>vs.</i> '+foe
- el('status').textContent=pause?'Gepauzeerd':demo?'Demo afgelopen':g.win?(g.boss?foe+' wint':'Jin wint'):'De spoorbrug  /  04'
- el('start').textContent=unlocked?'Tegen Rai':pause||g.win&&!demo?'Opnieuw':'Zelf spelen'
+ el('status').textContent=pause?'Paused':demo?'Demo complete':g.win?(g.boss?foe+' wins':'Jin wins'):'Railway Bridge  /  04'
+ el('start').textContent=unlocked?'Fight Rai':pause||g.win&&!demo?'Retry':'Play'
  el('watch').textContent='Demo'
  el('boss').hidden=!unlocked
- el('boss').textContent=g.kairo&&!demo?'Kairo opnieuw':'Tegen Kairo'
- el('tip').textContent=(g.kairo||g.scene)?'WASD vliegen · J licht · K zwaar · Spatie boost · L ontwijk':'A/D bewegen · J licht · K zwaar · Spatie sprong · L ontwijk · E modus'
- el('guide').textContent=pause&&demo?'De demo speelt automatisch. Versla zelf Rai om Half Eclipse en het gevecht met Kairo te ontgrendelen.':!unlocked?'Versla zelf Rai om Half Eclipse en Kairo vrij te spelen. Gebruik Zwaar, spring en tik Licht.':
- (g.kairo||g.scene)?'Vlieg met Omhoog en Omlaag of WASD. Spatie geeft een boost. Half Eclipse is actief.'+(saved?'':' Alleen deze sessie.'):
- 'Tegen Rai laad je Half Eclipse met combo’s. Tegen Kairo vlieg je met WASD of Omhoog en Omlaag.'
+ el('boss').textContent=g.kairo&&!demo?'Retry Kairo':'Fight Kairo'
+ el('tip').textContent=(g.kairo||g.scene)?'WASD fly · J light · K heavy · Space boost · L dodge':'A/D move · J light · K heavy · Space jump · L dodge · E mode'
+ el('guide').textContent=pause&&demo?'The demo plays automatically. Defeat Rai yourself to unlock Half Eclipse and fight Kairo.':!unlocked?'Defeat Rai to unlock Half Eclipse and face Kairo. Try Heavy, then Jump, then Light.':
+ (g.kairo||g.scene)?'Fly with Up and Down or WASD. Press Space to boost. Half Eclipse is active.'+(saved?'':' Progress lasts for this session only.'):
+ 'Chain attacks to charge Half Eclipse against Rai. Use WASD or Up and Down to fly against Kairo.'
 }
 el('start').onclick=()=>run(false)
 el('watch').onclick=()=>run(true)
@@ -949,5 +949,5 @@ Promise.all(files.images.map(src=>new Promise((resolve,reject)=>{
  firstRound=!unlocked;g=new Fight(()=>{},unlocked);g.step(firstInput(1));render(ctx,art,g);menu()
  el('start').disabled=el('watch').disabled=false
  requestAnimationFrame(frame)
-}).catch(err=>{console.error(err);el('status').textContent='Laden mislukt. Vernieuw de pagina.'})
+}).catch(err=>{console.error(err);el('status').textContent='Could not load the game. Refresh the page to retry.'})
 })()
