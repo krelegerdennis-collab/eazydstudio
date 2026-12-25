@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-25T06:31:40Z",
+ "updated_utc": "2026-12-25T10:23:23Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 27.69,
- "value_at_last_round_usd": 22.07,
+ "value_usd": 24.57,
+ "value_at_last_round_usd": 21.29,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -511,6 +511,10 @@
   [
    "2026-12-25T04:00:00Z",
    22.07
+  ],
+  [
+   "2026-12-25T08:00:00Z",
+   21.29
   ]
  ],
  "save_only": [
@@ -519,20 +523,20 @@
    1000.0
   ],
   [
-   "2026-12-25T06:31:40Z",
+   "2026-12-25T10:23:23Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "ORBIO",
+   "coin": "BOW",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-22T20:00:00Z",
-   "entry_usd": 0.012163733992455699,
-   "price_usd": 0.019909444030849,
-   "pnl_pct": 63.68
+   "since_utc": "2026-12-25T08:00:00Z",
+   "entry_usd": 0.00266490127162,
+   "price_usd": 0.0026548760565917,
+   "pnl_pct": -0.38
   },
   {
    "coin": "microduck",
@@ -540,8 +544,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-25T04:00:00Z",
    "entry_usd": 0.0029095878535095997,
-   "price_usd": 0.00288445624132773,
-   "pnl_pct": -0.86
+   "price_usd": 0.00286203538967786,
+   "pnl_pct": -1.63
+  },
+  {
+   "coin": "BONER",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-25T08:00:00Z",
+   "entry_usd": 0.00448491714520214,
+   "price_usd": 0.004344419376690229,
+   "pnl_pct": -3.13
   },
   {
    "coin": "MONITOR",
@@ -549,17 +562,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-25T04:00:00Z",
    "entry_usd": 0.0006260935888771109,
-   "price_usd": 0.000631958998230495,
-   "pnl_pct": 0.94
-  },
-  {
-   "coin": "NASTY",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-24T12:00:00Z",
-   "entry_usd": 0.00213893984554505,
-   "price_usd": 0.00227853724367852,
-   "pnl_pct": 6.53
+   "price_usd": 0.0006448854865372879,
+   "pnl_pct": 3.0
   },
   {
    "coin": "WALLET",
@@ -567,8 +571,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-23T00:00:00Z",
    "entry_usd": 0.0142673969843899,
-   "price_usd": 0.025932584775828497,
-   "pnl_pct": 81.76
+   "price_usd": 0.0274419758256712,
+   "pnl_pct": 92.34
   },
   {
    "coin": "HINE",
@@ -576,11 +580,41 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-25T00:00:00Z",
    "entry_usd": 0.00123211969357153,
-   "price_usd": 0.0012407768781813099,
-   "pnl_pct": 0.7
+   "price_usd": 0.0012598573660132298,
+   "pnl_pct": 2.25
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-25T08:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00226087945597119,
+   "pnl_pct": -2.43
+  },
+  {
+   "time_utc": "2026-12-25T08:00:00Z",
+   "coin": "ORBIO",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.017981822944189197,
+   "pnl_pct": 36.46
+  },
+  {
+   "time_utc": "2026-12-25T08:00:00Z",
+   "coin": "BONER",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00448491714520214
+  },
+  {
+   "time_utc": "2026-12-25T08:00:00Z",
+   "coin": "BOW",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00266490127162
+  },
   {
    "time_utc": "2026-12-25T04:00:00Z",
    "coin": "ASTEROID",
@@ -738,36 +772,6 @@
    "side": "sell",
    "price_usd": 0.0011938064877825298,
    "pnl_pct": -7.69
-  },
-  {
-   "time_utc": "2026-12-24T08:00:00Z",
-   "coin": "WELOVECATS",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 0.000745119049456228,
-   "pnl_pct": -7.69
-  },
-  {
-   "time_utc": "2026-12-24T08:00:00Z",
-   "coin": "Pnut",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.009069123406843889,
-   "pnl_pct": 4.18
-  },
-  {
-   "time_utc": "2026-12-24T08:00:00Z",
-   "coin": "CASHCAT",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0471618775899481
-  },
-  {
-   "time_utc": "2026-12-24T08:00:00Z",
-   "coin": "SCHIFFY",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0008180242710018569
   }
  ],
  "rule": {
@@ -803,7 +807,7 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "ORBIO",
+    "BOW",
     "microduck"
    ],
    "cash_pct": 0.0
@@ -811,8 +815,8 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "MONITOR",
-    "NASTY"
+    "BONER",
+    "MONITOR"
    ],
    "cash_pct": 0.0
   },
