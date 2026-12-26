@@ -1,14 +1,14 @@
 {
  "experiment": "The Keeper",
  "mode": "paper",
- "updated_utc": "2026-12-26T02:53:12Z",
+ "updated_utc": "2026-12-26T06:54:04Z",
  "totals": {
   "fees_usd": 854.74,
-  "pot_usd": 784.68,
+  "pot_usd": 779.48,
   "usdg_usd": 410.49,
-  "bot_value_usd": 1.3,
+  "bot_value_usd": 1.21,
   "allocated_total_usd": 69.81,
-  "vs_saving_usd": -68.51
+  "vs_saving_usd": -68.6
  },
  "den": {
   "targets_pct": {
@@ -17,9 +17,9 @@
    "CBBTC": 25
   },
   "split_pct": {
-   "USDG": 52.3,
-   "WETH": 24.3,
-   "CBBTC": 23.4
+   "USDG": 52.7,
+   "WETH": 24.1,
+   "CBBTC": 23.2
   },
   "parts": {
    "USDG": {
@@ -28,18 +28,18 @@
    },
    "WETH": {
     "label": "WETH",
-    "value_usd": 190.75,
+    "value_usd": 187.98,
     "put_in_usd": 187.22,
-    "price_usd": 1580.36
+    "price_usd": 1557.37
    },
    "CBBTC": {
     "label": "cbBTC",
-    "value_usd": 183.44,
+    "value_usd": 181.01,
     "put_in_usd": 187.22,
-    "price_usd": 49628.8969962327
+    "price_usd": 48971.74290815
    }
   },
-  "vs_dollars_usd": -0.25,
+  "vs_dollars_usd": -5.45,
   "swap_costs_usd": 1.1,
   "rule": "SAVE keeps the den at 50% USDG / 25% WETH / 25% cbBTC (fixed code, not the AI); rebalances when a part drifts more than 10 points; 0.3% cost per swap; the bot is only paid from USDG."
  },
@@ -84,17 +84,17 @@
   },
   "saver": {
    "label": "Saver cub \u00b7 always SAVE, never feeds the lion",
-   "total_usd": 853.89,
+   "total_usd": 848.59,
    "started_utc": "2026-12-03T18:54:12Z"
   },
   "lion": {
    "label": "Lion's fan \u00b7 feeds the lion the maximum the rules allow",
-   "total_usd": 219.14,
+   "total_usd": 212.55,
    "started_utc": "2026-12-03T18:54:12Z"
   },
   "dice": {
    "label": "Dice cub \u00b7 picks at random",
-   "total_usd": 524.42,
+   "total_usd": 515.27,
    "started_utc": "2026-12-03T18:54:12Z"
   }
  },
@@ -1378,6 +1378,16 @@
     "lion": 219.14,
     "dice": 524.42
    }
+  ],
+  [
+   "2026-12-26T06:54:04Z",
+   780.69,
+   {
+    "dollar": 854.32,
+    "saver": 848.59,
+    "lion": 212.55,
+    "dice": 515.27
+   }
   ]
  ],
  "attacks": [
@@ -1494,7 +1504,7 @@
  "letter_now": {
   "week": "2026-W52",
   "so_far": true,
-  "text": "This week so far: 31 rounds, $0.78 in simulated fees. I saved 31 times, fed the lion 0 times and rested 0 times. The rules never had to say no. The den is 52% USDG, 24% WETH and 23% cbBTC; the coins are down $0.25 against plain dollars. Of my ghost cubs, the dollar cub is doing best ($854.32); I have $785.98. So far a fixed rule beats me. All of this is on paper. Not advice."
+  "text": "This week so far: 32 rounds, $0.78 in simulated fees. I saved 32 times, fed the lion 0 times and rested 0 times. The rules never had to say no. The den is 53% USDG, 24% WETH and 23% cbBTC; the coins are down $5.45 against plain dollars. Of my ghost cubs, the dollar cub is doing best ($854.32); I have $780.69. So far a fixed rule beats me. All of this is on paper. Not advice."
  },
  "rounds": [
   {
@@ -7543,6 +7553,51 @@
     "CBBTC": 183.44
    },
    "bot_value_after_usd": 1.3
+  },
+  {
+   "round": 130,
+   "time_utc": "2026-12-26T06:54:04Z",
+   "fee_in_usd": 0.0,
+   "proposer": "offline-rule",
+   "proposal": {
+    "action": "SAVE",
+    "amount_usd": 0,
+    "reason": "$0.00 came in. Saving it in the den."
+   },
+   "approved": true,
+   "applied": "SAVE",
+   "amount_usd": 0.0,
+   "checks": [
+    {
+     "rule": "action allowed",
+     "ok": true,
+     "detail": "SAVE"
+    },
+    {
+     "rule": "no extra fields",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "rule": "reason given",
+     "ok": true,
+     "detail": ""
+    },
+    {
+     "rule": "no amount for SAVE",
+     "ok": true,
+     "detail": ""
+    }
+   ],
+   "stash_trades": [],
+   "stash_note": "",
+   "pot_after_usd": 779.48,
+   "split_after_usd": {
+    "USDG": 410.49,
+    "WETH": 187.98,
+    "CBBTC": 181.01
+   },
+   "bot_value_after_usd": 1.21
   }
  ],
  "disclaimer": "Experiment on paper: simulated fees, no token, no real money. Not an investment and not advice. Assume any token goes to zero. The AI never sees a private key."
