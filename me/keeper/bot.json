@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-30T18:24:18Z",
+ "updated_utc": "2026-12-30T22:28:01Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 5.7,
- "value_at_last_round_usd": 5.63,
+ "value_usd": 5.62,
+ "value_at_last_round_usd": 5.26,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -643,6 +643,10 @@
   [
    "2026-12-30T16:00:00Z",
    5.63
+  ],
+  [
+   "2026-12-30T20:00:00Z",
+   5.26
   ]
  ],
  "save_only": [
@@ -651,7 +655,7 @@
    1000.0
   ],
   [
-   "2026-12-30T18:24:18Z",
+   "2026-12-30T22:28:01Z",
    1000.0
   ]
  ],
@@ -663,26 +667,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T12:00:00Z",
    "entry_usd": 0.00265146058226082,
-   "price_usd": 0.00284194281385478,
-   "pnl_pct": 7.18
+   "price_usd": 0.0029208508923807396,
+   "pnl_pct": 10.16
   },
   {
-   "coin": "NOVAAI",
+   "coin": "PRIORS",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-30T12:00:00Z",
-   "entry_usd": 0.24567333234799596,
-   "price_usd": 0.244532945946488,
-   "pnl_pct": -0.46
-  },
-  {
-   "coin": "WELOVECATS",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-29T20:00:00Z",
-   "entry_usd": 0.0007961478278648769,
-   "price_usd": 0.0007928953252455149,
-   "pnl_pct": -0.41
+   "since_utc": "2026-12-30T20:00:00Z",
+   "entry_usd": 0.00106051939076721,
+   "price_usd": 0.0010406609642276698,
+   "pnl_pct": -1.87
   },
   {
    "coin": "STRATEGY",
@@ -690,29 +685,98 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T04:00:00Z",
    "entry_usd": 0.00146375974537731,
-   "price_usd": 0.00148121091698265,
-   "pnl_pct": 1.19
+   "price_usd": 0.0014740671695363799,
+   "pnl_pct": 0.7
   },
   {
-   "coin": "MVON",
-   "bucket": "uniswap",
+   "coin": "CLAWDE",
+   "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-29T16:00:00Z",
-   "entry_usd": 0.0476176742658858,
-   "price_usd": 0.0482223029648277,
-   "pnl_pct": 1.27
+   "since_utc": "2026-12-30T20:00:00Z",
+   "entry_usd": 0.0008602598909181609,
+   "price_usd": 0.0011034507549304699,
+   "pnl_pct": 28.27
   },
   {
-   "coin": "TIBBIR",
+   "coin": "STRK",
    "bucket": "uniswap",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-30T12:00:00Z",
-   "entry_usd": 0.09877607828276999,
-   "price_usd": 0.09734041420176678,
-   "pnl_pct": -1.45
+   "since_utc": "2026-12-30T20:00:00Z",
+   "entry_usd": 0.0706577072546281,
+   "price_usd": 0.0727248736851856,
+   "pnl_pct": 2.93
+  },
+  {
+   "coin": "Index",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-30T20:00:00Z",
+   "entry_usd": 0.0037073665352711596,
+   "price_usd": 0.00371883701535222,
+   "pnl_pct": 0.31
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "TIBBIR",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.0967297708232984,
+   "pnl_pct": -9.6
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "MVON",
+   "bucket": "uniswap",
+   "side": "sell",
+   "price_usd": 0.0476499681696412,
+   "pnl_pct": -7.63
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "WELOVECATS",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0007805736295450819,
+   "pnl_pct": -9.5
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.242100231060795,
+   "pnl_pct": -9.03
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "Index",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.0037073665352711596
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "STRK",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.0706577072546281
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "CLAWDE",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0008602598909181609
+  },
+  {
+   "time_utc": "2026-12-30T20:00:00Z",
+   "coin": "PRIORS",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.00106051939076721
+  },
   {
    "time_utc": "2026-12-30T12:00:00Z",
    "coin": "WALLET",
@@ -776,7 +840,7 @@
   {
    "time_utc": "2026-12-29T20:00:00Z",
    "coin": "JUGGERNAUT",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.0021526475094221097,
    "pnl_pct": -8.91
@@ -840,66 +904,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.0266899997706522
-  },
-  {
-   "time_utc": "2026-12-29T16:00:00Z",
-   "coin": "ORBIO",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.015152254133223797
-  },
-  {
-   "time_utc": "2026-12-29T12:00:00Z",
-   "coin": "MOW",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.291538142373331,
-   "pnl_pct": -9.49
-  },
-  {
-   "time_utc": "2026-12-29T12:00:00Z",
-   "coin": "SCHIFFY",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000803302154430391,
-   "pnl_pct": -2.51
-  },
-  {
-   "time_utc": "2026-12-29T12:00:00Z",
-   "coin": "VRAX",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.0024645016513809895,
-   "pnl_pct": -12.67
-  },
-  {
-   "time_utc": "2026-12-29T12:00:00Z",
-   "coin": "STATICS",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0011079622600808298
-  },
-  {
-   "time_utc": "2026-12-29T12:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0007768016741221939
-  },
-  {
-   "time_utc": "2026-12-29T12:00:00Z",
-   "coin": "BUN",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.008289193731365939
-  },
-  {
-   "time_utc": "2026-12-29T08:00:00Z",
-   "coin": "NET",
-   "bucket": null,
-   "side": "sell",
-   "price_usd": 154.05160349770597,
-   "pnl_pct": -7.22
   }
  ],
  "rule": {
@@ -936,23 +940,23 @@
    "name": "Pons",
    "held": [
     "TSUKI",
-    "NOVAAI"
+    "PRIORS"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "WELOVECATS",
-    "STRATEGY"
+    "STRATEGY",
+    "CLAWDE"
    ],
    "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "MVON",
-    "TIBBIR"
+    "STRK",
+    "Index"
    ],
    "cash_pct": 0.0
   }
