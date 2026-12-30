@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-29T22:20:17Z",
+ "updated_utc": "2026-12-30T06:35:57Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 6.07,
- "value_at_last_round_usd": 6.12,
+ "value_usd": 6.25,
+ "value_at_last_round_usd": 6.09,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -623,6 +623,14 @@
   [
    "2026-12-29T20:00:00Z",
    6.12
+  ],
+  [
+   "2026-12-30T00:00:00Z",
+   6.29
+  ],
+  [
+   "2026-12-30T04:00:00Z",
+   6.09
   ]
  ],
  "save_only": [
@@ -631,7 +639,7 @@
    1000.0
   ],
   [
-   "2026-12-29T22:20:17Z",
+   "2026-12-30T06:35:57Z",
    1000.0
   ]
  ],
@@ -643,8 +651,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T16:00:00Z",
    "entry_usd": 0.015152254133223797,
-   "price_usd": 0.0154638015822652,
-   "pnl_pct": 2.06
+   "price_usd": 0.015284406544865198,
+   "pnl_pct": 0.87
   },
   {
    "coin": "ZZZ",
@@ -652,17 +660,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T00:00:00Z",
    "entry_usd": 0.006139107676726399,
-   "price_usd": 0.00593988748464223,
-   "pnl_pct": -3.25
+   "price_usd": 0.0067001113415539795,
+   "pnl_pct": 9.14
   },
   {
-   "coin": "CALYPSO",
+   "coin": "STRATEGY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-29T08:00:00Z",
-   "entry_usd": 0.000266987471038036,
-   "price_usd": 0.000254265520094928,
-   "pnl_pct": -4.76
+   "since_utc": "2026-12-30T04:00:00Z",
+   "entry_usd": 0.00146375974537731,
+   "price_usd": 0.00146375974537731,
+   "pnl_pct": 0.0
   },
   {
    "coin": "WELOVECATS",
@@ -670,8 +678,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T20:00:00Z",
    "entry_usd": 0.0007961478278648769,
-   "price_usd": 0.0007993909798527229,
-   "pnl_pct": 0.41
+   "price_usd": 0.0007998399095885429,
+   "pnl_pct": 0.46
   },
   {
    "coin": "MVON",
@@ -679,8 +687,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T16:00:00Z",
    "entry_usd": 0.0476176742658858,
-   "price_usd": 0.0460978108905035,
-   "pnl_pct": -3.19
+   "price_usd": 0.0488360098894372,
+   "pnl_pct": 2.56
   },
   {
    "coin": "WALLET",
@@ -688,15 +696,30 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T20:00:00Z",
    "entry_usd": 0.033718449241046,
-   "price_usd": 0.0350109591485282,
-   "pnl_pct": 3.83
+   "price_usd": 0.0344639299450127,
+   "pnl_pct": 2.21
   }
  ],
  "trades": [
   {
+   "time_utc": "2026-12-30T04:00:00Z",
+   "coin": "CALYPSO",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00023856966638061196,
+   "pnl_pct": -17.52
+  },
+  {
+   "time_utc": "2026-12-30T04:00:00Z",
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00146375974537731
+  },
+  {
    "time_utc": "2026-12-29T20:00:00Z",
    "coin": "JUGGERNAUT",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.0021526475094221097,
    "pnl_pct": -8.91
@@ -816,7 +839,7 @@
   {
    "time_utc": "2026-12-29T08:00:00Z",
    "coin": "NET",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 154.05160349770597,
    "pnl_pct": -7.22
@@ -862,24 +885,9 @@
   {
    "time_utc": "2026-12-29T04:00:00Z",
    "coin": "JUGGERNAUT",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.00218139221760804
-  },
-  {
-   "time_utc": "2026-12-29T04:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0007772779158571999
-  },
-  {
-   "time_utc": "2026-12-29T00:00:00Z",
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0313734572141137,
-   "pnl_pct": -0.87
   }
  ],
  "rule": {
@@ -923,7 +931,7 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "CALYPSO",
+    "STRATEGY",
     "WELOVECATS"
    ],
    "cash_pct": 0.0
