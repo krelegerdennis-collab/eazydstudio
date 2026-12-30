@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-30T14:24:19Z",
+ "updated_utc": "2026-12-30T18:24:18Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 5.75,
- "value_at_last_round_usd": 5.61,
+ "value_usd": 5.7,
+ "value_at_last_round_usd": 5.63,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -639,6 +639,10 @@
   [
    "2026-12-30T12:00:00Z",
    5.61
+  ],
+  [
+   "2026-12-30T16:00:00Z",
+   5.63
   ]
  ],
  "save_only": [
@@ -647,7 +651,7 @@
    1000.0
   ],
   [
-   "2026-12-30T14:24:19Z",
+   "2026-12-30T18:24:18Z",
    1000.0
   ]
  ],
@@ -659,8 +663,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T12:00:00Z",
    "entry_usd": 0.00265146058226082,
-   "price_usd": 0.0028288579619415396,
-   "pnl_pct": 6.69
+   "price_usd": 0.00284194281385478,
+   "pnl_pct": 7.18
   },
   {
    "coin": "NOVAAI",
@@ -668,17 +672,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T12:00:00Z",
    "entry_usd": 0.24567333234799596,
-   "price_usd": 0.24491566226205397,
-   "pnl_pct": -0.31
-  },
-  {
-   "coin": "STRATEGY",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-30T04:00:00Z",
-   "entry_usd": 0.00146375974537731,
-   "price_usd": 0.0015296450879403198,
-   "pnl_pct": 4.5
+   "price_usd": 0.244532945946488,
+   "pnl_pct": -0.46
   },
   {
    "coin": "WELOVECATS",
@@ -686,8 +681,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T20:00:00Z",
    "entry_usd": 0.0007961478278648769,
-   "price_usd": 0.0008058614242410899,
-   "pnl_pct": 1.22
+   "price_usd": 0.0007928953252455149,
+   "pnl_pct": -0.41
+  },
+  {
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-30T04:00:00Z",
+   "entry_usd": 0.00146375974537731,
+   "price_usd": 0.00148121091698265,
+   "pnl_pct": 1.19
   },
   {
    "coin": "MVON",
@@ -695,8 +699,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-29T16:00:00Z",
    "entry_usd": 0.0476176742658858,
-   "price_usd": 0.0475341664469349,
-   "pnl_pct": -0.18
+   "price_usd": 0.0482223029648277,
+   "pnl_pct": 1.27
   },
   {
    "coin": "TIBBIR",
@@ -704,8 +708,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T12:00:00Z",
    "entry_usd": 0.09877607828276999,
-   "price_usd": 0.10218285532593599,
-   "pnl_pct": 3.45
+   "price_usd": 0.09734041420176678,
+   "pnl_pct": -1.45
   }
  ],
  "trades": [
@@ -939,8 +943,8 @@
   "long": {
    "name": "Long.xyz",
    "held": [
-    "STRATEGY",
-    "WELOVECATS"
+    "WELOVECATS",
+    "STRATEGY"
    ],
    "cash_pct": 0.0
   },
