@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-31T10:36:51Z",
+ "updated_utc": "2026-12-31T14:23:57Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 5.64,
- "value_at_last_round_usd": 5.43,
+ "value_usd": 5.5,
+ "value_at_last_round_usd": 5.23,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -659,6 +659,10 @@
   [
    "2026-12-31T08:00:00Z",
    5.43
+  ],
+  [
+   "2026-12-31T12:00:00Z",
+   5.23
   ]
  ],
  "save_only": [
@@ -667,7 +671,7 @@
    1000.0
   ],
   [
-   "2026-12-31T10:36:51Z",
+   "2026-12-31T14:23:57Z",
    1000.0
   ]
  ],
@@ -679,8 +683,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T00:00:00Z",
    "entry_usd": 0.24591024774059098,
-   "price_usd": 0.31262395473258997,
-   "pnl_pct": 27.13
+   "price_usd": 0.31035190095557597,
+   "pnl_pct": 26.21
   },
   {
    "coin": "ORBIO",
@@ -688,17 +692,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T08:00:00Z",
    "entry_usd": 0.0175504622336051,
-   "price_usd": 0.0190351387049271,
-   "pnl_pct": 8.46
-  },
-  {
-   "coin": "AI",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2026-12-31T08:00:00Z",
-   "entry_usd": 0.0313524834956005,
-   "price_usd": 0.0295930919731568,
-   "pnl_pct": -5.61
+   "price_usd": 0.020255250679425796,
+   "pnl_pct": 15.41
   },
   {
    "coin": "CALYPSO",
@@ -706,17 +701,17 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T04:00:00Z",
    "entry_usd": 0.0004737431379971879,
-   "price_usd": 0.0004752411147989339,
-   "pnl_pct": 0.32
+   "price_usd": 0.0004632814546953049,
+   "pnl_pct": -2.21
   },
   {
-   "coin": "?",
-   "bucket": "pons",
+   "coin": "CLAWDE",
+   "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-30T20:00:00Z",
-   "entry_usd": 0.0706577072546281,
-   "price_usd": null,
-   "pnl_pct": 0.0
+   "since_utc": "2026-12-31T12:00:00Z",
+   "entry_usd": 0.0013389128093308099,
+   "price_usd": 0.0012491853255518098,
+   "pnl_pct": -6.7
   },
   {
    "coin": "Index",
@@ -724,11 +719,50 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T08:00:00Z",
    "entry_usd": 0.004377012557093899,
-   "price_usd": 0.004032155763194209,
-   "pnl_pct": -7.88
+   "price_usd": 0.004249421155914189,
+   "pnl_pct": -2.92
+  },
+  {
+   "coin": "MOW",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2026-12-31T12:00:00Z",
+   "entry_usd": 0.30819274115130996,
+   "price_usd": 0.308746262872749,
+   "pnl_pct": 0.18
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-31T12:00:00Z",
+   "coin": "STRK",
+   "bucket": null,
+   "side": "sell",
+   "price_usd": 0.0817343003624676,
+   "pnl_pct": 6.78
+  },
+  {
+   "time_utc": "2026-12-31T12:00:00Z",
+   "coin": "AI",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.029582387418755098,
+   "pnl_pct": -12.9
+  },
+  {
+   "time_utc": "2026-12-31T12:00:00Z",
+   "coin": "MOW",
+   "bucket": "uniswap",
+   "side": "buy",
+   "price_usd": 0.30819274115130996
+  },
+  {
+   "time_utc": "2026-12-31T12:00:00Z",
+   "coin": "CLAWDE",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0013389128093308099
+  },
   {
    "time_utc": "2026-12-31T08:00:00Z",
    "coin": "MOW",
@@ -887,35 +921,6 @@
    "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.0037073665352711596
-  },
-  {
-   "time_utc": "2026-12-30T20:00:00Z",
-   "coin": "STRK",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.0706577072546281
-  },
-  {
-   "time_utc": "2026-12-30T20:00:00Z",
-   "coin": "CLAWDE",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0008602598909181609
-  },
-  {
-   "time_utc": "2026-12-30T20:00:00Z",
-   "coin": "PRIORS",
-   "bucket": "pons",
-   "side": "buy",
-   "price_usd": 0.00106051939076721
-  },
-  {
-   "time_utc": "2026-12-30T12:00:00Z",
-   "coin": "WALLET",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.027564535910826495,
-   "pnl_pct": -24.54
   }
  ],
  "rule": {
@@ -952,25 +957,25 @@
    "name": "Pons",
    "held": [
     "NOVAAI",
-    "ORBIO",
-    "?"
+    "ORBIO"
    ],
-   "cash_pct": -16.7
+   "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "AI",
-    "CALYPSO"
+    "CALYPSO",
+    "CLAWDE"
    ],
    "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "Index"
+    "Index",
+    "MOW"
    ],
-   "cash_pct": 16.7
+   "cash_pct": 0.0
   }
  },
  "notes": [
