@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2026-12-30T22:28:01Z",
+ "updated_utc": "2026-12-31T02:24:49Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 5.62,
- "value_at_last_round_usd": 5.26,
+ "value_usd": 5.69,
+ "value_at_last_round_usd": 5.27,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -647,6 +647,10 @@
   [
    "2026-12-30T20:00:00Z",
    5.26
+  ],
+  [
+   "2026-12-31T00:00:00Z",
+   5.27
   ]
  ],
  "save_only": [
@@ -655,38 +659,38 @@
    1000.0
   ],
   [
-   "2026-12-30T22:28:01Z",
+   "2026-12-31T02:24:49Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "TSUKI",
+   "coin": "DELTA",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-30T12:00:00Z",
-   "entry_usd": 0.00265146058226082,
-   "price_usd": 0.0029208508923807396,
-   "pnl_pct": 10.16
+   "since_utc": "2026-12-31T00:00:00Z",
+   "entry_usd": 0.0023478859559998397,
+   "price_usd": 0.0024205267518033,
+   "pnl_pct": 3.09
   },
   {
-   "coin": "PRIORS",
+   "coin": "NOVAAI",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-30T20:00:00Z",
-   "entry_usd": 0.00106051939076721,
-   "price_usd": 0.0010406609642276698,
-   "pnl_pct": -1.87
+   "since_utc": "2026-12-31T00:00:00Z",
+   "entry_usd": 0.24591024774059098,
+   "price_usd": 0.252884811663259,
+   "pnl_pct": 2.84
   },
   {
-   "coin": "STRATEGY",
+   "coin": "AI",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2026-12-30T04:00:00Z",
-   "entry_usd": 0.00146375974537731,
-   "price_usd": 0.0014740671695363799,
-   "pnl_pct": 0.7
+   "since_utc": "2026-12-31T00:00:00Z",
+   "entry_usd": 0.0284243830209156,
+   "price_usd": 0.029397325875721195,
+   "pnl_pct": 3.42
   },
   {
    "coin": "CLAWDE",
@@ -694,8 +698,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T20:00:00Z",
    "entry_usd": 0.0008602598909181609,
-   "price_usd": 0.0011034507549304699,
-   "pnl_pct": 28.27
+   "price_usd": 0.0010511494188944499,
+   "pnl_pct": 22.19
   },
   {
    "coin": "STRK",
@@ -703,8 +707,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T20:00:00Z",
    "entry_usd": 0.0706577072546281,
-   "price_usd": 0.0727248736851856,
-   "pnl_pct": 2.93
+   "price_usd": 0.07699806062121019,
+   "pnl_pct": 8.97
   },
   {
    "coin": "Index",
@@ -712,11 +716,56 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-30T20:00:00Z",
    "entry_usd": 0.0037073665352711596,
-   "price_usd": 0.00371883701535222,
-   "pnl_pct": 0.31
+   "price_usd": 0.003992461503230079,
+   "pnl_pct": 7.69
   }
  ],
  "trades": [
+  {
+   "time_utc": "2026-12-31T00:00:00Z",
+   "coin": "STRATEGY",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.0014875662918240999,
+   "pnl_pct": -6.19
+  },
+  {
+   "time_utc": "2026-12-31T00:00:00Z",
+   "coin": "PRIORS",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0010447469146161199,
+   "pnl_pct": -9.07
+  },
+  {
+   "time_utc": "2026-12-31T00:00:00Z",
+   "coin": "TSUKI",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.0029208508923807396,
+   "pnl_pct": 1.69
+  },
+  {
+   "time_utc": "2026-12-31T00:00:00Z",
+   "coin": "AI",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.0284243830209156
+  },
+  {
+   "time_utc": "2026-12-31T00:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.24591024774059098
+  },
+  {
+   "time_utc": "2026-12-31T00:00:00Z",
+   "coin": "DELTA",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.0023478859559998397
+  },
   {
    "time_utc": "2026-12-30T20:00:00Z",
    "coin": "TIBBIR",
@@ -859,51 +908,6 @@
    "bucket": "uniswap",
    "side": "buy",
    "price_usd": 0.033718449241046
-  },
-  {
-   "time_utc": "2026-12-29T20:00:00Z",
-   "coin": "WELOVECATS",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0007961478278648769
-  },
-  {
-   "time_utc": "2026-12-29T16:00:00Z",
-   "coin": "STATICS",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0010698187506719,
-   "pnl_pct": -10.87
-  },
-  {
-   "time_utc": "2026-12-29T16:00:00Z",
-   "coin": "MOO",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000726749643788188,
-   "pnl_pct": -13.64
-  },
-  {
-   "time_utc": "2026-12-29T16:00:00Z",
-   "coin": "BUN",
-   "bucket": "pons",
-   "side": "sell",
-   "price_usd": 0.007692795763991189,
-   "pnl_pct": -14.33
-  },
-  {
-   "time_utc": "2026-12-29T16:00:00Z",
-   "coin": "MVON",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0476176742658858
-  },
-  {
-   "time_utc": "2026-12-29T16:00:00Z",
-   "coin": "AI",
-   "bucket": "long",
-   "side": "buy",
-   "price_usd": 0.0266899997706522
   }
  ],
  "rule": {
@@ -939,15 +943,15 @@
   "pons": {
    "name": "Pons",
    "held": [
-    "TSUKI",
-    "PRIORS"
+    "DELTA",
+    "NOVAAI"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "STRATEGY",
+    "AI",
     "CLAWDE"
    ],
    "cash_pct": 0.0
