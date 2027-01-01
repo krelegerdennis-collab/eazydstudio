@@ -1,12 +1,12 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2027-01-01T10:24:06Z",
+ "updated_utc": "2027-01-01T14:34:38Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 4.87,
- "value_at_last_round_usd": 4.36,
- "cash_pct": 16.5,
+ "value_usd": 4.79,
+ "value_at_last_round_usd": 4.32,
+ "cash_pct": -0.2,
  "equity": [
   [
    "2026-12-03T12:00:00Z",
@@ -683,6 +683,10 @@
   [
    "2027-01-01T08:00:00Z",
    4.36
+  ],
+  [
+   "2027-01-01T12:00:00Z",
+   4.32
   ]
  ],
  "save_only": [
@@ -691,7 +695,7 @@
    1000.0
   ],
   [
-   "2027-01-01T10:24:06Z",
+   "2027-01-01T14:34:38Z",
    1000.0
   ]
  ],
@@ -703,8 +707,8 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T08:00:00Z",
    "entry_usd": 0.0175504622336051,
-   "price_usd": 0.022839894831615196,
-   "pnl_pct": 30.14
+   "price_usd": 0.023033277830582198,
+   "pnl_pct": 31.24
   },
   {
    "coin": "NOVAAI",
@@ -712,26 +716,26 @@
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T00:00:00Z",
    "entry_usd": 0.24591024774059098,
-   "price_usd": 0.322340353564487,
-   "pnl_pct": 31.08
+   "price_usd": 0.323297903104435,
+   "pnl_pct": 31.47
   },
   {
-   "coin": "CATGPT",
-   "bucket": "long",
+   "coin": "?",
+   "bucket": "pons",
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T20:00:00Z",
    "entry_usd": 0.000235597736976924,
-   "price_usd": 0.00024379373666125098,
-   "pnl_pct": 3.48
+   "price_usd": null,
+   "pnl_pct": 0.0
   },
   {
-   "coin": "MVON",
-   "bucket": "uniswap",
+   "coin": "MONITOR",
+   "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2027-01-01T08:00:00Z",
-   "entry_usd": 0.0511702265610927,
-   "price_usd": 0.050696423205816694,
-   "pnl_pct": -0.93
+   "since_utc": "2027-01-01T12:00:00Z",
+   "entry_usd": 0.000375558762406904,
+   "price_usd": 0.000375558762406904,
+   "pnl_pct": 0.0
   },
   {
    "coin": "VOLT",
@@ -739,11 +743,27 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-01T00:00:00Z",
    "entry_usd": 0.006344257164215109,
-   "price_usd": 0.006782728933876149,
-   "pnl_pct": 6.91
+   "price_usd": 0.00683244690114664,
+   "pnl_pct": 7.69
+  },
+  {
+   "coin": "MVON",
+   "bucket": "uniswap",
+   "weight_pct": 16.7,
+   "since_utc": "2027-01-01T08:00:00Z",
+   "entry_usd": 0.0511702265610927,
+   "price_usd": 0.048845414788908297,
+   "pnl_pct": -4.54
   }
  ],
  "trades": [
+  {
+   "time_utc": "2027-01-01T12:00:00Z",
+   "coin": "MONITOR",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.000375558762406904
+  },
   {
    "time_utc": "2027-01-01T08:00:00Z",
    "coin": "NET",
@@ -800,7 +820,7 @@
   {
    "time_utc": "2027-01-01T00:00:00Z",
    "coin": "MOW",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.30100389516050696,
    "pnl_pct": -7.69
@@ -862,7 +882,7 @@
   {
    "time_utc": "2026-12-31T20:00:00Z",
    "coin": "MOW",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.30100389516050696
   },
@@ -883,14 +903,14 @@
   {
    "time_utc": "2026-12-31T20:00:00Z",
    "coin": "CATGPT",
-   "bucket": "long",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.000235597736976924
   },
   {
    "time_utc": "2026-12-31T16:00:00Z",
    "coin": "MOW",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.30909224168097893,
    "pnl_pct": -7.42
@@ -898,7 +918,7 @@
   {
    "time_utc": "2026-12-31T16:00:00Z",
    "coin": "CALYPSO",
-   "bucket": null,
+   "bucket": "long",
    "side": "sell",
    "price_usd": 0.00036254011842629097,
    "pnl_pct": -29.36
@@ -924,14 +944,6 @@
    "side": "sell",
    "price_usd": 0.0817343003624676,
    "pnl_pct": 6.78
-  },
-  {
-   "time_utc": "2026-12-31T12:00:00Z",
-   "coin": "AI",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.029582387418755098,
-   "pnl_pct": -12.9
   }
  ],
  "rule": {
@@ -968,22 +980,23 @@
    "name": "Pons",
    "held": [
     "ORBIO",
-    "NOVAAI"
+    "NOVAAI",
+    "?"
    ],
-   "cash_pct": 0.0
+   "cash_pct": -16.7
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "CATGPT"
+    "MONITOR"
    ],
    "cash_pct": 16.7
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "MVON",
-    "VOLT"
+    "VOLT",
+    "MVON"
    ],
    "cash_pct": 0.0
   }
