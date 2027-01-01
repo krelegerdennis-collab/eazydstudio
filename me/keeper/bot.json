@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2027-01-01T18:21:57Z",
+ "updated_utc": "2027-01-01T22:23:45Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 4.48,
- "value_at_last_round_usd": 4.07,
+ "value_usd": 4.35,
+ "value_at_last_round_usd": 4.16,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -691,6 +691,10 @@
   [
    "2027-01-01T16:00:00Z",
    4.07
+  ],
+  [
+   "2027-01-01T20:00:00Z",
+   4.16
   ]
  ],
  "save_only": [
@@ -699,29 +703,29 @@
    1000.0
   ],
   [
-   "2027-01-01T18:21:57Z",
+   "2027-01-01T22:23:45Z",
    1000.0
   ]
  ],
  "save_only_note": "Alleen sparen = de $1000 blijft in USDG staan (geen rente meegerekend).",
  "positions": [
   {
-   "coin": "STARSHIP",
-   "bucket": "pons",
-   "weight_pct": 16.7,
-   "since_utc": "2027-01-01T16:00:00Z",
-   "entry_usd": 0.00194419166914702,
-   "price_usd": 0.00194963496224335,
-   "pnl_pct": 0.28
-  },
-  {
    "coin": "ORBIO",
    "bucket": "pons",
    "weight_pct": 16.7,
    "since_utc": "2026-12-31T08:00:00Z",
    "entry_usd": 0.0175504622336051,
-   "price_usd": 0.0263664027371078,
-   "pnl_pct": 50.23
+   "price_usd": 0.023454665475760098,
+   "pnl_pct": 33.64
+  },
+  {
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2027-01-01T16:00:00Z",
+   "entry_usd": 0.00194419166914702,
+   "price_usd": 0.00194096589467746,
+   "pnl_pct": -0.17
   },
   {
    "coin": "MEME",
@@ -729,17 +733,26 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-01T16:00:00Z",
    "entry_usd": 0.00363484319208628,
-   "price_usd": 0.00365253132196671,
-   "pnl_pct": 0.49
+   "price_usd": 0.0035245213189816597,
+   "pnl_pct": -3.04
   },
   {
-   "coin": "AI",
+   "coin": "NASTY",
    "bucket": "long",
    "weight_pct": 16.7,
-   "since_utc": "2027-01-01T16:00:00Z",
-   "entry_usd": 0.029418502445672096,
-   "price_usd": 0.029621365180537495,
-   "pnl_pct": 0.69
+   "since_utc": "2027-01-01T20:00:00Z",
+   "entry_usd": 0.00222429029409762,
+   "price_usd": null,
+   "pnl_pct": 0.0
+  },
+  {
+   "coin": "?",
+   "bucket": "pons",
+   "weight_pct": 16.7,
+   "since_utc": "2027-01-01T00:00:00Z",
+   "entry_usd": 0.006344257164215109,
+   "price_usd": null,
+   "pnl_pct": 0.0
   },
   {
    "coin": "CASHCAT",
@@ -747,20 +760,26 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-01T16:00:00Z",
    "entry_usd": 0.050828153425165196,
-   "price_usd": 0.050841912283522195,
-   "pnl_pct": 0.03
-  },
-  {
-   "coin": "VOLT",
-   "bucket": "uniswap",
-   "weight_pct": 16.7,
-   "since_utc": "2027-01-01T00:00:00Z",
-   "entry_usd": 0.006344257164215109,
-   "price_usd": 0.006884461769298589,
-   "pnl_pct": 8.51
+   "price_usd": 0.0492125472643115,
+   "pnl_pct": -3.18
   }
  ],
  "trades": [
+  {
+   "time_utc": "2027-01-01T20:00:00Z",
+   "coin": "AI",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.029606045680802395,
+   "pnl_pct": -7.1
+  },
+  {
+   "time_utc": "2027-01-01T20:00:00Z",
+   "coin": "NASTY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.00222429029409762
+  },
   {
    "time_utc": "2027-01-01T16:00:00Z",
    "coin": "MVON",
@@ -780,7 +799,7 @@
   {
    "time_utc": "2027-01-01T16:00:00Z",
    "coin": "CATGPT",
-   "bucket": null,
+   "bucket": "long",
    "side": "sell",
    "price_usd": 0.000263208125613934,
    "pnl_pct": 3.13
@@ -907,14 +926,14 @@
   {
    "time_utc": "2027-01-01T00:00:00Z",
    "coin": "VOLT",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "buy",
    "price_usd": 0.006344257164215109
   },
   {
    "time_utc": "2026-12-31T20:00:00Z",
    "coin": "VOLT",
-   "bucket": "uniswap",
+   "bucket": null,
    "side": "sell",
    "price_usd": 0.00620272063454067,
    "pnl_pct": -9.85
@@ -934,21 +953,6 @@
    "side": "sell",
    "price_usd": 0.00113678983099394,
    "pnl_pct": -21.63
-  },
-  {
-   "time_utc": "2026-12-31T20:00:00Z",
-   "coin": "INU",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.000289589243519605,
-   "pnl_pct": -13.97
-  },
-  {
-   "time_utc": "2026-12-31T20:00:00Z",
-   "coin": "MOW",
-   "bucket": null,
-   "side": "buy",
-   "price_usd": 0.30100389516050696
   }
  ],
  "rule": {
@@ -984,26 +988,26 @@
   "pons": {
    "name": "Pons",
    "held": [
+    "ORBIO",
     "STARSHIP",
-    "ORBIO"
+    "?"
    ],
-   "cash_pct": 0.0
+   "cash_pct": -16.7
   },
   "long": {
    "name": "Long.xyz",
    "held": [
     "MEME",
-    "AI"
+    "NASTY"
    ],
    "cash_pct": 0.0
   },
   "uniswap": {
    "name": "Uniswap",
    "held": [
-    "CASHCAT",
-    "VOLT"
+    "CASHCAT"
    ],
-   "cash_pct": 0.0
+   "cash_pct": 16.7
   }
  },
  "notes": [
