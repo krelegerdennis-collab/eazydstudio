@@ -1,11 +1,11 @@
 {
  "bot": "pons",
  "mode": "paper",
- "updated_utc": "2027-01-02T02:22:35Z",
+ "updated_utc": "2027-01-02T06:22:44Z",
  "start_utc": "2026-12-03T12:00:00Z",
  "start_value_usd": 1000.0,
- "value_usd": 3.5,
- "value_at_last_round_usd": 3.62,
+ "value_usd": 3.46,
+ "value_at_last_round_usd": 3.45,
  "cash_pct": -0.2,
  "equity": [
   [
@@ -699,6 +699,10 @@
   [
    "2027-01-02T00:00:00Z",
    3.62
+  ],
+  [
+   "2027-01-02T04:00:00Z",
+   3.45
   ]
  ],
  "save_only": [
@@ -707,7 +711,7 @@
    1000.0
   ],
   [
-   "2027-01-02T02:22:35Z",
+   "2027-01-02T06:22:44Z",
    1000.0
   ]
  ],
@@ -719,26 +723,17 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-02T00:00:00Z",
    "entry_usd": 0.008808223033875299,
-   "price_usd": 0.009163475261672539,
-   "pnl_pct": 4.03
+   "price_usd": 0.00993827425759722,
+   "pnl_pct": 12.83
   },
   {
-   "coin": "STARSHIP",
+   "coin": "NOVAAI",
    "bucket": "pons",
    "weight_pct": 16.7,
-   "since_utc": "2027-01-01T16:00:00Z",
-   "entry_usd": 0.00194419166914702,
-   "price_usd": 0.0018795233227623799,
-   "pnl_pct": -3.33
-  },
-  {
-   "coin": "MONITOR",
-   "bucket": "long",
-   "weight_pct": 16.7,
-   "since_utc": "2027-01-02T00:00:00Z",
-   "entry_usd": 0.0005078162803320379,
-   "price_usd": 0.00042940270750869996,
-   "pnl_pct": -15.44
+   "since_utc": "2027-01-02T04:00:00Z",
+   "entry_usd": 0.321223090277895,
+   "price_usd": 0.31250855426320995,
+   "pnl_pct": -2.71
   },
   {
    "coin": "CATGPT",
@@ -746,8 +741,17 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-02T00:00:00Z",
    "entry_usd": 0.000268081138453577,
-   "price_usd": 0.000268081138453577,
-   "pnl_pct": 0.0
+   "price_usd": 0.00026404924750509897,
+   "pnl_pct": -1.5
+  },
+  {
+   "coin": "SCHIFFY",
+   "bucket": "long",
+   "weight_pct": 16.7,
+   "since_utc": "2027-01-02T04:00:00Z",
+   "entry_usd": 0.000692896641016206,
+   "price_usd": 0.000686905803025727,
+   "pnl_pct": -0.86
   },
   {
    "coin": "RYFT",
@@ -755,8 +759,8 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-02T00:00:00Z",
    "entry_usd": 0.015719726115453497,
-   "price_usd": 0.0157594428213346,
-   "pnl_pct": 0.25
+   "price_usd": 0.015493345721302697,
+   "pnl_pct": -1.44
   },
   {
    "coin": "MVON",
@@ -764,11 +768,41 @@
    "weight_pct": 16.7,
    "since_utc": "2027-01-02T00:00:00Z",
    "entry_usd": 0.0531730147677729,
-   "price_usd": 0.050439153859811396,
-   "pnl_pct": -5.14
+   "price_usd": 0.050957467104667496,
+   "pnl_pct": -4.17
   }
  ],
  "trades": [
+  {
+   "time_utc": "2027-01-02T04:00:00Z",
+   "coin": "MONITOR",
+   "bucket": "long",
+   "side": "sell",
+   "price_usd": 0.00041488846933481095,
+   "pnl_pct": -24.58
+  },
+  {
+   "time_utc": "2027-01-02T04:00:00Z",
+   "coin": "STARSHIP",
+   "bucket": "pons",
+   "side": "sell",
+   "price_usd": 0.00187800315676841,
+   "pnl_pct": -10.83
+  },
+  {
+   "time_utc": "2027-01-02T04:00:00Z",
+   "coin": "SCHIFFY",
+   "bucket": "long",
+   "side": "buy",
+   "price_usd": 0.000692896641016206
+  },
+  {
+   "time_utc": "2027-01-02T04:00:00Z",
+   "coin": "NOVAAI",
+   "bucket": "pons",
+   "side": "buy",
+   "price_usd": 0.321223090277895
+  },
   {
    "time_utc": "2027-01-02T00:00:00Z",
    "coin": "CASHCAT",
@@ -780,7 +814,7 @@
   {
    "time_utc": "2027-01-02T00:00:00Z",
    "coin": "VOLT",
-   "bucket": null,
+   "bucket": "uniswap",
    "side": "sell",
    "price_usd": 0.006556265801755629,
    "pnl_pct": -4.61
@@ -925,37 +959,6 @@
    "bucket": "long",
    "side": "buy",
    "price_usd": 0.000375558762406904
-  },
-  {
-   "time_utc": "2027-01-01T08:00:00Z",
-   "coin": "NET",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 152.788217426025,
-   "pnl_pct": -9.56
-  },
-  {
-   "time_utc": "2027-01-01T08:00:00Z",
-   "coin": "NASTY",
-   "bucket": "long",
-   "side": "sell",
-   "price_usd": 0.00218818054012326,
-   "pnl_pct": -7.43
-  },
-  {
-   "time_utc": "2027-01-01T08:00:00Z",
-   "coin": "MVON",
-   "bucket": "uniswap",
-   "side": "buy",
-   "price_usd": 0.0511702265610927
-  },
-  {
-   "time_utc": "2027-01-01T04:00:00Z",
-   "coin": "STATICS",
-   "bucket": "uniswap",
-   "side": "sell",
-   "price_usd": 0.0010515216863457798,
-   "pnl_pct": -8.14
   }
  ],
  "rule": {
@@ -992,15 +995,15 @@
    "name": "Pons",
    "held": [
     "BUN",
-    "STARSHIP"
+    "NOVAAI"
    ],
    "cash_pct": 0.0
   },
   "long": {
    "name": "Long.xyz",
    "held": [
-    "MONITOR",
-    "CATGPT"
+    "CATGPT",
+    "SCHIFFY"
    ],
    "cash_pct": 0.0
   },
